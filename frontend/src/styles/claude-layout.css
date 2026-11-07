@@ -1,0 +1,1037 @@
+/* Final Claude layout — loads last. Kills duplicate middle-centering and absolute stacks. */
+
+:root {
+  --sidebar: 288px;
+}
+
+.app-shell {
+  display: flex !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  background: var(--bg) !important;
+}
+
+.main-surface {
+  flex: 1 !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* Sidebar collapse / expand */
+.sidebar {
+  width: var(--sidebar) !important;
+  flex: none !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  transition: width 160ms var(--ease-out, ease) !important;
+}
+
+.sidebar.collapsed {
+  width: 64px !important;
+}
+
+.sidebar.collapsed .brand-copy,
+.sidebar.collapsed .account-copy,
+.sidebar.collapsed .side-item > span:not(.side-icon),
+.sidebar.collapsed .tree-heading span,
+.sidebar.collapsed .tree-heading b,
+.sidebar.collapsed .recent-main span:not(.recent-dot),
+.sidebar.collapsed .recent-rename,
+.sidebar.collapsed .recent-delete,
+.sidebar.collapsed .sidebar-chat-search,
+.sidebar.collapsed .project-row span:not(.project-chevron):not(.project-dot),
+.sidebar.collapsed .project-row small,
+.sidebar.collapsed .secondary-more-toggle b,
+.sidebar.collapsed .product-switch-menu {
+  display: none !important;
+}
+
+.sidebar.collapsed .side-item,
+.sidebar.collapsed .account-row {
+  justify-content: center !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+.sidebar .side-scroll {
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.sidebar-bottom {
+  flex: none !important;
+  border-top: 1px solid var(--line);
+}
+
+/* Chat column: topbar on top, content flows down */
+.chat-column {
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  position: relative !important;
+  background: var(--bg) !important;
+}
+
+.chat-topbar,
+.product-topbar,
+.code-product-topbar {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 30 !important;
+  flex: none !important;
+  height: 52px !important;
+  min-height: 52px !important;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  border-bottom: 1px solid var(--line) !important;
+  background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
+  backdrop-filter: blur(12px);
+  transform: none !important;
+}
+
+.chat-page-title {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  margin-right: auto !important;
+}
+
+.chat-page-title span {
+  color: var(--faint) !important;
+  font-size: 10px !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+}
+
+.chat-page-title strong {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-top-actions {
+  margin-left: auto !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.more-menu {
+  width: 260px !important;
+  padding: 8px !important;
+}
+
+.more-menu .menu-caption {
+  padding: 8px 10px 6px !important;
+  color: var(--faint) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+}
+
+.more-menu button {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 10px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--text) !important;
+  text-align: left !important;
+  cursor: pointer !important;
+}
+
+.more-menu button:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent) !important;
+}
+
+.more-menu button small {
+  display: block !important;
+  margin-top: 2px !important;
+  color: var(--muted) !important;
+  font-size: 12px !important;
+}
+
+/* Empty home — upper stack like Claude, NOT vertical middle */
+.chat-column.chat-empty-mode,
+.chat-empty-mode {
+  justify-content: flex-start !important;
+  align-items: center !important;
+  padding: clamp(48px, 12vh, 120px) 20px 32px !important;
+  overflow: auto !important;
+  gap: 0 !important;
+}
+
+.chat-empty-mode .chat-topbar {
+  align-self: stretch !important;
+  width: 100% !important;
+  margin-bottom: 0 !important;
+}
+
+.chat-empty-mode .chat-empty,
+.chat-empty-mode .composer-wrap,
+.chat-empty-mode .home-actions {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  inset: auto !important;
+}
+
+.chat-empty-mode .chat-empty {
+  order: 1 !important;
+  width: min(720px, 100%) !important;
+  margin: 0 0 22px !important;
+  padding: 0 !important;
+  text-align: center !important;
+}
+
+.chat-empty-mode .chat-empty h1,
+.chat-empty-mode .claude-greeting {
+  justify-content: center !important;
+  margin: 0 !important;
+  color: #c3c2b7 !important;
+  font-family: "Source Serif 4", Georgia, serif !important;
+  font-weight: 300 !important;
+  font-size: clamp(32px, 4vw, 40px) !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.2 !important;
+}
+
+.chat-empty-mode .greeting-mark,
+.chat-empty-mode .greeting-mark svg {
+  width: 28px !important;
+  height: 28px !important;
+  color: #d97757 !important;
+}
+
+.chat-empty-mode .chat-topbar {
+  border-bottom: 0 !important;
+  background: transparent !important;
+}
+
+.send-button,
+.composer .send-button {
+  background: #d97757 !important;
+  color: #1a1410 !important;
+}
+
+.sidebar-brand strong {
+  font-family: "Source Serif 4", Georgia, serif !important;
+  font-weight: 400 !important;
+  font-size: 22px !important;
+}
+
+:root[data-theme="light"] .chat-empty-mode .chat-empty h1 {
+  color: #5e5d59 !important;
+}
+
+.chat-empty-mode .home-subtitle {
+  display: none !important;
+}
+
+.chat-empty-mode .composer-wrap {
+  order: 2 !important;
+  width: min(720px, 100%) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.chat-empty-mode .composer {
+  width: 100% !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  margin: 0 auto !important;
+  padding: 14px 16px 12px !important;
+  border-radius: 20px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--panel) !important;
+  box-shadow: none !important;
+}
+
+.chat-empty-mode .composer textarea {
+  min-height: 56px !important;
+  font-size: 16px !important;
+}
+
+.chat-empty-mode .home-actions {
+  order: 3 !important;
+  width: min(720px, 100%) !important;
+  margin: 14px 0 0 !important;
+  display: flex !important;
+  justify-content: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.chat-empty-mode .home-actions button {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+}
+
+.chat-empty-mode .home-actions button:hover {
+  background: var(--panel) !important;
+  color: var(--text) !important;
+}
+
+/* Active conversation scroll */
+.message-list {
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  padding: 16px 20px 24px !important;
+}
+
+.chat-column:not(.chat-empty-mode) .composer-wrap {
+  position: static !important;
+  flex: none !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 10px max(16px, calc((100% - 720px) / 2)) 16px !important;
+  background: linear-gradient(transparent, var(--bg) 28%) !important;
+}
+
+.chat-column:not(.chat-empty-mode) .composer {
+  width: 100% !important;
+  max-width: 720px !important;
+  margin: 0 auto !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+}
+
+/* Co-work */
+.work-cowork > h2 {
+  font-size: clamp(28px, 3vw, 36px) !important;
+  letter-spacing: -0.045em !important;
+}
+
+.product-surface-work .product-hero h1 {
+  font-size: clamp(28px, 3vw, 36px) !important;
+}
+
+/* Code — Cursor-like full-bleed IDE */
+.code-product {
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.code-product-scroll {
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+.code-ide.falcon-code-shell {
+  height: 100% !important;
+}
+
+.code-ide .editor {
+  background: #141413 !important;
+}
+
+:root[data-theme="light"] .code-ide .editor {
+  background: #faf9f5 !important;
+}
+
+.code-ide .code-editor-input {
+  font-size: 13.5px !important;
+  line-height: 1.6 !important;
+}
+
+.product-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: min(1100px, calc(100% - 32px));
+  margin: 0 auto 14px;
+  padding: 0 4px;
+}
+
+.product-rail button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px var(--falcon-font, "Instrument Sans", sans-serif);
+  cursor: pointer;
+}
+
+.product-rail button.active,
+.product-rail button:hover {
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--line-strong);
+}
+
+.code-product .product-rail,
+.news-view .product-rail,
+.maps-view .product-rail {
+  width: auto;
+  margin: 8px 16px 0;
+}
+
+.message-block.assistant .message-content {
+  font-size: 16px !important;
+  line-height: 1.7 !important;
+}
+
+.message-block.user .message-content {
+  font-size: 15px !important;
+  line-height: 1.55 !important;
+}
+
+@media (max-width: 900px) {
+  html .chat-column.chat-empty-mode > .chat-empty {
+    margin-top: 20px !important;
+  }
+}
+
+/* Beat older sheets (styles.css absolute 43% stack, falcon-ui #0b0c0f canvas,
+   Space Grotesk greeting, 150px shadowed composer). Same or higher specificity, last file. */
+
+html:not([data-theme="light"]) body,
+html:not([data-theme="light"]) #root,
+html:not([data-theme="light"]) .app-shell,
+html:not([data-theme="light"]) .main-surface,
+html:not([data-theme="light"]) .chat-column,
+html:not([data-theme="light"]) .sidebar,
+html:not([data-theme="light"]) .product-page,
+html:not([data-theme="light"]) .product-scroll,
+html:not([data-theme="light"]) .sidebar-bottom {
+  background: #1f1f1e !important;
+  background-image: none !important;
+}
+
+html:not([data-theme="light"]) .composer,
+html:not([data-theme="light"]) .plus-menu,
+html:not([data-theme="light"]) .module-menu,
+html:not([data-theme="light"]) .account-popover,
+html:not([data-theme="light"]) .more-menu,
+html:not([data-theme="light"]) .product-switch-menu {
+  background: #2c2c2a !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] body,
+html[data-theme="light"] #root,
+html[data-theme="light"] .app-shell,
+html[data-theme="light"] .main-surface,
+html[data-theme="light"] .chat-column,
+html[data-theme="light"] .sidebar,
+html[data-theme="light"] .product-page,
+html[data-theme="light"] .product-scroll {
+  background: #faf9f5 !important;
+}
+
+html .sidebar {
+  width: 288px !important;
+  background: #1f1f1e !important;
+  border-right: 1px solid rgba(228, 228, 215, .15) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] .sidebar {
+  background: #faf9f5 !important;
+  border-right-color: rgba(20, 20, 19, .1) !important;
+}
+
+html .sidebar .side-item {
+  height: 33px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 14px !important;
+  font-weight: 450 !important;
+  letter-spacing: 0 !important;
+  color: #f8f8f6 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] .sidebar .side-item {
+  color: #141413 !important;
+}
+
+html .sidebar .side-item:hover,
+html .sidebar .side-item.active {
+  background: #2c2c2a !important;
+}
+
+html[data-theme="light"] .sidebar .side-item:hover,
+html[data-theme="light"] .sidebar .side-item.active {
+  background: #f0eee6 !important;
+}
+
+html .sidebar .side-item-new .side-icon {
+  color: #d97757 !important;
+}
+
+html .chat-column.chat-empty-mode {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  padding: 0 24px 28px !important;
+  gap: 0 !important;
+  overflow: auto !important;
+}
+
+html .chat-column.chat-empty-mode > .chat-topbar {
+  align-self: stretch !important;
+  width: calc(100% + 48px) !important;
+  margin: 0 -24px 0 !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html .chat-column.chat-empty-mode > .chat-empty,
+html .chat-column.chat-empty-mode > .composer-wrap,
+html .chat-column.chat-empty-mode > .home-actions {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  inset: auto !important;
+  transform: none !important;
+  float: none !important;
+}
+
+html .chat-column.chat-empty-mode > .chat-empty {
+  order: 1 !important;
+  display: block !important;
+  width: min(660px, 100%) !important;
+  max-width: 660px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: none !important;
+  margin: 28px 0 18px !important;
+  padding: 0 !important;
+  text-align: center !important;
+}
+
+html .chat-column.chat-empty-mode .chat-empty h1.claude-greeting {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  color: #c3c2b7 !important;
+  font-family: "Source Serif 4", Georgia, "Times New Roman", serif !important;
+  font-weight: 300 !important;
+  font-size: 40px !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.03em !important;
+}
+
+html[data-theme="light"] .chat-column.chat-empty-mode .chat-empty h1.claude-greeting {
+  color: #5e5d59 !important;
+}
+
+html .chat-column.chat-empty-mode .greeting-mark,
+html .chat-column.chat-empty-mode .greeting-mark svg {
+  display: inline-grid !important;
+  width: 28px !important;
+  height: 28px !important;
+  color: #d97757 !important;
+}
+
+html .chat-column.chat-empty-mode > .composer-wrap {
+  order: 2 !important;
+  width: min(660px, 100%) !important;
+  max-width: 660px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+html .chat-column .composer,
+html .chat-column.chat-empty-mode .composer {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 14px 14px 10px !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(228, 228, 215, .15) !important;
+  background: #2c2c2a !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] .chat-column .composer,
+html[data-theme="light"] .chat-column.chat-empty-mode .composer {
+  background: #ffffff !important;
+  border-color: rgba(20, 20, 19, .1) !important;
+}
+
+html .chat-column .composer:focus-within,
+html .chat-column.chat-empty-mode .composer:focus-within {
+  border-color: rgba(217, 119, 87, .7) !important;
+  box-shadow: none !important;
+}
+
+html .chat-column.chat-empty-mode .composer textarea,
+html .chat-column .composer textarea {
+  min-height: 52px !important;
+  padding: 4px 2px !important;
+  font-size: 16px !important;
+  line-height: 1.5 !important;
+  background: transparent !important;
+}
+
+html .chat-column .send-button:disabled {
+  background: transparent !important;
+  color: #97958a !important;
+}
+
+html .chat-column .send-button:not(:disabled) {
+  background: #d97757 !important;
+  color: #1a1410 !important;
+}
+
+html .chat-column .send-button:not(:disabled):hover {
+  background: #c6613f !important;
+}
+
+html .chat-column.chat-empty-mode > .home-actions {
+  order: 3 !important;
+  width: min(660px, 100%) !important;
+  margin: 14px 0 0 !important;
+}
+
+html .message-list {
+  width: 100% !important;
+  padding: 8px 0 24px !important;
+}
+
+html .message-block {
+  width: min(720px, calc(100% - 48px)) !important;
+}
+
+html .message-block.user {
+  width: min(560px, calc(100% - 48px)) !important;
+  margin-left: auto !important;
+  margin-right: max(24px, calc((100% - 720px) / 2)) !important;
+}
+
+html .message-block.user .message-content {
+  background: #2c2c2a !important;
+  border-radius: 16px !important;
+  padding: 10px 14px !important;
+}
+
+html[data-theme="light"] .message-block.user .message-content {
+  background: #f0eee6 !important;
+}
+
+html .message-block.assistant .message-content {
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 16px !important;
+  line-height: 1.7 !important;
+}
+
+html .product-page {
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: #1f1f1e !important;
+}
+
+html[data-theme="light"] .product-page {
+  background: #faf9f5 !important;
+}
+
+html .product-scroll {
+  padding: 28px 32px 64px !important;
+}
+
+html .product-hero h1,
+html .work-cowork > h2 {
+  font-family: "Source Serif 4", Georgia, serif !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.03em !important;
+  color: #f8f8f6 !important;
+}
+
+html[data-theme="light"] .product-hero h1,
+html[data-theme="light"] .work-cowork > h2 {
+  color: #141413 !important;
+}
+
+html .product-eyebrow {
+  display: none !important;
+}
+
+html .product-hero h1 {
+  font-size: clamp(36px, 4vw, 44px) !important;
+}
+
+html .product-hero p {
+  font-size: 16px !important;
+  line-height: 1.5 !important;
+  max-width: 680px !important;
+}
+
+html .plus-menu.claude-plus {
+  width: 320px !important;
+  padding: 6px !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+html .plus-menu.claude-plus button {
+  display: grid !important;
+  grid-template-columns: 36px minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  min-height: 52px !important;
+  padding: 8px 10px !important;
+  gap: 10px !important;
+  font-size: 14px !important;
+  border-radius: 12px !important;
+  text-align: left !important;
+}
+
+html .plus-menu.claude-plus button.selected {
+  background: color-mix(in srgb, var(--panel-2, #3a3a38) 88%, transparent) !important;
+}
+
+html .plus-menu.claude-plus .plus-icon-well {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--panel-2, #3a3a38) 70%, transparent) !important;
+  color: var(--text) !important;
+}
+
+html .plus-menu.claude-plus button strong {
+  display: block !important;
+  font-size: 14px !important;
+  font-weight: 550 !important;
+}
+
+html .plus-menu.claude-plus button small {
+  display: block !important;
+  margin-top: 2px !important;
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+  color: var(--muted) !important;
+}
+
+html .composer-mode-switch {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  padding: 3px !important;
+  border: 1px solid rgba(228, 228, 215, .18) !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--panel-2, #2c2c2a) 88%, transparent) !important;
+}
+
+html .composer-mode-switch button {
+  min-width: 52px !important;
+  height: 28px !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 12px !important;
+  font-weight: 550 !important;
+  cursor: pointer !important;
+}
+
+html .composer-mode-switch button.active {
+  background: #d97757 !important;
+  color: #1f1f1e !important;
+  box-shadow: none !important;
+}
+
+html .product-switch-menu.codex-style,
+html .code-product-menu.codex-style {
+  width: 300px !important;
+  padding: 6px !important;
+  border-radius: 14px !important;
+}
+
+html .product-switch-menu.codex-style button,
+html .code-product-menu.codex-style button {
+  display: grid !important;
+  grid-template-columns: 28px minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-height: 56px !important;
+  padding: 10px !important;
+  border-radius: 12px !important;
+  text-align: left !important;
+}
+
+html .code-product-menu.codex-style button {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+
+html .product-switch-menu.codex-style button span strong,
+html .code-product-menu.codex-style button span strong {
+  display: block !important;
+  font-size: 14px !important;
+}
+
+html .product-switch-menu.codex-style button span small,
+html .code-product-menu.codex-style button span small {
+  display: block !important;
+  margin-top: 2px !important;
+  font-size: 11px !important;
+  color: var(--muted) !important;
+}
+
+html .settings-layout {
+  max-width: 1120px !important;
+  grid-template-columns: 248px minmax(0, 1fr) !important;
+  gap: 48px !important;
+}
+
+html .settings-nav button {
+  height: 42px !important;
+  font-size: 15px !important;
+}
+
+html .settings-content .panel-heading h2,
+html .billing-hero-card h2 {
+  font-family: "Source Serif 4", Georgia, serif !important;
+  font-size: 32px !important;
+  font-weight: 400 !important;
+}
+
+html .settings-row {
+  min-height: 84px !important;
+  padding: 18px 4px !important;
+}
+
+html .settings-row strong {
+  font-size: 16px !important;
+}
+
+html .settings-row small {
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+}
+
+html .plan-card {
+  min-height: 360px !important;
+  padding: 28px !important;
+}
+
+html .plan-card h3 {
+  font-size: 22px !important;
+}
+
+html .plan-card > strong {
+  font-size: 34px !important;
+}
+
+html .plan-card > p,
+html .plan-card ul,
+html .plan-card li {
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+
+html .account-popover {
+  padding: 6px !important;
+  border-radius: 14px !important;
+}
+
+html .account-popover-head {
+  padding: 8px 8px 6px !important;
+  gap: 8px !important;
+}
+
+html .account-popover-head .avatar,
+html .account-row .avatar {
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 12px !important;
+}
+
+html .account-popover-head strong {
+  font-size: 13px !important;
+}
+
+html .account-popover-head small {
+  font-size: 11px !important;
+}
+
+html .account-popover > button {
+  height: 34px !important;
+  font-size: 12px !important;
+  gap: 8px !important;
+  padding: 0 8px !important;
+  border-radius: 8px !important;
+}
+
+html .account-popover > button svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+html .account-row {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 4px 6px !important;
+}
+
+html .account-copy strong {
+  font-size: 12px !important;
+}
+
+html .account-copy small {
+  font-size: 10px !important;
+}
+
+html .theme-switch {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 4px !important;
+  margin: 4px 0 6px !important;
+  padding: 0 2px !important;
+}
+
+html .theme-switch button {
+  height: 30px !important;
+  font-size: 11px !important;
+  border-radius: 8px !important;
+}
+
+html .connector-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
+  gap: 16px !important;
+}
+
+html .connector-card {
+  min-height: 156px !important;
+  padding: 20px !important;
+  border-radius: 16px !important;
+  display: grid !important;
+  grid-template-columns: 44px minmax(0, 1fr) auto !important;
+  gap: 14px !important;
+  align-items: center !important;
+}
+
+html .connector-card strong {
+  font-size: 17px !important;
+}
+
+html .connector-card p,
+html .connector-card small {
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+}
+
+html .connector-logo {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 12px !important;
+  font-size: 18px !important;
+}
+
+html .code-ide-frame {
+  min-height: calc(100vh - 148px) !important;
+}
+
+html .code-activity-rail button {
+  width: 36px !important;
+  height: 36px !important;
+}
+
+html .repo-tree {
+  width: 260px !important;
+  font-size: 13px !important;
+}
+
+html .code-editor-input {
+  font-size: 14px !important;
+  line-height: 1.6 !important;
+}
+
+html .code-agent {
+  width: 340px !important;
+}
+
+html .code-agent > strong {
+  font-size: 16px !important;
+}
+
+html .code-capability-note {
+  margin: 0 16px 8px !important;
+  padding: 8px 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  color: var(--muted) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+  background: var(--panel) !important;
+}
+
+html .agent-starters h3,
+html .customize-intro h2 {
+  font-family: "Source Serif 4", Georgia, serif !important;
+  font-size: 28px !important;
+  font-weight: 400 !important;
+}
+
+html .agent-grid,
+html .skill-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
+  gap: 16px !important;
+}
+
+html .agent-card h3,
+html .skill-card h3 {
+  font-size: 18px !important;
+}
+
+html .agent-card p,
+html .skill-card p {
+  font-size: 14px !important;
+}

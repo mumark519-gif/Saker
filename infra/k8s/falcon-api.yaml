@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: falcon-api}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: falcon-api}}
+  template:
+    metadata: {labels: {app: falcon-api}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: falcon-api
+        image: falcon-ai:latest
+        ports: [{containerPort: 8000}]
+        envFrom:
+        - secretRef: {name: falcon-api-env}
+        readinessProbe:
+          httpGet: {path: /system/ready, port: 8000}
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: {path: /system/health, port: 8000}
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 3
+        startupProbe:
+          httpGet: {path: /system/health, port: 8000}
+          periodSeconds: 5
+          failureThreshold: 12
+        resources:
+          requests: {cpu: 250m, memory: 512Mi}
+          limits: {cpu: "2", memory: 2Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: ["ALL"]}
+        volumeMounts:
+        - {name: falcon-data, mountPath: /app/data}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: falcon-data
+        persistentVolumeClaim: {claimName: falcon-data}
+      - name: tmp
+        emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: falcon-api}
+spec:
+  selector: {app: falcon-api}
+  ports: [{port: 80, targetPort: 8000}]
