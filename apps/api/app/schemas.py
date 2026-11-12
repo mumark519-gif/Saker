@@ -71,6 +71,20 @@ class FileWriteRequest(BaseModel):
     content: str
 
 
+class MkdirRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+
+
+class RenameRequest(BaseModel):
+    from_path: str = Field(min_length=1, max_length=500)
+    to_path: str = Field(min_length=1, max_length=500)
+
+
+class ExecuteRequest(BaseModel):
+    command: str = Field(min_length=1, max_length=2000)
+    approved: bool = False
+
+
 class FileSearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=200)
     limit: int = Field(default=50, ge=1, le=200)

@@ -91,6 +91,33 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ path, content }),
     }),
+  mkdir: (projectId: string, path: string) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/files/mkdir`, {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
+  renamePath: (projectId: string, from_path: string, to_path: string) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/files/rename`, {
+      method: "POST",
+      body: JSON.stringify({ from_path, to_path }),
+    }),
+  deletePath: (projectId: string, path: string) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/files/content?path=${encodeURIComponent(path)}`, {
+      method: "DELETE",
+    }),
+  execute: (projectId: string, command: string, approved = false) =>
+    request<{
+      ok: boolean;
+      blocked: boolean;
+      reason?: string;
+      exit_code: number;
+      stdout: string;
+      stderr: string;
+      sandbox: Record<string, unknown>;
+    }>(`/api/projects/${projectId}/files/execute`, {
+      method: "POST",
+      body: JSON.stringify({ command, approved }),
+    }),
   searchFiles: (projectId: string, query: string) =>
     request<{ hits: { path: string; line: number; snippet: string }[] }>(`/api/projects/${projectId}/files/search`, {
       method: "POST",

@@ -80,9 +80,29 @@ def delete_path(project_id: uuid.UUID, rel_path: str) -> None:
     if target.is_file():
         target.unlink()
     elif target.is_dir():
-        raise HTTPException(status_code=400, detail="Directory delete not supported via this endpoint")
+        if any(target.iterdir()):
+            raise HTTPException(status_code=400, detail="Directory is not empty")
+        target.rmdir()
     else:
         raise HTTPException(status_code=404, detail="Path not found")
+
+
+def mkdir(project_id: uuid.UUID, rel_path: str) -> None:
+    target = resolve_safe(project_id, rel_path)
+    if target.exists() and not target.is_dir():
+        raise HTTPException(status_code=400, detail="Path exists and is not a directory")
+    target.mkdir(parents=True, exist_ok=True)
+
+
+def rename_path(project_id: uuid.UUID, from_path: str, to_path: str) -> None:
+    src = resolve_safe(project_id, from_path)
+    dst = resolve_safe(project_id, to_path)
+    if not src.exists():
+        raise HTTPException(status_code=404, detail="Source path not found")
+    if dst.exists():
+        raise HTTPException(status_code=409, detail="Destination already exists")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src.rename(dst)
 
 
 def search_files(project_id: uuid.UUID, query: str, limit: int = 50) -> list[dict]:
