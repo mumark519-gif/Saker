@@ -16,6 +16,9 @@ build/
 *.log
 data/workspaces/*
 !data/workspaces/.gitkeep
+data/workspaces-test/
+data/test_kernel.db
+.env
 .idea/
 .vscode/
 *.pem
