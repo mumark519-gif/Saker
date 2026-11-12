@@ -1,0 +1,127 @@
+const API_BASE = import.meta.env.VITE_API_URL || "";
+
+let csrfToken = localStorage.getItem("kernel_csrf") || "";
+
+export function setCsrf(token: string) {
+  csrfToken = token;
+  localStorage.setItem("kernel_csrf", token);
+}
+
+export function getCsrf() {
+  return csrfToken;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers || {});
+  if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
+  if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
+  const csrf = res.headers.get("X-CSRF-Token");
+  if (csrf) setCsrf(csrf);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const data = await res.json();
+      detail = data.detail || JSON.stringify(data);
+    } catch {
+      /* ignore */
+    }
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export type User = {
+  id: string;
+  email: string;
+  name: string;
+  email_verified: boolean;
+  plan: string;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  default_branch: string;
+  github_repo: string | null;
+  github_branch: string | null;
+  created_at: string;
+};
+
+export type AgentTask = {
+  id: string;
+  project_id: string;
+  surface: "agent" | "ide";
+  goal: string;
+  status: string;
+  model_id: string;
+  plan: Record<string, unknown>;
+  result: Record<string, unknown>;
+  error: string | null;
+  tokens_in: number;
+  tokens_out: number;
+  cost_micros: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export const api = {
+  register: (body: { email: string; password: string; name: string }) =>
+    request<User>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  login: (body: { email: string; password: string }) =>
+    request<User>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }),
+  me: () => request<User>("/api/auth/me"),
+  csrf: () => request<{ csrf_token: string }>("/api/auth/csrf"),
+  projects: () => request<Project[]>("/api/projects"),
+  createProject: (body: { name: string; description?: string }) =>
+    request<Project>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
+  project: (id: string) => request<Project>(`/api/projects/${id}`),
+  fileTree: (projectId: string) => request<{ entries: { path: string; type: string }[] }>(`/api/projects/${projectId}/files/tree`),
+  readFile: (projectId: string, path: string) =>
+    request<{ path: string; content: string }>(`/api/projects/${projectId}/files/content?path=${encodeURIComponent(path)}`),
+  writeFile: (projectId: string, path: string, content: string) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/files/content`, {
+      method: "PUT",
+      body: JSON.stringify({ path, content }),
+    }),
+  searchFiles: (projectId: string, query: string) =>
+    request<{ hits: { path: string; line: number; snippet: string }[] }>(`/api/projects/${projectId}/files/search`, {
+      method: "POST",
+      body: JSON.stringify({ query }),
+    }),
+  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[] }[] }>("/api/ai/models"),
+  chat: (body: Record<string, unknown>) => request<{ content: string; conversation_id: string; model_id: string }>("/api/ai/chat", { method: "POST", body: JSON.stringify(body) }),
+  createAgentTask: (body: Record<string, unknown>) =>
+    request<AgentTask>("/api/agent/tasks", { method: "POST", body: JSON.stringify(body) }),
+  agentTasks: (projectId?: string, surface?: string) => {
+    const qs = new URLSearchParams();
+    if (projectId) qs.set("project_id", projectId);
+    if (surface) qs.set("surface", surface);
+    const q = qs.toString();
+    return request<AgentTask[]>(`/api/agent/tasks${q ? `?${q}` : ""}`);
+  },
+  agentEvents: (taskId: string) => request<{ id: string; kind: string; payload: Record<string, unknown>; created_at: string }[]>(`/api/agent/tasks/${taskId}/events`),
+  cancelTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}/cancel`, { method: "POST", body: "{}" }),
+  approveTask: (taskId: string, approved: boolean, note = "") =>
+    request<AgentTask>(`/api/agent/tasks/${taskId}/approve`, { method: "POST", body: JSON.stringify({ approved, note }) }),
+  sandbox: () => request<Record<string, unknown>>("/api/agent/sandbox"),
+  usage: () => request<Record<string, unknown>>("/api/billing/usage"),
+  subscription: () => request<Record<string, unknown>>("/api/billing/subscription"),
+  checkout: (plan: string) => request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan }) }),
+  githubStatus: () => request<Record<string, unknown>>("/api/github/status"),
+  githubConnect: () => request<{ authorize_url: string }>("/api/github/connect"),
+  githubRepos: () => request<{ repos: { full_name: string; default_branch: string; private: boolean }[] }>("/api/github/repos"),
+  githubImport: (full_name: string, branch?: string) => {
+    const qs = new URLSearchParams({ full_name });
+    if (branch) qs.set("branch", branch);
+    return request<{ project_id: string; imported_files: number }>(`/api/github/import?${qs}`, { method: "POST", body: "{}" });
+  },
+  ready: () => request<Record<string, unknown>>("/ready"),
+};

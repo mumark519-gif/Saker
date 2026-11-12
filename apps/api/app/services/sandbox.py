@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import subprocess
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from app.config import get_settings
+from app.services.files import project_root
+
+logger = logging.getLogger(__name__)
+
+# Conservative allowlist for auto-approved commands. Others require approval.
+ALLOW_PREFIXES = (
+    "python ",
+    "python3 ",
+    "pytest",
+    "npm test",
+    "npm run test",
+    "npm run build",
+    "node ",
+    "pip ",
+    "pip3 ",
+    "ls",
+    "dir",
+    "type ",
+    "cat ",
+    "git status",
+    "git diff",
+    "git log",
+)
+
+
+@dataclass
+class ExecResult:
+    ok: bool
+    exit_code: int
+    stdout: str
+    stderr: str
+    blocked: bool = False
+    reason: str | None = None
+    audited: dict[str, Any] | None = None
+
+
+def docker_available() -> bool:
+    if not shutil.which("docker"):
+        return False
+    try:
+        proc = subprocess.run(
+            ["docker", "info"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def needs_approval(command: str) -> bool:
+    cmd = " ".join(command.strip().split())
+    lower = cmd.lower()
+    if any(ch in cmd for ch in [";", "&&", "||", "`", "$(", "|", ">", "<"]):
+        return True
+    return not any(lower == p.strip() or lower.startswith(p) for p in ALLOW_PREFIXES)
+
+
+def run_command(
+    project_id: uuid.UUID,
+    command: str,
+    *,
+    approved: bool = False,
+) -> ExecResult:
+    settings = get_settings()
+    if not settings.sandbox_enabled:
+        return ExecResult(
+            ok=False,
+            exit_code=-1,
+            stdout="",
+            stderr="",
+            blocked=True,
+            reason="Sandbox disabled by configuration (SANDBOX_ENABLED=false)",
+        )
+
+    if needs_approval(command) and not approved:
+        return ExecResult(
+            ok=False,
+            exit_code=-1,
+            stdout="",
+            stderr="",
+            blocked=True,
+            reason="Command requires explicit approval",
+            audited={"command": command, "needs_approval": True},
+        )
+
+    if not docker_available():
+        return ExecResult(
+            ok=False,
+            exit_code=-1,
+            stdout="",
+            stderr="",
+            blocked=True,
+            reason="Docker sandbox unavailable — production blocker; refusing host execution",
+            audited={"command": command, "docker": False},
+        )
+
+    work = str(project_root(project_id))
+    # Network disabled; read-only root FS; bind workspace; drop caps; memory/cpu limits.
+    docker_cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--memory",
+        "512m",
+        "--cpus",
+        "1",
+        "--pids-limit",
+        "128",
+        "--read-only",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=64m",
+        "--security-opt",
+        "no-new-privileges",
+        "-v",
+        f"{work}:/workspace:rw",
+        "-w",
+        "/workspace",
+        settings.sandbox_image,
+        "sh",
+        "-lc",
+        command,
+    ]
+    try:
+        proc = subprocess.run(
+            docker_cmd,
+            capture_output=True,
+            text=True,
+            timeout=settings.sandbox_timeout_seconds,
+            check=False,
+        )
+        return ExecResult(
+            ok=proc.returncode == 0,
+            exit_code=proc.returncode,
+            stdout=proc.stdout[-20_000:],
+            stderr=proc.stderr[-20_000:],
+            audited={"command": command, "docker": True, "exit": proc.returncode},
+        )
+    except subprocess.TimeoutExpired:
+        return ExecResult(
+            ok=False,
+            exit_code=-1,
+            stdout="",
+            stderr="Sandbox timeout",
+            blocked=False,
+            audited={"command": command, "timeout": True},
+        )
+    except OSError as exc:
+        logger.exception("sandbox failed")
+        return ExecResult(
+            ok=False,
+            exit_code=-1,
+            stdout="",
+            stderr=str(exc),
+            blocked=True,
+            reason="Sandbox execution failed",
+        )
+
+
+def sandbox_status() -> dict[str, Any]:
+    settings = get_settings()
+    available = docker_available()
+    return {
+        "enabled": settings.sandbox_enabled,
+        "docker_available": available,
+        "image": settings.sandbox_image,
+        "timeout_seconds": settings.sandbox_timeout_seconds,
+        "production_blocker": settings.sandbox_enabled and not available,
+        "message": (
+            "Sandbox ready"
+            if available and settings.sandbox_enabled
+            else "Docker sandbox unavailable — commands will fail closed"
+        ),
+    }

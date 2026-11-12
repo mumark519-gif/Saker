@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Kernel AI"
+    app_env: str = "development"
+    app_secret_key: str = "dev-only-change-me"
+    app_base_url: str = "http://127.0.0.1:5173"
+    api_base_url: str = "http://127.0.0.1:8000"
+    cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+    cookie_secure: bool = False
+    cookie_samesite: str = "lax"
+
+    database_url: str = "postgresql+psycopg://kernel:kernel@127.0.0.1:5432/kernel"
+    redis_url: str = "redis://127.0.0.1:6379/0"
+
+    workspace_root: str = "data/workspaces"
+    sandbox_enabled: bool = True
+    sandbox_image: str = "kernel-sandbox:local"
+    sandbox_timeout_seconds: int = 60
+
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    google_api_key: str = ""
+    xai_api_key: str = ""
+
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    github_redirect_uri: str = "http://127.0.0.1:8000/api/github/callback"
+
+    billing_provider: str = "none"
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_pro: str = ""
+    stripe_price_max: str = ""
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "noreply@kernel.local"
+
+    log_level: str = "INFO"
+    sentry_dsn: str = ""
+
+    session_ttl_hours: int = 24 * 14
+    rate_limit_auth_per_minute: int = 30
+    rate_limit_ai_per_minute: int = 60
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def workspace_path(self) -> Path:
+        path = Path(self.workspace_root)
+        if not path.is_absolute():
+            path = ROOT / path
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.lower() == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

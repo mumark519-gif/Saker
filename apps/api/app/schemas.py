@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.models import AgentSurface, AgentTaskStatus, PlanTier
+
+
+def _normalize_email(value: str) -> str:
+    email = value.strip().lower()
+    if "@" not in email or "." not in email.split("@", 1)[-1]:
+        raise ValueError("Invalid email address")
+    if len(email) > 320:
+        raise ValueError("Email too long")
+    return email
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(default="", max_length=120)
+
+    @field_validator("email")
+    @classmethod
+    def email_ok(cls, value: str) -> str:
+        return _normalize_email(value)
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def email_ok(cls, value: str) -> str:
+        return _normalize_email(value)
+
+
+class UserOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    name: str
+    email_verified: bool
+    plan: PlanTier
+
+    model_config = {"from_attributes": True}
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = ""
+
+
+class ProjectOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    default_branch: str
+    github_repo: str | None
+    github_branch: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class FileWriteRequest(BaseModel):
+    path: str
+    content: str
+
+
+class FileSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1)
+    project_id: uuid.UUID | None = None
+    conversation_id: uuid.UUID | None = None
+    model_id: str = "openai:gpt-4o-mini"
+    surface: AgentSurface = AgentSurface.ide
+    selection: str | None = None
+    open_files: list[str] = Field(default_factory=list)
+
+
+class AgentTaskCreate(BaseModel):
+    project_id: uuid.UUID
+    goal: str = Field(min_length=1)
+    model_id: str = "openai:gpt-4o-mini"
+    surface: AgentSurface = AgentSurface.agent
+    context: dict[str, Any] = Field(default_factory=dict)
+    approve_dangerous: bool = False
+
+
+class AgentTaskOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    surface: AgentSurface
+    goal: str
+    status: AgentTaskStatus
+    model_id: str
+    plan: dict[str, Any]
+    result: dict[str, Any]
+    error: str | None
+    tokens_in: int
+    tokens_out: int
+    cost_micros: int
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AgentEventOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    payload: dict[str, Any]
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ApprovalRequest(BaseModel):
+    approved: bool
+    note: str = ""
+
+
+class ModelInfo(BaseModel):
+    id: str
+    provider: str
+    name: str
+    roles: list[str]
+    configured: bool
+    capabilities: list[str]
+
+
+class UsageSummary(BaseModel):
+    plan: PlanTier
+    tokens_in: int
+    tokens_out: int
+    cost_micros: int
+    limits: dict[str, int]
+
+
+class CheckoutRequest(BaseModel):
+    plan: Literal["pro", "max", "enterprise"]
+
+
+class PasswordResetRequest(BaseModel):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def email_ok(cls, value: str) -> str:
+        return _normalize_email(value)
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
