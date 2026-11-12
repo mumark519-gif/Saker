@@ -41,6 +41,11 @@ None at baseline.
 
 ## Development baseline
 
-- Product: Kernel AI only (browser IDE + coding agent).
+- Product: Kernel AI only — **Kernel Agent** + **Kernel IDE** on one shared agent engine.
 - Stack: FastAPI + Vite/React/Monaco + PostgreSQL + Docker sandbox + Railway.
 - Separate repository from Falcon; local git only until explicitly published.
+
+## Post-implementation audit (same day)
+
+Greenfield scaffold created under `apps/api`, `apps/web`, `apps/worker`, `infra/docker`, `tests`, `docs`.  
+See `docs/ENGINEERING_REPORT.md` for verification labels and external blockers.
