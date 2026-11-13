@@ -4,12 +4,14 @@ AI-powered coding platform: browser IDE, autonomous agents, multi-model orchestr
 
 ## Stack
 
-- **Web:** Vite + React + TypeScript + Monaco
+- **Web:** Vite + React + TypeScript + Monaco (`/app` + marketing site)
+- **Desktop:** Tauri 2 (`apps/desktop`) — Windows first
 - **API:** FastAPI + SQLAlchemy + Alembic
 - **DB:** PostgreSQL
-- **Worker:** Python agent job runner
+- **Worker:** Python cloud agent job runner (leases)
+- **Billing:** Plan catalog + credit ledger (payments fail-closed)
 - **Sandbox:** Docker (fail closed if unavailable)
-- **Deploy:** Railway
+- **Deploy:** Railway (primary); Vercel optional for static web after `vercel link`
 
 ## Quick start
 

@@ -179,7 +179,7 @@ class UsageSummary(BaseModel):
 
 
 class CheckoutRequest(BaseModel):
-    plan: Literal["pro", "max", "enterprise"]
+    plan: Literal["pro", "max", "team", "enterprise"]
 
 
 class PasswordResetRequest(BaseModel):

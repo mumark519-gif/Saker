@@ -8,6 +8,8 @@
 4. **Billing provider** unset → checkout refuses simulated success.
 5. **Railway / public HTTPS** not deployed yet.
 6. **Cloud autonomy E2E (A/B/E)** requires hosted worker + Postgres + keys; local architecture is lease-based but not production-hosted.
+7. **Rust toolchain missing** → Tauri Windows installer cannot be built on this machine yet (`rustc` not on PATH).
+8. **Vercel** — project not linked (run `vercel link` before `/status`).
 
 ## Product gaps (honest non-parity)
 
