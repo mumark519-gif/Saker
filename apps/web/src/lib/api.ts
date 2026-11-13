@@ -125,8 +125,20 @@ export const api = {
     }),
   models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[] }[] }>("/api/ai/models"),
   chat: (body: Record<string, unknown>) => request<{ content: string; conversation_id: string; model_id: string }>("/api/ai/chat", { method: "POST", body: JSON.stringify(body) }),
+  inlineEdit: (body: Record<string, unknown>) =>
+    request<{ path: string; proposed: string; diff: string; applied: boolean; model_id: string }>("/api/ai/inline-edit", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   createAgentTask: (body: Record<string, unknown>) =>
     request<AgentTask>("/api/agent/tasks", { method: "POST", body: JSON.stringify(body) }),
+  checkpoints: (projectId: string) =>
+    request<{ checkpoints: { task_id: string; files?: string[]; updated_at?: string }[] }>(`/api/agent/projects/${projectId}/checkpoints`),
+  restoreCheckpoint: (projectId: string, taskId: string) =>
+    request<{ restored: { path: string; action: string }[] }>(`/api/agent/projects/${projectId}/checkpoints/${taskId}/restore`, {
+      method: "POST",
+      body: "{}",
+    }),
   agentTasks: (projectId?: string, surface?: string) => {
     const qs = new URLSearchParams();
     if (projectId) qs.set("project_id", projectId);

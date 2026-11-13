@@ -12,8 +12,11 @@ from app.ai.registry import list_models
 from app.db import get_db
 from app.deps import get_current_user, owned_project
 from app.models import Conversation, Message, UsageEvent, User
-from app.schemas import ChatRequest
+from app.schemas import ChatRequest, InlineEditRequest
+from app.services import files as file_service
+from app.services.diffing import unified_diff
 from app.services.entitlements import limits_for
+from app.services.rules import load_project_rules
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -74,7 +77,17 @@ async def chat(
         "You are Kernel AI coding assistant used in Kernel IDE and Kernel Agent. "
         "Be precise. Prefer code changes with file paths. Never claim edits succeeded unless confirmed."
     )
+    if body.project_id:
+        rules = load_project_rules(body.project_id)
+        if rules:
+            system += f"\n\nProject rules:\n{rules[:6000]}"
     messages = [{"role": "system", "content": system}]
+    if body.mentions and body.project_id:
+        for path in body.mentions[:8]:
+            try:
+                context_bits.append(f"@{path}:\n{file_service.read_file(body.project_id, path)[:4000]}")
+            except Exception:  # noqa: BLE001
+                context_bits.append(f"@{path}: (unreadable)")
     if context_bits:
         messages.append({"role": "user", "content": "\n\n".join(context_bits)})
     for m in history:
@@ -129,3 +142,75 @@ async def chat_stream(
             yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@router.post("/inline-edit")
+async def inline_edit(
+    body: InlineEditRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Cursor-style Cmd+K inline edit: propose a replacement, optionally apply."""
+    owned_project(db, user, body.project_id)
+    original = file_service.read_file(body.project_id, body.path)
+    selected = body.selection or original
+    rules = load_project_rules(body.project_id)
+    system = (
+        "You perform inline code edits. Return ONLY the replacement code for the selected region "
+        "(or full file if no selection). No markdown fences unless the code itself requires them."
+    )
+    if rules:
+        system += f"\n\nProject rules:\n{rules[:4000]}"
+    user_msg = (
+        f"File: {body.path}\nInstruction: {body.instruction}\n\n"
+        f"Code to edit:\n{selected}\n"
+    )
+    try:
+        result = await complete_with_fallback(
+            body.model_id,
+            [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
+        )
+    except ProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    proposed = result.text.strip()
+    if proposed.startswith("```"):
+        lines = proposed.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        proposed = "\n".join(lines)
+
+    if body.selection:
+        if selected not in original:
+            raise HTTPException(status_code=400, detail="Selection not found in file; refresh and retry")
+        after = original.replace(selected, proposed, 1)
+    else:
+        after = proposed
+
+    diff = unified_diff(body.path, original, after)
+    applied = False
+    if body.apply:
+        file_service.write_file(body.project_id, body.path, after)
+        applied = True
+
+    db.add(
+        UsageEvent(
+            user_id=user.id,
+            kind="inline_edit",
+            model_id=result.model_id,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            cost_micros=(result.tokens_in + result.tokens_out) * 2,
+            meta={"path": body.path, "applied": applied},
+        )
+    )
+    db.commit()
+    return {
+        "path": body.path,
+        "proposed": proposed,
+        "diff": diff,
+        "applied": applied,
+        "model_id": result.model_id,
+    }

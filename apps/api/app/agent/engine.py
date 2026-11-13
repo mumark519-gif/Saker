@@ -12,6 +12,7 @@ from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent
 from app.services import files as file_service
+from app.services.rules import load_project_rules
 
 logger = logging.getLogger(__name__)
 
@@ -47,38 +48,54 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
     _emit(db, task, "status", {"status": "planning", "surface": task.surface.value})
 
     tree = file_service.list_tree(task.project_id)
-    tree_preview = "\n".join(e["path"] for e in tree[:80])
+    tree_preview = "\n".join(e["path"] for e in tree[:120])
     ide_context = task.context or {}
     selection = ide_context.get("selection")
     open_files = ide_context.get("open_files") or []
+    mentions = ide_context.get("mentions") or []
+    mode = ide_context.get("mode") or "agent"
+    rules = load_project_rules(task.project_id)
 
     system = (
-        "You are the Kernel shared coding agent. You perform real coding operations.\n"
-        "Available tools (emit EXACTLY this fenced JSON when you need a tool):\n"
+        "You are the Kernel shared coding agent used by Kernel Agent and Kernel IDE.\n"
+        "Prefer edit_file for surgical changes; use write_file for new files.\n"
+        "Use glob/search_code before large edits. Use run_terminal for tests.\n"
+        "Emit tool calls EXACTLY as:\n"
         "```tool\n{\"name\":\"read_file\",\"args\":{\"path\":\"src/main.py\"}}\n```\n"
         f"Tools: {json.dumps(tool_specs())}\n"
-        "After tools run you will receive results. Do not claim a file was modified, tests passed, "
-        "or commands ran unless a tool result confirms success.\n"
-        "When finished, respond with a clear summary of completed and incomplete work."
+        "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
+        "When finished, summarize completed ops, remaining work, and list changed files."
     )
+    if rules:
+        system += f"\n\nProject rules:\n{rules[:8000]}"
+
     user = (
         f"Surface: {task.surface.value}\n"
+        f"Mode: {mode}\n"
         f"Goal: {task.goal}\n"
         f"Open files: {open_files}\n"
+        f"@mentions: {mentions}\n"
         f"Selection:\n{selection or '(none)'}\n"
         f"Project files:\n{tree_preview}\n"
     )
 
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    plan_steps = [{"step": 1, "action": "inspect"}, {"step": 2, "action": "edit_or_test"}, {"step": 3, "action": "verify"}]
-    task.plan = {"steps": plan_steps}
+    task.plan = {
+        "steps": [
+            {"step": 1, "action": "inspect"},
+            {"step": 2, "action": "edit"},
+            {"step": 3, "action": "verify"},
+        ],
+        "mode": mode,
+    }
     task.status = AgentTaskStatus.running
     db.commit()
     _emit(db, task, "plan", task.plan)
 
     completed_ops: list[dict[str, Any]] = []
+    file_changes: list[dict[str, Any]] = []
     incomplete: list[str] = []
-    max_iters = 8
+    max_iters = 10
 
     try:
         for iteration in range(max_iters):
@@ -102,7 +119,7 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                     tokens_in=result.tokens_in,
                     tokens_out=result.tokens_out,
                     cost_micros=(result.tokens_in + result.tokens_out) * 2,
-                    meta={"task_id": str(task.id), "surface": task.surface.value},
+                    meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
                 )
             )
             db.commit()
@@ -114,7 +131,9 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                 task.result = {
                     "summary": result.text,
                     "operations": completed_ops,
+                    "file_changes": file_changes,
                     "incomplete": incomplete,
+                    "checkpoint_task_id": str(task.id),
                     "verified_claims_only": True,
                 }
                 db.commit()
@@ -127,20 +146,33 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                 args = call.get("args") or {}
                 _emit(db, task, "tool_call", {"name": name, "args": args})
                 if name == "run_terminal":
-                    # Dangerous / non-allowlisted commands pause for approval unless pre-approved
                     from app.services.sandbox import needs_approval
 
                     cmd = str(args.get("command") or "")
                     if needs_approval(cmd) and not approve_dangerous and not args.get("approved"):
                         task.status = AgentTaskStatus.awaiting_approval
-                        task.result = {"pending_command": cmd, "operations": completed_ops}
+                        task.result = {
+                            "pending_command": cmd,
+                            "operations": completed_ops,
+                            "file_changes": file_changes,
+                        }
                         db.commit()
                         _emit(db, task, "awaiting_approval", {"command": cmd})
                         return task
 
-                out = execute_tool(task.project_id, name, args, approve_dangerous=approve_dangerous)
+                out = execute_tool(
+                    task.project_id,
+                    name,
+                    args,
+                    approve_dangerous=approve_dangerous,
+                    task_id=task.id,
+                )
                 _emit(db, task, "tool_result", {"name": name, "result": out})
                 completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": out})
+                if out.get("diff") and out.get("path"):
+                    change = {"path": out["path"], "diff": out["diff"], "tool": name, "ok": bool(out.get("ok"))}
+                    file_changes.append(change)
+                    _emit(db, task, "file_change", change)
                 if not out.get("ok"):
                     incomplete.append(f"{name} failed: {out.get('reason') or out.get('error') or out.get('stderr')}")
                 tool_feedback.append({"name": name, "result": out})
@@ -150,13 +182,18 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                 {
                     "role": "user",
                     "content": "Tool results (JSON). Continue or finish with a summary.\n"
-                    + json.dumps(tool_feedback)[:12000],
+                    + json.dumps(tool_feedback)[:14000],
                 }
             )
 
         task.status = AgentTaskStatus.failed
         task.error = "Max iterations reached before completion"
-        task.result = {"operations": completed_ops, "incomplete": incomplete + [task.error]}
+        task.result = {
+            "operations": completed_ops,
+            "file_changes": file_changes,
+            "incomplete": incomplete + [task.error],
+            "checkpoint_task_id": str(task.id),
+        }
         db.commit()
         _emit(db, task, "failed", {"error": task.error})
         return task

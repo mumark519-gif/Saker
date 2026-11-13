@@ -41,6 +41,17 @@ def ensure_seed_files(project_id: uuid.UUID, name: str) -> None:
     if not main_py.exists():
         main_py.parent.mkdir(parents=True, exist_ok=True)
         main_py.write_text('def main() -> None:\n    print("hello from Kernel AI")\n\n\nif __name__ == "__main__":\n    main()\n', encoding="utf-8")
+    rules = root / ".kernel" / "rules.md"
+    if not rules.exists():
+        rules.parent.mkdir(parents=True, exist_ok=True)
+        rules.write_text(
+            "# Kernel project rules\n\n"
+            "- Prefer small, verified edits.\n"
+            "- Do not invent APIs or dependencies.\n"
+            "- Run tests when available before claiming success.\n"
+            "- Keep secrets out of source files.\n",
+            encoding="utf-8",
+        )
 
 
 def list_tree(project_id: uuid.UUID) -> list[dict]:

@@ -98,6 +98,18 @@ class ChatRequest(BaseModel):
     surface: AgentSurface = AgentSurface.ide
     selection: str | None = None
     open_files: list[str] = Field(default_factory=list)
+    mentions: list[str] = Field(default_factory=list)
+
+
+class InlineEditRequest(BaseModel):
+    project_id: uuid.UUID
+    path: str
+    instruction: str = Field(min_length=1)
+    selection: str | None = None
+    start_line: int | None = None
+    end_line: int | None = None
+    model_id: str = "openai:gpt-4o-mini"
+    apply: bool = False
 
 
 class AgentTaskCreate(BaseModel):

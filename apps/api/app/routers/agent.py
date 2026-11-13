@@ -12,6 +12,7 @@ from app.db import get_db
 from app.deps import get_current_user, owned_project
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, User
 from app.schemas import AgentEventOut, AgentTaskCreate, AgentTaskOut, ApprovalRequest
+from app.services.checkpoints import list_checkpoints, restore_checkpoint
 from app.services.entitlements import limits_for
 from app.services.sandbox import sandbox_status
 
@@ -139,3 +140,25 @@ async def approve_task(
         await run_agent_task(db, task.id, approve_dangerous=True)
     db.refresh(task)
     return task
+
+
+@router.get("/projects/{project_id}/checkpoints")
+def checkpoints(
+    project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    owned_project(db, user, project_id)
+    return {"checkpoints": list_checkpoints(project_id)}
+
+
+@router.post("/projects/{project_id}/checkpoints/{task_id}/restore")
+def restore(
+    project_id: uuid.UUID,
+    task_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    owned_project(db, user, project_id)
+    try:
+        return restore_checkpoint(project_id, task_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
