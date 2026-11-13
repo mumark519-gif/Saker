@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     sandbox_image: str = "kernel-sandbox:local"
     sandbox_timeout_seconds: int = 60
 
+    artifacts_root: str = "data/artifacts"
+    worker_lease_seconds: int = 60
+    worker_heartbeat_seconds: int = 15
+    worker_max_attempts: int = 3
+    cloud_execution_enabled: bool = True
+
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     google_api_key: str = ""

@@ -221,12 +221,25 @@ export default function IdeWorkspace() {
           surface: "ide",
           context: { open_files: tabs.map((t) => t.path), selection, active_file: activePath, mode: agentMode, environment, mentions },
         });
-        setAgentLog((l) => l + `status=${task.status}\n` + JSON.stringify(task.result || {}, null, 2).slice(0, 2500) + "\n");
-        collectChanges(task);
-        if (task.status === "awaiting_approval") {
-          const pending = String((task.result as { pending_command?: string })?.pending_command || "");
-          if (pending) setPendingApproveCmd(pending);
-          setBottomTab("terminal");
+        setAgentLog((l) => l + `queued cloud task ${task.id} (status=${task.status}). Continues if you close this tab.\n`);
+        // Poll persisted state — execution is worker-owned, not request-owned.
+        for (let i = 0; i < 45; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const latest = await api.agentTask(task.id);
+          const ev = await api.agentEvents(task.id);
+          const last = ev[ev.length - 1];
+          if (last) setAgentLog((l) => l + `[${latest.status}] ${last.kind}\n`);
+          collectChanges(latest);
+          if (latest.status === "awaiting_approval") {
+            const pending = String((latest.result as { pending_command?: string })?.pending_command || "");
+            if (pending) setPendingApproveCmd(pending);
+            setBottomTab("terminal");
+            break;
+          }
+          if (["completed", "failed", "cancelled", "paused"].includes(latest.status)) {
+            setAgentLog((l) => l + JSON.stringify(latest.result || { error: latest.error }, null, 2).slice(0, 2500) + "\n");
+            break;
+          }
         }
         await loadTree();
         await refreshCheckpoints();
@@ -583,7 +596,7 @@ export default function IdeWorkspace() {
               </div>
               {mentions.length > 0 && <div className="muted">Mentions: {mentions.join(", ")}</div>}
               <textarea placeholder="Ask, plan, or instruct… Use @path/to/file for context" value={prompt} onChange={(e) => setPrompt(e.target.value)} required />
-              <button className="primary" disabled={busy} type="submit">{busy ? "Running…" : `Run ${agentMode}`}</button>
+              <button className="primary" disabled={busy} type="submit">{busy ? "Cloud task…" : `Queue ${agentMode}`}</button>
             </form>
           </aside>
         </>

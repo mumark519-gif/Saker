@@ -31,9 +31,13 @@ npm run dev
 ```
 
 ```powershell
+# Required for cloud-autonomous tasks (browser-independent)
 $env:PYTHONPATH="apps/api"
+$env:DATABASE_URL="postgresql+psycopg://kernel:kernel@127.0.0.1:5432/kernel"
 python apps/worker/worker.py
 ```
+
+Agent/IDE tasks are **queued in Postgres** and executed by the worker. Closing the browser does not stop a claimed task.
 
 ## Docs
 

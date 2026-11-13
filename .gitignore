@@ -18,6 +18,8 @@ data/workspaces/*
 !data/workspaces/.gitkeep
 data/workspaces-test/
 data/test_kernel.db
+data/kernel_dev.db
+data/artifacts/
 .env
 .idea/
 .vscode/

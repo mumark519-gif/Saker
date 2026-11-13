@@ -27,7 +27,18 @@ flowchart TB
   API --> GitHub[GitHub_API]
   API --> Billing[Billing_Interface]
   Worker[AgentWorker] --> Engine
+  Worker --> Queue[(PostgresTaskLeases)]
+  API --> Queue
 ```
+
+## Cloud autonomous execution
+
+- `POST /api/agent/tasks` **enqueues only** (returns `queued`). It does not await the agent loop.
+- `apps/worker/worker.py` claims tasks with **leases + heartbeats**, runs the shared engine, and recovers abandoned leases.
+- Pause / resume / cancel are persisted; UI polls task + events so reconnecting devices restore state.
+- Artifacts land under `data/artifacts/{task_id}` (local object-store stand-in).
+- Sandbox remains Docker fail-closed; Railway app hosting alone is not a secure sandbox.
+
 
 ## Two surfaces, one engine
 

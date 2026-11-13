@@ -67,6 +67,13 @@ export type AgentTask = {
   tokens_in: number;
   tokens_out: number;
   cost_micros: number;
+  cloud?: boolean;
+  attempt?: number;
+  worker_id?: string | null;
+  pause_requested?: boolean;
+  cancel_requested?: boolean;
+  started_at?: string | null;
+  finished_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -139,17 +146,31 @@ export const api = {
       method: "POST",
       body: "{}",
     }),
-  agentTasks: (projectId?: string, surface?: string) => {
+  agentTasks: (projectId?: string, surface?: string, status?: string) => {
     const qs = new URLSearchParams();
     if (projectId) qs.set("project_id", projectId);
     if (surface) qs.set("surface", surface);
+    if (status) qs.set("status", status);
     const q = qs.toString();
     return request<AgentTask[]>(`/api/agent/tasks${q ? `?${q}` : ""}`);
   },
+  agentTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}`),
   agentEvents: (taskId: string) => request<{ id: string; kind: string; payload: Record<string, unknown>; created_at: string }[]>(`/api/agent/tasks/${taskId}/events`),
   cancelTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}/cancel`, { method: "POST", body: "{}" }),
+  pauseTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}/pause`, { method: "POST", body: "{}" }),
+  resumeTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}/resume`, { method: "POST", body: "{}" }),
   approveTask: (taskId: string, approved: boolean, note = "") =>
     request<AgentTask>(`/api/agent/tasks/${taskId}/approve`, { method: "POST", body: JSON.stringify({ approved, note }) }),
+  cloudStatus: () => request<{
+    cloud_execution: boolean;
+    browser_independent: boolean;
+    active_tasks: number;
+    running_tasks: number;
+    concurrent_limit: number;
+    max_execution_seconds: number;
+    note: string;
+  }>("/api/agent/cloud"),
+  taskArtifacts: (taskId: string) => request<{ task_id: string; files: string[]; path: string }>(`/api/agent/tasks/${taskId}/artifacts`),
   sandbox: () => request<Record<string, unknown>>("/api/agent/sandbox"),
   usage: () => request<Record<string, unknown>>("/api/billing/usage"),
   subscription: () => request<Record<string, unknown>>("/api/billing/subscription"),

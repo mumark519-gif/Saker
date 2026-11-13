@@ -134,6 +134,13 @@ class AgentTaskOut(BaseModel):
     tokens_in: int
     tokens_out: int
     cost_micros: int
+    cloud: bool = True
+    attempt: int = 0
+    worker_id: str | None = None
+    pause_requested: bool = False
+    cancel_requested: bool = False
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

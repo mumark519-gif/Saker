@@ -1,0 +1,42 @@
+---
+description: Kernel AI master engineering constraints — dual surfaces, shared agent, cloud execution, security, honesty
+alwaysApply: true
+---
+
+# Kernel AI engineering rule
+
+## Product identity
+- Build **Kernel AI** only: professional AI coding platform.
+- Two separate experiences, one platform: **Kernel Agent** (`/agent`) and **Kernel IDE** (`/ide/:projectId`).
+- Do not merge Agent and IDE into one UI. Do not build unrelated products.
+
+## Shared agent engine (mandatory)
+- One shared runtime powers Agent and IDE (`apps/api/app/agent/`).
+- Shared: models, tools, sandbox, permissions, task state, events, usage, project context.
+- Do not create a weaker/second chatbot for the IDE sidebar.
+- Never fabricate tool/test/deploy success. Only report verified results.
+
+## Cloud autonomous execution (mandatory)
+- Long-running Agent/IDE tasks must run on **background workers**, not the browser request.
+- Persist tasks in PostgreSQL; use leases/heartbeats/recovery; support pause/resume/cancel.
+- Tasks must continue if the browser closes or the user machine powers off.
+- Isolated execution only (Docker sandbox). Fail closed — never silent host execution.
+- Enforce plan entitlements: concurrent tasks, daily tasks, execution time, tokens.
+
+## Architecture discipline
+- Prefer existing FastAPI + React/Vite/Monaco + Postgres + worker layout.
+- No parallel rewrites or duplicate implementations of the same feature.
+- Secrets stay server-side (env / encrypted DB). Never send provider/GitHub tokens to the client or model prompts.
+- Auth: hashed passwords, httpOnly sessions, CSRF on mutating routes, server-side entitlement checks.
+
+## Honesty and completeness
+- Status labels only: COMPLETE AND VERIFIED | IMPLEMENTED BUT NOT VERIFIED | PARTIALLY IMPLEMENTED | BLOCKED BY EXTERNAL DEPENDENCY | NOT IMPLEMENTED.
+- Never ship mock production payments, fake repos, or fake sandbox success.
+- Distinguish Monaco syntax highlighting from real LSP/IntelliSense; do not advertise unsupported debugger/marketplace/PTY features.
+
+## Session workflow
+1. Read relevant code before changing it.
+2. Implement real behavior; docs follow the code.
+3. Run relevant tests after substantive changes.
+4. Update `docs/IMPLEMENTATION_STATUS.md` / `docs/KNOWN_ISSUES.md` when status changes.
+5. Commit verified milestones when asked; never commit secrets.

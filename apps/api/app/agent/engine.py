@@ -4,19 +4,26 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback
-from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent
+from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent, User
 from app.services import files as file_service
+from app.services.artifacts import write_task_summary
+from app.services.entitlements import limits_for
+from app.services.queue import execution_timed_out, release_lease
 from app.services.rules import load_project_rules
 
 logger = logging.getLogger(__name__)
 
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
+
+HeartbeatFn = Callable[[], bool]
 
 
 def _emit(db: Session, task: AgentTask, kind: str, payload: dict[str, Any]) -> None:
@@ -34,18 +41,40 @@ def _parse_tool_calls(text: str) -> list[dict[str, Any]]:
     return calls
 
 
-async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: bool = False) -> AgentTask:
+def _finish(db: Session, task: AgentTask) -> None:
+    task.finished_at = datetime.now(timezone.utc)
+    release_lease(db, task)
+
+
+async def run_agent_task(
+    db: Session,
+    task_id: uuid.UUID,
+    *,
+    approve_dangerous: bool = False,
+    heartbeat: HeartbeatFn | None = None,
+) -> AgentTask:
     task = db.get(AgentTask, task_id)
     if not task:
         raise ValueError("task not found")
     if task.cancel_requested:
         task.status = AgentTaskStatus.cancelled
-        db.commit()
+        _finish(db, task)
+        _emit(db, task, "status", {"status": "cancelled"})
+        return task
+    if task.pause_requested:
+        task.status = AgentTaskStatus.paused
+        _finish(db, task)
+        _emit(db, task, "paused", {})
         return task
 
+    user = db.get(User, task.user_id)
+    exec_limit = limits_for(user)["max_execution_seconds"] if user else 600
+
     task.status = AgentTaskStatus.planning
+    if not task.started_at:
+        task.started_at = datetime.now(timezone.utc)
     db.commit()
-    _emit(db, task, "status", {"status": "planning", "surface": task.surface.value})
+    _emit(db, task, "status", {"status": "planning", "surface": task.surface.value, "cloud": bool(task.cloud)})
 
     tree = file_service.list_tree(task.project_id)
     tree_preview = "\n".join(e["path"] for e in tree[:120])
@@ -69,7 +98,7 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
     if rules:
         system += f"\n\nProject rules:\n{rules[:8000]}"
 
-    user = (
+    user_msg = (
         f"Surface: {task.surface.value}\n"
         f"Mode: {mode}\n"
         f"Goal: {task.goal}\n"
@@ -79,7 +108,7 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
         f"Project files:\n{tree_preview}\n"
     )
 
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user_msg}]
     task.plan = {
         "steps": [
             {"step": 1, "action": "inspect"},
@@ -87,6 +116,7 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
             {"step": 3, "action": "verify"},
         ],
         "mode": mode,
+        "cloud": True,
     }
     task.status = AgentTaskStatus.running
     db.commit()
@@ -100,10 +130,29 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
     try:
         for iteration in range(max_iters):
             db.refresh(task)
+            if heartbeat and not heartbeat():
+                _emit(db, task, "lease_lost", {"iteration": iteration})
+                return task
             if task.cancel_requested:
                 task.status = AgentTaskStatus.cancelled
-                db.commit()
+                _finish(db, task)
                 _emit(db, task, "status", {"status": "cancelled"})
+                return task
+            if task.pause_requested:
+                task.status = AgentTaskStatus.paused
+                _finish(db, task)
+                _emit(db, task, "paused", {"iteration": iteration})
+                return task
+            if execution_timed_out(task, exec_limit):
+                task.status = AgentTaskStatus.failed
+                task.error = f"Execution time limit exceeded ({exec_limit}s)"
+                task.result = {
+                    "operations": completed_ops,
+                    "file_changes": file_changes,
+                    "incomplete": incomplete + [task.error],
+                }
+                _finish(db, task)
+                _emit(db, task, "failed", {"error": task.error, "timeout": True})
                 return task
 
             _emit(db, task, "model_request", {"iteration": iteration, "model_id": task.model_id})
@@ -123,7 +172,12 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                 )
             )
             db.commit()
-            _emit(db, task, "model_response", {"iteration": iteration, "text": result.text[:4000], "model": result.model_id})
+            _emit(
+                db,
+                task,
+                "model_response",
+                {"iteration": iteration, "text": result.text[:4000], "model": result.model_id},
+            )
 
             calls = _parse_tool_calls(result.text)
             if not calls:
@@ -135,8 +189,10 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                     "incomplete": incomplete,
                     "checkpoint_task_id": str(task.id),
                     "verified_claims_only": True,
+                    "cloud": True,
                 }
-                db.commit()
+                write_task_summary(task.id, {"status": "completed", "result": task.result})
+                _finish(db, task)
                 _emit(db, task, "completed", task.result)
                 return task
 
@@ -156,7 +212,7 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                             "operations": completed_ops,
                             "file_changes": file_changes,
                         }
-                        db.commit()
+                        release_lease(db, task)
                         _emit(db, task, "awaiting_approval", {"command": cmd})
                         return task
 
@@ -174,7 +230,9 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
                     file_changes.append(change)
                     _emit(db, task, "file_change", change)
                 if not out.get("ok"):
-                    incomplete.append(f"{name} failed: {out.get('reason') or out.get('error') or out.get('stderr')}")
+                    incomplete.append(
+                        f"{name} failed: {out.get('reason') or out.get('error') or out.get('stderr')}"
+                    )
                 tool_feedback.append({"name": name, "result": out})
 
             messages.append({"role": "assistant", "content": result.text})
@@ -193,20 +251,24 @@ async def run_agent_task(db: Session, task_id: uuid.UUID, *, approve_dangerous: 
             "file_changes": file_changes,
             "incomplete": incomplete + [task.error],
             "checkpoint_task_id": str(task.id),
+            "cloud": True,
         }
-        db.commit()
+        write_task_summary(task.id, {"status": "failed", "error": task.error, "result": task.result})
+        _finish(db, task)
         _emit(db, task, "failed", {"error": task.error})
         return task
     except ProviderError as exc:
         task.status = AgentTaskStatus.failed
         task.error = str(exc)
-        db.commit()
+        write_task_summary(task.id, {"status": "failed", "error": task.error, "provider": True})
+        _finish(db, task)
         _emit(db, task, "failed", {"error": task.error, "provider": True})
         return task
     except Exception as exc:  # noqa: BLE001
         logger.exception("agent task crashed")
         task.status = AgentTaskStatus.failed
         task.error = f"Agent internal error: {exc}"
-        db.commit()
+        write_task_summary(task.id, {"status": "failed", "error": task.error})
+        _finish(db, task)
         _emit(db, task, "failed", {"error": task.error})
         return task

@@ -1,19 +1,25 @@
 from __future__ import annotations
 
-import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.agent.engine import run_agent_task
 from app.db import get_db
 from app.deps import get_current_user, owned_project
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, User
 from app.schemas import AgentEventOut, AgentTaskCreate, AgentTaskOut, ApprovalRequest
+from app.services.artifacts import task_artifact_dir
 from app.services.checkpoints import list_checkpoints, restore_checkpoint
 from app.services.entitlements import limits_for
+from app.services.queue import (
+    ACTIVE_STATUSES,
+    assert_can_enqueue,
+    enqueue_task,
+    request_pause,
+    resume_task,
+)
 from app.services.sandbox import sandbox_status
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
@@ -24,12 +30,43 @@ def get_sandbox() -> dict:
     return sandbox_status()
 
 
+@router.get("/cloud")
+def cloud_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    limits = limits_for(user)
+    active = (
+        db.query(AgentTask)
+        .filter(AgentTask.user_id == user.id, AgentTask.status.in_(tuple(ACTIVE_STATUSES)))
+        .count()
+    )
+    running = (
+        db.query(AgentTask)
+        .filter(
+            AgentTask.user_id == user.id,
+            AgentTask.status.in_(
+                (AgentTaskStatus.planning, AgentTaskStatus.running, AgentTaskStatus.awaiting_approval)
+            ),
+        )
+        .count()
+    )
+    return {
+        "cloud_execution": True,
+        "browser_independent": True,
+        "active_tasks": active,
+        "running_tasks": running,
+        "concurrent_limit": limits["concurrent_tasks"],
+        "max_execution_seconds": limits["max_execution_seconds"],
+        "queue": "postgres_leases",
+        "note": "Tasks persist in DB and are processed by background workers. Closing the browser does not stop them.",
+    }
+
+
 @router.post("/tasks", response_model=AgentTaskOut)
-async def create_task(
+def create_task(
     body: AgentTaskCreate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> AgentTask:
+    """Enqueue a cloud task. Does not wait for completion (browser-independent)."""
     owned_project(db, user, body.project_id)
     since = datetime.now(timezone.utc) - timedelta(days=1)
     day_count = (
@@ -39,6 +76,14 @@ async def create_task(
     )
     if day_count >= limits_for(user)["agent_tasks_day"]:
         raise HTTPException(status_code=403, detail="Daily agent task limit reached for plan")
+    try:
+        assert_can_enqueue(db, user)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    context = dict(body.context or {})
+    if body.approve_dangerous:
+        context["approve_dangerous"] = True
 
     task = AgentTask(
         user_id=user.id,
@@ -46,15 +91,14 @@ async def create_task(
         surface=body.surface,
         goal=body.goal,
         model_id=body.model_id,
-        context=body.context or {},
+        context=context,
         status=AgentTaskStatus.queued,
+        cloud=True,
     )
     db.add(task)
     db.commit()
     db.refresh(task)
-
-    # Run inline for simplicity; worker can also pick queued tasks.
-    await run_agent_task(db, task.id, approve_dangerous=body.approve_dangerous)
+    enqueue_task(db, task)
     db.refresh(task)
     return task
 
@@ -63,6 +107,7 @@ async def create_task(
 def list_tasks(
     project_id: uuid.UUID | None = None,
     surface: str | None = None,
+    status: str | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[AgentTask]:
@@ -72,6 +117,8 @@ def list_tasks(
         q = q.filter(AgentTask.project_id == project_id)
     if surface:
         q = q.filter(AgentTask.surface == surface)
+    if status:
+        q = q.filter(AgentTask.status == status)
     return q.order_by(AgentTask.created_at.desc()).limit(100).all()
 
 
@@ -98,6 +145,18 @@ def task_events(
     )
 
 
+@router.get("/tasks/{task_id}/artifacts")
+def task_artifacts(
+    task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    task = db.get(AgentTask, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    root = task_artifact_dir(task_id)
+    files = [p.name for p in root.iterdir() if p.is_file()] if root.exists() else []
+    return {"task_id": str(task_id), "files": files, "path": str(root)}
+
+
 @router.post("/tasks/{task_id}/cancel", response_model=AgentTaskOut)
 def cancel_task(
     task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
@@ -106,15 +165,52 @@ def cancel_task(
     if not task or task.user_id != user.id:
         raise HTTPException(status_code=404, detail="Task not found")
     task.cancel_requested = True
-    if task.status in {AgentTaskStatus.queued, AgentTaskStatus.awaiting_approval}:
+    if task.status in {
+        AgentTaskStatus.queued,
+        AgentTaskStatus.awaiting_approval,
+        AgentTaskStatus.paused,
+    }:
         task.status = AgentTaskStatus.cancelled
+        task.finished_at = datetime.now(timezone.utc)
+        task.worker_id = None
+        task.lease_owner = None
+        task.lease_expires_at = None
     db.commit()
     db.refresh(task)
     return task
 
 
+@router.post("/tasks/{task_id}/pause", response_model=AgentTaskOut)
+def pause_task(
+    task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> AgentTask:
+    task = db.get(AgentTask, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        return request_pause(db, task)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/tasks/{task_id}/resume", response_model=AgentTaskOut)
+def resume_task_endpoint(
+    task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> AgentTask:
+    task = db.get(AgentTask, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        assert_can_enqueue(db, user)
+        return resume_task(db, task)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/tasks/{task_id}/approve", response_model=AgentTaskOut)
-async def approve_task(
+def approve_task(
     task_id: uuid.UUID,
     body: ApprovalRequest,
     db: Session = Depends(get_db),
@@ -128,16 +224,19 @@ async def approve_task(
     if not body.approved:
         task.status = AgentTaskStatus.cancelled
         task.error = body.note or "User rejected dangerous command"
+        task.finished_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(task)
         return task
     pending = (task.result or {}).get("pending_command")
     if pending:
-        # Resume by appending an approved tool instruction into context and re-running.
-        task.context = {**(task.context or {}), "approved_command": pending, "approval_note": body.note}
-        task.status = AgentTaskStatus.queued
-        db.commit()
-        await run_agent_task(db, task.id, approve_dangerous=True)
+        task.context = {
+            **(task.context or {}),
+            "approved_command": pending,
+            "approval_note": body.note,
+            "approve_dangerous": True,
+        }
+        enqueue_task(db, task)
     db.refresh(task)
     return task
 

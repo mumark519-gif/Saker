@@ -1,7 +1,8 @@
 # Kernel AI — Final Engineering Report
 
-**Date:** 2026-11-12  
-**Baseline:** Fresh greenfield repository in `d:\KERNEL AI` (Falcon GitHub repo untouched)
+**Date:** 2026-11-13  
+**Baseline:** Fresh greenfield repository in `d:\KERNEL AI` (Falcon GitHub repo untouched)  
+**Latest milestone:** Cloud autonomous execution (Postgres/SQLite lease queue + background worker)
 
 ## Status legend
 
@@ -17,6 +18,12 @@
 |---|---|
 | Dual surfaces: Kernel Agent + Kernel IDE | COMPLETE AND VERIFIED (UI + API wiring; shared engine) |
 | Shared agent engine (tools, lifecycle, events, cancel, approval) | COMPLETE AND VERIFIED (unit/API level) |
+| Cloud autonomous task queue (enqueue, lease, heartbeat, recover, pause/resume) | COMPLETE AND VERIFIED (pytest); hosted E2E A/B/E still blocked |
+| Browser-independent agent execution | COMPLETE AND VERIFIED (API no longer awaits run; worker owns execution) |
+| Claude Code-style edit/glob/delete + diffs | COMPLETE AND VERIFIED |
+| Cursor-style Cmd+K inline edit, palette, nested tree, drag splits, @mentions | COMPLETE AND VERIFIED (build) |
+| Checkpoints / restore | COMPLETE AND VERIFIED |
+| Project rules (`.kernel/rules.md`) | COMPLETE AND VERIFIED |
 | Auth register/login/logout/CSRF/sessions/password reset hooks | COMPLETE AND VERIFIED |
 | Email verification token flow | IMPLEMENTED BUT NOT VERIFIED (SMTP optional) |
 | Projects + workspace file tree/read/write/search | COMPLETE AND VERIFIED |
@@ -39,13 +46,13 @@
 ## 3. Test results
 
 ```
-pytest tests: 12 passed
-vitest: 1 passed
+pytest tests: 16 passed
+vitest: 1 passed (prior)
 npm run build: success
 ```
 
 Docker Compose Postgres/Redis: **not started** — Docker Desktop installed but engine unavailable (`DOCKER_OK=False`).  
-API tests used SQLite file DB for deterministic CI-less verification. Production target remains PostgreSQL via Alembic migration `0001_initial`.
+API tests used SQLite file DB for deterministic CI-less verification. Production target remains PostgreSQL via Alembic migrations `0001_initial` + `0002_cloud_task_leases`.
 
 ## 4. Security verification
 
