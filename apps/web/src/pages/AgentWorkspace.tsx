@@ -116,7 +116,7 @@ export default function AgentWorkspace() {
           <select value={selectedProject} onChange={(e) => setSelectedProject(e.target.value)}>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          {selectedProject && <p style={{ marginTop: "0.75rem" }}><Link to={`/ide/${selectedProject}`}>Open same project in IDE →</Link></p>}
+          {selectedProject && <p style={{ marginTop: "0.75rem" }}><Link to={`/app/ide/${selectedProject}`}>Open same project in IDE →</Link></p>}
         </div>
         <h3>Task history</h3>
         {tasks.map((t) => (
@@ -186,7 +186,7 @@ export default function AgentWorkspace() {
                 <button className="primary" onClick={() => void api.resumeTask(active.id).then(() => refreshTasks(selectedProject))}>Resume</button>
               )}
               <button onClick={() => void api.cancelTask(active.id).then(() => refreshTasks(selectedProject))}>Cancel</button>
-              <Link to={`/ide/${selectedProject}`}><button>Review in IDE</button></Link>
+              <Link to={`/app/ide/${selectedProject}`}><button>Review in IDE</button></Link>
             </div>
           </div>
         )}

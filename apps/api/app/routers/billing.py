@@ -9,9 +9,27 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import BillingEvent, PlanTier, Subscription, UsageEvent, User
 from app.schemas import CheckoutRequest, UsageSummary
+from app.services.credits import list_transactions, sync_plan_grant, wallet_summary
 from app.services.entitlements import limits_for
+from app.services.plans import list_plans
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
+
+
+@router.get("/plans")
+def plans() -> dict:
+    """Public plan catalog — prices come from backend configuration only."""
+    return {"plans": list_plans(), "currency": "usd", "billing_configured": get_settings().billing_provider not in {"", "none"}}
+
+
+@router.get("/credits")
+def credits(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    return wallet_summary(db, user)
+
+
+@router.get("/credits/transactions")
+def credit_transactions(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    return {"transactions": list_transactions(db, user)}
 
 
 @router.get("/usage", response_model=UsageSummary)
@@ -118,5 +136,6 @@ def dev_set_plan(plan: PlanTier, db: Session = Depends(get_db), user: User = Dep
     else:
         db.add(Subscription(user_id=user.id, plan=plan, provider="none", status="active"))
     db.add(BillingEvent(user_id=user.id, kind="dev_plan_set", provider="none", meta={"plan": plan.value}))
+    sync_plan_grant(db, user)
     db.commit()
-    return {"plan": plan.value}
+    return {"plan": plan.value, "credits": wallet_summary(db, user)}

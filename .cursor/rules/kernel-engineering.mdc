@@ -6,9 +6,10 @@ alwaysApply: true
 # Kernel AI engineering rule
 
 ## Product identity
-- Build **Kernel AI** only: professional AI coding platform.
-- Two separate experiences, one platform: **Kernel Agent** (`/agent`) and **Kernel IDE** (`/ide/:projectId`).
+- Build **Kernel AI** only: professional AI coding platform (website + web app + desktop).
+- Separate experiences: public marketing site, authenticated `/app`, **Kernel Agent**, **Kernel IDE**, desktop shell.
 - Do not merge Agent and IDE into one UI. Do not build unrelated products.
+- Desktop reuses React UI; native I/O only through Tauri adapters with least privilege.
 
 ## Shared agent engine (mandatory)
 - One shared runtime powers Agent and IDE (`apps/api/app/agent/`).

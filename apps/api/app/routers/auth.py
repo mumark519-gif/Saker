@@ -67,6 +67,9 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Se
     audit(db, action="auth.register", user_id=user.id, ip=request.client.host if request.client else None)
     db.commit()
     db.refresh(user)
+    from app.services.credits import ensure_wallet
+
+    ensure_wallet(db, user)
     _set_session_cookie(response, raw)
     response.headers["X-CSRF-Token"] = csrf
     # Email delivery is optional; token returned only in non-production for local verify testing.
