@@ -11,15 +11,19 @@ from app.models import BillingEvent, PlanTier, Subscription, UsageEvent, User
 from app.schemas import CheckoutRequest, UsageSummary
 from app.services.credits import list_transactions, sync_plan_grant, wallet_summary
 from app.services.entitlements import limits_for
-from app.services.plans import list_plans
+from app.services.plans import list_plans, pricing_payload
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
 
 
 @router.get("/plans")
-def plans() -> dict:
+def plans(audience: str | None = None) -> dict:
     """Public plan catalog — prices come from backend configuration only."""
-    return {"plans": list_plans(), "currency": "usd", "billing_configured": get_settings().billing_provider not in {"", "none"}}
+    payload = pricing_payload()
+    if audience:
+        payload["plans"] = list_plans(audience)
+    payload["billing_configured"] = get_settings().billing_provider not in {"", "none"}
+    return payload
 
 
 @router.get("/credits")

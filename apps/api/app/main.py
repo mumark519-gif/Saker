@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.logging_setup import new_request_id, request_id_ctx, setup_logging
-from app.routers import agent, ai, auth, billing, files, github, health, projects
+from app.routers import agent, ai, auth, billing, files, github, health, marketplace, projects
 
 settings = get_settings()
 setup_logging(settings.log_level)
@@ -60,3 +60,4 @@ app.include_router(ai.router)
 app.include_router(agent.router)
 app.include_router(billing.router)
 app.include_router(github.router)
+app.include_router(marketplace.router)

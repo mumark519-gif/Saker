@@ -174,7 +174,33 @@ export const api = {
   sandbox: () => request<Record<string, unknown>>("/api/agent/sandbox"),
   usage: () => request<Record<string, unknown>>("/api/billing/usage"),
   subscription: () => request<Record<string, unknown>>("/api/billing/subscription"),
-  plans: () => request<{ plans: Record<string, unknown>[]; currency: string; billing_configured: boolean }>("/api/billing/plans"),
+  plans: () => request<{
+    plans: Record<string, unknown>[];
+    individuals?: Record<string, unknown>[];
+    business?: Record<string, unknown>[];
+    matrix?: Record<string, unknown>[];
+    faq?: { q: string; a: string }[];
+    notes?: string[];
+    currency: string;
+    billing_configured: boolean;
+  }>("/api/billing/plans"),
+  marketplaceCatalog: (kind?: string) => {
+    const qs = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+    return request<{ items: Record<string, unknown>[] }>(`/api/marketplace/catalog${qs}`);
+  },
+  marketplaceInstalled: () => request<{ installed: string[] }>("/api/marketplace/installed"),
+  marketplaceInstall: (plugin_id: string) =>
+    request<Record<string, unknown>>("/api/marketplace/install", { method: "POST", body: JSON.stringify({ plugin_id }) }),
+  marketplaceUninstall: (plugin_id: string) =>
+    request<Record<string, unknown>>("/api/marketplace/uninstall", { method: "POST", body: JSON.stringify({ plugin_id }) }),
+  bundledSkills: () => request<{ skills: Record<string, unknown>[] }>("/api/marketplace/skills"),
+  projectSkills: (projectId: string) =>
+    request<{ skills: Record<string, unknown>[] }>(`/api/marketplace/projects/${projectId}/skills`),
+  createProjectSkill: (projectId: string, name: string, content: string) =>
+    request<Record<string, unknown>>(`/api/marketplace/projects/${projectId}/skills`, {
+      method: "POST",
+      body: JSON.stringify({ name, content }),
+    }),
   credits: () => request<{ balance: number; monthly_grant: number; plan: string; period_end?: string | null }>("/api/billing/credits"),
   creditTransactions: () => request<{ transactions: Record<string, unknown>[] }>("/api/billing/credits/transactions"),
   checkout: (plan: string) => request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan }) }),

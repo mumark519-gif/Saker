@@ -25,7 +25,7 @@ const items = [
   { to: "/app/history", label: "History", icon: History },
   { to: "/app/usage", label: "Usage", icon: Gauge },
   { to: "/app/billing", label: "Billing", icon: CreditCard },
-  { to: "/app/settings", label: "Settings", icon: Settings },
+  { to: "/app/settings/general", label: "Settings", icon: Settings },
 ];
 
 export default function AppShell() {

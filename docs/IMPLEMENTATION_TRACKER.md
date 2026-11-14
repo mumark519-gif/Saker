@@ -1,25 +1,23 @@
 # Implementation Tracker
 
-Updated: 2026-11-14
+Updated: 2026-11-14 (enterprise UX pass)
 
 | Workstream | Status |
 |---|---|
 | Dual Agent + IDE + shared engine | PASS |
 | Cloud lease worker | PASS |
-| Design tokens + app/marketing shells | PASS (build verified) |
-| Public marketing routes (product/pricing/download/legal/…) | PASS (pages + SEO stubs) |
-| `/app` authenticated shell (dashboard/chat/models/usage/billing) | PASS (build + API wiring) |
-| Pricing from backend catalog | PASS (`GET /api/billing/plans`) |
-| Credit wallet + ledger + idempotent debit | PASS (pytest) |
-| Tauri 2 Windows scaffold + sandboxed FS commands | PARTIAL (source present; installer needs Rust/WebView2) |
-| macOS/Linux packages | NOT IMPLEMENTED |
-| Live payment capture | BLOCKED |
-| Live AI providers | BLOCKED (keys) |
-| Docker sandbox fleet | BLOCKED |
-| Vercel link / deploy | NOT LINKED — run `vercel link` |
-| Admin platform | NOT IMPLEMENTED |
-| Playwright E2E suite | NOT IMPLEMENTED |
-| Streaming chat UI | PARTIAL (non-stream chat API connected) |
+| Enterprise homepage + competitor surface narrative | PASS (original copy) |
+| Individual vs Business pricing + matrix + FAQ API | PASS |
+| Auth screens (signup audience + terms) | PASS |
+| Settings sidebar (models/plans/usage/skills/marketplace/MCP/…) | PASS |
+| Marketplace + skills APIs | PASS (first-party; not Open VSX) |
+| Credit wallet + ledger | PASS |
+| Tauri desktop scaffold | PARTIAL |
+| Full Cursor/Claude/Codex feature-for-feature parity | NOT CLAIMED |
+| Open VSX / signed marketplace proxy | NOT IMPLEMENTED |
+| Live payment / AI keys / Docker / SSO / SCIM | BLOCKED |
+| Windows installer artifact | BLOCKED (no rustc) |
+| Playwright E2E | NOT IMPLEMENTED |
 
 ## Verification executed this milestone
 
