@@ -61,3 +61,22 @@ def owned_project(db: Session, user: User, project_id: uuid.UUID):
     if not project or project.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
+
+
+def user_from_session_token(db: Session, raw_token: str | None) -> User | None:
+    """Resolve a user from the raw session cookie value (WebSocket / non-Depends paths)."""
+    if not raw_token:
+        return None
+    row = (
+        db.query(SessionToken)
+        .filter(SessionToken.token_hash == hash_token(raw_token), SessionToken.revoked.is_(False))
+        .first()
+    )
+    if not row:
+        return None
+    exp = row.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        return None
+    return db.get(User, row.user_id)

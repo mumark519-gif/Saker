@@ -99,6 +99,8 @@ class ChatRequest(BaseModel):
     selection: str | None = None
     open_files: list[str] = Field(default_factory=list)
     mentions: list[str] = Field(default_factory=list)
+    attachments: list[str] = Field(default_factory=list)
+    mode: str | None = None
 
 
 class InlineEditRequest(BaseModel):
@@ -179,7 +181,7 @@ class UsageSummary(BaseModel):
 
 
 class CheckoutRequest(BaseModel):
-    plan: Literal["pro", "max", "team", "enterprise"]
+    plan: Literal["pro", "max", "ultra", "team", "enterprise"]
 
 
 class PasswordResetRequest(BaseModel):

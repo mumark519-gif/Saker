@@ -52,6 +52,24 @@ def ensure_seed_files(project_id: uuid.UUID, name: str) -> None:
             "- Keep secrets out of source files.\n",
             encoding="utf-8",
         )
+    launch = root / ".kernel" / "launch.json"
+    if not launch.exists():
+        launch.parent.mkdir(parents=True, exist_ok=True)
+        launch.write_text(
+            '{\n'
+            '  "version": "0.2.0",\n'
+            '  "configurations": [\n'
+            '    {\n'
+            '      "name": "Python: main",\n'
+            '      "type": "python",\n'
+            '      "request": "launch",\n'
+            '      "program": "src/main.py",\n'
+            '      "args": []\n'
+            '    }\n'
+            '  ]\n'
+            '}\n',
+            encoding="utf-8",
+        )
 
 
 def list_tree(project_id: uuid.UUID) -> list[dict]:

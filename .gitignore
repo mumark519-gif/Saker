@@ -17,6 +17,11 @@ build/
 data/workspaces/*
 !data/workspaces/.gitkeep
 data/workspaces-test/
+data/workspaces-smoke/
+data/sandbox_fleet/
+data/extensions/installed.json
+data/marketplace_installs.json
+data/automation-stamps/
 data/test_kernel.db
 data/kernel_dev.db
 data/artifacts/

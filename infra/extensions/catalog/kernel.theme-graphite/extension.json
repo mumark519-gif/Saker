@@ -1,0 +1,23 @@
+{
+  "id": "kernel.theme-graphite",
+  "name": "Graphite Theme",
+  "version": "1.0.0",
+  "publisher": "kernel",
+  "description": "Official Kernel graphite theme variables for the IDE.",
+  "engines": { "kernel": ">=0.1.0" },
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "id": "graphite",
+        "label": "Graphite",
+        "cssVariables": {
+          "--bg": "#0e0e10",
+          "--bg-panel": "#161618",
+          "--text": "#e8e8ea",
+          "--accent": "#6ea8fe"
+        }
+      }
+    ]
+  }
+}

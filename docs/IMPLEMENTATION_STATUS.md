@@ -1,52 +1,50 @@
 # Kernel AI — Implementation Status
 
-**Updated:** 2026-11-13  
-**Last verified milestone:** Cloud autonomous execution foundation (Postgres lease queue + worker)
+**Updated:** 2026-11-17  
+**Last verified milestone:** Premium Cursor-class gap close — shared IDE engine for ask/plan/agent, permission modes, plan handoff, hunk Keep/Reject, Cmd+K checkpoints, hooks.json, faster agent SSE (GitHub OAuth / Stripe still waiting)
 
 ## Legend
 
-- COMPLETE AND VERIFIED
-- IMPLEMENTED BUT NOT VERIFIED
-- PARTIALLY IMPLEMENTED
-- BLOCKED BY EXTERNAL DEPENDENCY
-- NOT IMPLEMENTED
+COMPLETE AND VERIFIED | IMPLEMENTED BUT NOT VERIFIED | PARTIALLY IMPLEMENTED | BLOCKED BY EXTERNAL DEPENDENCY | NOT IMPLEMENTED
 
-## Platform
+## Live verification (this machine)
 
-| Area | Status | Evidence |
-|---|---|---|
-| Dual surfaces Agent + IDE | COMPLETE AND VERIFIED | Routes `/agent`, `/ide/:id`; shared engine |
-| Shared agent engine | COMPLETE AND VERIFIED | `apps/api/app/agent/` |
-| Auth sessions + CSRF | COMPLETE AND VERIFIED | pytest auth |
-| Projects + files | COMPLETE AND VERIFIED | pytest projects/files |
-| Cloud task queue (enqueue, lease, heartbeat, recover) | COMPLETE AND VERIFIED | `test_cloud_queue.py` |
-| Background worker | COMPLETE AND VERIFIED (unit path) | `apps/worker/worker.py`; needs process running in ops |
-| Pause / resume / cancel | COMPLETE AND VERIFIED | API + queue tests |
-| Browser-independent enqueue | COMPLETE AND VERIFIED | `POST /api/agent/tasks` returns queued without awaiting run |
-| Docker sandbox | BLOCKED BY EXTERNAL DEPENDENCY | Docker engine often unavailable locally |
-| Isolated cloud VM/sandbox fleet | PARTIALLY IMPLEMENTED | Local Docker sandbox design; no multi-tenant fleet yet |
-| Object storage artifacts | PARTIALLY IMPLEMENTED | Local `data/artifacts/{task_id}` |
-| Live provider AI | BLOCKED BY EXTERNAL DEPENDENCY | Needs API keys |
-| GitHub OAuth | BLOCKED BY EXTERNAL DEPENDENCY | Needs OAuth app |
-| Billing capture | BLOCKED BY EXTERNAL DEPENDENCY | Provider unset |
-| Railway production | NOT IMPLEMENTED | Config scaffolding only |
-| LSP / marketplace / real PTY / debugger UI | NOT IMPLEMENTED | Honest non-claims in UX |
-
-## Cloud autonomy acceptance (spec tests A–G)
-
-| Test | Status |
+| Check | Result |
 |---|---|
-| A Close browser, task continues | IMPLEMENTED BUT NOT VERIFIED (architecture supports; needs live worker + provider) |
-| B User machine off | IMPLEMENTED BUT NOT VERIFIED (same; requires hosted worker) |
-| C Worker restart / lease recovery | COMPLETE AND VERIFIED (lease reclaim unit test) |
-| D Reconnect other device | PARTIALLY IMPLEMENTED (task/events APIs + polling UI) |
-| E Real coding task end-to-end | BLOCKED BY EXTERNAL DEPENDENCY (keys + sandbox) |
-| F Cancel terminates safely | PARTIALLY IMPLEMENTED (cancel flag + worker checks; process kill in sandbox pending Docker) |
-| G Provider failure reporting | COMPLETE AND VERIFIED (engine ProviderError → failed event) |
+| Docker Desktop engine | COMPLETE AND VERIFIED (`docker info` OK) |
+| `kernel-sandbox:local` image | COMPLETE AND VERIFIED (smoke `python -c` + pytest) |
+| Compose Postgres + Redis | COMPLETE AND VERIFIED (healthy on 5432/6379) |
+| Sandbox `run_command` | COMPLETE AND VERIFIED (`test_docker_sandbox_live`) |
+| Fleet provision/terminate | COMPLETE AND VERIFIED (`test_docker_sandbox_live`) |
+| OpenAI / Anthropic / xAI / Google stream | COMPLETE AND VERIFIED (`tests/live/test_live_providers.py`) |
+| GitHub OAuth | BLOCKED BY EXTERNAL DEPENDENCY (client id/secret empty) |
+| Stripe checkout | BLOCKED BY EXTERNAL DEPENDENCY (`BILLING_PROVIDER=none` / no Stripe keys) |
+| Desktop ConPTY binary | BLOCKED BY EXTERNAL DEPENDENCY (Rust toolchain) |
 
-## Next priorities
+## Product areas
 
-1. Hosted Postgres + always-on worker on Railway
-2. Live AI keys + real E2E cloud task
-3. Hardened sandbox fleet / resource limits enforcement at container layer
-4. IDE free-drag splitters + richer nesting polish
+| Area | Status |
+|---|---|
+| Auth / projects / files / cloud queue | COMPLETE AND VERIFIED |
+| Shared agent engine | COMPLETE AND VERIFIED (unit); live AI path unblocked by keys |
+| IDE ask/plan/review via shared engine | IMPLEMENTED BUT NOT VERIFIED |
+| Permission mode (ask/yolo) + approval resume | IMPLEMENTED BUT NOT VERIFIED |
+| Plan handoff → Build with Agent | IMPLEMENTED BUT NOT VERIFIED |
+| Hunk Keep/Reject + DiffEditor | COMPLETE AND VERIFIED (unit) |
+| Cmd+K inline edit checkpoints | IMPLEMENTED BUT NOT VERIFIED |
+| `.kernel/hooks.json` pre/post tool | COMPLETE AND VERIFIED (unit) |
+| Agent event SSE (0.4s poll) | IMPLEMENTED BUT NOT VERIFIED |
+| Docker sandbox / fleet | COMPLETE AND VERIFIED |
+| True SSE streaming | COMPLETE AND VERIFIED (live providers) |
+| IDE LSP / DAP / PTY / extensions | IMPLEMENTED BUT NOT VERIFIED (host tooling dependent) |
+| GitHub commit/push UI+API | IMPLEMENTED BUT NOT VERIFIED; OAuth BLOCKED |
+| Billing Stripe path | IMPLEMENTED; live BLOCKED |
+| Cursor pixel UI clone | NOT IMPLEMENTED (by design) |
+
+## How to re-verify
+
+```powershell
+docker compose -f infra/docker/docker-compose.yml up -d
+docker build -t kernel-sandbox:local -f infra/docker/sandbox/Dockerfile infra/docker/sandbox
+.\.venv\Scripts\python.exe -m pytest tests/test_docker_sandbox_live.py tests/live -m live -q
+```

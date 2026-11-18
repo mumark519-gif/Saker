@@ -55,25 +55,71 @@ def list_checkpoints(project_id: uuid.UUID) -> list[dict]:
     return out
 
 
-def restore_checkpoint(project_id: uuid.UUID, task_id: uuid.UUID) -> dict:
+def _restore_one(project_id: uuid.UUID, root: Path, rel: str) -> dict | None:
+    snap = root / "files" / rel
+    if not snap.exists():
+        return None
+    raw = snap.read_text(encoding="utf-8")
+    target = resolve_safe(project_id, rel)
+    if raw == "__KERNEL_MISSING__":
+        if target.exists() and target.is_file():
+            target.unlink()
+        return {"path": rel, "action": "deleted"}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(raw, encoding="utf-8")
+    return {"path": rel, "action": "restored"}
+
+
+def restore_checkpoint(project_id: uuid.UUID, task_id: uuid.UUID, path: str | None = None) -> dict:
     root = _checkpoint_root(project_id, task_id)
     meta_path = root / "meta.json"
     if not meta_path.exists():
         raise FileNotFoundError("Checkpoint not found")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    restored = []
-    for rel in meta.get("files") or []:
-        snap = root / "files" / rel
-        if not snap.exists():
-            continue
-        raw = snap.read_text(encoding="utf-8")
-        target = resolve_safe(project_id, rel)
-        if raw == "__KERNEL_MISSING__":
-            if target.exists() and target.is_file():
-                target.unlink()
-            restored.append({"path": rel, "action": "deleted"})
+    files = meta.get("files") or []
+    if path:
+        safe = path.replace("\\", "/").lstrip("/")
+        if safe not in files:
+            # still try restore if snapshot exists
+            files = [safe]
         else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(raw, encoding="utf-8")
-            restored.append({"path": rel, "action": "restored"})
+            files = [safe]
+    restored = []
+    for rel in files:
+        item = _restore_one(project_id, root, rel)
+        if item:
+            restored.append(item)
+    if path and not restored:
+        raise FileNotFoundError(f"No checkpoint for path {path}")
     return {"task_id": str(task_id), "restored": restored}
+
+
+def accept_checkpoint(project_id: uuid.UUID, task_id: uuid.UUID, path: str | None = None) -> dict:
+    """Keep current file contents — drop snapshot(s) so Reject can no longer undo them."""
+    root = _checkpoint_root(project_id, task_id)
+    meta_path = root / "meta.json"
+    if not meta_path.exists():
+        raise FileNotFoundError("Checkpoint not found")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    files = list(meta.get("files") or [])
+    accepted: list[str] = []
+    if path:
+        safe = path.replace("\\", "/").lstrip("/")
+        targets = [safe]
+    else:
+        targets = list(files)
+    remaining = set(files)
+    for rel in targets:
+        snap = root / "files" / rel
+        if snap.exists():
+            try:
+                snap.unlink()
+            except OSError:
+                pass
+        remaining.discard(rel)
+        accepted.append(rel)
+    meta["files"] = sorted(remaining)
+    meta["accepted"] = sorted(set(meta.get("accepted") or []) | set(accepted))
+    meta["updated_at"] = datetime.now(timezone.utc).isoformat()
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return {"task_id": str(task_id), "accepted": accepted, "remaining": meta["files"]}

@@ -3,11 +3,10 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.ai.registry import get_model, provider_configured
 from app.config import get_settings
@@ -23,6 +22,7 @@ class CompletionResult:
     tokens_out: int
     provider: str
     raw: dict[str, Any] | None = None
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ProviderError(RuntimeError):
@@ -38,8 +38,113 @@ def _split_model(model_id: str) -> tuple[str, str]:
     return provider, name
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.5, min=0.5, max=4), reraise=True)
-async def complete(model_id: str, messages: list[dict[str, str]], *, temperature: float = 0.2) -> CompletionResult:
+def _api_tool_name(name: str) -> str:
+    """Providers reject ':' in function names — map mcp:server:tool → mcp__server__tool."""
+    return str(name).replace(":", "__")
+
+
+def _from_api_tool_name(name: str, reverse: dict[str, str]) -> str:
+    return reverse.get(name, name.replace("__", ":") if name.startswith("mcp__") else name)
+
+
+def _build_name_map(tools: list[dict[str, Any]] | None) -> dict[str, str]:
+    reverse: dict[str, str] = {}
+    for t in tools or []:
+        fn = t.get("function") if isinstance(t, dict) else None
+        if isinstance(fn, dict) and fn.get("name"):
+            original = str(fn["name"])
+            reverse[_api_tool_name(original)] = original
+        elif isinstance(t, dict) and t.get("name"):
+            original = str(t["name"])
+            reverse[_api_tool_name(original)] = original
+    return reverse
+
+
+def _openai_tools_payload(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    if not tools:
+        return None
+    out: list[dict[str, Any]] = []
+    for t in tools:
+        fn = t.get("function") if t.get("type") == "function" else t
+        if not isinstance(fn, dict):
+            continue
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        params = fn.get("parameters") or {"type": "object"}
+        if not isinstance(params, dict):
+            params = {"type": "object"}
+        # Flatten non-JSON-schema MCP schemas
+        if "type" not in params:
+            params = {"type": "object", "properties": params if isinstance(params, dict) else {}}
+        out.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": _api_tool_name(name),
+                    "description": str(fn.get("description") or "")[:400],
+                    "parameters": params,
+                },
+            }
+        )
+    return out[:48] or None
+
+
+def _anthropic_tools_payload(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    openai_like = _openai_tools_payload(tools)
+    if not openai_like:
+        return None
+    out = []
+    for t in openai_like:
+        fn = t["function"]
+        out.append(
+            {
+                "name": fn["name"],
+                "description": fn.get("description") or "",
+                "input_schema": fn.get("parameters") or {"type": "object"},
+            }
+        )
+    return out
+
+
+def _parse_openai_tool_calls(message: dict[str, Any], reverse: dict[str, str]) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    for tc in message.get("tool_calls") or []:
+        if not isinstance(tc, dict):
+            continue
+        fn = tc.get("function") or {}
+        raw_name = str(fn.get("name") or "")
+        name = _from_api_tool_name(raw_name, reverse)
+        args_raw = fn.get("arguments") or "{}"
+        try:
+            args = json.loads(args_raw) if isinstance(args_raw, str) else (args_raw or {})
+        except json.JSONDecodeError:
+            args = {}
+        if not isinstance(args, dict):
+            args = {}
+        calls.append({"name": name, "args": args})
+    return calls
+
+
+def _parse_anthropic_tool_calls(parts: list[Any], reverse: dict[str, str]) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    for p in parts or []:
+        if not isinstance(p, dict) or p.get("type") != "tool_use":
+            continue
+        name = _from_api_tool_name(str(p.get("name") or ""), reverse)
+        args = p.get("input") if isinstance(p.get("input"), dict) else {}
+        calls.append({"name": name, "args": args})
+    return calls
+
+
+async def complete(
+    model_id: str,
+    messages: list[dict[str, str]],
+    *,
+    temperature: float = 0.2,
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionResult:
+    """Single-shot completion. Retries are handled by complete_with_fallback across models."""
     spec = get_model(model_id)
     if not spec:
         raise ProviderError(f"Unknown model: {model_id}")
@@ -48,23 +153,28 @@ async def complete(model_id: str, messages: list[dict[str, str]], *, temperature
 
     provider, name = _split_model(model_id)
     if provider == "openai":
-        return await _openai_chat(model_id, name, messages, temperature)
+        return await _openai_chat(model_id, name, messages, temperature, tools=tools)
     if provider == "anthropic":
-        return await _anthropic_chat(model_id, name, messages, temperature)
+        return await _anthropic_chat(model_id, name, messages, temperature, tools=tools)
     if provider == "google":
-        return await _google_chat(model_id, name, messages, temperature)
+        return await _google_chat(model_id, name, messages, temperature, tools=tools)
     if provider == "xai":
-        return await _xai_chat(model_id, name, messages, temperature)
+        return await _xai_chat(model_id, name, messages, temperature, tools=tools)
     raise ProviderError(f"No adapter for provider {provider}")
 
 
-async def complete_with_fallback(model_id: str, messages: list[dict[str, str]]) -> CompletionResult:
+async def complete_with_fallback(
+    model_id: str,
+    messages: list[dict[str, str]],
+    *,
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionResult:
     from app.ai.registry import fallback_model_ids
 
     errors: list[str] = []
     for mid in fallback_model_ids(model_id):
         try:
-            return await complete(mid, messages)
+            return await complete(mid, messages, tools=tools)
         except ProviderError as exc:
             errors.append(f"{mid}: {exc}")
             continue
@@ -72,26 +182,192 @@ async def complete_with_fallback(model_id: str, messages: list[dict[str, str]]) 
 
 
 async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
-    """Yield text chunks. Providers without streaming fall back to one-shot chunking."""
-    result = await complete_with_fallback(model_id, messages)
-    text = result.text
-    step = max(24, len(text) // 40 or 1)
-    for i in range(0, len(text), step):
-        yield text[i : i + step]
+    """Yield true SSE token chunks from the provider when supported; else one-shot chunking."""
+    from app.ai.registry import fallback_model_ids
+
+    errors: list[str] = []
+    for mid in fallback_model_ids(model_id):
+        spec = get_model(mid)
+        if not spec or not provider_configured(spec.provider):
+            errors.append(f"{mid}: not configured")
+            continue
+        provider, name = _split_model(mid)
+        try:
+            if provider in {"openai", "xai"}:
+                async for chunk in _openai_compatible_stream(mid, name, messages, provider=provider):
+                    yield chunk
+                return
+            if provider == "anthropic":
+                async for chunk in _anthropic_stream(mid, name, messages):
+                    yield chunk
+                return
+            if provider == "google":
+                async for chunk in _google_stream(mid, name, messages):
+                    yield chunk
+                return
+            # Unknown provider: one-shot
+            result = await complete(mid, messages)
+            text = result.text
+            step = max(24, len(text) // 40 or 1)
+            for i in range(0, len(text), step):
+                yield text[i : i + step]
+            return
+        except ProviderError as exc:
+            errors.append(f"{mid}: {exc}")
+            continue
+    raise ProviderError("All configured providers failed streaming: " + "; ".join(errors or ["none configured"]))
 
 
-async def _openai_chat(model_id: str, name: str, messages: list[dict[str, str]], temperature: float) -> CompletionResult:
+async def _openai_compatible_stream(
+    model_id: str,
+    name: str,
+    messages: list[dict[str, str]],
+    *,
+    provider: str,
+) -> AsyncIterator[str]:
     settings = get_settings()
-    async with httpx.AsyncClient(timeout=60) as client:
+    if provider == "openai":
+        url = "https://api.openai.com/v1/chat/completions"
+        key = settings.openai_api_key
+    else:
+        url = "https://api.x.ai/v1/chat/completions"
+        key = settings.xai_api_key
+    body = {"model": name, "messages": messages, "temperature": 0.2, "stream": True}
+    async with httpx.AsyncClient(timeout=120) as client:
+        async with client.stream(
+            "POST",
+            url,
+            headers={"Authorization": f"Bearer {key}", "Accept": "text/event-stream"},
+            json=body,
+        ) as resp:
+            if resp.status_code >= 400:
+                text = (await resp.aread()).decode("utf-8", errors="replace")[:300]
+                raise ProviderError(f"{provider} stream error {resp.status_code}: {text}", retryable=resp.status_code >= 500)
+            async for line in resp.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload or payload == "[DONE]":
+                    if payload == "[DONE]":
+                        break
+                    continue
+                try:
+                    data = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                choices = data.get("choices") or []
+                if not choices:
+                    continue
+                delta = (choices[0].get("delta") or {}).get("content")
+                if delta:
+                    yield delta
+
+
+async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    settings = get_settings()
+    system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+    converted = [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]
+    body = {
+        "model": name,
+        "max_tokens": 4096,
+        "temperature": 0.2,
+        "system": system or "You are Kernel AI, a coding assistant.",
+        "messages": converted or [{"role": "user", "content": "Hello"}],
+        "stream": True,
+    }
+    async with httpx.AsyncClient(timeout=120) as client:
+        async with client.stream(
+            "POST",
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": settings.anthropic_api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+                "accept": "text/event-stream",
+            },
+            json=body,
+        ) as resp:
+            if resp.status_code >= 400:
+                text = (await resp.aread()).decode("utf-8", errors="replace")[:300]
+                raise ProviderError(f"Anthropic stream error {resp.status_code}: {text}", retryable=resp.status_code >= 500)
+            async for line in resp.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload:
+                    continue
+                try:
+                    data = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                if data.get("type") == "content_block_delta":
+                    delta = data.get("delta") or {}
+                    if delta.get("type") == "text_delta" and delta.get("text"):
+                        yield delta["text"]
+
+
+async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    settings = get_settings()
+    contents = []
+    for m in messages:
+        role = "user" if m["role"] != "assistant" else "model"
+        contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:streamGenerateContent"
+    async with httpx.AsyncClient(timeout=120) as client:
+        async with client.stream(
+            "POST",
+            url,
+            params={"key": settings.google_api_key, "alt": "sse"},
+            json={"contents": contents, "generationConfig": {"temperature": 0.2}},
+        ) as resp:
+            if resp.status_code >= 400:
+                text = (await resp.aread()).decode("utf-8", errors="replace")[:300]
+                raise ProviderError(f"Gemini stream error {resp.status_code}: {text}", retryable=resp.status_code >= 500)
+            async for line in resp.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload:
+                    continue
+                try:
+                    data = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                try:
+                    parts = data["candidates"][0]["content"]["parts"]
+                    for p in parts:
+                        if isinstance(p, dict) and p.get("text"):
+                            yield p["text"]
+                except (KeyError, IndexError, TypeError):
+                    continue
+
+
+async def _openai_chat(
+    model_id: str,
+    name: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    *,
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionResult:
+    settings = get_settings()
+    reverse = _build_name_map(tools)
+    body: dict[str, Any] = {"model": name, "messages": messages, "temperature": temperature}
+    payload_tools = _openai_tools_payload(tools)
+    if payload_tools:
+        body["tools"] = payload_tools
+        body["tool_choice"] = "auto"
+    async with httpx.AsyncClient(timeout=90) as client:
         resp = await client.post(
             "https://api.openai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-            json={"model": name, "messages": messages, "temperature": temperature},
+            json=body,
         )
     if resp.status_code >= 400:
         raise ProviderError(f"OpenAI error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
-    text = data["choices"][0]["message"]["content"] or ""
+    message = data["choices"][0]["message"]
+    text = message.get("content") or ""
     usage = data.get("usage") or {}
     return CompletionResult(
         text=text,
@@ -100,14 +376,33 @@ async def _openai_chat(model_id: str, name: str, messages: list[dict[str, str]],
         tokens_out=int(usage.get("completion_tokens") or 0),
         provider="openai",
         raw=data,
+        tool_calls=_parse_openai_tool_calls(message, reverse),
     )
 
 
-async def _anthropic_chat(model_id: str, name: str, messages: list[dict[str, str]], temperature: float) -> CompletionResult:
+async def _anthropic_chat(
+    model_id: str,
+    name: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    *,
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionResult:
     settings = get_settings()
+    reverse = _build_name_map(tools)
     system = "\n".join(m["content"] for m in messages if m["role"] == "system")
     converted = [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]
-    async with httpx.AsyncClient(timeout=60) as client:
+    body: dict[str, Any] = {
+        "model": name,
+        "max_tokens": 4096,
+        "temperature": temperature,
+        "system": system or "You are Kernel AI, a coding assistant.",
+        "messages": converted or [{"role": "user", "content": "Hello"}],
+    }
+    payload_tools = _anthropic_tools_payload(tools)
+    if payload_tools:
+        body["tools"] = payload_tools
+    async with httpx.AsyncClient(timeout=90) as client:
         resp = await client.post(
             "https://api.anthropic.com/v1/messages",
             headers={
@@ -115,19 +410,13 @@ async def _anthropic_chat(model_id: str, name: str, messages: list[dict[str, str
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
-            json={
-                "model": name,
-                "max_tokens": 4096,
-                "temperature": temperature,
-                "system": system or "You are Kernel AI, a coding assistant.",
-                "messages": converted or [{"role": "user", "content": "Hello"}],
-            },
+            json=body,
         )
     if resp.status_code >= 400:
         raise ProviderError(f"Anthropic error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
     parts = data.get("content") or []
-    text = "".join(p.get("text", "") for p in parts if p.get("type") == "text")
+    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
     usage = data.get("usage") or {}
     return CompletionResult(
         text=text,
@@ -136,29 +425,68 @@ async def _anthropic_chat(model_id: str, name: str, messages: list[dict[str, str
         tokens_out=int(usage.get("output_tokens") or 0),
         provider="anthropic",
         raw=data,
+        tool_calls=_parse_anthropic_tool_calls(parts, reverse),
     )
 
 
-async def _google_chat(model_id: str, name: str, messages: list[dict[str, str]], temperature: float) -> CompletionResult:
+def _google_tools_payload(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    openai_like = _openai_tools_payload(tools)
+    if not openai_like:
+        return None
+    decls = []
+    for t in openai_like:
+        fn = t["function"]
+        decls.append(
+            {
+                "name": fn["name"],
+                "description": fn.get("description") or "",
+                "parameters": fn.get("parameters") or {"type": "object"},
+            }
+        )
+    return [{"function_declarations": decls}] if decls else None
+
+
+def _parse_google_tool_calls(parts: list[Any], reverse: dict[str, str]) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    for p in parts or []:
+        if not isinstance(p, dict) or "functionCall" not in p:
+            continue
+        fc = p["functionCall"] or {}
+        name = _from_api_tool_name(str(fc.get("name") or ""), reverse)
+        args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+        calls.append({"name": name, "args": args})
+    return calls
+
+
+async def _google_chat(
+    model_id: str,
+    name: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    *,
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionResult:
     settings = get_settings()
+    reverse = _build_name_map(tools)
     contents = []
     for m in messages:
         role = "user" if m["role"] != "assistant" else "model"
         contents.append({"role": role, "parts": [{"text": m["content"]}]})
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:generateContent"
-    async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(
-            url,
-            params={"key": settings.google_api_key},
-            json={"contents": contents, "generationConfig": {"temperature": temperature}},
-        )
+    body: dict[str, Any] = {"contents": contents, "generationConfig": {"temperature": temperature}}
+    gtools = _google_tools_payload(tools)
+    if gtools:
+        body["tools"] = gtools
+    async with httpx.AsyncClient(timeout=90) as client:
+        resp = await client.post(url, params={"key": settings.google_api_key}, json=body)
     if resp.status_code >= 400:
         raise ProviderError(f"Gemini error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
     try:
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        parts = data["candidates"][0]["content"]["parts"]
     except (KeyError, IndexError, TypeError) as exc:
         raise ProviderError(f"Gemini empty response: {json.dumps(data)[:300]}") from exc
+    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text"))
     usage = data.get("usageMetadata") or {}
     return CompletionResult(
         text=text,
@@ -167,21 +495,36 @@ async def _google_chat(model_id: str, name: str, messages: list[dict[str, str]],
         tokens_out=int(usage.get("candidatesTokenCount") or 0),
         provider="google",
         raw=data,
+        tool_calls=_parse_google_tool_calls(parts, reverse),
     )
 
 
-async def _xai_chat(model_id: str, name: str, messages: list[dict[str, str]], temperature: float) -> CompletionResult:
+async def _xai_chat(
+    model_id: str,
+    name: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    *,
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionResult:
     settings = get_settings()
-    async with httpx.AsyncClient(timeout=60) as client:
+    reverse = _build_name_map(tools)
+    body: dict[str, Any] = {"model": name, "messages": messages, "temperature": temperature}
+    payload_tools = _openai_tools_payload(tools)
+    if payload_tools:
+        body["tools"] = payload_tools
+        body["tool_choice"] = "auto"
+    async with httpx.AsyncClient(timeout=90) as client:
         resp = await client.post(
             "https://api.x.ai/v1/chat/completions",
             headers={"Authorization": f"Bearer {settings.xai_api_key}"},
-            json={"model": name, "messages": messages, "temperature": temperature},
+            json=body,
         )
     if resp.status_code >= 400:
         raise ProviderError(f"xAI error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
-    text = data["choices"][0]["message"]["content"] or ""
+    message = data["choices"][0]["message"]
+    text = message.get("content") or ""
     usage = data.get("usage") or {}
     return CompletionResult(
         text=text,
@@ -190,4 +533,5 @@ async def _xai_chat(model_id: str, name: str, messages: list[dict[str, str]], te
         tokens_out=int(usage.get("completion_tokens") or 0),
         provider="xai",
         raw=data,
+        tool_calls=_parse_openai_tool_calls(message, reverse),
     )

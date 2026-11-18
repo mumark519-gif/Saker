@@ -58,6 +58,10 @@ export default function Settings() {
   const [gh, setGh] = useState<Record<string, unknown> | null>(null);
   const [repos, setRepos] = useState<{ full_name: string; default_branch: string }[]>([]);
   const [privacyMode, setPrivacyMode] = useState(true);
+  const [notifyEmail, setNotifyEmail] = useState(false);
+  const [notifyDesktop, setNotifyDesktop] = useState(false);
+  const [billingHistory, setBillingHistory] = useState<Record<string, unknown>[]>([]);
+  const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -74,6 +78,13 @@ export default function Settings() {
       if (p[0]) setProjectId(p[0].id);
     });
     void api.githubStatus().then(setGh).catch(() => setGh(null));
+    void api.getPreferences().then((p) => {
+      setPrivacyMode(p.data.privacy_mode !== false);
+      setNotifyEmail(Boolean(p.data.notify_email));
+      setNotifyDesktop(Boolean(p.data.notify_desktop));
+    }).catch(() => undefined);
+    void api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined);
+    void api.mcpServers().then((r) => setMcpServers((r.servers as Record<string, unknown>[]) || [])).catch(() => setMcpServers([]));
   }, []);
 
   useEffect(() => {
@@ -88,7 +99,16 @@ export default function Settings() {
     setMessage("");
     try {
       const res = await api.checkout(plan);
-      setMessage(JSON.stringify(res));
+      const url = typeof res.checkout_url === "string" ? res.checkout_url : "";
+      if (url) {
+        window.location.assign(url);
+        return;
+      }
+      setMessage(
+        typeof res.message === "string"
+          ? res.message
+          : "Checkout session created but no redirect URL (provider may be misconfigured).",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
     }
@@ -163,10 +183,10 @@ export default function Settings() {
             <button type="button" onClick={toggle}>Switch to {theme === "dark" ? "light" : "dark"}</button>
             <h3>Product surfaces</h3>
             <ul>
-              <li><Link to="/app/agents">Kernel Agent</Link></li>
-              <li><Link to="/app/projects">Projects / IDE</Link></li>
-              <li><Link to="/app/chat">Chat</Link></li>
-              <li><Link to="/download">Desktop downloads</Link></li>
+              <li><Link to="/app/chat">Agents Window (web)</Link></li>
+              <li><Link to="/app/agents">Background agents</Link></li>
+              <li><Link to="/app/projects">Projects</Link></li>
+              <li><Link to="/download">Kernel IDE (desktop)</Link></li>
             </ul>
           </div>
         )}
@@ -218,9 +238,27 @@ export default function Settings() {
         {active === "usage" && (
           <div className="panel settings-panel">
             <h3>Credits wallet</h3>
-            <pre>{JSON.stringify(credits, null, 2)}</pre>
-            <h3>Token usage</h3>
-            <pre>{JSON.stringify(usage, null, 2)}</pre>
+            <div className="dash-grid">
+              <div className="panel">
+                <h4>Balance</h4>
+                <p style={{ fontSize: "1.4rem", margin: 0 }}>{String(credits?.balance ?? "—")}</p>
+                <p className="muted">Monthly grant {String(credits?.monthly_grant ?? "—")} · plan {String(credits?.plan ?? user?.plan ?? "—")}</p>
+              </div>
+              <div className="panel">
+                <h4>Tokens</h4>
+                <p className="muted">In: {String(usage?.tokens_in ?? 0)}</p>
+                <p className="muted">Out: {String(usage?.tokens_out ?? 0)}</p>
+              </div>
+            </div>
+            <h3>Billing history</h3>
+            {billingHistory.length === 0 && <p className="muted">No billing events yet.</p>}
+            <ul>
+              {billingHistory.slice(0, 12).map((e) => (
+                <li key={String(e.id)}>
+                  {String(e.kind)} · {String(e.provider)} · {String(e.amount_cents || 0)}¢ · {String(e.created_at || "")}
+                </li>
+              ))}
+            </ul>
             <Link to="/app/usage">Full ledger →</Link>
           </div>
         )}
@@ -283,12 +321,26 @@ export default function Settings() {
         {active === "mcp" && (
           <div className="panel settings-panel">
             <h3>MCP & connectors</h3>
-            <p className="muted">MCP servers extend agents with external tools. Connectors that need secrets stay server-side. GitHub MCP installs only after OAuth is configured.</p>
+            <p className="muted">
+              Live MCP servers from your account. Catalog MCP plugins still require install from Marketplace / Customize.
+              Secrets stay server-side.
+            </p>
+            <h4>Connected servers</h4>
+            {mcpServers.length === 0 && <p className="muted">No MCP servers configured yet. Add them in Customize.</p>}
+            <ul>
+              {mcpServers.map((s) => (
+                <li key={String(s.id)}>
+                  {String(s.name)} · {String(s.transport)} · {String(s.status)} · tools {(s.tools as unknown[] | undefined)?.length || 0}
+                </li>
+              ))}
+            </ul>
+            <h4>Catalog MCP</h4>
             <ul>
               {catalog.filter((c) => c.kind === "mcp").map((c) => (
                 <li key={String(c.id)}>{String(c.name)} — {String(c.description)}</li>
               ))}
             </ul>
+            <Link to="/app/customize">Open Customize hub →</Link>
           </div>
         )}
 
@@ -316,7 +368,18 @@ export default function Settings() {
           <div className="panel settings-panel">
             <h3>Security & privacy</h3>
             <label className="check-row">
-              <input type="checkbox" checked={privacyMode} onChange={(e) => setPrivacyMode(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={privacyMode}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setPrivacyMode(next);
+                  void api
+                    .putPreferences({ privacy_mode: next })
+                    .then(() => setMessage("Privacy preference saved"))
+                    .catch((err) => setError(err.message));
+                }}
+              />
               <span>Privacy mode — do not use my code to train Kernel or third-party models (policy preference; enforce in contracts when hosted).</span>
             </label>
             <ul>
@@ -340,9 +403,31 @@ export default function Settings() {
         {active === "notifications" && (
           <div className="panel settings-panel">
             <h3>Notifications</h3>
-            <p className="muted">Cloud task completion notifications will use email/desktop when SMTP and desktop notification plugins are configured. No fake delivery.</p>
-            <label className="check-row"><input type="checkbox" disabled /> Email when agent completes (requires SMTP)</label>
-            <label className="check-row"><input type="checkbox" disabled /> Desktop notification (Tauri plugin)</label>
+            <p className="muted">Preferences are saved. Delivery stays off until SMTP / desktop plugins are configured — no fake delivery.</p>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={notifyEmail}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setNotifyEmail(next);
+                  void api.putPreferences({ notify_email: next }).catch((err) => setError(err.message));
+                }}
+              />
+              Email when agent completes (requires SMTP)
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={notifyDesktop}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setNotifyDesktop(next);
+                  void api.putPreferences({ notify_desktop: next }).catch((err) => setError(err.message));
+                }}
+              />
+              Desktop notification preference (Tauri)
+            </label>
           </div>
         )}
 

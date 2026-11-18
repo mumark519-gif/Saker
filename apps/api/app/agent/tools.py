@@ -34,6 +34,13 @@ def tool_specs() -> list[dict[str, Any]]:
             "description": "Run an approved/sandboxed terminal command",
             "parameters": {"command": "string", "approved": "boolean"},
         },
+        {
+            "name": "update_todos",
+            "description": "Replace the task checklist (Claude Code–style todos) for progress tracking",
+            "parameters": {
+                "todos": "array of {id, content, status} where status is pending|in_progress|completed|cancelled",
+            },
+        },
     ]
 
 
@@ -84,6 +91,8 @@ def execute_tool(
             "bytes": len(content.encode("utf-8")),
             "modified": True,
             "created": before is None,
+            "before": before or "",
+            "after": content,
             "diff": diff,
         }
 
@@ -105,6 +114,8 @@ def execute_tool(
             "path": path,
             "modified": True,
             "replacements": n,
+            "before": before,
+            "after": after,
             "diff": unified_diff(path, before, after),
         }
 
@@ -116,6 +127,8 @@ def execute_tool(
             "ok": True,
             "path": path,
             "deleted": True,
+            "before": before or "",
+            "after": "",
             "diff": unified_diff(path, before or "", ""),
         }
 
@@ -132,5 +145,26 @@ def execute_tool(
             "stderr": result.stderr,
             "executed": not result.blocked,
         }
+
+    if name == "update_todos":
+        raw = args.get("todos") or []
+        if not isinstance(raw, list):
+            return {"ok": False, "error": "todos must be an array"}
+        cleaned: list[dict[str, Any]] = []
+        allowed = {"pending", "in_progress", "completed", "cancelled"}
+        for i, item in enumerate(raw[:40]):
+            if not isinstance(item, dict):
+                continue
+            status = str(item.get("status") or "pending").lower()
+            if status not in allowed:
+                status = "pending"
+            cleaned.append(
+                {
+                    "id": str(item.get("id") or f"t{i + 1}"),
+                    "content": str(item.get("content") or "")[:500],
+                    "status": status,
+                }
+            )
+        return {"ok": True, "todos": cleaned}
 
     return {"ok": False, "error": f"Unknown tool: {name}"}

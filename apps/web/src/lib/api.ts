@@ -130,21 +130,206 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ query }),
     }),
-  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[] }[] }>("/api/ai/models"),
+  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string }[] }>("/api/ai/models"),
+  conversations: () =>
+    request<{
+      conversations: {
+        id: string;
+        title: string;
+        snippet: string;
+        updated_at: string | null;
+        model_id: string;
+        surface: string;
+        project_id: string | null;
+      }[];
+    }>("/api/ai/conversations"),
+  conversation: (id: string) =>
+    request<{
+      id: string;
+      title: string;
+      model_id: string;
+      surface: string;
+      project_id: string | null;
+      created_at: string | null;
+      updated_at: string | null;
+      messages: { id: string; role: string; content: string; meta: Record<string, unknown>; created_at: string | null }[];
+    }>(`/api/ai/conversations/${id}`),
+  deleteConversation: (id: string) =>
+    request<{ ok: boolean }>(`/api/ai/conversations/${id}`, { method: "DELETE" }),
+  mcpServers: () =>
+    request<{
+      servers: {
+        id: string;
+        name: string;
+        transport: string;
+        command: string | null;
+        url: string | null;
+        enabled: boolean;
+        status: string;
+        tools: Record<string, unknown>[];
+        created_at: string | null;
+      }[];
+    }>("/api/mcp/servers"),
+  createMcpServer: (body: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/mcp/servers", { method: "POST", body: JSON.stringify(body) }),
+  updateMcpServer: (id: string, body: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/mcp/servers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteMcpServer: (id: string) => request<{ ok: boolean }>(`/api/mcp/servers/${id}`, { method: "DELETE" }),
+  probeMcpServer: (id: string) =>
+    request<{ status: string; tools: Record<string, unknown>[]; note?: string }>(`/api/mcp/servers/${id}/probe`, {
+      method: "POST",
+      body: "{}",
+    }),
+  callMcpTool: (id: string, name: string, arguments_: Record<string, unknown> = {}) =>
+    request<{ ok: boolean; result?: unknown }>(`/api/mcp/servers/${id}/call`, {
+      method: "POST",
+      body: JSON.stringify({ name, arguments: arguments_ }),
+    }),
   chat: (body: Record<string, unknown>) => request<{ content: string; conversation_id: string; model_id: string }>("/api/ai/chat", { method: "POST", body: JSON.stringify(body) }),
+  chatStream: async (
+    body: Record<string, unknown>,
+    handlers: {
+      onMeta?: (m: { conversation_id: string; model_id: string }) => void;
+      onToken?: (text: string) => void;
+      onDone?: (d: { conversation_id: string; content: string; model_id: string }) => void;
+      onError?: (message: string) => void;
+    },
+  ) => {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+    const res = await fetch(`${API_BASE}/api/ai/chat/stream`, {
+      method: "POST",
+      headers,
+      credentials: "include",
+      body: JSON.stringify(body),
+    });
+    const csrf = res.headers.get("X-CSRF-Token");
+    if (csrf) setCsrf(csrf);
+    if (!res.ok || !res.body) {
+      let detail = res.statusText;
+      try {
+        const data = await res.json();
+        detail = data.detail || JSON.stringify(data);
+      } catch {
+        /* ignore */
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+      for (const part of parts) {
+        const line = part.split("\n").find((l) => l.startsWith("data: "));
+        if (!line) continue;
+        try {
+          const payload = JSON.parse(line.slice(6)) as Record<string, unknown>;
+          if (payload.type === "meta") handlers.onMeta?.(payload as { conversation_id: string; model_id: string });
+          else if (payload.type === "token") handlers.onToken?.(String(payload.text || ""));
+          else if (payload.type === "done") handlers.onDone?.(payload as { conversation_id: string; content: string; model_id: string });
+          else if (payload.type === "error") handlers.onError?.(String(payload.message || "stream error"));
+        } catch {
+          /* ignore malformed chunk */
+        }
+      }
+    }
+  },
+  uploadFile: async (file: File, projectId?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (projectId) form.append("project_id", projectId);
+    const headers = new Headers();
+    if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+    const res = await fetch(`${API_BASE}/api/uploads`, { method: "POST", headers, credentials: "include", body: form });
+    const csrf = res.headers.get("X-CSRF-Token");
+    if (csrf) setCsrf(csrf);
+    if (!res.ok) {
+      let detail = res.statusText;
+      try {
+        const data = await res.json();
+        detail = data.detail || JSON.stringify(data);
+      } catch {
+        /* ignore */
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+    return res.json() as Promise<{ ok: boolean; path: string; name: string; bytes: number; project_id: string | null }>;
+  },
+  gitStatus: (projectId: string) => request<{
+    is_repo: boolean;
+    branch: string | null;
+    staged: string[];
+    unstaged: string[];
+    untracked: string[];
+    clean: boolean;
+  }>(`/api/projects/${projectId}/git/status`),
+  gitInit: (projectId: string) => request<{ ok: boolean; initialized: boolean }>(`/api/projects/${projectId}/git/init`, { method: "POST", body: "{}" }),
+  gitDiff: (projectId: string, staged = false, path?: string) => {
+    const qs = new URLSearchParams({ staged: String(staged) });
+    if (path) qs.set("path", path);
+    return request<{ diff: string; staged: boolean }>(`/api/projects/${projectId}/git/diff?${qs}`);
+  },
+  gitAdd: (projectId: string, paths?: string[]) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/git/add`, { method: "POST", body: JSON.stringify({ paths: paths || null }) }),
+  gitCommit: (projectId: string, message: string) =>
+    request<{ ok: boolean; sha: string }>(`/api/projects/${projectId}/git/commit`, { method: "POST", body: JSON.stringify({ message }) }),
+  gitLog: (projectId: string) =>
+    request<{ commits: { sha: string; author: string; when: string; subject: string }[] }>(`/api/projects/${projectId}/git/log`),
+  agentEventsStreamUrl: (taskId: string) => `${API_BASE}/api/agent/tasks/${taskId}/events/stream`,
   inlineEdit: (body: Record<string, unknown>) =>
-    request<{ path: string; proposed: string; diff: string; applied: boolean; model_id: string }>("/api/ai/inline-edit", {
+    request<{
+      path: string;
+      proposed: string;
+      diff: string;
+      applied: boolean;
+      model_id: string;
+      before?: string;
+      after?: string;
+      checkpoint_task_id?: string | null;
+      hunks?: Array<{ index: number; tag: string; before: string; after: string }>;
+    }>("/api/ai/inline-edit", {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  applyHunk: (
+    projectId: string,
+    body: {
+      path: string;
+      before: string;
+      after: string;
+      hunk_index: number;
+      action: "keep" | "reject";
+      checkpoint_task_id?: string;
+    },
+  ) =>
+    request<{
+      path: string;
+      action: string;
+      hunk_index: number;
+      content: string;
+      diff: string;
+      remaining_hunks: Array<{ index: number; tag: string; before: string; after: string }>;
+    }>(`/api/agent/projects/${projectId}/hunks`, { method: "POST", body: JSON.stringify(body) }),
+  projectHooks: (projectId: string) =>
+    request<{ pre_tool: unknown[]; post_tool: unknown[] }>(`/api/agent/projects/${projectId}/hooks`),
   createAgentTask: (body: Record<string, unknown>) =>
     request<AgentTask>("/api/agent/tasks", { method: "POST", body: JSON.stringify(body) }),
   checkpoints: (projectId: string) =>
     request<{ checkpoints: { task_id: string; files?: string[]; updated_at?: string }[] }>(`/api/agent/projects/${projectId}/checkpoints`),
-  restoreCheckpoint: (projectId: string, taskId: string) =>
+  acceptCheckpoint: (projectId: string, taskId: string, path?: string) =>
+    request<{ accepted: string[]; remaining: string[] }>(`/api/agent/projects/${projectId}/checkpoints/${taskId}/accept`, {
+      method: "POST",
+      body: JSON.stringify(path ? { path } : {}),
+    }),
+  restoreCheckpoint: (projectId: string, taskId: string, path?: string) =>
     request<{ restored: { path: string; action: string }[] }>(`/api/agent/projects/${projectId}/checkpoints/${taskId}/restore`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify(path ? { path } : {}),
     }),
   agentTasks: (projectId?: string, surface?: string, status?: string) => {
     const qs = new URLSearchParams();
@@ -189,8 +374,11 @@ export const api = {
     return request<{ items: Record<string, unknown>[] }>(`/api/marketplace/catalog${qs}`);
   },
   marketplaceInstalled: () => request<{ installed: string[] }>("/api/marketplace/installed"),
-  marketplaceInstall: (plugin_id: string) =>
-    request<Record<string, unknown>>("/api/marketplace/install", { method: "POST", body: JSON.stringify({ plugin_id }) }),
+  marketplaceInstall: (plugin_id: string, project_id?: string) =>
+    request<Record<string, unknown>>("/api/marketplace/install", {
+      method: "POST",
+      body: JSON.stringify({ plugin_id, project_id: project_id || null }),
+    }),
   marketplaceUninstall: (plugin_id: string) =>
     request<Record<string, unknown>>("/api/marketplace/uninstall", { method: "POST", body: JSON.stringify({ plugin_id }) }),
   bundledSkills: () => request<{ skills: Record<string, unknown>[] }>("/api/marketplace/skills"),
@@ -200,6 +388,13 @@ export const api = {
     request<Record<string, unknown>>(`/api/marketplace/projects/${projectId}/skills`, {
       method: "POST",
       body: JSON.stringify({ name, content }),
+    }),
+  projectRules: (projectId: string) =>
+    request<{ path: string; content: string; exists: boolean }>(`/api/marketplace/projects/${projectId}/rules`),
+  saveProjectRules: (projectId: string, content: string) =>
+    request<{ ok: boolean; path: string }>(`/api/marketplace/projects/${projectId}/rules`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
     }),
   credits: () => request<{ balance: number; monthly_grant: number; plan: string; period_end?: string | null }>("/api/billing/credits"),
   creditTransactions: () => request<{ transactions: Record<string, unknown>[] }>("/api/billing/credits/transactions"),
@@ -213,4 +408,116 @@ export const api = {
     return request<{ project_id: string; imported_files: number }>(`/api/github/import?${qs}`, { method: "POST", body: "{}" });
   },
   ready: () => request<Record<string, unknown>>("/ready"),
+  automations: () => request<{ automations: Record<string, unknown>[] }>("/api/automations"),
+  createAutomation: (body: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/automations", { method: "POST", body: JSON.stringify(body) }),
+  updateAutomation: (id: string, body: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/automations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteAutomation: (id: string) =>
+    request<{ ok: boolean }>(`/api/automations/${id}`, { method: "DELETE" }),
+  runAutomation: (id: string, body?: { project_id?: string; model_id?: string }) =>
+    request<{ ok: boolean; task_id: string; status: string; project_id: string }>(`/api/automations/${id}/run`, {
+      method: "POST",
+      body: JSON.stringify(body || {}),
+    }),
+  fireAutomations: (trigger: "on_open" | "schedule", projectId?: string) =>
+    request<{ ok: boolean; fired: Record<string, unknown>[] }>("/api/automations/fire", {
+      method: "POST",
+      body: JSON.stringify({ trigger, project_id: projectId }),
+    }),
+  fleetStatus: () => request<Record<string, unknown>>("/api/fleet/status"),
+  provisionSandbox: (projectId: string) =>
+    request<{ id: string; status: string; container_id?: string }>("/api/fleet/sandboxes", {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId }),
+    }),
+  terminateSandbox: (id: string) => request<Record<string, unknown>>(`/api/fleet/sandboxes/${id}`, { method: "DELETE" }),
+  createPtySession: (body: { project_id: string; cols?: number; rows?: number; sandbox_id?: string; shell?: string }) =>
+    request<{ id: string; mode: string; ws_path: string; cols: number; rows: number }>("/api/pty/sessions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deletePtySession: (id: string) => request<{ ok: boolean }>(`/api/pty/sessions/${id}`, { method: "DELETE" }),
+  listPtySessions: () => request<{ sessions: { id: string; mode: string; alive: boolean }[] }>("/api/pty/sessions"),
+  lspServers: () => request<{ available: Record<string, boolean> }>("/api/lsp/servers"),
+  startLspSession: (body: { project_id: string; language_id: string; path?: string }) =>
+    request<{ id: string; language_id: string; ws_path: string }>("/api/lsp/sessions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  stopLspSession: (id: string) => request<{ ok: boolean }>(`/api/lsp/sessions/${id}`, { method: "DELETE" }),
+  debugAdapters: () => request<{ available: Record<string, boolean> }>("/api/debug/adapters"),
+  startDebugSession: (body: { project_id: string; adapter: string; program: string; args?: string[] }) =>
+    request<{ id: string; adapter: string; ws_path: string }>("/api/debug/sessions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  setDebugBreakpoints: (sessionId: string, path: string, lines: number[]) =>
+    request<{ ok: boolean }>(`/api/debug/sessions/${sessionId}/breakpoints`, {
+      method: "POST",
+      body: JSON.stringify({ path, lines }),
+    }),
+  debugCommand: (sessionId: string, command: string, arguments_: Record<string, unknown> = {}) =>
+    request<{ ok: boolean; seq: number }>(`/api/debug/sessions/${sessionId}/command`, {
+      method: "POST",
+      body: JSON.stringify({ command, arguments: arguments_ }),
+    }),
+  stopDebugSession: (id: string) => request<{ ok: boolean }>(`/api/debug/sessions/${id}`, { method: "DELETE" }),
+  extensionCatalog: (q = "") =>
+    request<{ items: Record<string, unknown>[] }>(`/api/extensions/catalog${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  extensionsInstalled: () =>
+    request<{ extensions: Record<string, unknown>[]; runtime: Record<string, unknown> }>("/api/extensions/installed"),
+  installExtension: (extension_id: string) =>
+    request<Record<string, unknown>>("/api/extensions/install", {
+      method: "POST",
+      body: JSON.stringify({ extension_id }),
+    }),
+  uninstallExtension: (extension_id: string) =>
+    request<Record<string, unknown>>("/api/extensions/uninstall", {
+      method: "POST",
+      body: JSON.stringify({ extension_id }),
+    }),
+  enableExtension: (extension_id: string, enabled: boolean) =>
+    request<Record<string, unknown>>("/api/extensions/enable", {
+      method: "POST",
+      body: JSON.stringify({ extension_id, enabled }),
+    }),
+  githubCommit: (projectId: string, message: string, paths?: string[], branch?: string) =>
+    request<{ ok: boolean; sha: string; branch: string; url: string }>(`/api/github/projects/${projectId}/commit`, {
+      method: "POST",
+      body: JSON.stringify({ message, paths, branch }),
+    }),
+  githubBranches: (projectId: string) =>
+    request<{ branches: { name: string; sha?: string }[]; current?: string }>(`/api/github/projects/${projectId}/branches`),
+  githubCreateBranch: (projectId: string, name: string, from_branch?: string) =>
+    request<{ ok: boolean; name: string }>(`/api/github/projects/${projectId}/branches`, {
+      method: "POST",
+      body: JSON.stringify({ name, from_branch }),
+    }),
+  githubIssues: (projectId: string, state = "open") =>
+    request<{ issues: { number: number; title: string; state: string; url?: string }[] }>(
+      `/api/github/projects/${projectId}/issues?state=${encodeURIComponent(state)}`,
+    ),
+  githubCreateIssue: (projectId: string, title: string, body = "") =>
+    request<{ number: number; url?: string }>(`/api/github/projects/${projectId}/issues`, {
+      method: "POST",
+      body: JSON.stringify({ title, body }),
+    }),
+  billingHistory: () => request<{ events: Record<string, unknown>[] }>("/api/billing/history"),
+  billingSubscription: () => request<Record<string, unknown>>("/api/billing/subscription"),
+  getPreferences: () => request<{ data: Record<string, unknown> }>("/api/preferences"),
+  putPreferences: (data: Record<string, unknown>) =>
+    request<{ data: Record<string, unknown> }>("/api/preferences", {
+      method: "PUT",
+      body: JSON.stringify({ data }),
+    }),
+  githubCreatePr: (projectId: string, title: string, body = "", head?: string, base?: string) => {
+    const qs = new URLSearchParams({ title, body });
+    if (head) qs.set("head", head);
+    if (base) qs.set("base", base);
+    return request<{ number: number; url?: string; state?: string }>(
+      `/api/github/projects/${projectId}/pull-request?${qs}`,
+      { method: "POST", body: "{}" },
+    );
+  },
 };

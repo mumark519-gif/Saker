@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.models import BillingEvent, PlanTier, Subscription, UsageEvent, User
 from app.schemas import CheckoutRequest, UsageSummary
 from app.services.credits import list_transactions, sync_plan_grant, wallet_summary
 from app.services.entitlements import limits_for
+from app.services.payments import get_payment_provider
 from app.services.plans import list_plans, pricing_payload
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
@@ -18,7 +19,6 @@ router = APIRouter(prefix="/api/billing", tags=["billing"])
 
 @router.get("/plans")
 def plans(audience: str | None = None) -> dict:
-    """Public plan catalog — prices come from backend configuration only."""
     payload = pricing_payload()
     if audience:
         payload["plans"] = list_plans(audience)
@@ -101,36 +101,33 @@ def checkout(body: CheckoutRequest, db: Session = Depends(get_db), user: User = 
             status_code=503,
             detail="Billing provider not configured. Set BILLING_PROVIDER and provider credentials.",
         )
-    if settings.billing_provider == "stripe":
-        if not settings.stripe_secret_key:
-            raise HTTPException(status_code=503, detail="Stripe secret key not configured")
-        # Honest stub: do not simulate successful payment in production.
-        if settings.is_production:
-            raise HTTPException(
-                status_code=501,
-                detail="Stripe Checkout session creation requires live Stripe price IDs and is not fully wired yet",
-            )
-        db.add(
-            BillingEvent(
-                user_id=user.id,
-                kind="checkout_attempt",
-                amount_cents=0,
-                provider="stripe",
-                meta={"plan": body.plan, "env": settings.app_env},
-            )
-        )
-        db.commit()
-        return {
-            "status": "blocked",
-            "message": "Stripe adapter present but Checkout session not created without verified price configuration",
-            "plan": body.plan,
-        }
-    raise HTTPException(status_code=503, detail=f"Unsupported billing provider: {settings.billing_provider}")
+    provider = get_payment_provider()
+    try:
+        return provider.create_checkout(db, user, body.plan)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/webhook")
+async def webhook(
+    request: Request,
+    db: Session = Depends(get_db),
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+) -> dict:
+    """Stripe (or other provider) webhook — verifies signature; never trusts client claims."""
+    settings = get_settings()
+    if settings.billing_provider in {"", "none"}:
+        raise HTTPException(status_code=503, detail="Billing provider not configured")
+    payload = await request.body()
+    provider = get_payment_provider()
+    try:
+        return provider.handle_webhook(db, payload, stripe_signature)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/dev/set-plan")
 def dev_set_plan(plan: PlanTier, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Development-only plan switcher. Disabled in production."""
     if get_settings().is_production:
         raise HTTPException(status_code=403, detail="Not available in production")
     user.plan = plan

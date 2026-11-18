@@ -9,16 +9,117 @@ from sqlalchemy.orm import Session
 
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
 from app.ai.registry import list_models
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.deps import get_current_user, owned_project
 from app.models import Conversation, Message, UsageEvent, User
 from app.schemas import ChatRequest, InlineEditRequest
 from app.services import files as file_service
 from app.services.diffing import unified_diff
+from app.services.credits import debit_usage
 from app.services.entitlements import limits_for
 from app.services.rules import load_project_rules
+from app.services.skills import list_project_skills, resolve_skills_for_prompt
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
+
+
+def _message_out(m: Message) -> dict:
+    return {
+        "id": str(m.id),
+        "role": m.role,
+        "content": m.content,
+        "meta": m.meta or {},
+        "created_at": m.created_at.isoformat() if m.created_at else None,
+    }
+
+
+def _conversation_updated_at(db: Session, conversation_id: uuid.UUID, created_at):
+    from sqlalchemy import func
+
+    row = (
+        db.query(func.max(Message.created_at))
+        .filter(Message.conversation_id == conversation_id)
+        .scalar()
+    )
+    return row or created_at
+
+
+@router.get("/conversations")
+def list_conversations(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    rows = (
+        db.query(Conversation)
+        .filter(Conversation.user_id == user.id)
+        .order_by(Conversation.created_at.desc())
+        .all()
+    )
+    items = []
+    for c in rows:
+        updated = _conversation_updated_at(db, c.id, c.created_at)
+        first_user = (
+            db.query(Message)
+            .filter(Message.conversation_id == c.id, Message.role == "user")
+            .order_by(Message.created_at.asc())
+            .first()
+        )
+        snippet = (c.title or "").strip() or (first_user.content[:120] if first_user else "")
+        items.append(
+            {
+                "id": str(c.id),
+                "title": c.title,
+                "snippet": snippet,
+                "updated_at": updated.isoformat() if updated else None,
+                "model_id": c.model_id,
+                "surface": c.surface.value,
+                "project_id": str(c.project_id) if c.project_id else None,
+            }
+        )
+    items.sort(key=lambda x: x["updated_at"] or "", reverse=True)
+    return {"conversations": items}
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    conversation = db.get(Conversation, conversation_id)
+    if not conversation or conversation.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    messages = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    updated = _conversation_updated_at(db, conversation.id, conversation.created_at)
+    return {
+        "id": str(conversation.id),
+        "title": conversation.title,
+        "model_id": conversation.model_id,
+        "surface": conversation.surface.value,
+        "project_id": str(conversation.project_id) if conversation.project_id else None,
+        "created_at": conversation.created_at.isoformat() if conversation.created_at else None,
+        "updated_at": updated.isoformat() if updated else None,
+        "messages": [_message_out(m) for m in messages],
+    }
+
+
+@router.delete("/conversations/{conversation_id}")
+def delete_conversation(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    conversation = db.get(Conversation, conversation_id)
+    if not conversation or conversation.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    db.delete(conversation)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/models")
@@ -81,6 +182,15 @@ async def chat(
         rules = load_project_rules(body.project_id)
         if rules:
             system += f"\n\nProject rules:\n{rules[:6000]}"
+        skills = list_project_skills(body.project_id)
+        skill_lines = "\n".join(
+            f"- {s.get('invoke') or s.get('name')}: {s.get('description')}" for s in skills[:12]
+        )
+        if skill_lines:
+            system += f"\n\nAvailable skills:\n{skill_lines}"
+        skill_bodies = resolve_skills_for_prompt(body.project_id, body.message or "")
+        if skill_bodies:
+            system += f"\n\nActive skill instructions:\n{skill_bodies}"
     messages = [{"role": "system", "content": system}]
     if body.mentions and body.project_id:
         for path in body.mentions[:8]:
@@ -110,6 +220,18 @@ async def chat(
             meta={"conversation_id": str(conversation.id), "surface": body.surface.value},
         )
     )
+    try:
+        debit_usage(
+            db,
+            user,
+            model_id=result.model_id,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            idempotency_key=f"chat:{conversation.id}:{result.tokens_in}:{result.tokens_out}:{len(result.text)}",
+            meta={"surface": body.surface.value},
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
     db.commit()
     return {
         "conversation_id": str(conversation.id),
@@ -126,20 +248,140 @@ async def chat_stream(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """SSE stream that persists the conversation the same way as /chat."""
     if body.project_id:
         owned_project(db, user, body.project_id)
 
+    used = (
+        db.query(UsageEvent)
+        .filter(UsageEvent.user_id == user.id)
+        .with_entities(UsageEvent.tokens_in, UsageEvent.tokens_out)
+        .all()
+    )
+    total_tokens = sum((a or 0) + (b or 0) for a, b in used)
+    if total_tokens >= limits_for(user)["tokens_month"]:
+        raise HTTPException(status_code=403, detail="Monthly token limit reached for plan")
+
+    conversation = None
+    if body.conversation_id:
+        conversation = db.get(Conversation, body.conversation_id)
+        if not conversation or conversation.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+    else:
+        conversation = Conversation(
+            user_id=user.id,
+            project_id=body.project_id,
+            surface=body.surface,
+            title=body.message[:80],
+            model_id=body.model_id,
+        )
+        db.add(conversation)
+        db.flush()
+
+    attach_note = ""
+    if body.attachments:
+        attach_note = "\n\nAttachments:\n" + "\n".join(f"- {a}" for a in body.attachments[:12])
+    mode_prefix = ""
+    if body.mode in {"ask", "plan", "review"}:
+        mode_prefix = f"[{body.mode.upper()} MODE — read-only guidance]\n"
+
+    db.add(Message(conversation_id=conversation.id, role="user", content=body.message + attach_note, meta={"attachments": body.attachments, "mode": body.mode}))
+    history = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    system = (
+        "You are Kernel AI coding assistant used in Kernel IDE and Kernel Agent. "
+        "Be precise. Prefer code changes with file paths. Never claim edits succeeded unless confirmed."
+    )
+    if body.project_id:
+        rules = load_project_rules(body.project_id)
+        if rules:
+            system += f"\n\nProject rules:\n{rules[:6000]}"
+        skills = list_project_skills(body.project_id)
+        skill_lines = "\n".join(
+            f"- {s.get('invoke') or s.get('name')}: {s.get('description')}" for s in skills[:12]
+        )
+        if skill_lines:
+            system += f"\n\nAvailable skills:\n{skill_lines}"
+        skill_bodies = resolve_skills_for_prompt(body.project_id, body.message or "")
+        if skill_bodies:
+            system += f"\n\nActive skill instructions:\n{skill_bodies}"
+    messages = [{"role": "system", "content": system}]
+    context_bits = []
+    if body.selection:
+        context_bits.append(f"Selected code:\n{body.selection}")
+    if body.open_files:
+        context_bits.append("Open files: " + ", ".join(body.open_files))
+    if body.mentions and body.project_id:
+        for path in body.mentions[:8]:
+            try:
+                context_bits.append(f"@{path}:\n{file_service.read_file(body.project_id, path)[:4000]}")
+            except Exception:  # noqa: BLE001
+                context_bits.append(f"@{path}: (unreadable)")
+    if context_bits:
+        messages.append({"role": "user", "content": "\n\n".join(context_bits)})
+    for m in history:
+        role = m.role if m.role in {"user", "assistant", "system"} else "user"
+        content = m.content if m != history[-1] else mode_prefix + m.content
+        messages.append({"role": role, "content": content})
+
+    conversation_id = conversation.id
+    model_id = body.model_id
+    user_id = user.id
+    surface = body.surface.value
+    db.commit()
+
+    user_message = body.message
+
     async def gen():
+        assembled: list[str] = []
         try:
-            messages = [
-                {"role": "system", "content": "You are Kernel AI coding assistant."},
-                {"role": "user", "content": body.message},
-            ]
-            async for chunk in stream_complete(body.model_id, messages):
+            yield f"data: {json.dumps({'type': 'meta', 'conversation_id': str(conversation_id), 'model_id': model_id})}\n\n"
+            async for chunk in stream_complete(model_id, messages):
+                assembled.append(chunk)
                 yield f"data: {json.dumps({'type': 'token', 'text': chunk})}\n\n"
-            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+            text = "".join(assembled)
+            tokens_in = max(1, len(user_message) // 4)
+            tokens_out = max(1, len(text) // 4)
+            with SessionLocal() as sdb:
+                from app.models import User as UserModel
+
+                sdb.add(Message(conversation_id=conversation_id, role="assistant", content=text, meta={"model": model_id, "streamed": True}))
+                sdb.add(
+                    UsageEvent(
+                        user_id=user_id,
+                        kind="chat",
+                        model_id=model_id,
+                        tokens_in=tokens_in,
+                        tokens_out=tokens_out,
+                        cost_micros=max(1, (len(user_message) + len(text)) // 2),
+                        meta={"conversation_id": str(conversation_id), "surface": surface, "streamed": True},
+                    )
+                )
+                u = sdb.get(UserModel, user_id)
+                if u:
+                    try:
+                        debit_usage(
+                            sdb,
+                            u,
+                            model_id=model_id,
+                            tokens_in=tokens_in,
+                            tokens_out=tokens_out,
+                            idempotency_key=f"stream:{conversation_id}:{tokens_in}:{tokens_out}",
+                            meta={"surface": surface, "streamed": True},
+                        )
+                    except PermissionError:
+                        yield f"data: {json.dumps({'type': 'error', 'message': 'Insufficient credits'})}\n\n"
+                        return
+                sdb.commit()
+            yield f"data: {json.dumps({'type': 'done', 'conversation_id': str(conversation_id), 'content': text, 'model_id': model_id})}\n\n"
         except ProviderError as exc:
             yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+        except Exception as exc:  # noqa: BLE001
+            yield f"data: {json.dumps({'type': 'error', 'message': f'stream failed: {exc}'})}\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")
 
@@ -191,9 +433,20 @@ async def inline_edit(
 
     diff = unified_diff(body.path, original, after)
     applied = False
+    checkpoint_task_id: str | None = None
     if body.apply:
+        from app.services.checkpoints import save_file_checkpoint
+        from app.services.diffing import list_change_hunks
+
+        checkpoint_task_id = str(uuid.uuid4())
+        save_file_checkpoint(body.project_id, uuid.UUID(checkpoint_task_id), body.path, original)
         file_service.write_file(body.project_id, body.path, after)
         applied = True
+        hunks = list_change_hunks(original, after)
+    else:
+        from app.services.diffing import list_change_hunks
+
+        hunks = list_change_hunks(original, after)
 
     db.add(
         UsageEvent(
@@ -203,7 +456,7 @@ async def inline_edit(
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
             cost_micros=(result.tokens_in + result.tokens_out) * 2,
-            meta={"path": body.path, "applied": applied},
+            meta={"path": body.path, "applied": applied, "checkpoint_task_id": checkpoint_task_id},
         )
     )
     db.commit()
@@ -213,4 +466,11 @@ async def inline_edit(
         "diff": diff,
         "applied": applied,
         "model_id": result.model_id,
+        "before": original,
+        "after": after,
+        "checkpoint_task_id": checkpoint_task_id,
+        "hunks": [
+            {"index": h["index"], "tag": h["tag"], "before": h["before"][:2000], "after": h["after"][:2000]}
+            for h in hunks
+        ],
     }

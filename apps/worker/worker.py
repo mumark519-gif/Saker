@@ -17,6 +17,8 @@ from app.config import get_settings  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.logging_setup import setup_logging  # noqa: E402
 from app.services.artifacts import cleanup_expired_artifacts  # noqa: E402
+from app.services.automations_runner import fire_due_schedules  # noqa: E402
+from app.services.sandbox_fleet import reclaim_idle  # noqa: E402
 from app.services.queue import claim_next_task, heartbeat, recover_stale_leases  # noqa: E402
 
 setup_logging("INFO")
@@ -76,6 +78,17 @@ def main() -> None:
                 removed = cleanup_expired_artifacts(max_age_days=14)
                 if removed:
                     logger.info('{"event":"artifact_cleanup","removed":%s}' % removed)
+            if ticks % 60 == 0:
+                with SessionLocal() as db:
+                    fired = fire_due_schedules(db, min_interval_seconds=3600)
+                    if fired:
+                        logger.info('{"event":"automations_schedule_fired","count":%s}' % len(fired))
+                try:
+                    reclaimed = reclaim_idle()
+                    if reclaimed:
+                        logger.info('{"event":"fleet_reclaim","count":%s}' % reclaimed)
+                except Exception:  # noqa: BLE001
+                    logger.exception("fleet reclaim failed")
             time.sleep(1.0 if processed else 2.0)
         except KeyboardInterrupt:
             break

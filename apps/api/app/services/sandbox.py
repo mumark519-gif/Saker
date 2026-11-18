@@ -109,24 +109,31 @@ def run_command(
         )
 
     work = str(project_root(project_id))
-    # Network disabled; read-only root FS; bind workspace; drop caps; memory/cpu limits.
+    name = f"kernel-run-{uuid.uuid4().hex[:10]}"
+    # Network disabled; bind workspace; drop caps; memory/cpu limits. Named for cancel/kill.
     docker_cmd = [
         "docker",
         "run",
+        "--name",
+        name,
         "--rm",
         "--network",
-        "none",
+        settings.sandbox_network,
         "--memory",
-        "512m",
+        settings.sandbox_memory,
         "--cpus",
-        "1",
+        settings.sandbox_cpus,
         "--pids-limit",
-        "128",
+        str(settings.sandbox_pids_limit),
         "--read-only",
         "--tmpfs",
         "/tmp:rw,noexec,nosuid,size=64m",
         "--security-opt",
         "no-new-privileges",
+        "--label",
+        f"kernel.project={project_id}",
+        "--label",
+        "kernel.oneshot=1",
         "-v",
         f"{work}:/workspace:rw",
         "-w",
@@ -149,16 +156,21 @@ def run_command(
             exit_code=proc.returncode,
             stdout=proc.stdout[-20_000:],
             stderr=proc.stderr[-20_000:],
-            audited={"command": command, "docker": True, "exit": proc.returncode},
+            audited={"command": command, "docker": True, "exit": proc.returncode, "container": name},
         )
     except subprocess.TimeoutExpired:
+        # Kill timed-out container so it cannot continue on the host Docker daemon.
+        try:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=15, check=False)
+        except Exception:  # noqa: BLE001
+            logger.exception("failed to kill timed-out sandbox %s", name)
         return ExecResult(
             ok=False,
             exit_code=-1,
             stdout="",
             stderr="Sandbox timeout",
             blocked=False,
-            audited={"command": command, "timeout": True},
+            audited={"command": command, "timeout": True, "container": name, "killed": True},
         )
     except OSError as exc:
         logger.exception("sandbox failed")

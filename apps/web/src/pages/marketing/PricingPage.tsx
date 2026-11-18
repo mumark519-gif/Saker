@@ -16,7 +16,7 @@ type Plan = {
   per_seat?: boolean;
 };
 
-type MatrixRow = { group: string; feature: string; free: string; pro: string; max: string; team: string; enterprise: string };
+type MatrixRow = { group: string; feature: string; free: string; pro: string; max: string; ultra?: string; team: string; enterprise: string };
 type Faq = { q: string; a: string };
 
 export default function PricingPage() {
@@ -103,6 +103,7 @@ export default function PricingPage() {
               <th>Free</th>
               <th>Pro</th>
               <th>Max</th>
+              <th>Ultra</th>
               <th>Team</th>
               <th>Enterprise</th>
             </tr>
@@ -110,13 +111,14 @@ export default function PricingPage() {
           <tbody>
             {groups.map((g) => (
               <Fragment key={`g-${g}`}>
-                <tr className="matrix-group"><td colSpan={6}>{g}</td></tr>
+                <tr className="matrix-group"><td colSpan={7}>{g}</td></tr>
                 {matrix.filter((m) => m.group === g).map((m) => (
                   <tr key={`${g}-${m.feature}`}>
                     <td>{m.feature}</td>
                     <td>{m.free}</td>
                     <td>{m.pro}</td>
                     <td>{m.max}</td>
+                    <td>{m.ultra ?? "—"}</td>
                     <td>{m.team}</td>
                     <td>{m.enterprise}</td>
                   </tr>

@@ -4,7 +4,8 @@ export function useResizable(key: string, initial: number, min = 180, max = 560)
   const [size, setSize] = useState(() => {
     const raw = localStorage.getItem(`kernel_split_${key}`);
     const n = raw ? Number(raw) : initial;
-    return Number.isFinite(n) ? n : initial;
+    const v = Number.isFinite(n) ? n : initial;
+    return Math.min(max, Math.max(min, v));
   });
 
   useEffect(() => {

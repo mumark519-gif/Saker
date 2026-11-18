@@ -25,6 +25,13 @@ PLAN_LIMITS: dict[PlanTier, dict[str, int]] = {
         "concurrent_tasks": 8,
         "max_execution_seconds": 3600,
     },
+    PlanTier.ultra: {
+        "tokens_month": 40_000_000,
+        "agent_tasks_day": 2_000,
+        "projects": 500,
+        "concurrent_tasks": 16,
+        "max_execution_seconds": 7200,
+    },
     PlanTier.team: {
         "tokens_month": 5_000_000,
         "agent_tasks_day": 300,

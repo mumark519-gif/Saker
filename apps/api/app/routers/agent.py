@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.deps import get_current_user, owned_project
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, User
 from app.schemas import AgentEventOut, AgentTaskCreate, AgentTaskOut, ApprovalRequest
 from app.services.artifacts import task_artifact_dir
-from app.services.checkpoints import list_checkpoints, restore_checkpoint
+from app.services import files as file_service
+from app.services.checkpoints import accept_checkpoint, list_checkpoints, restore_checkpoint, save_file_checkpoint
+from app.services.diffing import apply_hunk_action, list_change_hunks, unified_diff
 from app.services.entitlements import limits_for
+from app.services.hooks import load_hooks
 from app.services.queue import (
     ACTIVE_STATUSES,
     assert_can_enqueue,
@@ -145,6 +152,53 @@ def task_events(
     )
 
 
+@router.get("/tasks/{task_id}/events/stream")
+async def task_events_stream(
+    task_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """SSE of new agent events. Polls DB; closes when task reaches a terminal status."""
+    task = db.get(AgentTask, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    user_id = user.id
+
+    async def gen():
+        last_count = 0
+        terminal = {
+            AgentTaskStatus.completed.value,
+            AgentTaskStatus.failed.value,
+            AgentTaskStatus.cancelled.value,
+        }
+        for _ in range(1500):  # ~10 minutes at 0.4s
+            with SessionLocal() as sdb:
+                t = sdb.get(AgentTask, task_id)
+                if not t or t.user_id != user_id:
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'task gone'})}\n\n"
+                    return
+                events = (
+                    sdb.query(AgentEvent)
+                    .filter(AgentEvent.task_id == task_id)
+                    .order_by(AgentEvent.created_at.asc())
+                    .all()
+                )
+                if len(events) > last_count:
+                    for ev in events[last_count:]:
+                        yield f"data: {json.dumps({'type': 'event', 'id': str(ev.id), 'kind': ev.kind, 'payload': ev.payload or {}, 'created_at': ev.created_at.isoformat() if ev.created_at else None})}\n\n"
+                    last_count = len(events)
+                yield f"data: {json.dumps({'type': 'status', 'status': t.status.value if hasattr(t.status, 'value') else str(t.status)})}\n\n"
+                status_val = t.status.value if hasattr(t.status, "value") else str(t.status)
+                if status_val in terminal and last_count > 0:
+                    yield f"data: {json.dumps({'type': 'done', 'status': status_val})}\n\n"
+                    return
+            await asyncio.sleep(0.4)
+
+        yield f"data: {json.dumps({'type': 'done', 'status': 'timeout'})}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
 @router.get("/tasks/{task_id}/artifacts")
 def task_artifacts(
     task_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
@@ -177,6 +231,13 @@ def cancel_task(
         task.lease_expires_at = None
     db.commit()
     db.refresh(task)
+    # Best-effort: tear down fleet sandboxes for this workspace so cancelled work cannot continue.
+    try:
+        from app.services.sandbox_fleet import kill_containers_for_task_workspace
+
+        kill_containers_for_task_workspace(task.project_id)
+    except Exception:  # noqa: BLE001
+        pass
     return task
 
 
@@ -249,15 +310,94 @@ def checkpoints(
     return {"checkpoints": list_checkpoints(project_id)}
 
 
+class CheckpointRestoreBody(BaseModel):
+    path: str | None = None
+
+
 @router.post("/projects/{project_id}/checkpoints/{task_id}/restore")
 def restore(
     project_id: uuid.UUID,
     task_id: uuid.UUID,
+    body: CheckpointRestoreBody | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
     owned_project(db, user, project_id)
     try:
-        return restore_checkpoint(project_id, task_id)
+        return restore_checkpoint(project_id, task_id, path=(body.path if body else None))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class CheckpointAcceptBody(BaseModel):
+    path: str | None = None
+
+
+@router.post("/projects/{project_id}/checkpoints/{task_id}/accept")
+def accept(
+    project_id: uuid.UUID,
+    task_id: uuid.UUID,
+    body: CheckpointAcceptBody | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Durable Keep — drop pre-edit snapshots so Reject cannot undo accepted paths."""
+    owned_project(db, user, project_id)
+    try:
+        return accept_checkpoint(project_id, task_id, path=(body.path if body else None))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class HunkBody(BaseModel):
+    path: str
+    before: str
+    after: str
+    hunk_index: int
+    action: str  # keep | reject
+    checkpoint_task_id: str | None = None
+
+
+@router.post("/projects/{project_id}/hunks")
+def apply_hunk(
+    project_id: uuid.UUID,
+    body: HunkBody,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Hunk-level Keep/Reject against before/after snapshots."""
+    owned_project(db, user, project_id)
+    try:
+        merged = apply_hunk_action(body.before, body.after, body.hunk_index, body.action)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    file_service.write_file(project_id, body.path, merged)
+    remaining = list_change_hunks(body.before, merged)
+    # Refresh checkpoint snapshot to the new baseline when rejecting into a mid state
+    if body.checkpoint_task_id and body.action.lower() == "keep" and not remaining:
+        try:
+            accept_checkpoint(project_id, uuid.UUID(body.checkpoint_task_id), path=body.path)
+        except (FileNotFoundError, ValueError):
+            pass
+    elif body.checkpoint_task_id and body.action.lower() == "reject":
+        try:
+            # Snapshot current (post-reject) so further Rejects remain consistent
+            save_file_checkpoint(project_id, uuid.UUID(body.checkpoint_task_id), body.path, body.before)
+        except ValueError:
+            pass
+    return {
+        "path": body.path,
+        "action": body.action,
+        "hunk_index": body.hunk_index,
+        "content": merged,
+        "diff": unified_diff(body.path, body.before, merged),
+        "remaining_hunks": remaining,
+    }
+
+
+@router.get("/projects/{project_id}/hooks")
+def project_hooks(
+    project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    owned_project(db, user, project_id)
+    return load_hooks(project_id)

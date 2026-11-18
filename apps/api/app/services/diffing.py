@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import difflib
+from typing import Any
 
 
 def unified_diff(path: str, before: str, after: str, *, context: int = 3) -> str:
@@ -27,3 +28,61 @@ def apply_replacement(content: str, old: str, new: str, *, replace_all: bool = F
     if replace_all:
         return content.replace(old, new), count
     return content.replace(old, new, 1), 1
+
+
+def list_change_hunks(before: str, after: str) -> list[dict[str, Any]]:
+    """Non-equal SequenceMatcher opcodes as reviewable hunks (Cursor-style)."""
+    a = before.splitlines(keepends=True)
+    b = after.splitlines(keepends=True)
+    sm = difflib.SequenceMatcher(None, a, b)
+    hunks: list[dict[str, Any]] = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            continue
+        hunks.append(
+            {
+                "index": len(hunks),
+                "tag": tag,
+                "before": "".join(a[i1:i2]),
+                "after": "".join(b[j1:j2]),
+                "a_start": i1,
+                "a_end": i2,
+                "b_start": j1,
+                "b_end": j2,
+            }
+        )
+    return hunks
+
+
+def merge_hunks(before: str, after: str, *, reject_indices: set[int] | None = None) -> str:
+    """Rebuild file: reject listed hunks (use before), keep others (use after)."""
+    reject = reject_indices or set()
+    a = before.splitlines(keepends=True)
+    b = after.splitlines(keepends=True)
+    sm = difflib.SequenceMatcher(None, a, b)
+    out: list[str] = []
+    hunk_i = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            out.extend(a[i1:i2])
+            continue
+        if hunk_i in reject:
+            out.extend(a[i1:i2])
+        else:
+            out.extend(b[j1:j2])
+        hunk_i += 1
+    return "".join(out)
+
+
+def apply_hunk_action(before: str, after: str, hunk_index: int, action: str) -> str:
+    """Keep or reject a single hunk. On-disk content is assumed to be `after` for reject."""
+    hunks = list_change_hunks(before, after)
+    if hunk_index < 0 or hunk_index >= len(hunks):
+        raise ValueError(f"hunk_index {hunk_index} out of range (0..{len(hunks) - 1})")
+    act = (action or "").lower().strip()
+    if act == "reject":
+        return merge_hunks(before, after, reject_indices={hunk_index})
+    if act == "keep":
+        # Keep leaves the accepted region as in `after`; no rewrite needed.
+        return after
+    raise ValueError("action must be 'keep' or 'reject'")

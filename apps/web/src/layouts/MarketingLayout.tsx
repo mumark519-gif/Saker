@@ -19,7 +19,7 @@ export default function MarketingLayout() {
         </nav>
         <button className="ghost" onClick={toggle} type="button">{theme === "dark" ? "Light" : "Dark"}</button>
         {user ? (
-          <Link to="/app"><button className="primary" type="button">Dashboard</button></Link>
+          <Link to="/app"><button className="primary" type="button">Open app</button></Link>
         ) : (
           <Link to="/signup"><button className="primary" type="button">Get started</button></Link>
         )}

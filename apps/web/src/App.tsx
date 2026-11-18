@@ -4,9 +4,9 @@ import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
-import Dashboard from "./pages/Dashboard";
 import Projects from "./pages/Projects";
 import AgentWorkspace from "./pages/AgentWorkspace";
+import IdeDesktopGate from "./pages/IdeDesktopGate";
 import IdeWorkspace from "./pages/IdeWorkspace";
 import Settings from "./pages/Settings";
 import Billing from "./pages/Billing";
@@ -17,6 +17,9 @@ import AppDashboard from "./pages/app/AppDashboard";
 import AppChat from "./pages/app/AppChat";
 import AppModels from "./pages/app/AppModels";
 import AppUsage from "./pages/app/AppUsage";
+import CustomizePage from "./pages/app/CustomizePage";
+import AutomationsPage from "./pages/app/AutomationsPage";
+import ArtifactsPage from "./pages/app/ArtifactsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
 import { StaticPage } from "./pages/marketing/StaticPage";
@@ -40,8 +43,7 @@ function LegacyNav() {
       <nav className="navlinks">
         {user ? (
           <>
-            <Link to="/app">App</Link>
-            <Link to="/app/agents">Agents</Link>
+            <Link to="/app">Open app</Link>
             <Link to="/app/projects">Projects</Link>
           </>
         ) : (
@@ -96,30 +98,34 @@ export default function App() {
         <Route path="/docs" element={<Navigate to="/documentation" replace />} />
 
         <Route path="/app" element={<Private><AppShell /></Private>}>
-          <Route index element={<AppDashboard />} />
+          <Route index element={<AppChat />} />
           <Route path="chat" element={<AppChat />} />
+          <Route path="home" element={<AppDashboard />} />
+          <Route path="automations" element={<AutomationsPage />} />
+          <Route path="customize" element={<CustomizePage />} />
+          <Route path="customize/:section" element={<CustomizePage />} />
+          <Route path="agents" element={<AgentWorkspace />} />
+          <Route path="agents/:projectId" element={<AgentWorkspace />} />
+          <Route path="artifacts" element={<Navigate to="/app/agents" replace />} />
+          <Route path="history" element={<Navigate to="/app/agents" replace />} />
           <Route path="projects" element={<Projects />} />
           <Route path="models" element={<AppModels />} />
-          <Route path="history" element={<AppUsage />} />
           <Route path="usage" element={<AppUsage />} />
           <Route path="billing" element={<Billing />} />
           <Route path="settings" element={<Settings />} />
           <Route path="settings/:section" element={<Settings />} />
         </Route>
-        {/* Full-bleed product surfaces — not nested in the app rail */}
-        <Route path="/app/agents" element={<Private><AgentWorkspace /></Private>} />
-        <Route path="/app/agents/:projectId" element={<Private><AgentWorkspace /></Private>} />
-        <Route path="/app/ide/:projectId" element={<Private><IdeWorkspace /></Private>} />
+        <Route path="/app/ide/:projectId" element={<Private><IdeDesktopGate /></Private>} />
 
         {/* Legacy routes */}
         <Route path="/dashboard" element={<Private><Navigate to="/app" replace /></Private>} />
         <Route path="/projects" element={<Private><Navigate to="/app/projects" replace /></Private>} />
-        <Route path="/agent" element={<Private><AgentWorkspace /></Private>} />
-        <Route path="/agent/:projectId" element={<Private><AgentWorkspace /></Private>} />
-        <Route path="/ide/:projectId" element={<Private><IdeWorkspace /></Private>} />
+        <Route path="/agent" element={<Private><Navigate to="/app/agents" replace /></Private>} />
+        <Route path="/agent/:projectId" element={<Private><Navigate to="/app/agents" replace /></Private>} />
+        <Route path="/ide/:projectId" element={<Private><IdeDesktopGate /></Private>} />
         <Route path="/settings" element={<Private><Navigate to="/app/settings" replace /></Private>} />
         <Route path="/billing" element={<Private><Navigate to="/app/billing" replace /></Private>} />
-        <Route path="/legacy-dashboard" element={<Private><><LegacyNav /><Dashboard /></></Private>} />
+        <Route path="/legacy-dashboard" element={<Private><Navigate to="/app" replace /></Private>} />
       </Routes>
     </div>
   );

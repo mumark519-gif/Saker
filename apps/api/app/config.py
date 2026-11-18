@@ -27,12 +27,20 @@ class Settings(BaseSettings):
     cookie_samesite: str = "lax"
 
     database_url: str = "postgresql+psycopg://kernel:kernel@127.0.0.1:5432/kernel"
+    # When true and Postgres is unreachable, development falls back to SQLite (never in production).
+    allow_sqlite_dev: bool = True
     redis_url: str = "redis://127.0.0.1:6379/0"
 
     workspace_root: str = "data/workspaces"
     sandbox_enabled: bool = True
     sandbox_image: str = "kernel-sandbox:local"
     sandbox_timeout_seconds: int = 60
+    sandbox_memory: str = "512m"
+    sandbox_cpus: str = "1"
+    sandbox_pids_limit: int = 128
+    sandbox_network: str = "none"
+    fleet_idle_ttl_seconds: int = 1800
+    fleet_max_per_user: int = 2
 
     artifacts_root: str = "data/artifacts"
     worker_lease_seconds: int = 60
@@ -48,12 +56,14 @@ class Settings(BaseSettings):
     github_client_id: str = ""
     github_client_secret: str = ""
     github_redirect_uri: str = "http://127.0.0.1:8000/api/github/callback"
+    github_webhook_secret: str = ""
 
     billing_provider: str = "none"
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_pro: str = ""
     stripe_price_max: str = ""
+    stripe_price_ultra: str = ""
 
     smtp_host: str = ""
     smtp_port: int = 587

@@ -1,6 +1,12 @@
 # Kernel AI Desktop (Tauri 2)
 
-Windows-first native shell over the shared `apps/web` React UI.
+Desktop is the full Cursor-shaped product surface:
+
+- **Agents Window** (top / `/app`) — chats, cloud agents, models, customize
+- **Kernel IDE** — project/repo picker, Monaco, terminal, sidebar agent
+- Same React UI as web; native I/O only through Tauri adapters
+
+Web remains **Agents-first**. IDE in the browser is preview-only (`?webide=1`).
 
 ## Prerequisites
 
@@ -17,14 +23,18 @@ npm run dev
 
 ```powershell
 cd apps/desktop
+$env:VITE_KERNEL_SURFACE = "desktop"
 npm install
 npm run tauri dev
 ```
+
+`VITE_KERNEL_SURFACE=desktop` marks the shell so project rows open IDE and the project picker appears.
 
 ## Build installer
 
 ```powershell
 cd apps/desktop
+$env:VITE_KERNEL_SURFACE = "desktop"
 npm run tauri build
 ```
 

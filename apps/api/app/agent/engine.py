@@ -11,17 +11,103 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.agent.tools import execute_tool, tool_specs
-from app.ai.adapters import ProviderError, complete_with_fallback
+from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent, User
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
+from app.services.credits import debit_usage
 from app.services.entitlements import limits_for
 from app.services.queue import execution_timed_out, release_lease
+from app.services.hooks import run_hook_phase
 from app.services.rules import load_project_rules
+from app.services.skills import list_project_skills, mode_hint_from_slash, resolve_skills_for_prompt
 
 logger = logging.getLogger(__name__)
 
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
+PLAN_BLOCK_RE = re.compile(r"```plan\s*(\{.*?\})\s*```", re.S)
+
+READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "update_todos")
+WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
+
+
+def _allowed_tools_for_mode(mode: str) -> set[str] | None:
+    """Return allowed tool names, or None if all tools are allowed."""
+    m = (mode or "agent").lower()
+    if m in {"ask", "review", "plan"}:
+        return set(READ_ONLY_TOOLS)
+    return None
+
+
+def _filtered_tool_specs(mode: str) -> list[dict[str, Any]]:
+    allowed = _allowed_tools_for_mode(mode)
+    specs = tool_specs()
+    if allowed is None:
+        return specs
+    return [s for s in specs if s["name"] in allowed]
+
+
+def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
+    from app.models import McpServer
+
+    rows = (
+        db.query(McpServer)
+        .filter(McpServer.user_id == user_id, McpServer.enabled.is_(True), McpServer.status == "connected")
+        .all()
+    )
+    specs: list[dict[str, Any]] = []
+    for row in rows:
+        for tool in row.tools or []:
+            if not isinstance(tool, dict):
+                continue
+            name = str(tool.get("name") or "").strip()
+            if not name:
+                continue
+            specs.append(
+                {
+                    "name": f"mcp:{row.name}:{name}",
+                    "description": f"[MCP:{row.name}] {tool.get('description') or name}",
+                    "parameters": tool.get("inputSchema") or {"type": "object"},
+                    "mcp_server_id": str(row.id),
+                    "mcp_tool": name,
+                }
+            )
+    return specs[:40]
+
+
+def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    from app.models import McpServer
+    from app.services.mcp_runner import call_mcp_tool
+
+    # Expected: mcp:<serverName>:<toolName>
+    parts = name.split(":", 2)
+    if len(parts) != 3:
+        return {"ok": False, "error": "Invalid MCP tool name"}
+    _, server_name, tool_name = parts
+    row = (
+        db.query(McpServer)
+        .filter(McpServer.user_id == user_id, McpServer.name == server_name, McpServer.enabled.is_(True))
+        .first()
+    )
+    if not row:
+        return {"ok": False, "error": f"MCP server not found: {server_name}"}
+    return call_mcp_tool(
+        transport=row.transport,
+        command=row.command,
+        url=row.url,
+        tool_name=tool_name,
+        arguments=args,
+    )
+
+
+def _mode_tool_note(mode: str) -> str:
+    allowed = _allowed_tools_for_mode(mode)
+    if allowed is None:
+        return f"Mode '{mode}': all listed tools are allowed."
+    return (
+        f"Mode '{mode}': read-only tools only ({', '.join(READ_ONLY_TOOLS)}). "
+        "write_file, edit_file, delete_file, and run_terminal are blocked."
+    )
 
 HeartbeatFn = Callable[[], bool]
 
@@ -78,44 +164,91 @@ async def run_agent_task(
 
     tree = file_service.list_tree(task.project_id)
     tree_preview = "\n".join(e["path"] for e in tree[:120])
-    ide_context = task.context or {}
+    ide_context = dict(task.context or {})
+    # Resume / permission flags from task context (worker also passes approve_dangerous kwarg)
+    if ide_context.get("approve_dangerous") or ide_context.get("permission_mode") in {"yolo", "bypass"}:
+        approve_dangerous = True
+    approved_command = str(ide_context.get("approved_command") or "").strip()
+    permission_mode = str(ide_context.get("permission_mode") or ("yolo" if approve_dangerous else "default"))
     selection = ide_context.get("selection")
     open_files = ide_context.get("open_files") or []
     mentions = ide_context.get("mentions") or []
     mode = ide_context.get("mode") or "agent"
+    slash_mode = mode_hint_from_slash(task.goal or "")
+    if slash_mode and (not mode or mode == "agent"):
+        mode = slash_mode
     rules = load_project_rules(task.project_id)
+    skills = list_project_skills(task.project_id)
+    skill_lines = "\n".join(
+        f"- {s.get('invoke') or s.get('name')}: {s.get('description')}" for s in skills[:12]
+    )
+    attachments = ide_context.get("attachments") or []
+    explicit_skills = ide_context.get("skills") or ide_context.get("skill_invokes") or []
+    skill_bodies = resolve_skills_for_prompt(task.project_id, task.goal or "", list(explicit_skills))
 
+    # Hydrate @mentions with file bodies (Claude Code / Cursor style context)
+    mention_bits: list[str] = []
+    for path in list(mentions)[:8]:
+        try:
+            mention_bits.append(f"@{path}:\n{file_service.read_file(task.project_id, str(path))[:4000]}")
+        except Exception:  # noqa: BLE001
+            mention_bits.append(f"@{path}: (unreadable)")
+
+    mode_note = _mode_tool_note(mode)
+    builtin_specs = _filtered_tool_specs(mode)
+    mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
+    all_specs = builtin_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
     system = (
         "You are the Kernel shared coding agent used by Kernel Agent and Kernel IDE.\n"
         "Prefer edit_file for surgical changes; use write_file for new files.\n"
         "Use glob/search_code before large edits. Use run_terminal for tests.\n"
+        f"{mode_note}\n"
+        f"Permission mode: {permission_mode}.\n"
         "Emit tool calls EXACTLY as:\n"
         "```tool\n{\"name\":\"read_file\",\"args\":{\"path\":\"src/main.py\"}}\n```\n"
-        f"Tools: {json.dumps(tool_specs())}\n"
+        f"Tools: {json.dumps(all_specs)}\n"
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
+    if (mode or "").lower() == "plan":
+        system += (
+            "\nIn plan mode, inspect the codebase with read-only tools if needed, then produce a clear "
+            "numbered implementation plan. Do not write or edit files. End with a JSON plan block:\n"
+            "```plan\n{\"title\":\"...\",\"steps\":[{\"step\":1,\"action\":\"...\",\"detail\":\"...\"}]}\n```"
+        )
     if rules:
         system += f"\n\nProject rules:\n{rules[:8000]}"
+    if skill_lines:
+        system += (
+            "\n\nAvailable skills (invoke with /name when relevant; do not dump every skill into the answer):\n"
+            f"{skill_lines}"
+        )
+    if skill_bodies:
+        system += f"\n\nActive skill instructions:\n{skill_bodies}"
 
     user_msg = (
         f"Surface: {task.surface.value}\n"
         f"Mode: {mode}\n"
         f"Goal: {task.goal}\n"
         f"Open files: {open_files}\n"
-        f"@mentions: {mentions}\n"
+        f"Attachments: {attachments}\n"
         f"Selection:\n{selection or '(none)'}\n"
         f"Project files:\n{tree_preview}\n"
     )
+    if mention_bits:
+        user_msg += "\nMentioned files:\n" + "\n\n".join(mention_bits) + "\n"
+    if approved_command:
+        user_msg += (
+            f"\nUser approved this previously blocked command — run it via run_terminal with approved=true:\n"
+            f"{approved_command}\n"
+        )
 
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_msg}]
     task.plan = {
-        "steps": [
-            {"step": 1, "action": "inspect"},
-            {"step": 2, "action": "edit"},
-            {"step": 3, "action": "verify"},
-        ],
+        "steps": [],
         "mode": mode,
+        "permission_mode": permission_mode,
+        "status": "planning",
         "cloud": True,
     }
     task.status = AgentTaskStatus.running
@@ -156,7 +289,42 @@ async def run_agent_task(
                 return task
 
             _emit(db, task, "model_request", {"iteration": iteration, "model_id": task.model_id})
-            result = await complete_with_fallback(task.model_id, messages)
+            tool_payload = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": s["name"],
+                        "description": s.get("description") or "",
+                        "parameters": s.get("parameters") or {"type": "object"},
+                    },
+                }
+                for s in all_specs
+            ]
+            # Ask/Plan/Review: true token SSE when no tool round is required after first pass.
+            # Agent/Debug: structured tool calling (providers lack reliable tool+stream combo).
+            use_token_stream = (mode or "").lower() in {"ask", "plan", "review"} and not tool_payload
+            if use_token_stream:
+                from app.ai.adapters import CompletionResult
+
+                streamed: list[str] = []
+                async for chunk in stream_complete(task.model_id, messages):
+                    streamed.append(chunk)
+                    _emit(db, task, "assistant_delta", {"iteration": iteration, "text": chunk})
+                text = "".join(streamed)
+                result = CompletionResult(
+                    text=text,
+                    model_id=task.model_id,
+                    tokens_in=max(1, sum(len(str(m.get("content", ""))) for m in messages) // 4),
+                    tokens_out=max(1, len(text) // 4),
+                    provider=task.model_id.split(":", 1)[0],
+                )
+            else:
+                result = await complete_with_fallback(task.model_id, messages, tools=tool_payload or None)
+                # Progressive UI: chunk text into assistant_delta events for live feel
+                if result.text and not result.tool_calls:
+                    step = max(24, len(result.text) // 40 or 1)
+                    for i in range(0, len(result.text), step):
+                        _emit(db, task, "assistant_delta", {"iteration": iteration, "text": result.text[i : i + step]})
             task.tokens_in += result.tokens_in
             task.tokens_out += result.tokens_out
             task.cost_micros += (result.tokens_in + result.tokens_out) * 2
@@ -171,6 +339,24 @@ async def run_agent_task(
                     meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
                 )
             )
+            owner = db.get(User, task.user_id)
+            if owner:
+                try:
+                    debit_usage(
+                        db,
+                        owner,
+                        model_id=result.model_id,
+                        tokens_in=result.tokens_in,
+                        tokens_out=result.tokens_out,
+                        idempotency_key=f"agent:{task.id}:{iteration}:{result.tokens_in}:{result.tokens_out}",
+                        meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
+                    )
+                except PermissionError as exc:
+                    task.status = AgentTaskStatus.failed
+                    task.error = str(exc)
+                    _finish(db, task)
+                    _emit(db, task, "failed", {"error": task.error, "credits": True})
+                    return task
             db.commit()
             _emit(
                 db,
@@ -179,8 +365,28 @@ async def run_agent_task(
                 {"iteration": iteration, "text": result.text[:4000], "model": result.model_id},
             )
 
-            calls = _parse_tool_calls(result.text)
+            calls = list(result.tool_calls or [])
             if not calls:
+                calls = _parse_tool_calls(result.text)
+            if not calls:
+                plan_payload = None
+                if (mode or "").lower() == "plan":
+                    m = PLAN_BLOCK_RE.search(result.text or "")
+                    if m:
+                        try:
+                            plan_payload = json.loads(m.group(1))
+                        except json.JSONDecodeError:
+                            plan_payload = None
+                    if not plan_payload:
+                        # Fallback: numbered lines → steps
+                        steps = []
+                        for line in (result.text or "").splitlines():
+                            s = line.strip()
+                            if re.match(r"^\d+[\.)]", s):
+                                steps.append({"step": len(steps) + 1, "action": s})
+                        plan_payload = {"title": "Implementation plan", "steps": steps or [{"step": 1, "action": "See summary"}], "summary": result.text}
+                    task.plan = {**(task.plan or {}), **plan_payload, "mode": "plan", "status": "ready"}
+                    _emit(db, task, "plan", task.plan)
                 task.status = AgentTaskStatus.completed
                 task.result = {
                     "summary": result.text,
@@ -190,31 +396,79 @@ async def run_agent_task(
                     "checkpoint_task_id": str(task.id),
                     "verified_claims_only": True,
                     "cloud": True,
+                    "todos": (task.result or {}).get("todos") or [],
+                    "plan": plan_payload or task.plan,
                 }
                 write_task_summary(task.id, {"status": "completed", "result": task.result})
                 _finish(db, task)
                 _emit(db, task, "completed", task.result)
                 return task
 
+            allowed_tools = _allowed_tools_for_mode(mode)
             tool_feedback = []
             for call in calls:
                 name = str(call.get("name") or "")
                 args = call.get("args") or {}
                 _emit(db, task, "tool_call", {"name": name, "args": args})
+                if allowed_tools is not None and name not in allowed_tools:
+                    out = {"ok": False, "reason": "blocked by mode"}
+                    _emit(db, task, "tool_result", {"name": name, "result": out})
+                    completed_ops.append({"tool": name, "ok": False, "result": out})
+                    incomplete.append(f"{name} blocked by mode")
+                    tool_feedback.append({"name": name, "result": out})
+                    continue
+                if name.startswith("mcp:"):
+                    if allowed_tools is not None:
+                        out = {"ok": False, "reason": "MCP tools blocked in this mode"}
+                        _emit(db, task, "tool_result", {"name": name, "result": out})
+                        completed_ops.append({"tool": name, "ok": False, "result": out})
+                        incomplete.append(f"{name} blocked by mode")
+                        tool_feedback.append({"name": name, "result": out})
+                        continue
+                    out = _execute_mcp_tool(db, task.user_id, name, args if isinstance(args, dict) else {})
+                    _emit(db, task, "tool_result", {"name": name, "result": out})
+                    completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": out})
+                    if not out.get("ok"):
+                        incomplete.append(f"{name} failed: {out.get('error')}")
+                    tool_feedback.append({"name": name, "result": out})
+                    continue
+
                 if name == "run_terminal":
                     from app.services.sandbox import needs_approval
 
                     cmd = str(args.get("command") or "")
-                    if needs_approval(cmd) and not approve_dangerous and not args.get("approved"):
+                    if approved_command and cmd.strip() == approved_command.strip():
+                        args = {**(args if isinstance(args, dict) else {}), "approved": True}
+                        # One-shot resume token
+                        approved_command = ""
+                        ctx = dict(task.context or {})
+                        ctx.pop("approved_command", None)
+                        task.context = ctx
+                        db.commit()
+                    elif needs_approval(cmd) and not approve_dangerous and not args.get("approved"):
                         task.status = AgentTaskStatus.awaiting_approval
                         task.result = {
                             "pending_command": cmd,
                             "operations": completed_ops,
                             "file_changes": file_changes,
+                            "todos": (task.result or {}).get("todos") or [],
                         }
                         release_lease(db, task)
                         _emit(db, task, "awaiting_approval", {"command": cmd})
                         return task
+
+                pre_hooks = run_hook_phase(
+                    task.project_id, "pre_tool", name, {"args": args if isinstance(args, dict) else {}}
+                )
+                if pre_hooks:
+                    _emit(db, task, "hook", {"phase": "pre_tool", "hooks": pre_hooks})
+                if any(h.get("block") for h in pre_hooks):
+                    out = {"ok": False, "reason": "blocked by project pre_tool hook", "hooks": pre_hooks}
+                    _emit(db, task, "tool_result", {"name": name, "result": out})
+                    completed_ops.append({"tool": name, "ok": False, "result": out})
+                    incomplete.append(f"{name} blocked by hook")
+                    tool_feedback.append({"name": name, "result": out})
+                    continue
 
                 out = execute_tool(
                     task.project_id,
@@ -223,10 +477,39 @@ async def run_agent_task(
                     approve_dangerous=approve_dangerous,
                     task_id=task.id,
                 )
+                post_hooks = run_hook_phase(
+                    task.project_id, "post_tool", name, {"ok": bool(out.get("ok")), "result": out}
+                )
+                if post_hooks:
+                    _emit(db, task, "hook", {"phase": "post_tool", "hooks": post_hooks})
+                    out = {**out, "hooks": post_hooks}
                 _emit(db, task, "tool_result", {"name": name, "result": out})
                 completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": out})
+                if name == "update_todos" and out.get("ok"):
+                    todos = out.get("todos") or []
+                    prev = dict(task.result or {})
+                    prev["todos"] = todos
+                    task.result = prev
+                    db.commit()
+                    _emit(db, task, "todos", {"todos": todos})
                 if out.get("diff") and out.get("path"):
-                    change = {"path": out["path"], "diff": out["diff"], "tool": name, "ok": bool(out.get("ok"))}
+                    change = {
+                        "path": out["path"],
+                        "diff": out["diff"],
+                        "tool": name,
+                        "ok": bool(out.get("ok")),
+                        "before": out.get("before"),
+                        "after": out.get("after"),
+                        "checkpoint_task_id": str(task.id),
+                        "hunks": [],
+                    }
+                    if isinstance(out.get("before"), str) and isinstance(out.get("after"), str):
+                        from app.services.diffing import list_change_hunks
+
+                        change["hunks"] = [
+                            {"index": h["index"], "tag": h["tag"], "before": h["before"][:2000], "after": h["after"][:2000]}
+                            for h in list_change_hunks(out["before"], out["after"])
+                        ]
                     file_changes.append(change)
                     _emit(db, task, "file_change", change)
                 if not out.get("ok"):

@@ -1,3 +1,5 @@
+mod pty;
+
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -74,24 +76,14 @@ fn write_workspace_file(path: String, content: String, state: State<WorkspaceRoo
     let guard = state.0.lock().map_err(|_| "lock")?;
     let root = guard.as_ref().ok_or("No workspace open")?;
     let full = {
-        let candidate = root.join(&path);
-        let parent = candidate.parent().ok_or("invalid path")?;
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        // Resolve after create for new files
-        let canon_root = root.canonicalize().map_err(|e| e.to_string())?;
-        let cleaned = candidate.components().collect::<PathBuf>();
-        if !cleaned.starts_with(root) && !cleaned.starts_with(&canon_root) {
-            // compare via strip
-            let rel = Path::new(&path);
-            if rel.is_absolute() || path.contains("..") {
-                return Err("Path escapes workspace root".into());
-            }
-        }
         if path.contains("..") {
             return Err("Path escapes workspace root".into());
         }
         root.join(path)
     };
+    if let Some(parent) = full.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     fs::write(full, content).map_err(|e| e.to_string())
 }
 
@@ -102,11 +94,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .manage(WorkspaceRoot::default())
+        .manage(pty::PtyRegistry::default())
         .invoke_handler(tauri::generate_handler![
             set_workspace_root,
             list_workspace,
             read_workspace_file,
-            write_workspace_file
+            write_workspace_file,
+            pty::pty_open,
+            pty::pty_write,
+            pty::pty_resize,
+            pty::pty_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kernel AI desktop");
