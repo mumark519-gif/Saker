@@ -33,6 +33,7 @@ const SECTIONS = [
   { id: "sessions", label: "Sessions", icon: KeyRound },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "desktop", label: "Desktop", icon: Boxes },
+  { id: "teams", label: "Teams & organizations", icon: Boxes },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -64,6 +65,11 @@ export default function Settings() {
   const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [organizations, setOrganizations] = useState<{ id: string; name: string; role: string; seat_limit: number }[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [organizationMembers, setOrganizationMembers] = useState<{ email: string; role: string; status: string }[]>([]);
+  const [organizationName, setOrganizationName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
 
   useEffect(() => {
     void api.models().then((m) => setModels(m.models));
@@ -91,6 +97,18 @@ export default function Settings() {
     if (!projectId) return;
     void api.projectSkills(projectId).then((s) => setSkills(s.skills)).catch(() => undefined);
   }, [projectId]);
+
+  useEffect(() => {
+    void api.organizations().then((r) => {
+      setOrganizations(r.organizations);
+      if (!organizationId && r.organizations[0]) setOrganizationId(r.organizations[0].id);
+    }).catch(() => setOrganizations([]));
+  }, []);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    void api.organizationMembers(organizationId).then((r) => setOrganizationMembers(r.members)).catch(() => setOrganizationMembers([]));
+  }, [organizationId]);
 
   const title = useMemo(() => SECTIONS.find((s) => s.id === active)?.label || "Settings", [active]);
 
@@ -428,6 +446,50 @@ export default function Settings() {
               />
               Desktop notification preference (Tauri)
             </label>
+          </div>
+        )}
+
+        {active === "teams" && (
+          <div className="panel settings-panel">
+            <h3>Teams & organizations</h3>
+            <p className="muted">Create a team, manage seats, and export organization audit logs. SSO remains provider-configured until an Identity Provider is connected.</p>
+            <form className="form-stack" onSubmit={(e) => {
+              e.preventDefault();
+              void api.createOrganization(organizationName).then((org) => {
+                setOrganizationName("");
+                setOrganizationId(org.id);
+                setMessage(`Created ${org.name}`);
+                return api.organizations();
+              }).then((r) => setOrganizations(r.organizations)).catch((err) => setError(err instanceof Error ? err.message : "Create failed"));
+            }}>
+              <h4>New organization</h4>
+              <input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} placeholder="Engineering" required />
+              <button className="primary" type="submit">Create organization</button>
+            </form>
+            {organizations.length > 0 && (
+              <>
+                <label>
+                  Organization
+                  <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>
+                    {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+                  </select>
+                </label>
+                <div className="cta-row">
+                  <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="member@company.com" type="email" />
+                  <button type="button" className="primary" onClick={() => void api.addOrganizationMember(organizationId, inviteEmail).then(() => {
+                    setInviteEmail("");
+                    setMessage("Member added");
+                    return api.organizationMembers(organizationId);
+                  }).then((r) => setOrganizationMembers(r.members)).catch((err) => setError(err instanceof Error ? err.message : "Invite failed"))}>Add member</button>
+                  <a href={`/api/organizations/${organizationId}/audit.csv`}><button type="button">Export audit CSV</button></a>
+                </div>
+                <ul>
+                  {organizationMembers.map((member) => (
+                    <li key={member.email}><strong>{member.email}</strong> · {member.role} · {member.status}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
 

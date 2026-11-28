@@ -74,15 +74,23 @@ def merge_hunks(before: str, after: str, *, reject_indices: set[int] | None = No
     return "".join(out)
 
 
-def apply_hunk_action(before: str, after: str, hunk_index: int, action: str) -> str:
-    """Keep or reject a single hunk. On-disk content is assumed to be `after` for reject."""
+def apply_hunk_action(before: str, after: str, hunk_index: int, action: str) -> tuple[str, str]:
+    """Keep or reject a single hunk.
+
+    Returns ``(content_to_write, new_before_baseline)``.
+    - reject: rewrite content without that hunk; before baseline unchanged
+    - keep: disk stays as ``after``; fold the kept hunk into ``before`` so
+      remaining hunks = still-unreviewed diffs (and UI can refresh)
+    """
     hunks = list_change_hunks(before, after)
     if hunk_index < 0 or hunk_index >= len(hunks):
         raise ValueError(f"hunk_index {hunk_index} out of range (0..{len(hunks) - 1})")
     act = (action or "").lower().strip()
     if act == "reject":
-        return merge_hunks(before, after, reject_indices={hunk_index})
+        merged = merge_hunks(before, after, reject_indices={hunk_index})
+        return merged, before
     if act == "keep":
-        # Keep leaves the accepted region as in `after`; no rewrite needed.
-        return after
+        others = set(range(len(hunks))) - {hunk_index}
+        new_before = merge_hunks(before, after, reject_indices=others)
+        return after, new_before
     raise ValueError("action must be 'keep' or 'reject'")

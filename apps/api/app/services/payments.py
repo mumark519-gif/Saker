@@ -94,7 +94,13 @@ class StripeProvider(PaymentProvider):
             if user_id:
                 user = db.get(User, __import__("uuid").UUID(user_id))
                 if user:
-                    _apply_plan(db, user, plan, provider_subscription_id=data.get("subscription") or data.get("id"))
+                    _apply_plan(
+                        db,
+                        user,
+                        plan,
+                        provider_subscription_id=data.get("subscription") or data.get("id"),
+                        provider_customer_id=data.get("customer"),
+                    )
                     db.add(
                         BillingEvent(
                             user_id=user.id,
@@ -108,11 +114,85 @@ class StripeProvider(PaymentProvider):
                     db.commit()
         elif etype in {"customer.subscription.deleted", "invoice.payment_failed"}:
             logger.info("stripe webhook %s ref=%s", etype, data.get("id"))
-            # Soft-fail: without user mapping we still acknowledge the event.
+            subscription_id = data.get("id") or data.get("subscription")
+            sub = db.query(Subscription).filter(Subscription.provider_subscription_id == subscription_id).first()
+            if sub:
+                if etype == "customer.subscription.deleted":
+                    sub.status = "cancelled"
+                    sub.current_period_end = None
+                    user = db.get(User, sub.user_id)
+                    if user:
+                        user.plan = PlanTier.free
+                        sync_plan_grant(db, user)
+                    db.add(BillingEvent(
+                        user_id=sub.user_id,
+                        kind="subscription_cancelled",
+                        provider="stripe",
+                        provider_ref=subscription_id,
+                        meta={"status": "cancelled"},
+                    ))
+                else:
+                    sub.status = "past_due"
+                    db.add(BillingEvent(
+                        user_id=sub.user_id,
+                        kind="payment_failed",
+                        provider="stripe",
+                        provider_ref=subscription_id,
+                        meta={"status": "past_due"},
+                    ))
+                db.commit()
+        elif etype == "customer.subscription.updated":
+            subscription_id = data.get("id")
+            sub = db.query(Subscription).filter(Subscription.provider_subscription_id == subscription_id).first()
+            if sub:
+                sub.status = str(data.get("status") or sub.status)
+                period_end = data.get("current_period_end")
+                if period_end:
+                    sub.current_period_end = datetime.fromtimestamp(int(period_end), tz=timezone.utc)
+                metadata = data.get("metadata") or {}
+                plan = metadata.get("plan")
+                if plan:
+                    try:
+                        sub.plan = PlanTier(plan.lower())
+                        user = db.get(User, sub.user_id)
+                        if user:
+                            user.plan = sub.plan
+                            sync_plan_grant(db, user)
+                    except ValueError:
+                        pass
+                db.add(BillingEvent(
+                    user_id=sub.user_id,
+                    kind="subscription_updated",
+                    provider="stripe",
+                    provider_ref=subscription_id,
+                    meta={"status": sub.status},
+                ))
+                db.commit()
+        elif etype in {"invoice.paid", "invoice.payment_succeeded", "charge.refunded"}:
+            subscription_id = data.get("subscription")
+            sub = db.query(Subscription).filter(Subscription.provider_subscription_id == subscription_id).first() if subscription_id else None
+            if sub:
+                sub.status = "active"
+                db.add(BillingEvent(
+                    user_id=sub.user_id,
+                    kind="refund" if etype == "charge.refunded" else "invoice_paid",
+                    amount_cents=int(data.get("amount_refunded") or data.get("amount_paid") or 0),
+                    provider="stripe",
+                    provider_ref=data.get("id"),
+                    meta={"type": etype},
+                ))
+                db.commit()
         return {"ok": True, "type": etype}
 
 
-def _apply_plan(db: Session, user: User, plan: str, *, provider_subscription_id: str | None) -> None:
+def _apply_plan(
+    db: Session,
+    user: User,
+    plan: str,
+    *,
+    provider_subscription_id: str | None,
+    provider_customer_id: str | None = None,
+) -> None:
     try:
         user.plan = PlanTier(plan.lower())
     except ValueError:
@@ -122,6 +202,8 @@ def _apply_plan(db: Session, user: User, plan: str, *, provider_subscription_id:
         sub = Subscription(user_id=user.id, provider="stripe", status="active", plan=user.plan)
         db.add(sub)
     sub.provider = "stripe"
+    if provider_customer_id:
+        sub.provider_customer_id = provider_customer_id
     sub.status = "active"
     sub.plan = user.plan
     sub.provider_subscription_id = provider_subscription_id

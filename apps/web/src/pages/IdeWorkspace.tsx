@@ -100,6 +100,7 @@ export default function IdeWorkspace() {
   const [fleetSandboxId, setFleetSandboxId] = useState<string | null>(null);
   const [termCmd, setTermCmd] = useState("");
   const [pendingApproveCmd, setPendingApproveCmd] = useState<string | null>(null);
+  const [pendingApproveTaskId, setPendingApproveTaskId] = useState<string | null>(null);
   const [problems, setProblems] = useState<IdeProblem[]>([
     { path: "", line: 1, severity: "info", message: "No problems detected." },
   ]);
@@ -229,6 +230,58 @@ export default function IdeWorkspace() {
   }, [activePath, projectId, monacoReady]);
 
   useEffect(() => {
+    const monaco = monacoRef.current;
+    if (!monaco || !projectId || !monacoReady) return;
+    let timer: number | undefined;
+    let lastPrefix = "";
+    const disposable = monaco.languages.registerInlineCompletionsProvider({ pattern: "**/*" }, {
+      disposeInlineCompletions: () => undefined,
+      provideInlineCompletions: async (model, position) => {
+        const offset = model.getOffsetAt(position);
+        const full = model.getValue();
+        const prefix = full.slice(Math.max(0, offset - 4000), offset);
+        const suffix = full.slice(offset, offset + 2000);
+        if (prefix.trim().length < 8) return { items: [] };
+        if (prefix === lastPrefix) return { items: [] };
+        lastPrefix = prefix;
+        const path = model.uri.path.replace(/^\//, "") || activePath || "file";
+        try {
+          const res = await new Promise<{ insert: string } | null>((resolve) => {
+            if (timer) window.clearTimeout(timer);
+            timer = window.setTimeout(() => {
+              void api
+                .inlineComplete({ project_id: projectId, path, prefix, suffix, model_id: modelId })
+                .then((r) => resolve(r))
+                .catch(() => resolve(null));
+            }, 450);
+          });
+          const insert = (res?.insert || "").trimEnd();
+          if (!insert) return { items: [] };
+          return {
+            items: [
+              {
+                insertText: insert,
+                range: {
+                  startLineNumber: position.lineNumber,
+                  startColumn: position.column,
+                  endLineNumber: position.lineNumber,
+                  endColumn: position.column,
+                },
+              },
+            ],
+          };
+        } catch {
+          return { items: [] };
+        }
+      },
+    });
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      disposable.dispose();
+    };
+  }, [projectId, monacoReady, modelId, activePath]);
+
+  useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const meta = e.ctrlKey || e.metaKey;
       if (meta && e.key.toLowerCase() === "s") {
@@ -315,11 +368,76 @@ export default function IdeWorkspace() {
     const res = await api.execute(projectId, command, approved);
     if (res.blocked) {
       setTerminalOut((t) => t + `[blocked] ${res.reason}\n`);
-      if ((res.reason || "").toLowerCase().includes("approval")) setPendingApproveCmd(command);
+      if ((res.reason || "").toLowerCase().includes("approval")) {
+        setPendingApproveTaskId(null);
+        setPendingApproveCmd(command);
+      }
       return;
     }
     setPendingApproveCmd(null);
+    setPendingApproveTaskId(null);
     setTerminalOut((t) => t + (res.stdout || "") + (res.stderr || "") + `\n[exit ${res.exit_code}]\n`);
+  }
+
+  function markAwaitingApproval(taskId: string, pendingCommand?: string) {
+    setPendingApproveTaskId(taskId);
+    if (pendingCommand) setPendingApproveCmd(pendingCommand);
+    setBottomTab("terminal");
+  }
+
+  async function approvePending() {
+    if (pendingApproveTaskId) {
+      const tid = pendingApproveTaskId;
+      const cmd = pendingApproveCmd;
+      setPendingApproveCmd(null);
+      setPendingApproveTaskId(null);
+      setBusy(true);
+      try {
+        await api.approveTask(tid, true);
+        setAgentLog((l) => l + `[approval] resumed cloud task ${tid}${cmd ? ` (${cmd})` : ""}\n`);
+        for (let i = 0; i < 90; i++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const latest = await api.agentTask(tid);
+          const ev = await api.agentEvents(tid);
+          setActivityEvents(ev);
+          collectChanges(latest);
+          if (latest.status === "awaiting_approval") {
+            const pending = String((latest.result as { pending_command?: string })?.pending_command || "");
+            markAwaitingApproval(tid, pending || undefined);
+            break;
+          }
+          if (["completed", "failed", "cancelled", "paused"].includes(latest.status)) {
+            setAgentLog((l) => l + JSON.stringify(latest.result || { error: latest.error }, null, 2).slice(0, 2500) + "\n");
+            break;
+          }
+        }
+        await loadTree();
+        await refreshCheckpoints();
+        if (activePath) await openFile(activePath);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Approval failed");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (pendingApproveCmd) void runTerminal(pendingApproveCmd, true);
+  }
+
+  async function rejectPending() {
+    if (!pendingApproveTaskId) {
+      setPendingApproveCmd(null);
+      return;
+    }
+    const tid = pendingApproveTaskId;
+    setPendingApproveCmd(null);
+    setPendingApproveTaskId(null);
+    try {
+      await api.approveTask(tid, false, "rejected");
+      setAgentLog((l) => l + `[approval] rejected cloud task ${tid}\n`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reject failed");
+    }
   }
 
   function collectChanges(task: AgentTask) {
@@ -396,11 +514,18 @@ export default function IdeWorkspace() {
                     setActivity("diff");
                     setSidebarOpen(true);
                   }
+                } else if (data.kind === "awaiting_approval") {
+                  const cmd = String(data.payload?.command || "");
+                  markAwaitingApproval(task.id, cmd || undefined);
+                  setAgentLog((l) => l + `[awaiting_approval] ${cmd || "command"}\n`);
                 } else {
                   setAgentLog((l) => l + `[event] ${data.kind}\n`);
                 }
               }
-              if (data.type === "status" && data.status) setAgentLog((l) => l + `[status] ${data.status}\n`);
+              if (data.type === "status" && data.status) {
+                setAgentLog((l) => l + `[status] ${data.status}\n`);
+                if (data.status === "awaiting_approval") markAwaitingApproval(task.id);
+              }
               if (data.type === "done") {
                 window.clearTimeout(timer);
                 es.close();
@@ -426,8 +551,7 @@ export default function IdeWorkspace() {
           collectChanges(latest);
           if (latest.status === "awaiting_approval") {
             const pending = String((latest.result as { pending_command?: string })?.pending_command || "");
-            if (pending) setPendingApproveCmd(pending);
-            setBottomTab("terminal");
+            markAwaitingApproval(task.id, pending || undefined);
             break;
           }
           if (["completed", "failed", "cancelled", "paused"].includes(latest.status)) {
@@ -440,8 +564,7 @@ export default function IdeWorkspace() {
         collectChanges(latest);
         if (latest.status === "awaiting_approval") {
           const pending = String((latest.result as { pending_command?: string })?.pending_command || "");
-          if (pending) setPendingApproveCmd(pending);
-          setBottomTab("terminal");
+          markAwaitingApproval(task.id, pending || undefined);
         }
         setAgentLog((l) => l + JSON.stringify(latest.result || { error: latest.error, status: latest.status }, null, 2).slice(0, 2500) + "\n");
       }
@@ -1175,6 +1298,28 @@ export default function IdeWorkspace() {
                                             action: "keep",
                                             checkpoint_task_id: taskId || undefined,
                                           })
+                                          .then(async (res) => {
+                                            setFileChanges((prev) =>
+                                              prev.map((fc, idx) =>
+                                                idx === i
+                                                  ? {
+                                                      ...fc,
+                                                      before: res.before,
+                                                      after: res.content,
+                                                      diff: res.diff,
+                                                      rejectedHunks: [],
+                                                      hunks: (res.remaining_hunks || []).map((rh) => ({
+                                                        index: rh.index,
+                                                        tag: rh.tag,
+                                                        before: rh.before,
+                                                        after: rh.after,
+                                                      })),
+                                                    }
+                                                  : fc,
+                                              ),
+                                            );
+                                            await openFile(c.path);
+                                          })
                                           .catch((e) => setError(e.message))
                                       }
                                     >
@@ -1198,9 +1343,10 @@ export default function IdeWorkspace() {
                                                 idx === i
                                                   ? {
                                                       ...fc,
+                                                      before: res.before ?? fc.before,
                                                       after: res.content,
                                                       diff: res.diff,
-                                                      rejectedHunks: [...(fc.rejectedHunks || []), h.index],
+                                                      rejectedHunks: [],
                                                       hunks: (res.remaining_hunks || []).map((rh) => ({
                                                         index: rh.index,
                                                         tag: rh.tag,
@@ -1391,6 +1537,7 @@ export default function IdeWorkspace() {
                 padding: { top: 8 },
                 renderLineHighlight: "line",
                 scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+                inlineSuggest: { enabled: true },
               }}
             />
           ) : (
@@ -1471,7 +1618,18 @@ export default function IdeWorkspace() {
                 >
                   Provision sandbox
                 </button>
-                {pendingApproveCmd && <button type="button" onClick={() => void runTerminal(pendingApproveCmd, true)}>Approve</button>}
+                {(pendingApproveCmd || pendingApproveTaskId) && (
+                  <>
+                    <button type="button" className="primary" onClick={() => void approvePending()} disabled={busy}>
+                      Approve{pendingApproveCmd ? ` · ${pendingApproveCmd.slice(0, 40)}` : ""}
+                    </button>
+                    {pendingApproveTaskId && (
+                      <button type="button" onClick={() => void rejectPending()} disabled={busy}>
+                        Reject
+                      </button>
+                    )}
+                  </>
+                )}
               </form>
             )}
           </div>

@@ -13,9 +13,22 @@ const RELEASES: {
   {
     os: "Windows",
     arch: "x64 (NSIS / MSI)",
-    status: "pending",
+    status: "ready",
     minOs: "Windows 10 1809+",
-    note: "Tauri 2 scaffold is in apps/desktop. Publish only after `tauri build` + checksum verification. Requires Rust + WebView2.",
+    note: "Unsigned local x64 build. Verify checksum before installation. Code signing/notarization remains required for commercial trust.",
+    href: "/downloads/Kernel-AI-0.1.0-x64-setup.exe",
+    sha256: "5B8BABD5770BE32F4F622D1A58E3FE27714797343F73BB598B7379C2C0BD893B",
+    version: "0.1.0",
+  },
+  {
+    os: "Windows",
+    arch: "x64 (MSI)",
+    status: "ready",
+    minOs: "Windows 10 1809+",
+    note: "Unsigned local x64 MSI build. Verify the checksum before installation.",
+    href: "/downloads/Kernel-AI-0.1.0-x64.msi",
+    sha256: "437E12A43622975C2A5BCB238A7519A97C60866D47CB38B695996B575A6A6174",
+    version: "0.1.0",
   },
   {
     os: "Windows",
@@ -52,11 +65,11 @@ export default function DownloadPage() {
     <div className="page marketing-page">
       <h1>Download Kernel AI</h1>
       <p className="lead muted">
-        Desktop apps reuse the shared web UI with Tauri native adapters (local folders, dialogs, notifications).
-        Like Cursor / Codex desktop distributions, we only expose installs that exist — version, arch, checksum, and notes included.
+        Desktop apps provide the full Kernel IDE with local folders, Monaco, terminal/PTY, Git, and native project workflows.
+        The web app provides Agents, projects, cloud tasks, models, and customization. We only expose installers that exist.
       </p>
       <div className="banner-warn">
-        No installer is marked ready on this machine yet (`rustc` missing). Buttons stay disabled until artifacts are verified.
+        Windows x64 unsigned artifacts are published with SHA-256 checksums. macOS/Linux and signed release artifacts remain pending.
       </div>
       <div className="plan-grid">
         {RELEASES.map((r) => (

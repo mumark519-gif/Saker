@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
+import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -76,7 +78,10 @@ def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
 
 
 def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    import json
+
     from app.models import McpServer
+    from app.security import decrypt_secret
     from app.services.mcp_runner import call_mcp_tool
 
     # Expected: mcp:<serverName>:<toolName>
@@ -91,12 +96,21 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
     )
     if not row:
         return {"ok": False, "error": f"MCP server not found: {server_name}"}
+    env: dict[str, str] | None = None
+    raw = getattr(row, "secrets_encrypted", None)
+    if raw:
+        try:
+            data = json.loads(decrypt_secret(raw))
+            env = {str(k): str(v) for k, v in (data or {}).items()}
+        except Exception:  # noqa: BLE001
+            env = None
     return call_mcp_tool(
         transport=row.transport,
         command=row.command,
         url=row.url,
         tool_name=tool_name,
         arguments=args,
+        env=env,
     )
 
 
@@ -303,28 +317,48 @@ async def run_agent_task(
             # Ask/Plan/Review: true token SSE when no tool round is required after first pass.
             # Agent/Debug: structured tool calling (providers lack reliable tool+stream combo).
             use_token_stream = (mode or "").lower() in {"ask", "plan", "review"} and not tool_payload
+            heartbeat_stop = threading.Event()
+
+            def renew_lease_during_provider_call() -> None:
+                if not heartbeat:
+                    return
+                while not heartbeat_stop.wait(15):
+                    if not heartbeat():
+                        return
+
+            heartbeat_thread = threading.Thread(
+                target=renew_lease_during_provider_call,
+                daemon=True,
+                name=f"kernel-heartbeat-{task.id}",
+            )
+            heartbeat_thread.start()
             if use_token_stream:
                 from app.ai.adapters import CompletionResult
-
-                streamed: list[str] = []
-                async for chunk in stream_complete(task.model_id, messages):
-                    streamed.append(chunk)
-                    _emit(db, task, "assistant_delta", {"iteration": iteration, "text": chunk})
-                text = "".join(streamed)
-                result = CompletionResult(
-                    text=text,
-                    model_id=task.model_id,
-                    tokens_in=max(1, sum(len(str(m.get("content", ""))) for m in messages) // 4),
-                    tokens_out=max(1, len(text) // 4),
-                    provider=task.model_id.split(":", 1)[0],
-                )
+                try:
+                    streamed: list[str] = []
+                    async for chunk in stream_complete(task.model_id, messages):
+                        streamed.append(chunk)
+                        _emit(db, task, "assistant_delta", {"iteration": iteration, "text": chunk})
+                    text = "".join(streamed)
+                    result = CompletionResult(
+                        text=text,
+                        model_id=task.model_id,
+                        tokens_in=max(1, sum(len(str(m.get("content", ""))) for m in messages) // 4),
+                        tokens_out=max(1, len(text) // 4),
+                        provider=task.model_id.split(":", 1)[0],
+                    )
+                finally:
+                    heartbeat_stop.set()
             else:
-                result = await complete_with_fallback(task.model_id, messages, tools=tool_payload or None)
-                # Progressive UI: chunk text into assistant_delta events for live feel
-                if result.text and not result.tool_calls:
-                    step = max(24, len(result.text) // 40 or 1)
-                    for i in range(0, len(result.text), step):
-                        _emit(db, task, "assistant_delta", {"iteration": iteration, "text": result.text[i : i + step]})
+                try:
+                    result = await complete_with_fallback(task.model_id, messages, tools=tool_payload or None)
+                    # Progressive UI: chunk text into assistant_delta events for live feel
+                    if result.text and not result.tool_calls:
+                        step = max(24, len(result.text) // 40 or 1)
+                        for i in range(0, len(result.text), step):
+                            _emit(db, task, "assistant_delta", {"iteration": iteration, "text": result.text[i : i + step]})
+                finally:
+                    heartbeat_stop.set()
             task.tokens_in += result.tokens_in
             task.tokens_out += result.tokens_out
             task.cost_micros += (result.tokens_in + result.tokens_out) * 2
@@ -483,6 +517,14 @@ async def run_agent_task(
                 if post_hooks:
                     _emit(db, task, "hook", {"phase": "post_tool", "hooks": post_hooks})
                     out = {**out, "hooks": post_hooks}
+                # post_tool block: tool already ran; treat as failure so the agent does not continue as success
+                if any(h.get("block") for h in post_hooks):
+                    out = {
+                        **out,
+                        "ok": False,
+                        "reason": out.get("reason") or "blocked by project post_tool hook",
+                        "hooks": post_hooks,
+                    }
                 _emit(db, task, "tool_result", {"name": name, "result": out})
                 completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": out})
                 if name == "update_todos" and out.get("ok"):
@@ -512,7 +554,9 @@ async def run_agent_task(
                         ]
                     file_changes.append(change)
                     _emit(db, task, "file_change", change)
-                if not out.get("ok"):
+                if any(h.get("block") for h in post_hooks):
+                    incomplete.append(f"{name} blocked by post_tool hook")
+                elif not out.get("ok"):
                     incomplete.append(
                         f"{name} failed: {out.get('reason') or out.get('error') or out.get('stderr')}"
                     )

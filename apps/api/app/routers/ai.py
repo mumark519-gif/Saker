@@ -8,11 +8,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
-from app.ai.registry import list_models
+from app.ai.registry import list_models, provider_health
 from app.db import SessionLocal, get_db
 from app.deps import get_current_user, owned_project
 from app.models import Conversation, Message, UsageEvent, User
-from app.schemas import ChatRequest, InlineEditRequest
+from app.schemas import ChatRequest, InlineCompleteRequest, InlineEditRequest
 from app.services import files as file_service
 from app.services.diffing import unified_diff
 from app.services.credits import debit_usage
@@ -125,6 +125,11 @@ def delete_conversation(
 @router.get("/models")
 def models() -> dict:
     return {"models": list_models()}
+
+
+@router.get("/providers/health")
+async def providers_health(user: User = Depends(get_current_user)) -> dict:
+    return {"providers": await provider_health()}
 
 
 @router.post("/chat")
@@ -474,3 +479,54 @@ async def inline_edit(
             for h in hunks
         ],
     }
+
+
+@router.post("/inline-complete")
+async def inline_complete(
+    body: InlineCompleteRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Ghost-text Tab completion (FIM-style). Returns empty insert when provider unavailable."""
+    owned_project(db, user, body.project_id)
+    prefix = body.prefix[-8000:]
+    suffix = body.suffix[:4000]
+    system = (
+        "You are a code completion engine. Continue the code at the cursor. "
+        "Return ONLY the insertion text to place between PREFIX and SUFFIX. "
+        "No markdown fences, no explanations, no repeating the prefix."
+    )
+    user_msg = f"File: {body.path}\n\n<<<PREFIX>>>\n{prefix}\n<<<SUFFIX>>>\n{suffix}\n<<<END>>>"
+    try:
+        result = await complete_with_fallback(
+            body.model_id,
+            [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
+        )
+    except ProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    insert = result.text.strip()
+    if insert.startswith("```"):
+        lines = insert.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        insert = "\n".join(lines)
+    # Hard cap for ghost text UX
+    if len(insert) > body.max_tokens * 8:
+        insert = insert[: body.max_tokens * 8]
+
+    db.add(
+        UsageEvent(
+            user_id=user.id,
+            kind="inline_complete",
+            model_id=result.model_id,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            cost_micros=(result.tokens_in + result.tokens_out) * 1,
+            meta={"path": body.path},
+        )
+    )
+    db.commit()
+    return {"insert": insert, "model_id": result.model_id, "path": body.path}

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel
+from typing import Literal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -91,6 +93,69 @@ def history(db: Session = Depends(get_db), user: User = Depends(get_current_user
             for e in events
         ]
     }
+
+
+@router.post("/subscription/cancel")
+def cancel_subscription(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    settings = get_settings()
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not sub or not sub.provider_subscription_id or settings.billing_provider != "stripe":
+        raise HTTPException(status_code=400, detail="No active Stripe subscription")
+    import stripe
+
+    stripe.api_key = settings.stripe_secret_key
+    try:
+        stripe.Subscription.cancel(sub.provider_subscription_id)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    sub.status = "cancelled"
+    sub.current_period_end = None
+    user.plan = PlanTier.free
+    sync_plan_grant(db, user)
+    db.commit()
+    return {"ok": True, "status": "cancelled"}
+
+
+class ChangeSubscriptionRequest(BaseModel):
+    plan: Literal["pro", "max", "ultra"]
+
+
+@router.post("/subscription/change")
+def change_subscription(
+    body: ChangeSubscriptionRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    settings = get_settings()
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not sub or not sub.provider_subscription_id or settings.billing_provider != "stripe":
+        raise HTTPException(status_code=400, detail="No active Stripe subscription")
+    price_map = {
+        "pro": settings.stripe_price_pro,
+        "max": settings.stripe_price_max,
+        "ultra": getattr(settings, "stripe_price_ultra", ""),
+    }
+    price = price_map.get(body.plan)
+    if not price:
+        raise HTTPException(status_code=503, detail="Stripe price ID not configured")
+    import stripe
+
+    stripe.api_key = settings.stripe_secret_key
+    try:
+        subscription = stripe.Subscription.retrieve(sub.provider_subscription_id)
+        item_id = subscription["items"]["data"][0]["id"]
+        stripe.Subscription.modify(
+            sub.provider_subscription_id,
+            items=[{"id": item_id, "price": price}],
+            proration_behavior="create_prorations",
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    user.plan = PlanTier(body.plan)
+    sub.plan = user.plan
+    sync_plan_grant(db, user)
+    db.commit()
+    return {"ok": True, "plan": body.plan}
 
 
 @router.post("/checkout")

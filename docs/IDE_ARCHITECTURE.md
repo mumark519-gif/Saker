@@ -27,4 +27,5 @@ Panels use `useResizable` with localStorage persistence. Collapse/show via View 
 
 ## Entry
 
-`apps/web/src/pages/IdeWorkspace.tsx` + `apps/web/src/styles/ide.css`
+The desktop shell renders `apps/web/src/pages/IdeWorkspace.tsx` in Tauri.
+The web route is guarded by `IdeDesktopGate` and directs users to the desktop download.

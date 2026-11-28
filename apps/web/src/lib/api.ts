@@ -86,6 +86,27 @@ export const api = {
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }),
   me: () => request<User>("/api/auth/me"),
   csrf: () => request<{ csrf_token: string }>("/api/auth/csrf"),
+  verifyEmail: (token: string) =>
+    request<{ ok: boolean }>("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
+  passwordResetRequest: (email: string) =>
+    request<{ ok: boolean; email_delivery: string }>("/api/auth/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  passwordResetConfirm: (token: string, newPassword: string) =>
+    request<{ ok: boolean }>("/api/auth/password-reset/confirm", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password: newPassword }),
+    }),
+  passwordChange: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>("/api/auth/password-change", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+  updateProfile: (name: string) =>
+    request<User>("/api/auth/profile", { method: "PUT", body: JSON.stringify({ name }) }),
+  authSessions: () =>
+    request<{ sessions: { id: string; current: boolean; expires_at: string; created_at: string | null; revoked: boolean }[] }>("/api/auth/sessions"),
   projects: () => request<Project[]>("/api/projects"),
   createProject: (body: { name: string; description?: string }) =>
     request<Project>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
@@ -296,6 +317,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  inlineComplete: (body: {
+    project_id: string;
+    path: string;
+    prefix: string;
+    suffix: string;
+    model_id?: string;
+  }) =>
+    request<{ insert: string; model_id: string; path: string }>("/api/ai/inline-complete", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   applyHunk: (
     projectId: string,
     body: {
@@ -312,6 +344,7 @@ export const api = {
       action: string;
       hunk_index: number;
       content: string;
+      before: string;
       diff: string;
       remaining_hunks: Array<{ index: number; tag: string; before: string; after: string }>;
     }>(`/api/agent/projects/${projectId}/hunks`, { method: "POST", body: JSON.stringify(body) }),
@@ -510,6 +543,24 @@ export const api = {
     request<{ data: Record<string, unknown> }>("/api/preferences", {
       method: "PUT",
       body: JSON.stringify({ data }),
+    }),
+  organizations: () => request<{ organizations: { id: string; name: string; role: string; seat_limit: number }[] }>("/api/organizations"),
+  createOrganization: (name: string) =>
+    request<{ id: string; name: string; role: string; seat_limit: number }>("/api/organizations", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  organizationMembers: (id: string) =>
+    request<{ members: { email: string; role: string; status: string }[] }>(`/api/organizations/${id}/members`),
+  addOrganizationMember: (id: string, email: string, role = "member") =>
+    request<{ ok: boolean; member: string; role: string }>(`/api/organizations/${id}/members`, {
+      method: "POST",
+      body: JSON.stringify({ email, role }),
+    }),
+  organizationSettings: (id: string, body: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/organizations/${id}/settings`, {
+      method: "PUT",
+      body: JSON.stringify(body),
     }),
   githubCreatePr: (projectId: string, title: string, body = "", head?: string, base?: string) => {
     const qs = new URLSearchParams({ title, body });

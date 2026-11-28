@@ -17,9 +17,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    plan = sa.Enum("free", "pro", "max", "enterprise", name="plantiers")
-    surface = sa.Enum("agent", "ide", name="agentsurface")
-    status = sa.Enum(
+    plan = postgresql.ENUM("free", "pro", "max", "enterprise", name="plantiers", create_type=False)
+    surface = postgresql.ENUM("agent", "ide", name="agentsurface", create_type=False)
+    status = postgresql.ENUM(
         "queued",
         "planning",
         "running",
@@ -28,10 +28,11 @@ def upgrade() -> None:
         "failed",
         "cancelled",
         name="agenttaskstatus",
+        create_type=False,
     )
-    plan.create(op.get_bind(), checkfirst=True)
-    surface.create(op.get_bind(), checkfirst=True)
-    status.create(op.get_bind(), checkfirst=True)
+    op.execute("DO $$ BEGIN CREATE TYPE plantiers AS ENUM ('free','pro','max','enterprise'); EXCEPTION WHEN duplicate_object THEN NULL; END $$")
+    op.execute("DO $$ BEGIN CREATE TYPE agentsurface AS ENUM ('agent','ide'); EXCEPTION WHEN duplicate_object THEN NULL; END $$")
+    op.execute("DO $$ BEGIN CREATE TYPE agenttaskstatus AS ENUM ('queued','planning','running','awaiting_approval','completed','failed','cancelled','paused'); EXCEPTION WHEN duplicate_object THEN NULL; END $$")
 
     op.create_table(
         "users",

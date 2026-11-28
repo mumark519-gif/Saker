@@ -171,6 +171,8 @@ async def task_events_stream(
             AgentTaskStatus.failed.value,
             AgentTaskStatus.cancelled.value,
         }
+        # Pause points also close the stream so clients can prompt for approval
+        stream_end = terminal | {AgentTaskStatus.awaiting_approval.value}
         for _ in range(1500):  # ~10 minutes at 0.4s
             with SessionLocal() as sdb:
                 t = sdb.get(AgentTask, task_id)
@@ -189,7 +191,8 @@ async def task_events_stream(
                     last_count = len(events)
                 yield f"data: {json.dumps({'type': 'status', 'status': t.status.value if hasattr(t.status, 'value') else str(t.status)})}\n\n"
                 status_val = t.status.value if hasattr(t.status, "value") else str(t.status)
-                if status_val in terminal and last_count > 0:
+                # Emit done even when the task finished with zero events (empty success / early fail)
+                if status_val in stream_end:
                     yield f"data: {json.dumps({'type': 'done', 'status': status_val})}\n\n"
                     return
             await asyncio.sleep(0.4)
@@ -368,11 +371,11 @@ def apply_hunk(
     """Hunk-level Keep/Reject against before/after snapshots."""
     owned_project(db, user, project_id)
     try:
-        merged = apply_hunk_action(body.before, body.after, body.hunk_index, body.action)
+        merged, new_before = apply_hunk_action(body.before, body.after, body.hunk_index, body.action)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     file_service.write_file(project_id, body.path, merged)
-    remaining = list_change_hunks(body.before, merged)
+    remaining = list_change_hunks(new_before, merged)
     # Refresh checkpoint snapshot to the new baseline when rejecting into a mid state
     if body.checkpoint_task_id and body.action.lower() == "keep" and not remaining:
         try:
@@ -382,7 +385,7 @@ def apply_hunk(
     elif body.checkpoint_task_id and body.action.lower() == "reject":
         try:
             # Snapshot current (post-reject) so further Rejects remain consistent
-            save_file_checkpoint(project_id, uuid.UUID(body.checkpoint_task_id), body.path, body.before)
+            save_file_checkpoint(project_id, uuid.UUID(body.checkpoint_task_id), body.path, new_before)
         except ValueError:
             pass
     return {
@@ -390,7 +393,8 @@ def apply_hunk(
         "action": body.action,
         "hunk_index": body.hunk_index,
         "content": merged,
-        "diff": unified_diff(body.path, body.before, merged),
+        "before": new_before,
+        "diff": unified_diff(body.path, new_before, merged),
         "remaining_hunks": remaining,
     }
 

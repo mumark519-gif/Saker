@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -173,11 +174,15 @@ async def complete_with_fallback(
 
     errors: list[str] = []
     for mid in fallback_model_ids(model_id):
-        try:
-            return await complete(mid, messages, tools=tools)
-        except ProviderError as exc:
-            errors.append(f"{mid}: {exc}")
-            continue
+        for attempt in range(3):
+            try:
+                return await complete(mid, messages, tools=tools)
+            except ProviderError as exc:
+                if exc.retryable and attempt < 2:
+                    await asyncio.sleep(0.25 * (2 ** attempt))
+                    continue
+                errors.append(f"{mid}: {exc}")
+                break
     raise ProviderError("All configured providers failed: " + "; ".join(errors or ["none configured"]))
 
 

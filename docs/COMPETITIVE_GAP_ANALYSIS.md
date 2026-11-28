@@ -20,13 +20,13 @@ Vision target: dual **Kernel Agent** + **Kernel IDE** on one shared engine — n
 | Drag-resize panels | Yes | N/A | N/A | Toggle only | Drag splitters |
 | Sandboxed terminal | Partial | Local | Sandbox | Fail-closed Docker | Same + IDE term |
 | Approval for dangerous ops | Yes | Yes | Yes | Commands | Commands + edit summary |
-| Autocomplete Tab | Yes | N/A | N/A | No | Not claimed (Monaco only) |
-| Cloud agents | Yes | No | Cloud | Env switch stub | Honest unavailable |
+| Autocomplete Tab | Yes | N/A | N/A | No | Ghost-text API + Monaco inline |
+| Cloud agents | Yes | cloud sessions | Cloud | Lease workers | Cloud workers |
+| CLI headless agent | Partial | Yes | Yes | Missing | `apps/cli` Kernel CLI |
 | Voice | No | No | No | Added | Kept |
 
-## Explicit non-goals this pass
+## Explicit non-goals (still)
 
-- Full LSP language servers
-- VS Code extension marketplace
-- True interactive PTY
+- VS Code / Open VSX marketplace proxy
 - Pixel-perfect Cursor clone chrome
+- Live SSO / SCIM without IdP config

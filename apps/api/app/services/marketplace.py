@@ -10,6 +10,17 @@ from app.config import ROOT
 # First-party Kernel catalog. Third-party installs require signed packages + review (not silently claimed).
 PLUGIN_CATALOG: list[dict[str, Any]] = [
     {
+        "id": "kernel.bugbot",
+        "name": "Kernel Bugbot",
+        "kind": "skill",
+        "publisher": "Kernel AI",
+        "description": "Diff-first review skill for bugs, security risks, and missing tests.",
+        "version": "0.1.0",
+        "scopes": ["user", "workspace"],
+        "verified": True,
+        "installable": True,
+    },
+    {
         "id": "kernel.rules-pack",
         "name": "Kernel Rules Pack",
         "kind": "plugin",
@@ -121,6 +132,9 @@ def installed_for(user_id: str) -> list[str]:
 
 
 PACK_SKILLS: dict[str, list[tuple[str, str | None]]] = {
+    "kernel.bugbot": [
+        ("bugbot", None),
+    ],
     "kernel.skills-coding": [
         ("code-review", None),
         ("test-gen", None),

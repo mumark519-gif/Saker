@@ -57,15 +57,16 @@ def get_session(session_id: str) -> DapSession | None:
 
 
 def available_adapters() -> dict[str, bool]:
-    """Honest availability: python only if debugpy import works; node until adapter ships."""
+    """Honest availability: Python debugpy or a configured Node DAP command."""
     python_ok = False
     py = shutil.which("python") or shutil.which("python3")
     if py:
         check = subprocess.run([py, "-c", "import debugpy"], capture_output=True, text=True, check=False)
         python_ok = check.returncode == 0
+    node_ok = bool(__import__("app.config", fromlist=["get_settings"]).get_settings().node_dap_command)
     return {
         "python": python_ok,
-        "node": False,  # DAP JS adapter not bundled — fail closed
+        "node": node_ok,
     }
 
 
@@ -127,11 +128,11 @@ def start_session(
         node = shutil.which("node")
         if not node:
             raise RuntimeError("node not on PATH")
-        # Use node --inspect-brk via a minimal custom launcher that speaks DAP is heavy;
-        # require vscode-js-debug style adapter or fail honestly.
-        raise RuntimeError(
-            "Node DAP adapter binary not bundled. Install a DAP-compatible JS debug adapter or use Python debugpy."
-        )
+        settings = __import__("app.config", fromlist=["get_settings"]).get_settings()
+        command = settings.node_dap_command.strip()
+        if not command:
+            raise RuntimeError("NODE_DAP_COMMAND not configured")
+        cmd = command.split()
     else:
         raise RuntimeError(f"Unsupported adapter: {adapter}")
 

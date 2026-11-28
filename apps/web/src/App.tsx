@@ -23,6 +23,9 @@ import ArtifactsPage from "./pages/app/ArtifactsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
 import { StaticPage } from "./pages/marketing/StaticPage";
+import StatusPage from "./pages/StatusPage";
+import VerifyEmail from "./pages/VerifyEmail";
+import ResetPassword from "./pages/ResetPassword";
 
 function Private({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -89,12 +92,14 @@ export default function App() {
           <Route path="/terms" element={<StaticPage title="Terms" lead="Proprietary software. Usage subject to plan entitlements and acceptable use." />} />
           <Route path="/documentation" element={<Docs />} />
           <Route path="/changelog" element={<StaticPage title="Changelog" lead="See git history and docs/IMPLEMENTATION_TRACKER.md for verified milestones." />} />
-          <Route path="/status" element={<StaticPage title="Status" lead="No fabricated uptime. Wire this page to real monitoring when deployed."><p>Local health: API <code>/health</code>.</p></StaticPage>} />
+          <Route path="/status" element={<StatusPage />} />
           <Route path="/contact" element={<StaticPage title="Contact" lead="Sales and support contact channels will be published when configured." />} />
         </Route>
 
         <Route path="/login" element={<><LegacyNav /><Login /></>} />
         <Route path="/signup" element={<><LegacyNav /><Signup /></>} />
+        <Route path="/verify-email" element={<><LegacyNav /><VerifyEmail /></>} />
+        <Route path="/reset-password" element={<><LegacyNav /><ResetPassword /></>} />
         <Route path="/docs" element={<Navigate to="/documentation" replace />} />
 
         <Route path="/app" element={<Private><AppShell /></Private>}>

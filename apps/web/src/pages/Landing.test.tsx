@@ -11,7 +11,8 @@ describe("Landing", () => {
       </MemoryRouter>
     );
     expect(screen.getAllByText(/Kernel/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "Kernel Agent" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Kernel IDE" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Web Agents. Desktop IDE." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Web — Agents" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Desktop — IDE" })).toBeTruthy();
   });
 });

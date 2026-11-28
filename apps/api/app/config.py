@@ -15,6 +15,7 @@ class Settings(BaseSettings):
         env_file=str(ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        protected_namespaces=("settings_",),
     )
 
     app_name: str = "Kernel AI"
@@ -73,6 +74,30 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
     sentry_dsn: str = ""
+    node_dap_command: str = ""
+    model_fallback_ids: str = ""
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_redirect_uri: str = ""
+    scim_bearer_token: str = ""
+
+    def validate_production(self) -> list[str]:
+        if not self.is_production:
+            return []
+        errors: list[str] = []
+        if not self.app_secret_key or self.app_secret_key == "dev-only-change-me":
+            errors.append("APP_SECRET_KEY must be unique and secret in production")
+        if self.database_url.startswith("sqlite"):
+            errors.append("SQLite is forbidden in production")
+        if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+            errors.append("DATABASE_URL must use PostgreSQL in production")
+        if not self.cookie_secure:
+            errors.append("COOKIE_SECURE=true is required in production")
+        if self.allow_sqlite_dev:
+            # This setting is a safety net, not a substitute for DATABASE_URL validation.
+            pass
+        return errors
 
     session_ttl_hours: int = 24 * 14
     rate_limit_auth_per_minute: int = 30

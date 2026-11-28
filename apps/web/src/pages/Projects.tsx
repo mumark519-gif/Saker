@@ -42,8 +42,7 @@ export default function Projects() {
           <p className="eyebrow">Workspace</p>
           <h1>Projects</h1>
           <p className="muted">
-            Web is Agents. Kernel IDE lives in the desktop app — open a project for cloud agents here
-            {desktop ? ", or the full IDE in this shell." : "."}
+            Open a project for cloud agents in the web app or the full IDE in the desktop app.
           </p>
         </div>
       </header>

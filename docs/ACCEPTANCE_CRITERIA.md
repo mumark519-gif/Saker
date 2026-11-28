@@ -1,5 +1,12 @@
 # Kernel AI — Acceptance Criteria
 
+This document is retained as the launch acceptance checklist. The master audit adds file-level evidence:
+see [MASTER_FEATURE_AUDIT.md](/D:/KERNEL%20AI/docs/MASTER_FEATURE_AUDIT.md),
+[MASTER_COMPLETION_ROADMAP.md](/D:/KERNEL%20AI/docs/MASTER_COMPLETION_ROADMAP.md),
+[PRODUCTION_BLOCKERS.md](/D:/KERNEL%20AI/docs/PRODUCTION_BLOCKERS.md),
+[EXTERNAL_CONFIGURATION_CHECKLIST.md](/D:/KERNEL%20AI/docs/EXTERNAL_CONFIGURATION_CHECKLIST.md), and
+[RELEASE_READINESS.md](/D:/KERNEL%20AI/docs/RELEASE_READINESS.md).
+
 ## Definition of complete
 
 Kernel AI is complete only when real end-to-end flows work: register → subscribe (or free entitlements) → connect repo → edit in IDE → run agent with real tools → verify changes. Looking polished or returning chatbot text is not completion.

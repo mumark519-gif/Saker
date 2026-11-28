@@ -26,6 +26,8 @@ class McpProbeResult:
     tools: list[dict[str, Any]]
     note: str
     server_info: dict[str, Any] | None = None
+    resources: list[dict[str, Any]] | None = None
+    prompts: list[dict[str, Any]] | None = None
 
 
 def _normalize_tools(raw: list[Any] | None) -> list[dict[str, Any]]:
@@ -46,12 +48,50 @@ def _normalize_tools(raw: list[Any] | None) -> list[dict[str, Any]]:
     return out
 
 
+def _normalize_resources(raw: list[Any] | None) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for r in raw or []:
+        if not isinstance(r, dict):
+            continue
+        uri = str(r.get("uri") or "").strip()
+        if not uri:
+            continue
+        out.append(
+            {
+                "uri": uri,
+                "name": str(r.get("name") or uri)[:200],
+                "description": str(r.get("description") or "")[:500],
+                "mimeType": r.get("mimeType") or r.get("mime_type"),
+            }
+        )
+    return out
+
+
+def _normalize_prompts(raw: list[Any] | None) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for p in raw or []:
+        if not isinstance(p, dict):
+            continue
+        name = str(p.get("name") or "").strip()
+        if not name:
+            continue
+        out.append(
+            {
+                "name": name,
+                "description": str(p.get("description") or "")[:500],
+                "arguments": p.get("arguments") or [],
+            }
+        )
+    return out
+
+
 class StdioMcpSession:
     """Newline-delimited JSON-RPC over a child process stdin/stdout."""
 
-    def __init__(self, command: str, *, timeout: float = 20.0):
+    def __init__(self, command: str, *, timeout: float = 20.0, env: dict[str, str] | None = None):
         self.command = command.strip()
         self.timeout = timeout
+        self.env = env
         self._proc: subprocess.Popen[str] | None = None
         self._buf = ""
         self._lock = threading.Lock()
@@ -75,6 +115,9 @@ class StdioMcpSession:
         args = cleaned
         if not args:
             raise RuntimeError("empty command")
+        proc_env = os.environ.copy()
+        if self.env:
+            proc_env.update({str(k): str(v) for k, v in self.env.items()})
         self._proc = subprocess.Popen(
             args,
             stdin=subprocess.PIPE,
@@ -85,6 +128,7 @@ class StdioMcpSession:
             errors="replace",
             bufsize=1,
             cwd=os.getcwd(),
+            env=proc_env,
         )
 
     def close(self) -> None:
@@ -170,7 +214,7 @@ class StdioMcpSession:
             proc.stdin.write(json.dumps(payload) + "\n")
             proc.stdin.flush()
 
-    def initialize_and_list_tools(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    def initialize_and_list_catalog(self) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
         init = self.request(
             "initialize",
             {
@@ -182,21 +226,45 @@ class StdioMcpSession:
         self.notify("notifications/initialized", {})
         listed = self.request("tools/list", {})
         tools = _normalize_tools(listed.get("tools") if isinstance(listed, dict) else None)
+        resources: list[dict[str, Any]] = []
+        prompts: list[dict[str, Any]] = []
+        try:
+            res = self.request("resources/list", {})
+            resources = _normalize_resources(res.get("resources") if isinstance(res, dict) else None)
+        except Exception:  # noqa: BLE001
+            resources = []
+        try:
+            pr = self.request("prompts/list", {})
+            prompts = _normalize_prompts(pr.get("prompts") if isinstance(pr, dict) else None)
+        except Exception:  # noqa: BLE001
+            prompts = []
+        return init, tools, resources, prompts
+
+    def initialize_and_list_tools(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        init, tools, _, _ = self.initialize_and_list_catalog()
         return init, tools
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         return self.request("tools/call", {"name": name, "arguments": arguments or {}})
 
+    def read_resource(self, uri: str) -> dict[str, Any]:
+        return self.request("resources/read", {"uri": uri})
 
-def probe_stdio(command: str, *, timeout: float = 20.0) -> McpProbeResult:
-    session = StdioMcpSession(command, timeout=timeout)
+    def get_prompt(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.request("prompts/get", {"name": name, "arguments": arguments or {}})
+
+
+def probe_stdio(command: str, *, timeout: float = 20.0, env: dict[str, str] | None = None) -> McpProbeResult:
+    session = StdioMcpSession(command, timeout=timeout, env=env)
     try:
         session.start()
-        info, tools = session.initialize_and_list_tools()
+        info, tools, resources, prompts = session.initialize_and_list_catalog()
         return McpProbeResult(
             status="connected",
             tools=tools,
-            note=f"stdio handshake ok · {len(tools)} tool(s)",
+            resources=resources,
+            prompts=prompts,
+            note=f"stdio handshake ok · {len(tools)} tool(s) · {len(resources)} resource(s) · {len(prompts)} prompt(s)",
             server_info=info.get("serverInfo") if isinstance(info, dict) else None,
         )
     except Exception as exc:  # noqa: BLE001
@@ -206,13 +274,46 @@ def probe_stdio(command: str, *, timeout: float = 20.0) -> McpProbeResult:
         session.close()
 
 
-def call_stdio_tool(command: str, tool_name: str, arguments: dict[str, Any] | None = None, *, timeout: float = 30.0) -> dict[str, Any]:
-    session = StdioMcpSession(command, timeout=timeout)
+def call_stdio_tool(
+    command: str,
+    tool_name: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    timeout: float = 30.0,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    session = StdioMcpSession(command, timeout=timeout, env=env)
     try:
         session.start()
         session.initialize_and_list_tools()
         result = session.call_tool(tool_name, arguments)
         return {"ok": True, "result": result}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+    finally:
+        session.close()
+
+
+def read_stdio_resource(command: str, uri: str, *, env: dict[str, str] | None = None, timeout: float = 30.0) -> dict[str, Any]:
+    session = StdioMcpSession(command, timeout=timeout, env=env)
+    try:
+        session.start()
+        session.initialize_and_list_tools()
+        return {"ok": True, "result": session.read_resource(uri)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+    finally:
+        session.close()
+
+
+def get_stdio_prompt(
+    command: str, name: str, arguments: dict[str, Any] | None = None, *, env: dict[str, str] | None = None, timeout: float = 30.0
+) -> dict[str, Any]:
+    session = StdioMcpSession(command, timeout=timeout, env=env)
+    try:
+        session.start()
+        session.initialize_and_list_tools()
+        return {"ok": True, "result": session.get_prompt(name, arguments)}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": str(exc)}
     finally:
@@ -338,10 +439,12 @@ def _parse_http_jsonrpc(resp: httpx.Response) -> dict[str, Any]:
     return data if isinstance(data, dict) else {"result": data}
 
 
-def probe_server(*, transport: str, command: str | None, url: str | None) -> McpProbeResult:
+def probe_server(
+    *, transport: str, command: str | None, url: str | None, env: dict[str, str] | None = None
+) -> McpProbeResult:
     t = (transport or "stdio").lower()
     if t == "stdio":
-        return probe_stdio(command or "")
+        return probe_stdio(command or "", env=env)
     if t in {"http", "sse"}:
         # SSE URLs often share streamable-HTTP endpoints; try POST handshake.
         return probe_http(url or "")
@@ -355,10 +458,40 @@ def call_mcp_tool(
     url: str | None,
     tool_name: str,
     arguments: dict[str, Any] | None = None,
+    env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     t = (transport or "stdio").lower()
     if t == "stdio":
-        return call_stdio_tool(command or "", tool_name, arguments)
+        return call_stdio_tool(command or "", tool_name, arguments, env=env)
     if t in {"http", "sse"}:
         return call_http_tool(url or "", tool_name, arguments)
     return {"ok": False, "error": f"unsupported transport: {t}"}
+
+
+def read_mcp_resource(
+    *,
+    transport: str,
+    command: str | None,
+    url: str | None,
+    uri: str,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    t = (transport or "stdio").lower()
+    if t == "stdio":
+        return read_stdio_resource(command or "", uri, env=env)
+    return {"ok": False, "error": f"resources/read not supported for transport: {t}"}
+
+
+def get_mcp_prompt(
+    *,
+    transport: str,
+    command: str | None,
+    url: str | None,
+    name: str,
+    arguments: dict[str, Any] | None = None,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    t = (transport or "stdio").lower()
+    if t == "stdio":
+        return get_stdio_prompt(command or "", name, arguments, env=env)
+    return {"ok": False, "error": f"prompts/get not supported for transport: {t}"}

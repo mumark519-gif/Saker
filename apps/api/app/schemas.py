@@ -94,7 +94,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     project_id: uuid.UUID | None = None
     conversation_id: uuid.UUID | None = None
-    model_id: str = "openai:gpt-4o-mini"
+    model_id: str = "xai:grok-4.7"
     surface: AgentSurface = AgentSurface.ide
     selection: str | None = None
     open_files: list[str] = Field(default_factory=list)
@@ -110,14 +110,25 @@ class InlineEditRequest(BaseModel):
     selection: str | None = None
     start_line: int | None = None
     end_line: int | None = None
-    model_id: str = "openai:gpt-4o-mini"
+    model_id: str = "xai:grok-4.7"
     apply: bool = False
+
+
+class InlineCompleteRequest(BaseModel):
+    """Tab / ghost-text fill-in-the-middle completion."""
+
+    project_id: uuid.UUID
+    path: str
+    prefix: str = Field(default="", max_length=12000)
+    suffix: str = Field(default="", max_length=8000)
+    model_id: str = "xai:grok-4.7"
+    max_tokens: int = Field(default=180, ge=16, le=512)
 
 
 class AgentTaskCreate(BaseModel):
     project_id: uuid.UUID
     goal: str = Field(min_length=1)
-    model_id: str = "openai:gpt-4o-mini"
+    model_id: str = "xai:grok-4.7"
     surface: AgentSurface = AgentSurface.agent
     context: dict[str, Any] = Field(default_factory=dict)
     approve_dangerous: bool = False
@@ -200,3 +211,12 @@ class PasswordResetConfirm(BaseModel):
 
 class VerifyEmailRequest(BaseModel):
     token: str
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ProfileUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)

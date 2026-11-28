@@ -243,9 +243,18 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "default": {"in_per_1k": 2, "out_per_1k": 6},
     "openai:gpt-4o-mini": {"in_per_1k": 1, "out_per_1k": 3},
     "openai:gpt-4o": {"in_per_1k": 4, "out_per_1k": 12},
-    "anthropic:claude-sonnet-4-5": {"in_per_1k": 5, "out_per_1k": 15},
-    "google:gemini-2.0-flash": {"in_per_1k": 1, "out_per_1k": 3},
-    "xai:grok-2": {"in_per_1k": 3, "out_per_1k": 9},
+    "openai:gpt-6.2-astra": {"in_per_1k": 8, "out_per_1k": 40},
+    "openai:gpt-6.2-sol": {"in_per_1k": 2, "out_per_1k": 10},
+    "anthropic:claude-opus-5-5": {"in_per_1k": 4, "out_per_1k": 20},
+    "anthropic:claude-sonnet-5-5": {"in_per_1k": 2, "out_per_1k": 10},
+    "anthropic:claude-fable-5-2": {"in_per_1k": 8, "out_per_1k": 40},
+    "anthropic:claude-sonnet-4-5-20250929": {"in_per_1k": 3, "out_per_1k": 15},
+    "google:gemini-4-carbon": {"in_per_1k": 4, "out_per_1k": 20},
+    "google:gemini-4-neon": {"in_per_1k": 2, "out_per_1k": 10},
+    "google:gemini-4-hydrogen": {"in_per_1k": 1, "out_per_1k": 5},
+    "google:gemini-4-argon": {"in_per_1k": 2, "out_per_1k": 10},
+    "google:gemini-2.5-pro": {"in_per_1k": 2, "out_per_1k": 10},
+    "xai:grok-4.7": {"in_per_1k": 2, "out_per_1k": 6},
 }
 
 

@@ -209,7 +209,7 @@ async def import_repo(
             if item.get("type") != "blob":
                 continue
             path = item["path"]
-            if imported >= 200:
+            if imported >= 2000:
                 break
             content_resp = await client.get(
                 f"{_GH}/repos/{owner}/{repo}/contents/{path}",
@@ -255,8 +255,8 @@ async def commit_and_push(
         file_paths = [p for p in file_paths if p in wanted]
     if not file_paths:
         raise HTTPException(status_code=400, detail="No files to commit")
-    if len(file_paths) > 200:
-        raise HTTPException(status_code=400, detail="Too many files (max 200 per commit)")
+    if len(file_paths) > 2000:
+        raise HTTPException(status_code=400, detail="Too many files (max 2000 per commit)")
 
     async with httpx.AsyncClient(timeout=120) as client:
         ref_resp = await client.get(f"{_GH}/repos/{owner}/{repo}/git/ref/heads/{branch}", headers=_headers(token))

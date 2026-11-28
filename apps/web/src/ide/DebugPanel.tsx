@@ -46,6 +46,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
             const first = parsed.configurations[0];
             if (first.program) setProgram(String(first.program).replace("${workspaceFolder}/", "").replace("${workspaceFolder}", ""));
             if (first.type?.includes("python")) setAdapter("python");
+            if (first.type?.includes("node")) setAdapter("node");
             onLog(`Loaded ${path} (${parsed.configurations.length} configs)`);
             return;
           }
@@ -86,7 +87,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
     setError("");
     try {
       if (adapters[adapter] === false) {
-        throw new Error(`Adapter "${adapter}" not available (install debugpy for Python)`);
+        throw new Error(`Adapter "${adapter}" not available (install debugpy or configure NODE_DAP_COMMAND)`);
       }
       const s = await api.startDebugSession({
         project_id: projectId,
@@ -167,6 +168,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
                 setProgram(String(cfg.program).replace("${workspaceFolder}/", "").replace("${workspaceFolder}", ""));
               }
               if (cfg.type?.includes("python")) setAdapter("python");
+              if (cfg.type?.includes("node")) setAdapter("node");
             }}
           >
             {configs.map((c) => (
@@ -178,9 +180,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
         )}
         <select value={adapter} onChange={(e) => setAdapter(e.target.value)}>
           <option value="python">python (debugpy)</option>
-          <option value="node" disabled>
-            node (not bundled)
-          </option>
+          <option value="node">node (NODE_DAP_COMMAND)</option>
         </select>
         <input value={program} onChange={(e) => setProgram(e.target.value)} placeholder="program path" style={{ minWidth: 180 }} />
         <button className="primary" type="submit" disabled={busy}>

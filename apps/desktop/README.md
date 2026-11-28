@@ -6,7 +6,7 @@ Desktop is the full Cursor-shaped product surface:
 - **Kernel IDE** — project/repo picker, Monaco, terminal, sidebar agent
 - Same React UI as web; native I/O only through Tauri adapters
 
-Web remains **Agents-first**. IDE in the browser is preview-only (`?webide=1`).
+Web remains **Agents-first**. Kernel IDE is available only in the desktop shell and uses native local-folder I/O and PTY.
 
 ## Prerequisites
 

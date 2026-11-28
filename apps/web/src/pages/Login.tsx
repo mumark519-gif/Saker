@@ -45,6 +45,11 @@ export default function Login() {
           <button className="primary" type="submit" disabled={busy}>{busy ? "Signing in…" : "Continue"}</button>
         </form>
         <p className="muted auth-foot">
+          <button type="button" className="ghost" onClick={() => {
+            const email = window.prompt("Enter your account email");
+            if (email) void api.passwordResetRequest(email).catch(() => undefined);
+          }}>Forgot password</button>
+          {" · "}
           No account? <Link to="/signup">Create one</Link>
           {" · "}
           <Link to="/pricing">View plans</Link>

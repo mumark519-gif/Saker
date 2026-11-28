@@ -5,7 +5,7 @@
 Kernel AI is an AI-powered coding platform with **two distinct top-level experiences** sharing one agent engine:
 
 1. **Kernel Agent** — full-screen autonomous coding agent workspace (delegate substantial tasks without living in the IDE).
-2. **Kernel IDE** — professional browser IDE with explorer, Monaco, terminal, Git, diagnostics, and an integrated agent sidebar.
+2. **Kernel IDE** — desktop-only professional IDE with explorer, Monaco, terminal, Git, diagnostics, native local filesystem access, and an integrated agent sidebar.
 
 Both surfaces share the same runtime, tools, permissions, project context, and task history. Users can move between Agent and IDE without losing project context.
 

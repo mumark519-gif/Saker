@@ -7,8 +7,7 @@ export default function Landing() {
         <div className="brand-hero-copy">
           <h1 className="brand-hero-name">Kernel</h1>
           <p className="hero-lead">
-            Autonomous Agents on the web. Full Agent + IDE + projects on desktop — the Cursor-shaped product split,
-            as one Kernel platform.
+            Autonomous Agents on the web and the full IDE in the desktop app, powered by one shared engine.
           </p>
           <div className="cta-row">
             <Link to="/signup">
@@ -36,8 +35,8 @@ export default function Landing() {
       <section className="marketing-section">
         <h2>Web Agents. Desktop IDE.</h2>
         <p className="lead muted">
-          Use the browser for long-running cloud agents. Install desktop for Agents Window plus the full IDE —
-          project/repo picker, terminal, and local workspace tools.
+          Use the browser for long-running cloud agents. Install desktop for the full IDE, native local folders,
+          project/repo workflows, terminal, and the same shared agent engine.
         </p>
         <div className="feature-strip">
           <div>

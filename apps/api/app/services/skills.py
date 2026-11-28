@@ -11,6 +11,16 @@ SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{1,63}$")
 SLASH_RE = re.compile(r"(?:^|\s)/([a-z0-9][a-z0-9\-_]{1,63})\b", re.I)
 
 BUNDLED_SKILL_BODIES: dict[str, str] = {
+    "bugbot": """# bugbot
+
+> Review changes for correctness, security, and missing regression tests.
+
+## Steps
+1. Inspect the git diff or the most relevant changed files.
+2. Trace each finding to a concrete code path and report severity.
+3. Suggest the smallest fix and a focused verification test.
+4. Do not edit files in review mode.
+""",
     "code-review": """# code-review
 
 > Review diffs for bugs, security issues, and missing tests.
@@ -67,6 +77,13 @@ BUNDLED_SKILL_BODIES: dict[str, str] = {
 }
 
 BUNDLED_SKILLS: list[dict[str, Any]] = [
+    {
+        "id": "bugbot",
+        "name": "bugbot",
+        "source": "bundled",
+        "description": "Diff-first bug, security, and regression review.",
+        "invoke": "/bugbot",
+    },
     {
         "id": "code-review",
         "name": "code-review",

@@ -32,6 +32,8 @@ data/artifacts/
 *.key
 .railway/
 coverage/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
 apps/web/dist/
 apps/web/.env
 apps/web/.env.local

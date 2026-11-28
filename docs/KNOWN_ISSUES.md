@@ -1,22 +1,23 @@
 # Kernel AI — Known Issues
 
-## Cleared on this machine
+## Cleared on this machine (when deps present)
 
-- Docker Desktop engine is running
-- `kernel-sandbox:local` built and executing commands
-- Postgres + Redis via `infra/docker/docker-compose.yml`
-- AI provider keys present — live stream tests passed (OpenAI/Anthropic/xAI/Google)
+- Docker sandbox / Postgres / Redis when compose is up
+- Fernet vault unit tests
+- Hunk keep/reject unit path
 
 ## Still blocked
 
 1. **GitHub OAuth** (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`) unset → connect/import/push live blocked
 2. **Stripe** unset / `BILLING_PROVIDER=none` → checkout remains fail-closed (honest)
-3. **Rust toolchain** missing → Kernel Desktop / ConPTY binary not built here
+3. **Rust toolchain** missing → Kernel Desktop installer not built here
 4. **Language servers / debugpy on PATH** may still be incomplete for IDE LSP/DAP live checks
+5. **Railway project** not created from this session → no production URL claimed
 
-## Product gaps (not Cursor parity)
+## Product gaps (honest)
 
+- Open VSX / signed marketplace proxy
+- Live SSO / SCIM
 - Node DAP adapter not bundled
-- Tab ghost-text autocomplete product
-- Railway public deploy
 - Pixel Cursor UI clone not claimed (Kernel design; Cursor-class features)
+- Code signing + auto-update need certificates / update endpoint

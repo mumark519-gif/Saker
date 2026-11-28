@@ -32,12 +32,17 @@ python apps/worker/worker.py
 ## Railway
 
 1. Create Railway project; attach PostgreSQL.
-2. Set environment variables from `.env.example`.
-3. Deploy API service from Dockerfile (`apps/api` or root multi-stage).
-4. Deploy worker service with same image, start command `python apps/worker/worker.py`.
-5. Deploy web as static (Vite build) or Node preview; point `VITE_API_URL` to API.
-6. Run migrations on release: `alembic upgrade head`.
-7. Configure custom domain DNS → Railway; verify HTTPS.
+2. Set environment variables from `.env.example` (especially `APP_SECRET_KEY`, `DATABASE_URL`, provider keys).
+3. Deploy API service from root [`Dockerfile`](../Dockerfile) (runs `alembic upgrade head` then uvicorn).
+4. Deploy **worker** service with same image:
+   - start command: `python apps/worker/worker.py`
+   - `PYTHONPATH=apps/api`
+   - same `DATABASE_URL` / secrets as API
+5. Deploy web: `cd apps/web && npm run build` → static host or Railway static; set `VITE_API_URL` to API origin.
+6. Configure custom domain DNS → Railway; verify HTTPS.
+7. Confirm `/health` and `/ready` before claiming launch.
+
+See also [`docs/A_TO_Z_COMPLETION.md`](A_TO_Z_COMPLETION.md).
 
 ## Health
 

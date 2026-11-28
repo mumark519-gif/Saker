@@ -41,8 +41,19 @@ python apps/worker/worker.py
 
 Agent/IDE tasks are **queued in Postgres** and executed by the worker. Closing the browser does not stop a claimed task.
 
+## CLI
+
+```powershell
+$env:PYTHONPATH="apps/cli;apps/api"
+python -m kernel_cli login
+python -m kernel_cli agent "Your goal" -p <PROJECT_UUID>
+```
+
+See [apps/cli/README.md](apps/cli/README.md).
+
 ## Docs
 
+- [A–Z completion](docs/A_TO_Z_COMPLETION.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/IMPLEMENTATION_ROADMAP.md)
 - [Security](docs/SECURITY.md)

@@ -18,6 +18,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("ALTER TYPE plantiers ADD VALUE IF NOT EXISTS 'team'")
+    op.execute("ALTER TYPE plantiers ADD VALUE IF NOT EXISTS 'ultra'")
     op.create_table(
         "credit_wallets",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),

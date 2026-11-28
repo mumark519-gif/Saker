@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import uuid
+import hashlib
+import hmac
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -13,14 +18,47 @@ from app.schemas import (
     LoginRequest,
     PasswordResetConfirm,
     PasswordResetRequest,
+    PasswordChangeRequest,
+    ProfileUpdateRequest,
     RegisterRequest,
     UserOut,
     VerifyEmailRequest,
 )
 from app.security import hash_password, hash_token, new_token, session_expiry, verify_password
 from app.services.audit import audit
+from app.services.email import send_email, smtp_configured
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+_OIDC_STATES: dict[str, float] = {}
+
+
+def _oidc_state() -> str:
+    nonce = new_token(12)
+    ts = int(time.time())
+    payload = f"{nonce}:{ts}"
+    signature = hmac.new(get_settings().app_secret_key.encode(), payload.encode(), hashlib.sha256).hexdigest()[:32]
+    state = f"{payload}:{signature}"
+    _OIDC_STATES[state] = time.time()
+    return state
+
+
+def _verify_oidc_state(state: str) -> None:
+    parts = state.split(":")
+    if len(parts) != 3:
+        raise HTTPException(status_code=400, detail="Invalid OIDC state")
+    nonce, ts_text, sig = parts
+    try:
+        ts = int(ts_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid OIDC state") from exc
+    if time.time() - ts > 600:
+        raise HTTPException(status_code=400, detail="OIDC state expired")
+    payload = f"{nonce}:{ts_text}"
+    expected = hmac.new(get_settings().app_secret_key.encode(), payload.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expected) or state not in _OIDC_STATES:
+        raise HTTPException(status_code=400, detail="OIDC state mismatch")
+    del _OIDC_STATES[state]
 
 
 def _set_session_cookie(response: Response, raw_token: str) -> None:
@@ -75,6 +113,17 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Se
     # Email delivery is optional; token returned only in non-production for local verify testing.
     if not get_settings().is_production:
         response.headers["X-Verify-Token"] = verify_raw
+    else:
+        try:
+            verify_url = f"{get_settings().app_base_url}/verify-email?token={verify_raw}"
+            send_email(
+                to=email,
+                subject="Verify your Kernel AI account",
+                text=f"Verify your Kernel AI account:\n\n{verify_url}",
+            )
+        except Exception as exc:  # noqa: BLE001
+            audit(db, action="email.verify_failed", user_id=user.id, meta={"error": str(exc)})
+            db.commit()
     return user
 
 
@@ -160,6 +209,17 @@ def password_reset_request(body: PasswordResetRequest, response: Response, db: S
             )
         )
         db.commit()
+        if smtp_configured():
+            try:
+                reset_url = f"{get_settings().app_base_url}/reset-password?token={raw}"
+                send_email(
+                    to=user.email,
+                    subject="Reset your Kernel AI password",
+                    text=f"Reset your Kernel AI password:\n\n{reset_url}",
+                )
+            except Exception as exc:  # noqa: BLE001
+                audit(db, action="email.reset_failed", user_id=user.id, meta={"error": str(exc)})
+                db.commit()
         if not get_settings().is_production:
             response.headers["X-Reset-Token"] = raw
     return {"ok": True, "email_delivery": "configured" if get_settings().smtp_host else "not_configured"}
@@ -180,5 +240,169 @@ def password_reset_confirm(body: PasswordResetConfirm, db: Session = Depends(get
     user.password_hash = hash_password(body.new_password)
     row.used = True
     db.query(SessionToken).filter(SessionToken.user_id == user.id).update({"revoked": True})
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/oidc/login")
+async def oidc_login() -> dict:
+    settings = get_settings()
+    if not (settings.oidc_issuer and settings.oidc_client_id and settings.oidc_redirect_uri):
+        raise HTTPException(status_code=503, detail="OIDC SSO is not configured")
+    import httpx
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        discovery = await client.get(settings.oidc_issuer.rstrip("/") + "/.well-known/openid-configuration")
+    if discovery.status_code >= 400:
+        raise HTTPException(status_code=502, detail="OIDC discovery failed")
+    authorization_endpoint = discovery.json().get("authorization_endpoint")
+    if not authorization_endpoint:
+        raise HTTPException(status_code=502, detail="OIDC authorization endpoint missing")
+    nonce = new_token(12)
+    state = _oidc_state()
+    return {
+        "authorize_url": (
+            f"{authorization_endpoint}?client_id={settings.oidc_client_id}"
+            f"&redirect_uri={settings.oidc_redirect_uri}"
+            f"&response_type=code&scope=openid%20profile%20email&state={state}&nonce={nonce}"
+        )
+    }
+
+
+@router.get("/oidc/callback")
+async def oidc_callback(
+    code: str,
+    state: str,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    settings = get_settings()
+    _verify_oidc_state(state)
+    if not (settings.oidc_issuer and settings.oidc_client_id and settings.oidc_client_secret):
+        raise HTTPException(status_code=503, detail="OIDC SSO is not configured")
+    import httpx
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        discovery = await client.get(settings.oidc_issuer.rstrip("/") + "/.well-known/openid-configuration")
+        if discovery.status_code >= 400:
+            raise HTTPException(status_code=502, detail="OIDC discovery failed")
+        metadata = discovery.json()
+        token_resp = await client.post(
+            metadata["token_endpoint"],
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": settings.oidc_redirect_uri,
+                "client_id": settings.oidc_client_id,
+                "client_secret": settings.oidc_client_secret,
+            },
+        )
+        if token_resp.status_code >= 400:
+            raise HTTPException(status_code=400, detail="OIDC token exchange failed")
+        tokens = token_resp.json()
+        userinfo_resp = await client.get(
+            metadata["userinfo_endpoint"],
+            headers={"Authorization": f"Bearer {tokens['access_token']}"},
+        )
+        if userinfo_resp.status_code >= 400:
+            raise HTTPException(status_code=400, detail="OIDC userinfo failed")
+        claims = userinfo_resp.json()
+    email = str(claims.get("email") or "").lower().strip()
+    if not email:
+        raise HTTPException(status_code=400, detail="OIDC provider did not return email")
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        user = User(
+            email=email,
+            name=str(claims.get("name") or email.split("@")[0]),
+            password_hash=hash_password(new_token(32)),
+            email_verified=bool(claims.get("email_verified", False)),
+        )
+        db.add(user)
+        db.flush()
+        db.add(Subscription(user_id=user.id, plan=user.plan, provider="oidc", status="active"))
+        ensure = __import__("app.services.credits", fromlist=["ensure_wallet"]).ensure_wallet
+        ensure(db, user)
+    raw = new_token()
+    csrf = new_token(16)
+    db.add(SessionToken(user_id=user.id, token_hash=hash_token(raw), csrf_token=csrf, expires_at=session_expiry()))
+    db.commit()
+    _set_session_cookie(response, raw)
+    response.headers["X-CSRF-Token"] = csrf
+    return RedirectResponse(f"{settings.app_base_url}/app")
+
+
+@router.put("/profile", response_model=UserOut)
+def update_profile(
+    body: ProfileUpdateRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> User:
+    user.name = body.name.strip()
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/password-change")
+def change_password(
+    body: PasswordChangeRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    user.password_hash = hash_password(body.new_password)
+    db.query(SessionToken).filter(SessionToken.user_id == user.id).update({"revoked": True})
+    row = getattr(request.state, "session_row", None)
+    audit(db, action="auth.password_changed", user_id=user.id)
+    db.commit()
+    if row:
+        row.revoked = True
+        db.commit()
+    return {"ok": True}
+
+
+@router.get("/sessions")
+def list_sessions(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    current = getattr(request.state, "session_row", None)
+    rows = (
+        db.query(SessionToken)
+        .filter(SessionToken.user_id == user.id)
+        .order_by(SessionToken.created_at.desc())
+        .all()
+    )
+    return {
+        "sessions": [
+            {
+                "id": str(row.id),
+                "current": bool(current and current.id == row.id),
+                "expires_at": row.expires_at.isoformat(),
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "revoked": row.revoked,
+            }
+            for row in rows
+        ]
+    }
+
+
+@router.post("/sessions/{session_id}/revoke")
+def revoke_session(
+    session_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    row = db.query(SessionToken).filter(
+        SessionToken.id == session_id,
+        SessionToken.user_id == user.id,
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Session not found")
+    row.revoked = True
     db.commit()
     return {"ok": True}

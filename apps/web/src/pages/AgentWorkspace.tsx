@@ -510,7 +510,28 @@ export default function AgentWorkspace() {
                                                   action: "keep",
                                                   checkpoint_task_id: active.id,
                                                 })
-                                                .then(() => toast({ title: `Kept hunk #${h.index}`, tone: "success" }))
+                                                .then((res) => {
+                                                  setFileChanges((prev) =>
+                                                    prev.map((fc, idx) =>
+                                                      idx === i
+                                                        ? {
+                                                            ...fc,
+                                                            before: res.before,
+                                                            after: res.content,
+                                                            diff: res.diff,
+                                                            rejectedHunks: [],
+                                                            hunks: (res.remaining_hunks || []).map((rh) => ({
+                                                              index: rh.index,
+                                                              tag: rh.tag,
+                                                              before: rh.before,
+                                                              after: rh.after,
+                                                            })),
+                                                          }
+                                                        : fc,
+                                                    ),
+                                                  );
+                                                  toast({ title: `Kept hunk #${h.index}`, tone: "success" });
+                                                })
                                                 .catch((e) => toast({ title: "Hunk keep failed", body: e.message, tone: "error" }))
                                             }
                                           >
@@ -534,9 +555,10 @@ export default function AgentWorkspace() {
                                                       idx === i
                                                         ? {
                                                             ...fc,
+                                                            before: res.before ?? fc.before,
                                                             after: res.content,
                                                             diff: res.diff,
-                                                            rejectedHunks: [...(fc.rejectedHunks || []), h.index],
+                                                            rejectedHunks: [],
                                                             hunks: (res.remaining_hunks || []).map((rh) => ({
                                                               index: rh.index,
                                                               tag: rh.tag,

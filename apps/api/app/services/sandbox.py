@@ -53,7 +53,7 @@ def docker_available() -> bool:
             ["docker", "info"],
             capture_output=True,
             text=True,
-            timeout=8,
+            timeout=30,
             check=False,
         )
         return proc.returncode == 0

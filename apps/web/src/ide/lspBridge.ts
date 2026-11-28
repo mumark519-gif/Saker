@@ -372,6 +372,37 @@ export class LspBridge {
         },
       }),
     );
+
+    this.disposables.push(
+      monaco.languages.registerDocumentSymbolProvider(languageId, {
+        provideDocumentSymbols: async () => {
+          try {
+            const result = (await bridge.request("textDocument/documentSymbol", {
+              textDocument: { uri: bridge.fileUri(bridge.activePath) },
+            })) as
+              | {
+                  name: string;
+                  kind: number;
+                  range: { start: { line: number; character: number }; end: { line: number; character: number } };
+                  selectionRange: { start: { line: number; character: number }; end: { line: number; character: number } };
+                  children?: unknown[];
+                }[]
+              | null;
+            if (!Array.isArray(result)) return [];
+            return result.map((symbol) => ({
+              name: symbol.name,
+              kind: symbol.kind as languages.SymbolKind,
+              detail: "",
+              tags: [],
+              range: toRange(symbol.range),
+              selectionRange: toRange(symbol.selectionRange),
+            }));
+          } catch {
+            return [];
+          }
+        },
+      }),
+    );
   }
 
   async formatDocument() {

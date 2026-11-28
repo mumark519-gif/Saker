@@ -8,10 +8,25 @@ def test_list_and_reject_hunk():
     assert len(hunks) == 1
     assert hunks[0]["before"] == "line2\n"
     assert hunks[0]["after"] == "LINE2\n"
-    rejected = apply_hunk_action(before, after, 0, "reject")
+    rejected, rej_before = apply_hunk_action(before, after, 0, "reject")
     assert rejected == before
-    kept = apply_hunk_action(before, after, 0, "keep")
+    assert rej_before == before
+    kept, kept_before = apply_hunk_action(before, after, 0, "keep")
     assert kept == after
+    assert kept_before == after  # sole hunk folded into baseline
+    assert list_change_hunks(kept_before, kept) == []
+
+
+def test_keep_advances_baseline_with_remaining():
+    before = "a\nb\nc\n"
+    after = "A\nb\nC\n"
+    hunks = list_change_hunks(before, after)
+    assert len(hunks) == 2
+    content, new_before = apply_hunk_action(before, after, 0, "keep")
+    assert content == after
+    remaining = list_change_hunks(new_before, content)
+    assert len(remaining) == 1
+    assert remaining[0]["after"] == "C\n"
 
 
 def test_merge_reject_subset():

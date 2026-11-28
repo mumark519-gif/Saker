@@ -123,7 +123,7 @@ class Conversation(Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     surface: Mapped[AgentSurface] = mapped_column(Enum(AgentSurface), default=AgentSurface.ide, nullable=False)
     title: Mapped[str] = mapped_column(String(200), default="New chat", nullable=False)
-    model_id: Mapped[str] = mapped_column(String(120), default="openai:gpt-4o-mini", nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), default="xai:grok-4.7", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     project: Mapped[Project | None] = relationship(back_populates="conversations")
@@ -156,7 +156,7 @@ class AgentTask(Base):
     status: Mapped[AgentTaskStatus] = mapped_column(
         Enum(AgentTaskStatus), default=AgentTaskStatus.queued, nullable=False
     )
-    model_id: Mapped[str] = mapped_column(String(120), default="openai:gpt-4o-mini", nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), default="xai:grok-4.7", nullable=False)
     context: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     plan: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     result: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
@@ -305,6 +305,10 @@ class McpServer(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="disconnected", nullable=False)
     tools: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    resources: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    prompts: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # Fernet-encrypted JSON object of env vars for stdio MCP processes
+    secrets_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -332,3 +336,28 @@ class UserPreference(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    plan: Mapped[PlanTier] = mapped_column(Enum(PlanTier), default=PlanTier.team, nullable=False)
+    seat_limit: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    pooled_credit_limit: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    settings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OrganizationMember(Base):
+    __tablename__ = "organization_members"
+    __table_args__ = (UniqueConstraint("organization_id", "user_id", name="uq_org_member"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(32), default="member", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
