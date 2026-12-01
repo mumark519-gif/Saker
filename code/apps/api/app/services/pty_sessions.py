@@ -1,0 +1,275 @@
+"""Persistent interactive shell sessions — ConPTY/PTY when available, Docker exec for fleet sandboxes."""
+
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from app.config import get_settings
+from app.services.files import project_root
+from app.services.sandbox import docker_available
+
+logger = logging.getLogger(__name__)
+
+OutputCb = Callable[[bytes], None]
+
+
+@dataclass
+class PtySession:
+    id: str
+    user_id: str
+    project_id: str
+    mode: str  # local_conpty | local_pipe | docker_exec
+    cols: int = 80
+    rows: int = 24
+    cwd: str = ""
+    alive: bool = True
+    _proc: Any = field(default=None, repr=False)
+    _pty: Any = field(default=None, repr=False)
+    _readers: list[OutputCb] = field(default_factory=list, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _container: str | None = None
+
+
+_sessions: dict[str, PtySession] = {}
+_sessions_lock = threading.Lock()
+
+
+def get_session(session_id: str) -> PtySession | None:
+    with _sessions_lock:
+        return _sessions.get(session_id)
+
+
+def list_sessions(user_id: str) -> list[dict[str, Any]]:
+    with _sessions_lock:
+        return [
+            {
+                "id": s.id,
+                "project_id": s.project_id,
+                "mode": s.mode,
+                "alive": s.alive,
+                "cols": s.cols,
+                "rows": s.rows,
+                "cwd": s.cwd,
+            }
+            for s in _sessions.values()
+            if s.user_id == user_id
+        ]
+
+
+def _start_reader(session: PtySession) -> None:
+    def loop() -> None:
+        try:
+            while session.alive:
+                data = b""
+                if session.mode == "local_conpty" and session._pty is not None:
+                    try:
+                        data = session._pty.read(4096)
+                    except Exception:  # noqa: BLE001
+                        break
+                elif session._proc and session._proc.stdout:
+                    data = session._proc.stdout.read(4096)
+                    if not data:
+                        break
+                else:
+                    break
+                if data:
+                    with session._lock:
+                        cbs = list(session._readers)
+                    for cb in cbs:
+                        try:
+                            cb(data if isinstance(data, bytes) else data.encode("utf-8", errors="replace"))
+                        except Exception:  # noqa: BLE001
+                            pass
+                else:
+                    time.sleep(0.02)
+        finally:
+            session.alive = False
+
+    threading.Thread(target=loop, daemon=True, name=f"pty-read-{session.id}").start()
+
+
+def create_session(
+    *,
+    user_id: uuid.UUID,
+    project_id: uuid.UUID,
+    cols: int = 80,
+    rows: int = 24,
+    shell: str | None = None,
+    sandbox_container: str | None = None,
+) -> PtySession:
+    settings = get_settings()
+    cwd = str(project_root(project_id))
+    os.makedirs(cwd, exist_ok=True)
+    sid = uuid.uuid4().hex[:12]
+    session = PtySession(
+        id=sid,
+        user_id=str(user_id),
+        project_id=str(project_id),
+        mode="local_pipe",
+        cols=cols,
+        rows=rows,
+        cwd=cwd,
+    )
+
+    # Prefer Docker interactive exec when a fleet container is provided
+    if sandbox_container and docker_available():
+        session.mode = "docker_exec"
+        session._container = sandbox_container
+        cmd = [
+            "docker",
+            "exec",
+            "-i",
+            sandbox_container,
+            "sh",
+            "-lc",
+            f"cd /workspace && exec {shell or 'sh'}",
+        ]
+        session._proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+        )
+        _start_reader(session)
+        with _sessions_lock:
+            _sessions[sid] = session
+        return session
+
+    # Windows ConPTY via pywinpty when installed
+    if os.name == "nt":
+        try:
+            from winpty import PtyProcess  # type: ignore
+
+            exe = shell or os.environ.get("COMSPEC") or "powershell.exe"
+            session._pty = PtyProcess.spawn(exe, cwd=cwd, dimensions=(rows, cols))
+            session.mode = "local_conpty"
+            _start_reader(session)
+            with _sessions_lock:
+                _sessions[sid] = session
+            return session
+        except Exception as exc:  # noqa: BLE001
+            logger.info("ConPTY unavailable (%s); trying pipe shell", exc)
+
+    # POSIX PTY
+    if os.name != "nt":
+        try:
+            import pty as posix_pty
+
+            master, slave = posix_pty.openpty()
+            exe = shell or os.environ.get("SHELL") or "/bin/bash"
+            session._proc = subprocess.Popen(
+                [exe],
+                cwd=cwd,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                close_fds=True,
+                start_new_session=True,
+            )
+            os.close(slave)
+
+            class _Master:
+                def __init__(self, fd: int):
+                    self.fd = fd
+
+                def read(self, n: int) -> bytes:
+                    return os.read(self.fd, n)
+
+                def write(self, data: bytes) -> None:
+                    os.write(self.fd, data)
+
+                def setwinsize(self, r: int, c: int) -> None:
+                    import fcntl
+                    import struct
+                    import termios
+
+                    winsize = struct.pack("HHHH", r, c, 0, 0)
+                    fcntl.ioctl(self.fd, termios.TIOCSWINSZ, winsize)
+
+            session._pty = _Master(master)
+            session.mode = "local_conpty"
+            _start_reader(session)
+            with _sessions_lock:
+                _sessions[sid] = session
+            return session
+        except Exception as exc:  # noqa: BLE001
+            logger.info("POSIX PTY unavailable (%s)", exc)
+
+    # Piped shell fallback — real process I/O, not a fabricated terminal
+    if os.name == "nt":
+        exe = shell or "powershell.exe"
+        args = [exe, "-NoLogo", "-NoExit"] if "powershell" in exe.lower() else [exe]
+    else:
+        exe = shell or os.environ.get("SHELL") or "/bin/bash"
+        args = [exe]
+    session._proc = subprocess.Popen(
+        args,
+        cwd=cwd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        bufsize=0,
+        text=False,
+    )
+    session.mode = "local_pipe"
+    _start_reader(session)
+    with _sessions_lock:
+        _sessions[sid] = session
+    return session
+
+
+def write_stdin(session_id: str, data: bytes) -> None:
+    session = get_session(session_id)
+    if not session or not session.alive:
+        raise RuntimeError("session dead")
+    if session.mode == "local_conpty" and session._pty is not None:
+        session._pty.write(data.decode("utf-8", errors="replace") if not isinstance(data, str) else data)
+        return
+    if session._proc and session._proc.stdin:
+        session._proc.stdin.write(data)
+        session._proc.stdin.flush()
+        return
+    raise RuntimeError("no stdin")
+
+
+def resize(session_id: str, cols: int, rows: int) -> None:
+    session = get_session(session_id)
+    if not session:
+        raise KeyError("session not found")
+    session.cols = cols
+    session.rows = rows
+    if session.mode == "local_conpty" and session._pty is not None:
+        if hasattr(session._pty, "setwinsize"):
+            session._pty.setwinsize(rows, cols)
+        elif hasattr(session._pty, "set_size"):
+            session._pty.set_size(rows, cols)
+
+
+def subscribe(session_id: str, cb: OutputCb) -> None:
+    session = get_session(session_id)
+    if not session:
+        raise KeyError("session not found")
+    with session._lock:
+        session._readers.append(cb)
+
+
+def close_session(session_id: str) -> None:
+    session = get_session(session_id)
+    if not session:
+        return
+    session.alive = False
+    try:
+        if session._proc:
+            session._proc.terminate()
+    except Exception:  # noqa: BLE001
+        pass
+    with _sessions_lock:
+        _sessions.pop(session_id, None)

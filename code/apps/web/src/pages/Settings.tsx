@@ -1,0 +1,457 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { BRAND } from "../brand";
+import {
+  Boxes,
+  Cable,
+  CreditCard,
+  Gauge,
+  Github,
+  KeyRound,
+  Monitor,
+  Package,
+  Shield,
+  Sparkles,
+  User,
+  Wand2,
+  Bell,
+  Users,
+} from "lucide-react";
+import type React from "react";
+import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { useTheme } from "../lib/theme";
+
+const SECTIONS = [
+  { id: "general", label: "General", icon: Monitor, group: "You" },
+  { id: "account", label: "Account", icon: User, group: "You" },
+  { id: "notifications", label: "Notifications", icon: Bell, group: "You" },
+  { id: "security", label: "Privacy", icon: Shield, group: "You" },
+  { id: "sessions", label: "Sessions", icon: KeyRound, group: "You" },
+  { id: "models", label: "Models", icon: Sparkles, group: "Saker Code" },
+  { id: "skills", label: "Skills", icon: Wand2, group: "Saker Code" },
+  { id: "marketplace", label: "Extensions", icon: Package, group: "Saker Code" },
+  { id: "mcp", label: "MCP servers", icon: Cable, group: "Saker Code" },
+  { id: "github", label: "GitHub", icon: Github, group: "Saker Code" },
+  { id: "desktop", label: "Desktop app", icon: Boxes, group: "Saker Code" },
+  { id: "plans", label: "Plans and billing", icon: CreditCard, group: "Billing" },
+  { id: "usage", label: "Usage", icon: Gauge, group: "Billing" },
+  { id: "teams", label: "Teams", icon: Users, group: "Billing" },
+] as const;
+const GROUPS = ["You", "Saker Code", "Billing"] as const;
+
+function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="set-row">
+      <div className="set-row-text"><span className="set-row-label">{label}</span>{hint ? <span className="set-row-hint">{hint}</span> : null}</div>
+      {children ? <div className="set-row-control">{children}</div> : null}
+    </div>
+  );
+}
+function Group({ title, children, note }: { title?: string; children: React.ReactNode; note?: React.ReactNode }) {
+  return (
+    <section className="set-group">
+      {title && <h3>{title}</h3>}
+      <div className="set-group-rows">{children}</div>
+      {note ? <p className="set-note">{note}</p> : null}
+    </section>
+  );
+}
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={() => onChange(!checked)}><span /></button>;
+}
+
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+export default function Settings() {
+  const { section } = useParams();
+  const nav = useNavigate();
+  const { user, logout } = useAuth();
+  const { pref, setPref } = useTheme();
+  const active = (SECTIONS.find((s) => s.id === section)?.id || "general") as SectionId;
+
+  const [models, setModels] = useState<{ id: string; name: string; provider: string; configured: boolean; roles: string[] }[]>([]);
+  const [credits, setCredits] = useState<Record<string, unknown> | null>(null);
+  const [usage, setUsage] = useState<Record<string, unknown> | null>(null);
+  const [plans, setPlans] = useState<Record<string, unknown>[]>([]);
+  const [catalog, setCatalog] = useState<Record<string, unknown>[]>([]);
+  const [installed, setInstalled] = useState<string[]>([]);
+  const [skills, setSkills] = useState<Record<string, unknown>[]>([]);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [skillName, setSkillName] = useState("");
+  const [skillBody, setSkillBody] = useState("> Describe the workflow.\n\n## Steps\n1. Inspect\n2. Edit\n3. Verify\n");
+  const [gh, setGh] = useState<Record<string, unknown> | null>(null);
+  const [repos, setRepos] = useState<{ full_name: string; default_branch: string }[]>([]);
+  const [privacyMode, setPrivacyMode] = useState(true);
+  const [notifyEmail, setNotifyEmail] = useState(false);
+  const [notifyDesktop, setNotifyDesktop] = useState(false);
+  const [billingHistory, setBillingHistory] = useState<Record<string, unknown>[]>([]);
+  const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [organizations, setOrganizations] = useState<{ id: string; name: string; role: string; seat_limit: number }[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [organizationMembers, setOrganizationMembers] = useState<{ email: string; role: string; status: string }[]>([]);
+  const [organizationName, setOrganizationName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+
+  useEffect(() => {
+    void api.models().then((m) => setModels(m.models));
+    void api.credits().then(setCredits).catch(() => setCredits(null));
+    void api.usage().then(setUsage).catch(() => setUsage(null));
+    void api.plans().then((p) => setPlans(p.plans));
+    void api.marketplaceCatalog().then((c) => setCatalog(c.items));
+    void api.marketplaceInstalled().then((i) => setInstalled(i.installed)).catch(() => setInstalled([]));
+    void api.bundledSkills().then((s) => setSkills(s.skills));
+    void api.projects().then((p) => {
+      setProjects(p);
+      if (p[0]) setProjectId(p[0].id);
+    });
+    void api.githubStatus().then(setGh).catch(() => setGh(null));
+    void api.getPreferences().then((p) => {
+      setPrivacyMode(p.data.privacy_mode !== false);
+      setNotifyEmail(Boolean(p.data.notify_email));
+      setNotifyDesktop(Boolean(p.data.notify_desktop));
+    }).catch(() => undefined);
+    void api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined);
+    void api.mcpServers().then((r) => setMcpServers((r.servers as Record<string, unknown>[]) || [])).catch(() => setMcpServers([]));
+  }, []);
+
+  useEffect(() => {
+    if (!projectId) return;
+    void api.projectSkills(projectId).then((s) => setSkills(s.skills)).catch(() => undefined);
+  }, [projectId]);
+
+  useEffect(() => {
+    void api.organizations().then((r) => {
+      setOrganizations(r.organizations);
+      if (!organizationId && r.organizations[0]) setOrganizationId(r.organizations[0].id);
+    }).catch(() => setOrganizations([]));
+  }, []);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    void api.organizationMembers(organizationId).then((r) => setOrganizationMembers(r.members)).catch(() => setOrganizationMembers([]));
+  }, [organizationId]);
+
+  const title = useMemo(() => SECTIONS.find((s) => s.id === active)?.label || "Settings", [active]);
+
+  async function checkout(plan: string) {
+    setError("");
+    setMessage("");
+    try {
+      const res = await api.checkout(plan);
+      const url = typeof res.checkout_url === "string" ? res.checkout_url : "";
+      if (url) {
+        window.location.assign(url);
+        return;
+      }
+      setMessage(
+        typeof res.message === "string"
+          ? res.message
+          : "Checkout session created but no redirect URL (provider may be misconfigured).",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Checkout failed");
+    }
+  }
+
+  async function installPlugin(id: string) {
+    setError("");
+    try {
+      await api.marketplaceInstall(id);
+      const i = await api.marketplaceInstalled();
+      setInstalled(i.installed);
+      setMessage(`Installed ${id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Install failed");
+    }
+  }
+
+  async function uninstallPlugin(id: string) {
+    await api.marketplaceUninstall(id);
+    const i = await api.marketplaceInstalled();
+    setInstalled(i.installed);
+  }
+
+  async function saveSkill(e: FormEvent) {
+    e.preventDefault();
+    if (!projectId) return;
+    setError("");
+    try {
+      await api.createProjectSkill(projectId, skillName, skillBody);
+      const s = await api.projectSkills(projectId);
+      setSkills(s.skills);
+      setMessage(`Saved skill ${skillName}`);
+      setSkillName("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save skill");
+    }
+  }
+
+  const savePref = (key: string, value: boolean, set: (v: boolean) => void) => {
+    set(value);
+    void api.putPreferences({ [key]: value }).then(() => setMessage("Saved")).catch((err) => { set(!value); setError(err.message); });
+  };
+  const ghConnected = Boolean(gh && (gh.connected || gh.login));
+
+  return (
+    <div className="set-shell">
+      <nav className="set-nav" aria-label="Settings">
+        <h1>Settings</h1>
+        {GROUPS.map((g) => (
+          <div key={g} className="set-nav-group">
+            <span className="set-nav-label">{g}</span>
+            {SECTIONS.filter((s) => s.group === g).map((s) => (
+              <button key={s.id} type="button" aria-current={active === s.id ? "page" : undefined} onClick={() => { setMessage(""); setError(""); nav(`/app/settings/${s.id}`); }}>
+                <s.icon size={15} />
+                <span>{s.label}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <section className="set-main">
+        <h2 className="set-title">{title}</h2>
+        {error && <p className="set-banner set-banner-error" role="alert">{error}</p>}
+        {message && <p className="set-banner" role="status">{message}</p>}
+
+        {active === "general" && (
+          <>
+            <Group title="Theme">
+              <div className="set-theme-cards" role="radiogroup" aria-label="Theme">
+                {([["light", "Light"], ["dark", "Dark"], ["system", "System"]] as const).map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={pref === id} data-preview={id} className="set-theme-card" onClick={() => setPref(id)}>
+                    <span className="set-theme-preview" aria-hidden><i /><i /><i /></span>
+                    <strong>{label}</strong>
+                  </button>
+                ))}
+              </div>
+            </Group>
+            <Group title="Where you work">
+              <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
+              <Row label="Background agents" hint="Agents that work on a branch and prove the change before you merge."><Link className="set-btn" to="/app/agents">Open</Link></Row>
+              <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row>
+              <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><a className="set-btn" href={BRAND.workUrl}>Open</a></Row>
+            </Group>
+          </>
+        )}
+
+        {active === "account" && (
+          <>
+            <Group title="Profile">
+              <Row label="Name"><span className="set-value">{user?.name || "Not set"}</span></Row>
+              <Row label="Email" hint={user?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link."}><span className="set-value">{user?.email}</span></Row>
+              <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{(user?.plan || "free").replace(/^./, (c) => c.toUpperCase())}</button></Row>
+            </Group>
+            <Group title="Session">
+              <Row label="Log out" hint="Signs you out of Saker Code on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
+            </Group>
+          </>
+        )}
+
+        {active === "models" && (
+          <Group title="Available models" note="Models are connected on the server. A model shows as unavailable until its provider key is set; Saker never pretends one is live.">
+            {models.length === 0 && <Row label="No models listed" hint="Ask your administrator to connect a model provider." />}
+            {models.map((m) => (
+              <Row key={m.id} label={m.name} hint={`${m.provider.replace(/^./, (c) => c.toUpperCase())} · ${(m.roles || []).join(", ") || "general"}`}>
+                <span className={`set-tag ${m.configured ? "set-tag-ok" : ""}`}>{m.configured ? "Available" : "Unavailable"}</span>
+              </Row>
+            ))}
+          </Group>
+        )}
+
+        {active === "plans" && (
+          <>
+            <div className="set-plans">
+              {plans.map((p) => {
+                const current = String(p.code) === (user?.plan || "free");
+                return (
+                  <div key={String(p.code)} className={`set-plan ${current ? "is-current" : ""}`}>
+                    <strong>{String(p.name)}</strong>
+                    <p>{String(p.tagline)}</p>
+                    {current ? <span className="set-tag set-tag-ok">Current plan</span>
+                      : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="set-note">One account covers {BRAND.name} and {BRAND.workName}. <Link to="/pricing">Compare plans in detail</Link></p>
+          </>
+        )}
+
+        {active === "usage" && (
+          <>
+            <div className="set-stats">
+              <div><span>Credits left</span><strong>{String(credits?.balance ?? "—")}</strong><em>of {String(credits?.monthly_grant ?? "—")} this month</em></div>
+              <div><span>Tokens in</span><strong>{Number(usage?.tokens_in ?? 0).toLocaleString()}</strong><em>this month</em></div>
+              <div><span>Tokens out</span><strong>{Number(usage?.tokens_out ?? 0).toLocaleString()}</strong><em>this month</em></div>
+            </div>
+            <Group title="Billing history" note={<Link to="/app/usage">See the full usage ledger</Link>}>
+              {billingHistory.length === 0 && <Row label="No billing events yet" />}
+              {billingHistory.slice(0, 12).map((e) => (
+                <Row key={String(e.id)} label={String(e.kind).replace(/_/g, " ")} hint={`${String(e.provider)} · ${new Date(String(e.created_at || "")).toLocaleDateString()}`}>
+                  <span className="set-value">${(Number(e.amount_cents || 0) / 100).toFixed(2)}</span>
+                </Row>
+              ))}
+            </Group>
+          </>
+        )}
+
+        {active === "skills" && (
+          <>
+            <Group title="Project">
+              <Row label="Skills for" hint={<>Project skills live in <code>.kernel/skills/&lt;name&gt;/SKILL.md</code>.</>}>
+                <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Row>
+            </Group>
+            <Group title="Installed skills">
+              {skills.length === 0 && <Row label="No skills yet" />}
+              {skills.map((sk) => (
+                <Row key={String(sk.id)} label={<code>{String(sk.invoke || sk.name)}</code>} hint={String(sk.description)}>
+                  <span className="set-tag">{String(sk.source)}</span>
+                </Row>
+              ))}
+            </Group>
+            <Group title="New skill">
+              <form className="set-form" onSubmit={saveSkill}>
+                <label>Name<input className="set-input" placeholder="release-checklist" value={skillName} onChange={(e) => setSkillName(e.target.value)} required /></label>
+                <label>Instructions<textarea className="set-input set-mono" rows={8} value={skillBody} onChange={(e) => setSkillBody(e.target.value)} required /></label>
+                <div className="set-actions"><button className="set-btn set-btn-primary" type="submit" disabled={!projectId}>Save skill</button></div>
+              </form>
+            </Group>
+          </>
+        )}
+
+        {active === "marketplace" && (
+          <Group title="Extensions" note="Only reviewed first-party extensions can be installed today.">
+            {catalog.map((item) => {
+              const id = String(item.id);
+              const on = installed.includes(id);
+              return (
+                <Row key={id} label={<>{String(item.name)} {item.verified ? <span className="set-tag set-tag-ok">Verified</span> : null}</>}
+                     hint={`${String(item.description)} · ${String(item.publisher)} · v${String(item.version)}`}>
+                  {on ? <button type="button" className="set-btn" onClick={() => void uninstallPlugin(id)}>Remove</button>
+                    : <button type="button" className="set-btn set-btn-primary" disabled={!item.installable} onClick={() => void installPlugin(id)}>{item.installable ? "Install" : "Not available"}</button>}
+                </Row>
+              );
+            })}
+          </Group>
+        )}
+
+        {active === "mcp" && (
+          <>
+            <Group title="Your MCP servers" note={<>Secrets stay on the server. <Link to="/app/customize">Add or edit servers in Customize</Link></>}>
+              {mcpServers.length === 0 && <Row label="No servers yet" hint="Connect tools like databases, issue trackers or docs so agents can use them." />}
+              {mcpServers.map((sv) => (
+                <Row key={String(sv.id)} label={String(sv.name)} hint={`${String(sv.transport)} · ${(sv.tools as unknown[] | undefined)?.length || 0} tools`}>
+                  <span className={`set-tag ${sv.status === "connected" ? "set-tag-ok" : ""}`}>{String(sv.status)}</span>
+                </Row>
+              ))}
+            </Group>
+            {catalog.some((c) => c.kind === "mcp") && (
+              <Group title="From the catalog">
+                {catalog.filter((c) => c.kind === "mcp").map((c) => <Row key={String(c.id)} label={String(c.name)} hint={String(c.description)} />)}
+              </Group>
+            )}
+          </>
+        )}
+
+        {active === "github" && (
+          <>
+            <Group title="Connection" note="Your GitHub token stays on the server and is never sent to the browser.">
+              <Row label="GitHub" hint={ghConnected ? `Connected${gh?.login ? ` as ${String(gh.login)}` : ""}` : "Connect to import repositories and open pull requests."}>
+                {ghConnected
+                  ? <button type="button" className="set-btn" onClick={() => void api.githubRepos().then((r) => setRepos(r.repos)).catch((e) => setError(e.message))}>Show repositories</button>
+                  : <button type="button" className="set-btn set-btn-primary" onClick={() => void api.githubConnect().then((r) => { window.location.href = r.authorize_url; }).catch((e) => setError(e.message))}>Connect GitHub</button>}
+              </Row>
+            </Group>
+            {repos.length > 0 && (
+              <Group title="Repositories">
+                {repos.map((r) => (
+                  <Row key={r.full_name} label={r.full_name} hint={`Default branch ${r.default_branch}`}>
+                    <button type="button" className="set-btn" onClick={() => void api.githubImport(r.full_name, r.default_branch).then((res) => setMessage(`Imported ${res.imported_files} files from ${r.full_name}`)).catch((e) => setError(e.message))}>Import</button>
+                  </Row>
+                ))}
+              </Group>
+            )}
+          </>
+        )}
+
+        {active === "security" && (
+          <Group title="Your code" note={<>How we protect your account and code: <Link to="/security">Security at {BRAND.company}</Link></>}>
+            <Row label="Privacy mode" hint={`Don't use my code or chats to train ${BRAND.ai} or third-party models.`}>
+              <Toggle checked={privacyMode} label="Privacy mode" onChange={(v) => savePref("privacy_mode", v, setPrivacyMode)} />
+            </Row>
+          </Group>
+        )}
+
+        {active === "sessions" && (
+          <Group title="This device" note="You stay signed in with a secure, http-only cookie.">
+            <Row label="Current browser" hint="Signed in now"><button type="button" className="set-btn" onClick={() => void logout()}>Sign out</button></Row>
+          </Group>
+        )}
+
+        {active === "notifications" && (
+          <Group title="When an agent finishes" note="Email delivery needs mail to be configured on the server; until then your choice is saved but nothing is sent.">
+            <Row label="Email" hint="Send me an email when a background agent finishes or needs me.">
+              <Toggle checked={notifyEmail} label="Email notifications" onChange={(v) => savePref("notify_email", v, setNotifyEmail)} />
+            </Row>
+            <Row label="Desktop" hint="Show a system notification in the desktop app.">
+              <Toggle checked={notifyDesktop} label="Desktop notifications" onChange={(v) => savePref("notify_desktop", v, setNotifyDesktop)} />
+            </Row>
+          </Group>
+        )}
+
+        {active === "teams" && (
+          <>
+            <Group title="Create a team">
+              <form className="set-form set-form-inline" onSubmit={(e) => {
+                e.preventDefault();
+                void api.createOrganization(organizationName).then((org) => {
+                  setOrganizationName("");
+                  setOrganizationId(org.id);
+                  setMessage(`Created ${org.name}`);
+                  return api.organizations();
+                }).then((r) => setOrganizations(r.organizations)).catch((err) => setError(err instanceof Error ? err.message : "Could not create the team"));
+              }}>
+                <input className="set-input" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} placeholder="Engineering" aria-label="Team name" required />
+                <button className="set-btn set-btn-primary" type="submit">Create team</button>
+              </form>
+            </Group>
+            {organizations.length > 0 && (
+              <Group title="Members" note="Single sign-on is available once your identity provider is connected.">
+                <Row label="Team">
+                  <select className="set-input" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>
+                    {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+                  </select>
+                  <a className="set-btn" href={`/api/organizations/${organizationId}/audit.csv`}>Export audit log</a>
+                </Row>
+                {organizationMembers.map((member) => (
+                  <Row key={member.email} label={member.email} hint={member.status}><span className="set-tag">{member.role}</span></Row>
+                ))}
+                <div className="set-form set-form-inline">
+                  <input className="set-input" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="name@company.com" type="email" aria-label="Email to invite" />
+                  <button type="button" className="set-btn set-btn-primary" disabled={!inviteEmail} onClick={() => void api.addOrganizationMember(organizationId, inviteEmail).then(() => {
+                    setInviteEmail("");
+                    setMessage("Member added");
+                    return api.organizationMembers(organizationId);
+                  }).then((r) => setOrganizationMembers(r.members)).catch((err) => setError(err instanceof Error ? err.message : "Could not add the member"))}>Add member</button>
+                </div>
+              </Group>
+            )}
+          </>
+        )}
+
+        {active === "desktop" && (
+          <Group title="Saker Code for desktop">
+            <Row label="Desktop IDE" hint="Downloads appear here once each build is signed and its checksum is published."><Link className="set-btn set-btn-primary" to="/download">Go to downloads</Link></Row>
+          </Group>
+        )}
+      </section>
+    </div>
+  );
+}

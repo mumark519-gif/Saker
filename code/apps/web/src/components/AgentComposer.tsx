@@ -1,0 +1,416 @@
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ImagePlus,
+  Mic,
+  Paperclip,
+  Plus,
+  SendHorizontal,
+  Square,
+  Puzzle,
+  FileText,
+  Sparkles,
+} from "lucide-react";
+import { IconButton } from "./ui/IconButton";
+import { SLASH_HINTS, parseSlashInvokes } from "../lib/slash";
+
+export type AgentMode = "ask" | "plan" | "agent" | "debug" | "review";
+export type PermissionMode = "default" | "yolo";
+
+type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string };
+
+type Props = {
+  modes?: AgentMode[];
+  mode: AgentMode;
+  onModeChange: (m: AgentMode) => void;
+  modelId: string;
+  onModelChange: (id: string) => void;
+  models: Model[];
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: () => void | Promise<void>;
+  busy?: boolean;
+  placeholder?: string;
+  usagePercent?: number;
+  usageLabel?: string;
+  onAttachFiles?: (files: FileList) => void;
+  onVoiceToggle?: () => void;
+  listening?: boolean;
+  submitLabel?: string;
+  onOpenMcp?: () => void;
+  onOpenSkills?: () => void;
+  contextChips?: { id: string; label: string; onRemove?: () => void }[];
+  /** Project file paths for @-mention autocomplete (Cursor-style). */
+  mentionFiles?: string[];
+  permissionMode?: PermissionMode;
+  onPermissionModeChange?: (m: PermissionMode) => void;
+};
+
+const MODE_HINT: Record<AgentMode, string> = {
+  ask: "Read-only Q&A",
+  plan: "Plan before edits",
+  agent: "Autonomous coding",
+  debug: "Diagnose & fix",
+  review: "Review changes",
+};
+
+export default function AgentComposer({
+  modes = ["ask", "plan", "agent", "debug", "review"],
+  mode,
+  onModeChange,
+  modelId,
+  onModelChange,
+  models,
+  value,
+  onChange,
+  onSubmit,
+  busy,
+  placeholder = "Plan, search, build anything…",
+  usagePercent = 12,
+  usageLabel = "usage",
+  onAttachFiles,
+  onVoiceToggle,
+  listening,
+  submitLabel,
+  onOpenMcp,
+  onOpenSkills,
+  contextChips = [],
+  mentionFiles = [],
+  permissionMode = "default",
+  onPermissionModeChange,
+}: Props) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const [localListening, setLocalListening] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [permOpen, setPermOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState("");
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const isListening = listening ?? localListening;
+
+  const popular = useMemo(() => {
+    const flagged = models.filter((m) => m.popular);
+    return flagged.length ? flagged : models.slice(0, 8);
+  }, [models]);
+
+  const filteredModels = useMemo(() => {
+    const q = modelQuery.trim().toLowerCase();
+    const list = models;
+    if (!q) return list;
+    return list.filter((m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q));
+  }, [models, modelQuery]);
+
+  const selected = models.find((m) => m.id === modelId) || popular[0];
+  const ring = Math.max(0, Math.min(100, usagePercent));
+  const circumference = 2 * Math.PI * 9;
+  const dash = circumference * (1 - ring / 100);
+
+  useEffect(() => () => { recognitionRef.current?.stop(); }, []);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.shiftKey && e.key === "Tab") {
+        e.preventDefault();
+        const i = modes.indexOf(mode);
+        onModeChange(modes[(i + 1) % modes.length]);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mode, modes, onModeChange]);
+
+  function toggleVoice() {
+    if (onVoiceToggle) {
+      onVoiceToggle();
+      return;
+    }
+    const SR = (window as unknown as { webkitSpeechRecognition?: new () => SpeechRec; SpeechRecognition?: new () => SpeechRec }).webkitSpeechRecognition
+      || (window as unknown as { SpeechRecognition?: new () => SpeechRec }).SpeechRecognition;
+    if (!SR) return;
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setLocalListening(false);
+      return;
+    }
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (ev) => {
+      let chunk = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) chunk += ev.results[i][0].transcript;
+      if (chunk) onChange((value ? `${value} ` : "") + chunk);
+    };
+    rec.onend = () => setLocalListening(false);
+    recognitionRef.current = rec;
+    rec.start();
+    setLocalListening(true);
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!value.trim() || busy) return;
+    setPlusOpen(false);
+    setModeOpen(false);
+    setModelOpen(false);
+    await onSubmit();
+  }
+
+  const slashActive = value.trimStart().startsWith("/");
+  const slashHits = slashActive
+    ? SLASH_HINTS.filter((h) => h.label.startsWith(value.trim().split(/\s+/)[0] || "/"))
+    : [];
+  const invoked = parseSlashInvokes(value);
+
+  const atMatch = value.match(/(^|[\s])@([A-Za-z0-9_./-]*)$/);
+  const atQuery = atMatch ? (atMatch[2] || "").toLowerCase() : null;
+  const mentionHits =
+    atQuery !== null && mentionFiles.length > 0
+      ? mentionFiles
+          .filter((p) => !atQuery || p.toLowerCase().includes(atQuery) || p.split("/").pop()?.toLowerCase().includes(atQuery))
+          .slice(0, 10)
+      : [];
+
+  function insertMention(path: string) {
+    const next = value.replace(/(^|[\s])@([A-Za-z0-9_./-]*)$/, `$1@${path} `);
+    onChange(next);
+  }
+
+  return (
+    <form className="kcomposer" onSubmit={handleSubmit}>
+      {contextChips.length > 0 && (
+        <div className="kcomposer-chips">
+          {contextChips.map((c) => (
+            <span key={c.id} className="k-chip">
+              {c.label}
+              {c.onRemove && (
+                <button type="button" aria-label={`Remove ${c.label}`} onClick={c.onRemove}>×</button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+      {invoked.length > 0 && (
+        <div className="kcomposer-chips">
+          {invoked.map((s) => (
+            <span key={s} className="k-chip">/{s}</span>
+          ))}
+        </div>
+      )}
+      {slashHits.length > 0 && (
+        <div className="k-slash-menu">
+          {slashHits.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              onClick={() => {
+                const rest = value.replace(/^\s*\/[a-z0-9\-_]*/i, "").trimStart();
+                onChange(`/${h.id}${rest ? ` ${rest}` : " "}`);
+                if (h.id === "plan" || h.id === "debug") onModeChange(h.id);
+                if (h.id === "code-review") onModeChange("review");
+              }}
+            >
+              <strong>{h.label}</strong>
+              <span className="muted">{h.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {mentionHits.length > 0 && (
+        <div className="k-slash-menu k-mention-menu" role="listbox" aria-label="Mention files">
+          {mentionHits.map((p) => (
+            <button key={p} type="button" onClick={() => insertMention(p)}>
+              <strong>@{p.split("/").pop()}</strong>
+              <span className="muted">{p}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        rows={3}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void handleSubmit(e);
+          }
+          if (e.key === "Tab" && mentionHits.length > 0) {
+            e.preventDefault();
+            insertMention(mentionHits[0]);
+          }
+        }}
+      />
+      <div className="kcomposer-bar">
+        <div className="kcomposer-left">
+          <div className="k-menu-anchor">
+            <IconButton label="Add context" active={plusOpen} onClick={() => { setPlusOpen((v) => !v); setModeOpen(false); setModelOpen(false); }}>
+              <Plus size={16} />
+            </IconButton>
+            {plusOpen && (
+              <div className="k-menu-drop">
+                <button type="button" onClick={() => { fileRef.current?.click(); setPlusOpen(false); }}>
+                  <FileText size={14} /> Files
+                </button>
+                <button type="button" onClick={() => { imageRef.current?.click(); setPlusOpen(false); }}>
+                  <ImagePlus size={14} /> Photos
+                </button>
+                <button type="button" onClick={() => { onOpenMcp?.(); setPlusOpen(false); }}>
+                  <Puzzle size={14} /> MCP servers
+                </button>
+                <button type="button" onClick={() => { onOpenSkills?.(); setPlusOpen(false); }}>
+                  <Sparkles size={14} /> Skills
+                </button>
+              </div>
+            )}
+          </div>
+          <IconButton label="Attach files" onClick={() => fileRef.current?.click()}>
+            <Paperclip size={15} />
+          </IconButton>
+          <IconButton label={isListening ? "Stop voice" : "Voice"} active={isListening} onClick={toggleVoice}>
+            {isListening ? <Square size={13} /> : <Mic size={15} />}
+          </IconButton>
+          <input ref={fileRef} type="file" multiple hidden onChange={(e) => e.target.files && onAttachFiles?.(e.target.files)} />
+          <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && onAttachFiles?.(e.target.files)} />
+        </div>
+
+        <div className="kcomposer-right">
+          <div className="k-menu-anchor">
+            <button
+              type="button"
+              className="k-pill"
+              title={`${MODE_HINT[mode]} · Shift+Tab`}
+              onClick={() => { setModeOpen((v) => !v); setPlusOpen(false); setModelOpen(false); setPermOpen(false); }}
+            >
+              <span className="cap">{mode}</span>
+              <ChevronDown size={12} />
+            </button>
+            {modeOpen && (
+              <div className="k-menu-drop right">
+                {modes.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={m === mode ? "active" : ""}
+                    onClick={() => { onModeChange(m); setModeOpen(false); }}
+                  >
+                    <strong className="cap">{m}</strong>
+                    <span className="muted">{MODE_HINT[m]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {onPermissionModeChange && (
+            <div className="k-menu-anchor">
+              <button
+                type="button"
+                className="k-pill"
+                title="Permission mode"
+                onClick={() => { setPermOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setModelOpen(false); }}
+              >
+                <span className="cap">{permissionMode === "yolo" ? "yolo" : "ask"}</span>
+                <ChevronDown size={12} />
+              </button>
+              {permOpen && (
+                <div className="k-menu-drop right">
+                  <button
+                    type="button"
+                    className={permissionMode === "default" ? "active" : ""}
+                    onClick={() => { onPermissionModeChange("default"); setPermOpen(false); }}
+                  >
+                    <strong>Ask</strong>
+                    <span className="muted">Approve dangerous commands</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={permissionMode === "yolo" ? "active" : ""}
+                    onClick={() => { onPermissionModeChange("yolo"); setPermOpen(false); }}
+                  >
+                    <strong>Yolo</strong>
+                    <span className="muted">Auto-approve terminal</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="k-menu-anchor">
+            <button
+              type="button"
+              className="k-pill model"
+              title="Model"
+              onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setPermOpen(false); }}
+            >
+              <span>{selected?.name || "Model"}</span>
+              <ChevronDown size={12} />
+            </button>
+            {modelOpen && (
+              <div className="k-menu-drop right model-drop">
+                <input
+                  className="k-menu-search"
+                  placeholder="Search models…"
+                  value={modelQuery}
+                  onChange={(e) => setModelQuery(e.target.value)}
+                  autoFocus
+                />
+                <div className="k-menu-section">Popular</div>
+                {popular.map((m) => (
+                  <button
+                    key={`pop-${m.id}`}
+                    type="button"
+                    disabled={!m.configured}
+                    className={m.id === modelId ? "active" : ""}
+                    onClick={() => { onModelChange(m.id); setModelOpen(false); }}
+                  >
+                    <strong>{m.name}</strong>
+                    <span className="muted">{m.configured ? (m.tier || m.provider || "") : "unavailable"}</span>
+                  </button>
+                ))}
+                <div className="k-menu-section">All</div>
+                {filteredModels.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={!m.configured}
+                    className={m.id === modelId ? "active" : ""}
+                    onClick={() => { onModelChange(m.id); setModelOpen(false); }}
+                  >
+                    <strong>{m.name}</strong>
+                    <span className="muted">{m.configured ? (m.provider || "") : "unavailable"}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button type="button" className="usage-ring" title={`${usageLabel}: ${ring}%`}>
+            <svg width="22" height="22" viewBox="0 0 22 22">
+              <circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
+              <circle
+                cx="11" cy="11" r="9" fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round"
+                strokeDasharray={`${circumference}`} strokeDashoffset={dash} transform="rotate(-90 11 11)"
+              />
+            </svg>
+          </button>
+
+          <button className="primary send-btn" type="submit" disabled={busy || !value.trim()} title={submitLabel || "Send"}>
+            {busy ? <Square size={14} /> : <SendHorizontal size={15} />}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+type SpeechRec = {
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((ev: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};

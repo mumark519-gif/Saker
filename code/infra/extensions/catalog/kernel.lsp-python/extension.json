@@ -1,0 +1,18 @@
+{
+  "id": "kernel.lsp-python",
+  "name": "Python Language Pack",
+  "version": "1.0.0",
+  "publisher": "kernel",
+  "description": "Registers pyright language server for Python workspaces.",
+  "engines": { "kernel": ">=0.1.0" },
+  "permissions": ["lsp.spawn"],
+  "contributes": {
+    "lsp": [
+      {
+        "languageId": "python",
+        "command": ["pyright-langserver", "--stdio"],
+        "fileExtensions": [".py"]
+      }
+    ]
+  }
+}

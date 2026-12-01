@@ -1,0 +1,511 @@
+.kide {
+  --kide-activity: 42px;
+  --kide-sidebar: 260px;
+  --kide-agent: 360px;
+  --kide-bottom: 148px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ide-bg);
+  color: var(--text);
+  overflow: hidden;
+}
+.kide-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
+  min-height: var(--titlebar-h, 36px);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+  flex: 0 0 auto;
+}
+.kide-win-controls {
+  display: flex;
+  gap: 0.2rem;
+  margin-right: 0.25rem;
+}
+.kide-win-controls button {
+  width: 22px; height: 22px; padding: 0; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--bg-panel); color: var(--muted);
+  display: grid; place-items: center;
+}
+.kide-brand {
+  font-weight: 700; letter-spacing: -0.03em; color: var(--text); margin-right: 0.25rem; font-size: 0.85rem;
+}
+.kide-brand span { color: var(--accent); }
+.kide-agents-btn {
+  border: 1px solid var(--line); background: var(--bg-panel); color: var(--text);
+  border-radius: var(--r-sm); padding: 0.2rem 0.55rem; font-size: 0.72rem; font-weight: 600;
+}
+.kide-agents-btn:hover { background: var(--bg-active); }
+.kide-project-btn {
+  display: inline-flex; align-items: center; gap: 0.25rem; max-width: 180px;
+  border: 0; background: transparent; color: var(--text-secondary);
+  border-radius: var(--r-sm); padding: 0.2rem 0.45rem; font-size: 0.75rem;
+}
+.kide-project-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kide-project-btn:hover { background: var(--bg-hover); color: var(--text); }
+.project-picker { width: min(520px, 92vw); }
+.project-picker-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.65rem 0.85rem 0.25rem; font-size: 0.85rem;
+}
+.project-picker-create {
+  display: flex; gap: 0.45rem; padding: 0.55rem 0.75rem 0.75rem; border-top: 1px solid var(--line);
+}
+.project-picker-create input { flex: 1; }
+.kide-clock {
+  font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); padding: 0 0.35rem;
+}
+.kide-menu { position: relative; }
+.kide-menu-drop {
+  position: absolute; top: calc(100% + 2px); left: 0; min-width: 148px; max-width: 220px; z-index: 40;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev);
+  box-shadow: var(--shadow-md); padding: 0.2rem; display: grid;
+}
+.kide-menu-drop button {
+  width: 100%; text-align: left; border: 0; background: transparent; border-radius: 4px;
+  padding: 0.32rem 0.5rem; font-size: 0.74rem; white-space: nowrap;
+}
+.kide-menu-drop button:hover { background: var(--bg-active); }
+.kide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+.kide-maincol {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.kide-menubar {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  font-size: 0.78rem;
+  flex: 1;
+  min-width: 0;
+}
+.kide-menubar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 0.25rem; }
+.kide-menubar > .kide-menu > button {
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.74rem;
+  font-size: 0.78rem;
+}
+.kide-menubar > .kide-menu > button:hover,
+.kide-menubar > .kide-menu > button.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.kide-env {
+  margin-left: auto;
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.kide-env select, .kide-menubar select {
+  width: auto;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.75rem;
+  border-radius: 6px;
+}
+
+.kide-activity {
+  width: var(--kide-activity);
+  flex: 0 0 var(--kide-activity);
+  border-right: 1px solid var(--line);
+  background: var(--bg-elev);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.4rem 0;
+  gap: 0.25rem;
+}
+.kide-activity button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.kide-activity button.active, .kide-activity button:hover {
+  color: var(--text);
+  background: var(--bg-active);
+}
+.kide-activity .spacer { flex: 1; }
+
+.kide-sidebar {
+  width: var(--kide-sidebar);
+  flex: 0 0 var(--kide-sidebar);
+  border-right: 1px solid var(--line);
+  background: var(--bg-panel);
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.kide-sidebar.hidden { display: none; }
+.kide-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.kide-side-actions { display: flex; gap: 0.2rem; }
+.kide-side-actions button {
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0.35rem;
+  color: var(--muted);
+  border-radius: 4px;
+}
+.kide-side-actions button:hover { background: var(--bg); color: var(--text); }
+.kide-side-body {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.kide-side-body::-webkit-scrollbar { width: 8px; }
+.kide-side-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  border-radius: 8px;
+}
+
+.kide-tree-item {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.28rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text);
+  gap: 0.35rem;
+}
+.kide-tree-item:hover, .kide-tree-item.active {
+  background: var(--bg-active);
+}
+.kide-tree-item .ico { color: var(--muted); width: 1rem; }
+.kide-tree-dir { color: var(--accent-2); font-weight: 600; padding: 0.35rem 0.7rem 0.15rem; font-size: 0.72rem; }
+
+.kide-center {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ide-bg);
+}
+.kide-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.kide-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 0.3rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  white-space: nowrap;
+}
+.kide-tab.active { border-color: var(--line); background: var(--bg-panel); }
+.kide-tab .x {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.kide-editor { flex: 1; min-height: 0; background: var(--ide-editor); }
+.kide-editor-empty {
+  height: 100%; display: grid; place-content: center; gap: 0.35rem; text-align: center; padding: 2rem;
+}
+.kide-editor-empty h2 {
+  margin: 0; font-size: 1.25rem; letter-spacing: -0.03em; font-weight: 650;
+}
+.kide-editor-empty p { margin: 0; max-width: 28rem; }
+
+.kide-agent {
+  width: var(--kide-agent);
+  flex: 0 0 var(--kide-agent);
+  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.kide-agent.hidden { display: none; }
+.kide-splitter-v {
+  flex: 0 0 4px;
+  cursor: col-resize;
+  background: transparent;
+}
+.kide-splitter-v:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.kide-splitter-h {
+  flex: 0 0 4px;
+  cursor: row-resize;
+  background: transparent;
+}
+.kide-splitter-h:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.kide-modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+  padding: 0.55rem;
+  border-bottom: 1px solid var(--line);
+}
+.kide-modes button {
+  border-radius: 8px;
+  padding: 0.4rem 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.kide-modes button.active {
+  background: var(--bg-active);
+  color: var(--text);
+  border-color: var(--line);
+}
+.kide-agent-thread {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.kide-agent-log {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+}
+.kide-mentions { padding: 0 0.75rem 0.35rem; }
+.kide-composer .kcomposer {
+  border-radius: 14px;
+  padding: 0.5rem 0.55rem 0.4rem;
+  box-shadow: none;
+}
+.kide-composer .kcomposer textarea { min-height: 48px; font-size: var(--text-sm); }
+.kide-composer {
+  border-top: 1px solid var(--line);
+  padding: 0.55rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.kide-composer .kcomposer {
+  box-shadow: none;
+  border-radius: 12px;
+}
+.kide-composer-tools {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.kide-composer textarea {
+  min-height: 72px;
+  resize: vertical;
+  font-size: 0.85rem;
+}
+
+.kide-bottom {
+  height: min(var(--kide-bottom), 26vh);
+  max-height: 26vh;
+  flex: 0 0 auto;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elev);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.kide-bottom.hidden { display: none; }
+.kide-statusbar {
+  display: flex;
+  flex: 0 0 var(--statusbar-h, 24px);
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0 0.65rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg-panel);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.kide-statusbar .sb-left { color: var(--text); font-weight: 600; }
+.kide-statusbar .sb-grow { flex: 1; }
+.kide-statusbar .sb-btn {
+  border: 0; background: transparent; color: var(--muted); padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.72rem;
+}
+.kide-statusbar .sb-btn:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.kide-statusbar .sb-chip {
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 999px; padding: 0.05rem 0.45rem; color: var(--text);
+}
+.kide-statusbar .sb-env select {
+  width: auto; padding: 0.1rem 0.35rem; font-size: 0.7rem; border-radius: 4px;
+  background: transparent; border-color: transparent; color: var(--text);
+}
+.kide-diff {
+  max-height: 220px;
+  overflow: auto;
+  font-size: 0.72rem;
+  white-space: pre-wrap;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem;
+}
+.kide-inline-edit {
+  border-top: 1px solid var(--line);
+  padding: 0.65rem;
+  background: var(--bg-elev);
+  display: grid;
+  gap: 0.45rem;
+}
+.kide-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: grid;
+  place-items: start center;
+  padding-top: 12vh;
+  z-index: 50;
+}
+.kide-palette {
+  width: min(640px, 92vw);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-elev);
+  box-shadow: 0 24px 80px rgba(0,0,0,0.35);
+  overflow: hidden;
+}
+.kide-palette input {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0.9rem 1rem;
+}
+.kide-palette-list { max-height: 360px; overflow: auto; }
+.kide-palette-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.7rem 1rem;
+  text-align: left;
+}
+.kide-palette-list button:hover,
+.kide-palette-list button.active { background: var(--bg-active); }
+.kide-bottom-tabs {
+  display: flex;
+  gap: 0.15rem;
+  padding: 0.25rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.kide-bottom-tabs button {
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.kide-bottom-tabs button.active { color: var(--text); background: var(--bg-panel); }
+.kide-bottom-tabs .grow { flex: 1; }
+.kide-pty { display: flex; flex-direction: column; height: 100%; min-height: 120px; }
+.kide-pty-tabs { display: flex; gap: 0.25rem; align-items: center; padding: 0.25rem 0.35rem; flex-wrap: wrap; }
+.kide-pty-tabs button { font-size: 11px; }
+.kide-pty-tabs button.active { background: var(--bg-hover); }
+.kide-pty-host { flex: 1; min-height: 100px; padding: 0 0.25rem; }
+.kide-bottom-body {
+  flex: 1;
+  overflow: auto;
+  padding: 0.55rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  min-height: 0;
+}
+.kide-term-input {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  border-top: 1px solid var(--line);
+}
+.kide-term-input input { font-family: var(--font-mono); font-size: 0.8rem; }
+.kide-term-input button { padding: 0.35rem 0.65rem; }
+
+
+.kide-card-list { display: grid; gap: 0.5rem; padding: 0.65rem; }
+.kide-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.65rem;
+  background: var(--bg);
+}
+.kide-card h4 { margin: 0 0 0.25rem; font-size: 0.85rem; }
+.kide-inline-form {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem;
+  border-bottom: 1px solid var(--line);
+}
+.kide-error { color: var(--danger); font-size: 0.78rem; padding: 0 0.65rem 0.5rem; }
+.kide-bp-glyph {
+  background: #ef4444;
+  width: 8px !important;
+  height: 8px !important;
+  margin-left: 4px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+.kide-bp-line {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+@media (max-width: 1100px) {
+  .kide-sidebar, .kide-agent, .kide-splitter-v { display: none !important; }
+  .kide-bottom { height: 30vh; flex-basis: 30vh; }
+}

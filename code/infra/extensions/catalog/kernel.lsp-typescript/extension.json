@@ -1,0 +1,18 @@
+{
+  "id": "kernel.lsp-typescript",
+  "name": "TypeScript Language Pack",
+  "version": "1.0.0",
+  "publisher": "kernel",
+  "description": "Registers typescript-language-server for JS/TS workspaces.",
+  "engines": { "kernel": ">=0.1.0" },
+  "permissions": ["lsp.spawn"],
+  "contributes": {
+    "lsp": [
+      {
+        "languageId": "typescript",
+        "command": ["typescript-language-server", "--stdio"],
+        "fileExtensions": [".ts", ".tsx", ".js", ".jsx"]
+      }
+    ]
+  }
+}
