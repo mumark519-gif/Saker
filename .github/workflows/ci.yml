@@ -1,4 +1,4 @@
-name: Kernel AI CI
+name: Saker Code CI
 
 on:
   pull_request:
@@ -19,6 +19,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
+      - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build
 
@@ -35,4 +36,4 @@ jobs:
       - name: Run focused backend suite
         env:
           PYTHONPATH: apps/api
-        run: python -m pytest tests/test_auth.py tests/test_projects_files.py tests/test_marketplace.py tests/test_hooks.py tests/test_diffing_hunks.py tests/test_secret_vault.py tests/test_skills_rules.py tests/test_extensions_lsp_debug.py -q
+        run: python -m pytest tests/test_auth.py tests/test_projects_files.py tests/test_marketplace.py tests/test_hooks.py tests/test_diffing_hunks.py tests/test_secret_vault.py tests/test_skills_rules.py tests/test_extensions_lsp_debug.py tests/test_proof_of_done.py -q

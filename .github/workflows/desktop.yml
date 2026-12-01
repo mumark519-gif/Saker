@@ -1,4 +1,4 @@
-name: Kernel Desktop Release
+name: Saker Code Desktop Release
 
 on:
   workflow_dispatch:

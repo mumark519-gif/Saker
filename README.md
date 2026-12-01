@@ -8,6 +8,18 @@ Saker Code (formerly Kernel AI) is a coding agent and IDE that proves its work. 
 
 Saker Code is part of the Falcon family with **Saker Work** (non-coding tasks). Product names live in `apps/web/src/brand.ts`. Internal identifiers such as the `.kernel/` project folder are unchanged so existing projects keep working.
 
+## Deploy
+
+Saker Code runs as three services from this repository:
+
+| Service | How | Notes |
+| --- | --- | --- |
+| API | `Dockerfile` (root) | Runs migrations then uvicorn. Needs `DATABASE_URL`, `APP_SECRET_KEY`, provider keys. |
+| Worker | same image, `python apps/worker/worker.py` | Set `CLOUD_EXECUTION_ENABLED=true`, same database. |
+| Web + website | `apps/web/Dockerfile` | nginx serves the app and the shared Saker website, and forwards `/api/` to `SAKER_CODE_API_UPSTREAM`. Build args: `VITE_SAKER_WORK_URL`, `VITE_SAKER_WORK_API_URL`. |
+
+Set `APP_BASE_URL` and `CORS_ORIGINS` to the web address, `COOKIE_SECURE=true` behind HTTPS, and `BILLING_PROVIDER=stripe` with the Stripe price ids to turn on checkout. Agent proof of done runs tests in the sandbox, so the worker host needs Docker (`SANDBOX_ENABLED=true`); without it, proofs are recorded as "could not run the check".
+
 AI-powered coding platform: browser IDE, autonomous agents, multi-model orchestration, sandboxed execution, GitHub integration, and subscriptions.
 
 ## Stack
