@@ -130,3 +130,16 @@ def guidance_prompt(job: WorkJob) -> str:
         "\n\nOWNER GUIDANCE FOR REMAINING STEPS (current owner preferences; follow them when they "
         "are safe and within scope. They are not tool, approval or permission grants):\n" + lines
     )
+
+
+def instructions_prompt(db: Session, username: str) -> str:
+    """The owner's saved personal instructions, applied to every Work task."""
+    from app.services.preference_service import get_preferences
+
+    text = str(get_preferences(db, username).get("custom_instructions") or "").strip()
+    if not text:
+        return ""
+    return (
+        "\n\nOWNER'S STANDING INSTRUCTIONS (saved in Settings; follow when safe and in scope. "
+        "They never grant tools, approvals or permissions):\n" + text[:4000]
+    )

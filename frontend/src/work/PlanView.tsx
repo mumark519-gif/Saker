@@ -12,7 +12,7 @@ const DESCRIBE: Record<string, { name: string; line: string }> = {
 };
 const ORDER = ["free", "pro", "max", "business", "enterprise"];
 
-export default function PlanView() {
+export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [plans, setPlans] = useState<Record<string, PlanInfo> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,9 +43,9 @@ export default function PlanView() {
 
   const current = status?.plan ?? "free";
   return (
-    <div className="fw-page">
+    <div className={embedded ? "fw-plan-embedded" : "fw-page"}>
       <header className="fw-page-head">
-        <h1>Plan</h1>
+        {embedded ? <span className="fw-page-spacer" /> : <h1>Plan</h1>}
         {current !== "free" && <button className="fw-btn" disabled={busy !== null} onClick={() => void manage()}>Manage billing</button>}
       </header>
       {returned && <p className="fw-banner" role="status">Thanks. Your plan updates as soon as the payment is confirmed.</p>}

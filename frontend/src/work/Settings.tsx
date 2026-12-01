@@ -1,0 +1,362 @@
+import { useEffect, useState } from "react";
+import { Bell, CreditCard, KeyRound, Palette, Plug, Shield, Sparkles, Trash2, User } from "lucide-react";
+import { BRAND } from "./brand";
+import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
+import type { ThemePref } from "./AccountMenu";
+import PlanView from "./PlanView";
+
+export const SECTIONS = [
+  { id: "general", label: "General", icon: User },
+  { id: "personalization", label: "Personalization", icon: Sparkles },
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "security", label: "Security", icon: Shield },
+  { id: "connections", label: "Connections", icon: Plug },
+  { id: "billing", label: "Plan and billing", icon: CreditCard },
+  { id: "privacy", label: "Privacy and data", icon: KeyRound },
+] as const;
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+type Props = {
+  section: SectionId; account: Account | null; onAccount: () => void;
+  theme: ThemePref; onTheme: (t: ThemePref) => void;
+  defaultMode: WorkMode; onDefaultMode: (m: WorkMode) => void; onSignOut: () => void;
+};
+
+export default function Settings(props: Props) {
+  const current = SECTIONS.find(s => s.id === props.section) ?? SECTIONS[0];
+  return (
+    <div className="fw-settings">
+      <nav className="fw-settings-nav" aria-label="Settings">
+        <h1>Settings</h1>
+        {SECTIONS.map(s => {
+          const Icon = s.icon;
+          return (
+            <a key={s.id} href={`#/settings/${s.id}`} aria-current={s.id === current.id ? "page" : undefined}>
+              <Icon size={16} aria-hidden />{s.label}
+            </a>
+          );
+        })}
+      </nav>
+      <div className="fw-settings-body">
+        <h2 className="fw-settings-title">{current.label}</h2>
+        {current.id === "general" && <General {...props} />}
+        {current.id === "personalization" && <Personalization />}
+        {current.id === "appearance" && <Appearance {...props} />}
+        {current.id === "notifications" && <Notifications />}
+        {current.id === "security" && <Security account={props.account} onAccount={props.onAccount} onSignOut={props.onSignOut} />}
+        {current.id === "connections" && <ConnectionsLink />}
+        {current.id === "billing" && <PlanView embedded />}
+        {current.id === "privacy" && <Privacy account={props.account} onSignOut={props.onSignOut} />}
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="fw-row">
+      <div className="fw-row-text"><span className="fw-row-label">{label}</span>{hint && <span className="fw-row-hint">{hint}</span>}</div>
+      <div className="fw-row-control">{children}</div>
+    </div>
+  );
+}
+
+function Group({ title, children, danger }: { title?: string; children: React.ReactNode; danger?: boolean }) {
+  return (
+    <section className={`fw-group ${danger ? "fw-group-danger" : ""}`}>
+      {title && <h3>{title}</h3>}
+      <div className="fw-group-rows">{children}</div>
+    </section>
+  );
+}
+
+function Notice({ tone = "ok", children }: { tone?: "ok" | "error"; children: React.ReactNode }) {
+  return <p className={`fw-banner ${tone === "error" ? "fw-banner-error" : ""}`} role={tone === "error" ? "alert" : "status"}>{children}</p>;
+}
+
+function errorText(e: unknown, fallback: string) { return e instanceof Error ? e.message : fallback; }
+
+function General({ account, defaultMode, onDefaultMode }: Props) {
+  return (
+    <>
+      <Group title="Account">
+        <Row label="Username"><span className="fw-value">{account?.username ?? "…"}</span></Row>
+        <Row label="Email" hint={account?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link."}>
+          <span className="fw-value">{account?.email ?? "Not set"}</span>
+        </Row>
+        <Row label="Plan"><a className="fw-btn fw-btn-small" href="#/settings/billing">{account ? account.plan[0].toUpperCase() + account.plan.slice(1) : "…"}</a></Row>
+      </Group>
+      <Group title={`How ${BRAND.ai} works`}>
+        <Row label="Default mode for new tasks" hint="You can still switch any task between Work and Cowork while it runs.">
+          <div className="fw-seg" role="radiogroup" aria-label="Default mode">
+            {(["autonomous", "together"] as WorkMode[]).map(m => (
+              <button key={m} role="radio" aria-checked={defaultMode === m} onClick={() => onDefaultMode(m)}>{BRAND.modes[m].label}</button>
+            ))}
+          </div>
+        </Row>
+      </Group>
+    </>
+  );
+}
+
+function Personalization() {
+  const [text, setText] = useState("");
+  const [saved, setSaved] = useState("");
+  const [state, setState] = useState<{ tone: "ok" | "error"; msg: string } | null>(null);
+  useEffect(() => { workApi.preferences().then(p => { setText(p.custom_instructions); setSaved(p.custom_instructions); }).catch(() => undefined); }, []);
+  async function save() {
+    try { const r = await workApi.savePreferences(text); setSaved(r.custom_instructions); setState({ tone: "ok", msg: "Saved. Saker applies this to every new step." }); }
+    catch (e) { setState({ tone: "error", msg: errorText(e, "Could not save.") }); }
+  }
+  return (
+    <Group title={`What should ${BRAND.ai} know about you?`}>
+      <div className="fw-row fw-row-stack">
+        <div className="fw-row-text">
+          <span className="fw-row-label">Personal instructions</span>
+          <span className="fw-row-hint">Your role, how you like results written, sources to prefer or avoid. Applied to every task, in Work and Cowork. Instructions never give {BRAND.ai} extra permissions.</span>
+        </div>
+        <textarea className="fw-input fw-textarea" rows={7} maxLength={4000} value={text} onChange={e => setText(e.target.value)}
+                  placeholder="I run operations at a 20-person logistics company. Keep reports to one page, lead with the recommendation, and cite official sources." />
+        <div className="fw-row-actions">
+          <span className="fw-row-hint">{text.length} / 4000</span>
+          <button className="fw-btn fw-btn-primary" disabled={text === saved} onClick={() => void save()}>Save instructions</button>
+        </div>
+        {state && <Notice tone={state.tone}>{state.msg}</Notice>}
+      </div>
+    </Group>
+  );
+}
+
+function Appearance({ theme, onTheme }: Props) {
+  const options: { id: ThemePref; label: string; hint: string }[] = [
+    { id: "light", label: "Light", hint: "Paper and ink" },
+    { id: "dark", label: "Dark", hint: "Night slate" },
+    { id: "system", label: "System", hint: "Follows your device" },
+  ];
+  return (
+    <Group title="Theme">
+      <div className="fw-theme-cards" role="radiogroup" aria-label="Theme">
+        {options.map(o => (
+          <button key={o.id} role="radio" aria-checked={theme === o.id} className="fw-theme-card" data-preview={o.id} onClick={() => onTheme(o.id)}>
+            <span className="fw-theme-preview" aria-hidden><i /><i /><i /></span>
+            <strong>{o.label}</strong><span>{o.hint}</span>
+          </button>
+        ))}
+      </div>
+    </Group>
+  );
+}
+
+function Notifications() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { workApi.notifications().then(r => setEnabled(r.work_enabled)).catch(() => undefined); }, []);
+  async function toggle(next: boolean) {
+    setEnabled(next);
+    try { setEnabled((await workApi.setNotifications(next)).work_enabled); }
+    catch (e) { setEnabled(!next); setError(errorText(e, "Could not save.")); }
+  }
+  return (
+    <Group title="In-app notifications">
+      <Row label="Task updates" hint={`Tell me when ${BRAND.ai} needs a decision, finishes a task, or can't finish one.`}>
+        <Switch checked={!!enabled} disabled={enabled === null} onChange={toggle} label="Task updates" />
+      </Row>
+      {error && <Notice tone="error">{error}</Notice>}
+    </Group>
+  );
+}
+
+export function Switch({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} className="fw-switch" disabled={disabled}
+            onClick={() => onChange(!checked)}><span /></button>
+  );
+}
+
+function Security({ account, onAccount, onSignOut }: { account: Account | null; onAccount: () => void; onSignOut: () => void }) {
+  return (
+    <>
+      <PasswordGroup onSignOut={onSignOut} />
+      <MfaGroup enabled={!!account?.mfa_enabled} onChange={onAccount} />
+      <SessionsGroup />
+      <IdentitiesGroup />
+    </>
+  );
+}
+
+function PasswordGroup({ onSignOut }: { onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setError(null);
+    try { await workApi.changePassword(current, next); window.alert("Password changed. Sign in again with your new password."); onSignOut(); }
+    catch (err) { setError(errorText(err, "Could not change the password.")); }
+  }
+  return (
+    <Group title="Password">
+      <Row label="Change password" hint="Changing it signs you out everywhere.">
+        {!open && <button className="fw-btn fw-btn-small" onClick={() => setOpen(true)}>Change</button>}
+      </Row>
+      {open && (
+        <form className="fw-form" onSubmit={save}>
+          <label>Current password<input className="fw-input" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} required /></label>
+          <label>New password<input className="fw-input" type="password" autoComplete="new-password" minLength={10} value={next} onChange={e => setNext(e.target.value)} required />
+            <span className="fw-row-hint">At least 10 characters.</span></label>
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="fw-row-actions"><button type="button" className="fw-btn fw-btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
+            <button className="fw-btn fw-btn-primary">Change password</button></div>
+        </form>
+      )}
+    </Group>
+  );
+}
+
+function MfaGroup({ enabled, onChange }: { enabled: boolean; onChange: () => void }) {
+  const [setup, setSetup] = useState<{ secret: string; otpauth: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [disabling, setDisabling] = useState(false);
+  async function begin() { setError(null); try { setSetup(await workApi.mfaSetup()); } catch (e) { setError(errorText(e, "Could not start setup.")); } }
+  async function confirm(e: React.FormEvent) {
+    e.preventDefault(); setError(null);
+    try { const r = await workApi.mfaEnable(code.trim()); setCodes(r.recovery_codes); setSetup(null); setCode(""); onChange(); }
+    catch (err) { setError(errorText(err, "That code didn't work. Try the newest code.")); }
+  }
+  async function disable(e: React.FormEvent) {
+    e.preventDefault(); setError(null);
+    try { await workApi.mfaDisable(code.trim()); setDisabling(false); setCode(""); onChange(); }
+    catch (err) { setError(errorText(err, "That code didn't work.")); }
+  }
+  return (
+    <Group title="Two-step verification">
+      <Row label="Authenticator app" hint={enabled ? "On. You'll enter a code from your authenticator app when you sign in." : "Add a second step at sign-in with an app like Google Authenticator or 1Password."}>
+        {enabled
+          ? !disabling && <button className="fw-btn fw-btn-small" onClick={() => setDisabling(true)}>Turn off</button>
+          : !setup && <button className="fw-btn fw-btn-small fw-btn-primary" onClick={() => void begin()}>Turn on</button>}
+      </Row>
+      {setup && (
+        <form className="fw-form" onSubmit={confirm}>
+          <p className="fw-row-hint">In your authenticator app, add an account with this key, then enter the 6-digit code it shows.</p>
+          <code className="fw-secret">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
+          <label>Code<input className="fw-input fw-input-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} required /></label>
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="fw-row-actions"><button type="button" className="fw-btn fw-btn-quiet" onClick={() => setSetup(null)}>Cancel</button><button className="fw-btn fw-btn-primary">Verify and turn on</button></div>
+        </form>
+      )}
+      {disabling && (
+        <form className="fw-form" onSubmit={disable}>
+          <label>Enter a code from your authenticator app to turn this off<input className="fw-input fw-input-code" inputMode="numeric" value={code} onChange={e => setCode(e.target.value)} required /></label>
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="fw-row-actions"><button type="button" className="fw-btn fw-btn-quiet" onClick={() => setDisabling(false)}>Cancel</button><button className="fw-btn fw-btn-danger">Turn off</button></div>
+        </form>
+      )}
+      {codes && (
+        <div className="fw-form">
+          <p><strong>Save your recovery codes.</strong> Each one works once if you lose your phone. They won't be shown again.</p>
+          <ul className="fw-codes">{codes.map(c => <li key={c}><code>{c}</code></li>)}</ul>
+          <div className="fw-row-actions"><button className="fw-btn" onClick={() => void navigator.clipboard?.writeText(codes.join("\n"))}>Copy codes</button>
+            <button className="fw-btn fw-btn-primary" onClick={() => setCodes(null)}>I've saved them</button></div>
+        </div>
+      )}
+    </Group>
+  );
+}
+
+function device(agent: string | null) {
+  if (!agent) return "Unknown device";
+  const browser = /Edg\//.test(agent) ? "Edge" : /Chrome\//.test(agent) ? "Chrome" : /Firefox\//.test(agent) ? "Firefox" : /Safari\//.test(agent) ? "Safari" : "Browser";
+  const os = /Windows/.test(agent) ? "Windows" : /Mac OS X/.test(agent) ? "macOS" : /Android/.test(agent) ? "Android" : /iPhone|iPad/.test(agent) ? "iOS" : /Linux/.test(agent) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
+}
+
+function SessionsGroup() {
+  const [rows, setRows] = useState<AuthSessionRow[] | null>(null);
+  const load = () => workApi.sessions().then(r => setRows(r.filter(s => s.active))).catch(() => setRows([]));
+  useEffect(() => { void load(); }, []);
+  return (
+    <Group title="Where you're signed in">
+      {rows === null ? <p className="fw-empty">Loading…</p> : rows.map(s => (
+        <Row key={s.id} label={device(s.user_agent)} hint={`${s.current ? "This device" : `Last active ${when(s.last_seen_at || s.created_at)}`}${s.ip_address ? ` · ${s.ip_address}` : ""}`}>
+          {s.current ? <span className="fw-tag">Current</span>
+            : <button className="fw-btn fw-btn-small" onClick={() => void workApi.revokeSession(s.id).then(load)}>Sign out</button>}
+        </Row>
+      ))}
+      {rows && rows.length > 1 && (
+        <Row label="Sign out of all other devices">
+          <button className="fw-btn fw-btn-small" onClick={() => void workApi.revokeOtherSessions().then(load)}>Sign out others</button>
+        </Row>
+      )}
+    </Group>
+  );
+}
+
+function IdentitiesGroup() {
+  const [rows, setRows] = useState<Identity[] | null>(null);
+  useEffect(() => { workApi.identities().then(setRows).catch(() => setRows([])); }, []);
+  if (!rows || rows.length === 0) return null;
+  return (
+    <Group title="Sign-in methods">
+      {rows.map(r => <Row key={r.id} label={r.provider === "google" ? "Google" : r.provider === "github" ? "GitHub" : r.provider} hint={r.email ?? undefined}><span className="fw-tag">Linked</span></Row>)}
+    </Group>
+  );
+}
+
+function ConnectionsLink() {
+  return (
+    <Group>
+      <Row label="Google Workspace" hint="Gmail, Google Calendar and Google Drive. Anything that sends or creates something waits for your approval.">
+        <a className="fw-btn fw-btn-small" href="#/connections">Manage</a>
+      </Row>
+    </Group>
+  );
+}
+
+function Privacy({ account, onSignOut }: { account: Account | null; onSignOut: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  async function exportData() {
+    setBusy(true);
+    try {
+      const blob = await workApi.exportData();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob); link.download = "saker-account-export.json"; link.click();
+      URL.revokeObjectURL(link.href);
+    } finally { setBusy(false); }
+  }
+  async function remove(e: React.FormEvent) {
+    e.preventDefault(); setError(null);
+    try { await workApi.deleteAccount(password, confirm); onSignOut(); }
+    catch (err) { setError(errorText(err, "Could not delete the account.")); }
+  }
+  return (
+    <>
+      <Group title="Your data">
+        <Row label="Export your data" hint="Download your account, tasks, routines and settings as a JSON file.">
+          <button className="fw-btn fw-btn-small" disabled={busy} onClick={() => void exportData()}>{busy ? "Preparing…" : "Export"}</button>
+        </Row>
+        <Row label="Model training" hint={`${BRAND.company} does not use your tasks or files to train models.`}><span className="fw-tag">Off</span></Row>
+      </Group>
+      <Group title="Delete account" danger>
+        <Row label="Delete your account" hint="Permanently deletes your account, tasks, files and connections. This can't be undone.">
+          {!deleting && <button className="fw-btn fw-btn-small fw-btn-danger" onClick={() => setDeleting(true)}><Trash2 size={14} />Delete</button>}
+        </Row>
+        {deleting && (
+          <form className="fw-form" onSubmit={remove}>
+            <label>Current password<input className="fw-input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
+            <label>Type <strong>{account?.username}</strong> to confirm<input className="fw-input" value={confirm} onChange={e => setConfirm(e.target.value)} required /></label>
+            {error && <Notice tone="error">{error}</Notice>}
+            <div className="fw-row-actions"><button type="button" className="fw-btn fw-btn-quiet" onClick={() => setDeleting(false)}>Cancel</button>
+              <button className="fw-btn fw-btn-danger" disabled={confirm !== account?.username}>Delete my account</button></div>
+          </form>
+        )}
+      </Group>
+    </>
+  );
+}

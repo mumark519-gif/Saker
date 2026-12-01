@@ -129,7 +129,7 @@ def test_cowork_then_hand_back_to_work_finishes_with_proof(stack, viewport, tmp_
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(stack["url"] + "/")
 
-        # The family switcher: Work, Cowork, and a link to Code.
+        # Work | Cowork in the middle; Saker | Code app switch in the sidebar.
         expect(page.get_by_role("radio", name="Work", exact=True)).to_have_attribute("aria-checked", "true")
         expect(page.get_by_role("link", name="Code", exact=True)).to_have_attribute("href", "https://code.saker.ai")
         page.get_by_role("radio", name="Cowork").click()
@@ -147,11 +147,17 @@ def test_cowork_then_hand_back_to_work_finishes_with_proof(stack, viewport, tmp_
         expect(page.get_by_text("Done and proven").first).to_be_visible(timeout=15000)
         expect(page.get_by_text("Proof of work")).to_be_visible()
 
-        # Both themes: the toggle flips the document theme (it lives in the nav drawer on phones).
+        # Both themes: the account menu flips the document theme (it lives in the nav drawer on phones).
         if viewport["width"] < 820:
             page.get_by_role("button", name="Open navigation").click()
-        page.get_by_role("button", name="Switch to dark theme").click()
+        page.locator(".fw-user").click()
+        page.get_by_role("menuitemradio", name="Dark", exact=True).click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+        # Settings opens from the account menu.
+        page.goto(stack["url"] + "/#/settings/security")
+        expect(page.get_by_role("heading", name="Security", level=2)).to_be_visible()
+        expect(page.get_by_text("Where you're signed in")).to_be_visible()
 
         page.screenshot(path=str(tmp_path / "journey.png"))
         assert errors == []

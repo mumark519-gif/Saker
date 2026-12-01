@@ -54,6 +54,14 @@ export interface GoogleStatus {
   account: string | null; capabilities: string[]; connected_at: string | null;
 }
 
+export interface Account { username: string; email: string | null; email_verified: boolean; mfa_enabled: boolean; plan: string }
+export interface AuthSessionRow {
+  id: string; user_agent: string | null; ip_address: string | null; created_at: string; expires_at: string;
+  revoked: boolean; active: boolean; current: boolean; last_seen_at: string | null; new_environment: boolean;
+}
+export interface Identity { id: string; provider: string; email: string | null; created_at: string }
+export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
+
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -98,6 +106,27 @@ export const workApi = {
   google: () => json<GoogleStatus>("/connectors/google"),
   connectGoogle: () => post<{ authorize_url: string }>("/connectors/google/connect"),
   disconnectGoogle: () => workRequest("/connectors/google", { method: "DELETE" }),
+  me: () => json<Account>("/account/me"),
+  preferences: () => json<{ custom_instructions: string }>("/preferences"),
+  savePreferences: (custom_instructions: string) =>
+    json<{ custom_instructions: string }>("/preferences", { method: "PUT", body: JSON.stringify({ custom_instructions }) }),
+  notifications: () => json<{ notifications: Notice[]; work_enabled: boolean; unread_count: number }>("/notifications?limit=20"),
+  markRead: (noticeId: string) => post<unknown>(`/notifications/${id(noticeId)}/read`),
+  setNotifications: (work_enabled: boolean) =>
+    json<{ work_enabled: boolean }>("/notifications/preferences", { method: "PUT", body: JSON.stringify({ work_enabled }) }),
+  changePassword: (current_password: string, new_password: string) =>
+    post<{ message: string }>("/account/change-password", { current_password, new_password }),
+  mfaStatus: () => json<{ enabled: boolean; recovery_codes_remaining: number }>("/account/mfa/status"),
+  mfaSetup: () => post<{ secret: string; otpauth: string }>("/account/mfa/setup"),
+  mfaEnable: (code: string) => post<{ enabled: boolean; recovery_codes: string[] }>("/account/mfa/enable", { code }),
+  mfaDisable: (code: string) => post<{ enabled: boolean }>("/account/mfa/disable", { code }),
+  sessions: () => json<AuthSessionRow[]>("/account/sessions"),
+  revokeSession: (sessionId: string) => workRequest(`/account/sessions/${id(sessionId)}`, { method: "DELETE" }),
+  revokeOtherSessions: () => post<{ revoked_count: number }>("/account/sessions/revoke-others"),
+  identities: () => json<Identity[]>("/account/oauth/identities"),
+  exportData: () => workRequest("/account/data-export").then(r => r.blob()),
+  deleteAccount: (current_password: string, confirmation: string) =>
+    json<{ message: string }>("/account", { method: "DELETE", body: JSON.stringify({ current_password, confirmation }) }),
   billing: () => json<BillingStatus>("/billing/status"),
   plans: () => json<{ plans: Record<string, PlanInfo> }>("/commercial/plans").then(r => r.plans),
   checkout: (plan: string) =>

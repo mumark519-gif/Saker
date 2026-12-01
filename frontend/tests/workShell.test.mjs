@@ -47,12 +47,30 @@ test("proof is shown only when verification passed", () => {
   assert.match(run, /Done, not proven|did not pass verification/);
 });
 
-test("the switcher offers Work, Cowork and a jump to Code, like Claude's", () => {
+test("Work and Cowork sit in the middle; Saker | Code is a separate app switch, like Claude's", () => {
   const sw = read("src/work/ModeSwitch.tsx");
-  assert.match(sw, /\["autonomous", "together", "code"\]/);
-  assert.match(sw, /window\.location\.assign\(BRAND\.codeUrl\)/);
+  assert.match(sw, /\["autonomous", "together"\]/);
+  assert.doesNotMatch(sw, /"code"/);
+  const apps = read("src/work/AppSwitch.tsx");
+  assert.match(apps, /aria-current="page"/);
+  assert.match(apps, /href=\{BRAND\.codeUrl\}/);
   const shell = read("src/work/WorkApp.tsx");
+  assert.match(shell, /<AppSwitch \/>/);
   assert.match(shell, /mode=together/); // Saker Code can deep-link into Cowork
+});
+
+test("settings and the account menu cover account, security, data and theme", () => {
+  const settings = read("src/work/Settings.tsx");
+  for (const id of ["general", "personalization", "appearance", "notifications", "security", "connections", "billing", "privacy"]) {
+    assert.match(settings, new RegExp(`id: "${id}"`));
+  }
+  assert.match(settings, /mfaEnable/);
+  assert.match(settings, /revokeOtherSessions/);
+  assert.match(settings, /exportData/);
+  const menu = read("src/work/AccountMenu.tsx");
+  assert.match(menu, /role="menu"/);
+  assert.match(menu, /"system"/);
+  assert.match(read("src/work/WorkApp.tsx"), /#\/settings|name: "settings"/);
 });
 
 test("both themes are defined and the choice is remembered", () => {

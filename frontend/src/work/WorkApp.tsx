@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
-import { workApi, type Metrics, type Project, type WorkMode } from "./api";
+import { workApi, type Account, type Metrics, type Project, type WorkMode } from "./api";
+import { CalendarClock, FolderOpen, Gauge, ListChecks, Plug, Plus, ShieldCheck } from "lucide-react";
 import ModeSwitch from "./ModeSwitch";
+import AppSwitch from "./AppSwitch";
+import AccountMenu, { type ThemePref } from "./AccountMenu";
+import NotificationBell from "./NotificationBell";
+import Settings, { SECTIONS, type SectionId } from "./Settings";
 import Home from "./Home";
 import RunsView from "./RunsView";
 import RunView from "./RunView";
@@ -14,11 +19,16 @@ import Connections from "./Connections";
 
 type Route =
   | { name: "home" } | { name: "runs" } | { name: "run"; id: string } | { name: "proof" }
-  | { name: "routines" } | { name: "files" } | { name: "plan" } | { name: "connections" };
+  | { name: "routines" } | { name: "files" } | { name: "plan" } | { name: "connections" }
+  | { name: "settings"; section: SectionId };
 
 const MODE_KEY = "saker_work_mode";
 const THEME_KEY = "saker_theme";
 type Theme = "light" | "dark";
+
+function systemTheme(): Theme {
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 // Saker Code links here with #/?mode=together (Cowork) or #/?mode=autonomous (Work).
 function modeFromLink(): WorkMode | null {
@@ -27,14 +37,17 @@ function modeFromLink(): WorkMode | null {
   return mode === "together" || mode === "autonomous" ? mode : null;
 }
 
-function initialTheme(): Theme {
+function initialTheme(): ThemePref {
   const saved = localStorage.getItem(THEME_KEY);
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return saved === "light" || saved === "dark" ? saved : "system";
 }
 
 function parse(hash: string): Route {
   const [, first, second] = hash.replace(/^#/, "").split("?")[0].split("/");
+  if (first === "settings") {
+    const section = SECTIONS.find(x => x.id === second)?.id ?? "general";
+    return { name: "settings", section };
+  }
   if (first === "run" && second && /^[a-f0-9]{32}$/.test(second)) return { name: "run", id: second };
   if (first === "runs" || first === "proof" || first === "routines" || first === "files" || first === "plan" || first === "connections") return { name: first };
   if (window.location.pathname.startsWith("/billing/")) return { name: "plan" };
@@ -43,14 +56,14 @@ function parse(hash: string): Route {
 
 export function go(path: string) { window.location.hash = path; }
 
-const NAV: { route: Route["name"]; path: string; label: string; hint: string }[] = [
-  { route: "home", path: "#/", label: "New task", hint: "Hand Saker something to do" },
-  { route: "runs", path: "#/runs", label: "Runs", hint: "Everything Saker is doing or did" },
-  { route: "proof", path: "#/proof", label: "Proof", hint: "Receipts for verified work" },
-  { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule" },
-  { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use" },
-  { route: "connections", path: "#/connections", label: "Connections", hint: "Gmail, Calendar and Drive" },
-  { route: "plan", path: "#/plan", label: "Plan", hint: "Your plan and billing" },
+const NAV: { route: Route["name"]; path: string; label: string; hint: string; icon: typeof Plus }[] = [
+  { route: "home", path: "#/", label: "New task", hint: "Hand Saker something to do", icon: Plus },
+  { route: "runs", path: "#/runs", label: "Runs", hint: "Everything Saker is doing or did", icon: ListChecks },
+  { route: "proof", path: "#/proof", label: "Proof", hint: "Receipts for verified work", icon: ShieldCheck },
+  { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule", icon: CalendarClock },
+  { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use", icon: FolderOpen },
+  { route: "connections", path: "#/connections", label: "Connections", hint: "Gmail, Calendar and Drive", icon: Plug },
+  { route: "plan", path: "#/plan", label: "Plan", hint: "Your plan and billing", icon: Gauge },
 ];
 
 export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
@@ -59,17 +72,25 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [projectError, setProjectError] = useState<string | null>(null);
   const [defaultMode, setDefaultMode] = useState<WorkMode>(
     () => modeFromLink() ?? (localStorage.getItem(MODE_KEY) === "together" ? "together" : "autonomous"));
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [theme, setTheme] = useState<ThemePref>(initialTheme);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem(THEME_KEY, theme);
+    const apply = () => { document.documentElement.dataset.theme = theme === "system" ? systemTheme() : theme; };
+    apply();
+    if (theme === "system") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, theme);
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (theme !== "system" || !media) return;
+    media.addEventListener?.("change", apply);
+    return () => media.removeEventListener?.("change", apply);
   }, [theme]);
+  const [plan, setPlan] = useState<string | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const loadAccount = useCallback(() => { workApi.me().then(a => { setAccount(a); setPlan(a.plan); }).catch(() => undefined); }, []);
+  useEffect(() => { loadAccount(); }, [loadAccount]);
+  const signOut = () => { logout(); onSignOut(); };
   // When a run is open, the switch steers that run; RunView registers how.
   const [runMode, setRunMode] = useState<{ mode: WorkMode; set: (m: WorkMode) => void; busy: boolean } | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [needsYou, setNeedsYou] = useState(0);
-  const [plan, setPlan] = useState<string | null>(null);
-  useEffect(() => { workApi.billing().then(b => setPlan(b.plan)).catch(() => undefined); }, []);
   const [navOpen, setNavOpen] = useState(false);
   const user = getUsernameFromToken() ?? "you";
 
@@ -122,30 +143,22 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className="fw-app">
       <aside className={`fw-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.workName}>
-        <a className="fw-brand" href="#/">
-          <SakerMark />
-          <span>{BRAND.ai}</span>
-        </a>
-        <nav>
-          {NAV.map(item => (
-            <a key={item.route} href={item.path} title={item.hint}
-               className={route.name === item.route || (item.route === "runs" && route.name === "run") ? "is-active" : ""}>
-              {item.label}
-              {item.route === "runs" && needsYou > 0 && <span className="fw-count" aria-label={`${needsYou} need you`}>{needsYou}</span>}
-            </a>
-          ))}
+        <AppSwitch />
+        <nav className="fw-nav-list">
+          {NAV.map(item => {
+            const Icon = item.icon;
+            const active = route.name === item.route || (item.route === "runs" && route.name === "run");
+            return (
+              <a key={item.route} href={item.path} title={item.hint} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
+                <Icon size={16} aria-hidden />
+                <span className="fw-nav-label">{item.label}</span>
+                {item.route === "runs" && needsYou > 0 && <span className="fw-count" aria-label={`${needsYou} need you`}>{needsYou}</span>}
+              </a>
+            );
+          })}
         </nav>
         <div className="fw-nav-foot">
-          <button type="button" className="fw-theme" onClick={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
-                  aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
-            <span aria-hidden className="fw-theme-icon" data-theme-icon={theme} />
-            {theme === "dark" ? "Light theme" : "Dark theme"}
-          </button>
-          <div className="fw-user">
-            <span className="fw-avatar" aria-hidden>{user.slice(0, 1).toUpperCase()}</span>
-            <span className="fw-user-name">{user}</span>
-            <button type="button" className="fw-link" onClick={() => { logout(); onSignOut(); }}>Sign out</button>
-          </div>
+          <AccountMenu account={account} fallbackName={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
         </div>
       </aside>
 
@@ -159,6 +172,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
                         scope={route.name === "run" ? "run" : "default"} />
           </div>
           <div className="fw-top-right">
+            <NotificationBell />
             <a className="fw-reliability" href="#/proof"
                title={metrics?.definition ?? "Share of finished runs that passed verification"}>
               <span className="fw-reliability-value">{rate == null ? "—" : `${Math.round(rate * 100)}%`}</span>
@@ -180,18 +194,12 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           {project && route.name === "files" && <FilesView project={project} />}
           {route.name === "plan" && <PlanView />}
           {route.name === "connections" && <Connections />}
+          {route.name === "settings" && (
+            <Settings section={route.section} account={account} onAccount={loadAccount} theme={theme} onTheme={setTheme}
+                      defaultMode={defaultMode} onDefaultMode={setDefaultMode} onSignOut={signOut} />
+          )}
         </main>
       </div>
     </div>
-  );
-}
-
-export function SakerMark({ size = 22 }: { size?: number }) {
-  // A stooping falcon reduced to three strokes: wings, body, and the cere.
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="fw-mark">
-      <path d="M2 7c4 0 7 1.5 10 5 3-3.5 6-5 10-5-3 2.5-5 5.5-6.5 9.5L12 22l-3.5-5.5C7 12.5 5 9.5 2 7z" fill="currentColor" />
-      <circle cx="12" cy="11.2" r="1.4" className="fw-mark-cere" />
-    </svg>
   );
 }

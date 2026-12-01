@@ -89,6 +89,24 @@ class UnlinkIdentityBody(BaseModel):
     current_password: str
 
 
+@router.get("/me")
+def account_me(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The signed-in account, for Settings and the account menu. Never returns secrets."""
+    user = db.query(User).filter(User.username == current_user).first()
+    if user is None:
+        raise HTTPException(404, "Account not found")
+    mfa = db.query(MFACredential).filter(MFACredential.username == current_user, MFACredential.enabled == 1).first()
+    from app.enterprise.billing.service import effective_plan
+
+    return {
+        "username": user.username,
+        "email": user.email,
+        "email_verified": bool(user.email_verified),
+        "mfa_enabled": mfa is not None,
+        "plan": effective_plan(db, current_user),
+    }
+
+
 @router.get("/oauth/providers")
 def oauth_providers():
     return {

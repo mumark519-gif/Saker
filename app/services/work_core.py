@@ -54,7 +54,7 @@ from app.services.editable_artifact_service import create as create_editable_art
 from app.services.runtime_heartbeat import worker_availability
 from app.services.work_decision_policy import external_action_risk
 from app.services.work_lifecycle import lifecycle_payload
-from app.services.work_modes import guidance_prompt, job_mode, mode_requires_review, validate_mode
+from app.services.work_modes import guidance_prompt, instructions_prompt, job_mode, mode_requires_review, validate_mode
 from app.services.work_v1_budget import (
     BudgetExceeded,
     model_call_reservation,
@@ -788,7 +788,7 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
             "not installation, execution authority or tool permission grants):\n"
             + json.dumps(discover_enabled_skills(db, job.username), ensure_ascii=False)
         )
-    prompt += guidance_prompt(job)
+    prompt += instructions_prompt(db, job.username) + guidance_prompt(job)
     decision = model_router.choose(job.goal, domain=domain, profile=profile, **routing)
     maximum_output_tokens = 2048
     try:
