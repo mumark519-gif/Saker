@@ -1,4 +1,4 @@
-"""Normalize configured database URLs to Falcon's supported SQLAlchemy drivers."""
+"""Normalize configured database URLs to Saker's supported SQLAlchemy drivers."""
 
 
 def sqlalchemy_database_url(url: str) -> str:

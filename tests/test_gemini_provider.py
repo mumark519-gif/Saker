@@ -6,11 +6,11 @@ from app.services.ai.gemini_provider import ask_gemini
 @patch("app.services.ai.gemini_provider.client.models.generate_content")
 def test_gemini_provider(mock_generate):
 
-    mock_generate.return_value.text = "Falcon migration successful"
+    mock_generate.return_value.text = "Saker migration successful"
 
     response = ask_gemini("Hello")
 
-    assert response == "Falcon migration successful"
+    assert response == "Saker migration successful"
 
 def test_provider_router_exposes_available_method():
     from app.services.ai.providers import router

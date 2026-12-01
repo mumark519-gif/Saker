@@ -1,4 +1,4 @@
-"""Hotel / travel booking provider boundary for Falcon Work.
+"""Hotel / travel booking provider boundary for Saker Work.
 
 Live reservations require an authorized, configured provider. Test adapters are
 explicitly labeled and never reported as live confirmations.
@@ -100,7 +100,7 @@ class UnavailableBookingProvider:
             "can_book": False,
             "reason": (
                 "No authorized booking provider credentials are configured. "
-                "Falcon will not invent inventory or confirm a reservation."
+                "Saker will not invent inventory or confirm a reservation."
             ),
         }
 
@@ -116,7 +116,7 @@ class MockBookingProvider:
     """Controlled test adapter. Confirmations are always labeled test_adapter."""
 
     id: str = "booking-mock"
-    display_name: str = "Falcon booking test adapter"
+    display_name: str = "Saker booking test adapter"
     implementation_status: str = "test_adapter"
     fail_search: bool = False
     fail_confirm: bool = False
@@ -267,7 +267,7 @@ class LicensedBookingAdapter:
                 "Licensed booking adapter is not live-ready. "
                 "Configure partner credentials and complete the partner agreement before live execution. "
                 + (f"Missing: {', '.join(missing)}. " if missing else "")
-                + "Falcon will not invent availability or confirmation numbers."
+                + "Saker will not invent availability or confirmation numbers."
             ),
         }
 

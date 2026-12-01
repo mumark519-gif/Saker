@@ -12,7 +12,7 @@ from typing import Any
 @dataclass
 class CodingTask:
     """
-    Represents a coding task managed by Falcon.
+    Represents a coding task managed by Saker.
     """
 
     goal: str
@@ -34,7 +34,7 @@ class CodingTask:
 
 class CodingController:
     """
-    Falcon coding workflow controller.
+    Saker coding workflow controller.
 
     Responsibilities:
 
@@ -49,7 +49,7 @@ class CodingController:
 
     This controller deliberately does not execute arbitrary
     shell commands. Command execution should remain behind
-    Falcon's existing tool/permission system.
+    Saker's existing tool/permission system.
     """
 
     DEFAULT_LIMIT = 500
@@ -523,7 +523,7 @@ class CodingController:
         """
         Attach a test command/specification to a coding task.
 
-        Actual execution remains delegated to Falcon's
+        Actual execution remains delegated to Saker's
         controlled tool execution layer.
         """
 

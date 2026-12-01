@@ -42,7 +42,6 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
   const titleId = useId();
 
   useEffect(() => {
-    document.documentElement.dataset.theme = "light";
     void getSocialProviders().then(setSocialProviders).catch(() => setSocialProviders({}));
     const token = new URLSearchParams(window.location.search).get("token");
     const oauthTicket = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("oauth_ticket");
@@ -165,18 +164,18 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     : verificationPending
       ? `Verify ${email || "your email"} before signing in.`
       : mode === "login"
-        ? "Sign in to pick up your tasks where Falcon left off."
-        : "One Falcon account for chat, Work, Code, and your saved library.";
+        ? "Sign in to pick up your tasks where Saker left off."
+        : "One Saker account for Work, Cowork and Code.";
 
   return (
     <div className="auth-premium" data-mode={mode}>
       <div className="auth-premium-atmosphere" aria-hidden="true" />
       <main className="auth-premium-stage" aria-labelledby={titleId}>
         <header className="auth-premium-brand">
-          <div className="auth-premium-mark" aria-hidden="true">F</div>
+          <div className="auth-premium-mark" aria-hidden="true">S</div>
           <div>
-            <strong>Falcon</strong>
-            <span>Work</span>
+            <strong>Saker</strong>
+            <span>by Falcon</span>
           </div>
         </header>
 
@@ -382,11 +381,11 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
 
       <aside className="auth-premium-showcase" aria-hidden="true">
         <div className="auth-showcase-card">
-                    <h2>Hand Falcon a task. Get it back done, with proof.</h2>
-          <p>Let Falcon work for you, or switch to working with it step by step. You can change your mind in the middle of a task.</p>
+                    <h2>Hand Saker a task. Get it back done, with proof.</h2>
+          <p>Let Saker do the work, or cowork with it step by step. You can switch in the middle of a task, and jump to Code when the task is software.</p>
           <ul>
-            <li>Work for me: Falcon plans and finishes on its own</li>
-            <li>Work with me: approve or steer each step</li>
+            <li>Work: Saker plans and finishes on its own</li>
+            <li>Cowork: approve or steer each step</li>
             <li>A verified receipt for every finished task</li>
           </ul>
         </div>

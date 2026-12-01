@@ -453,7 +453,7 @@ class ProjectFileWrite(BaseModel):
 @router.get("/projects/{project_id}/files")
 def list_work_project_files(project_id: str, current_user: str = Depends(get_current_user),
                             db: Session = Depends(get_db)):
-    """Files Falcon may read, edit or upload while working in this Project."""
+    """Files Saker may read, edit or upload while working in this Project."""
     _require_work_access(db, current_user)
     try:
         return code_workspace.tree(db, project_id, current_user)

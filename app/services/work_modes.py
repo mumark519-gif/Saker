@@ -1,12 +1,12 @@
-"""Falcon Work collaboration modes.
+"""Saker Work collaboration modes.
 
-Falcon Work runs every job in one of two modes, and the owner can switch
+Saker Work runs every job in one of two modes, and the owner can switch
 between them at any time, including in the middle of a run:
 
-* ``autonomous`` ("Work for me"): Falcon plans and executes on its own. Only
+* ``autonomous`` ("Work for me"): Saker plans and executes on its own. Only
   steps that are risky by policy (external actions, risk >= 2, or steps the
   owner explicitly asked to review) stop for approval.
-* ``together`` ("Work with me"): Falcon proposes every substantive step and
+* ``together`` ("Work with me"): Saker proposes every substantive step and
   waits for the owner to approve it, skip it, or steer it with guidance
   before it runs. Bookkeeping steps (context, verification, synthesis) still
   run on their own so proof is never weakened.
@@ -69,7 +69,7 @@ def _event(db: Session, job: WorkJob, event_type: str, message: str, payload: di
 def set_mode(db: Session, job: WorkJob, mode: str) -> dict[str, Any]:
     """Switch a job's mode. Returns what changed so the caller can resume work.
 
-    When switching to ``autonomous`` while Falcon is waiting on a review that
+    When switching to ``autonomous`` while Saker is waiting on a review that
     only ``together`` mode required, that review is withdrawn and the job is
     left ``paused`` so the normal resume path continues it.
     """
@@ -95,7 +95,7 @@ def set_mode(db: Session, job: WorkJob, mode: str) -> dict[str, Any]:
             job.status = "paused"
             result.update(released_step_id=step.id, resume=True)
     _event(db, job, "MODE_CHANGED",
-           "Falcon now works for you." if mode == "autonomous" else "Falcon now works with you, step by step.",
+           "Saker now works for you." if mode == "autonomous" else "Saker now works with you, step by step.",
            {"previous": previous, "mode": mode, "released_step_id": result["released_step_id"]})
     return result
 

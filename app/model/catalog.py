@@ -19,19 +19,19 @@ class FalconModel:
 
 
 def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[FalconModel]:
-    """Falcon intelligence profiles and locally served model backends.
+    """Saker intelligence profiles and locally served model backends.
 
     K3, Fable 5, Finance, and Code are honest control-plane profiles until a
-    separately trained checkpoint is configured. They share Falcon's runtime
+    separately trained checkpoint is configured. They share Saker's runtime
     while applying different planning, context, and verification policies.
     """
     return [
         FalconModel(
             id="falcon-k3",
-            name="Falcon K3",
+            name="Saker K3",
             family="falcon-intelligence",
             variant="think",
-            description="Primary Falcon reasoning, research, finance, and tool-orchestration profile.",
+            description="Primary Saker reasoning, research, finance, and tool-orchestration profile.",
             backend="profile",
             context_window=settings.max_context_tokens,
             local=True,
@@ -39,10 +39,10 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-fable-5",
-            name="Falcon Fable 5",
+            name="Saker Fable 5",
             family="falcon-intelligence",
             variant="creative",
-            description="Falcon writing, synthesis, documents, presentations, and communication profile.",
+            description="Saker writing, synthesis, documents, presentations, and communication profile.",
             backend="profile",
             context_window=settings.max_context_tokens,
             local=True,
@@ -50,7 +50,7 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-finance",
-            name="Falcon Finance",
+            name="Saker Finance",
             family="falcon-intelligence",
             variant="finance",
             description="Finance analysis profile with calculation and source-verification gates.",
@@ -61,10 +61,10 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-core",
-            name="Falcon Core",
+            name="Saker Core",
             family="falcon",
             variant="balanced",
-            description="Falcon's onboard reasoning model. Always available in this runtime.",
+            description="Saker's onboard reasoning model. Always available in this runtime.",
             backend="core",
             context_window=settings.max_context_tokens,
             local=True,
@@ -72,10 +72,10 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-core-fast",
-            name="Falcon Fast",
+            name="Saker Fast",
             family="falcon",
             variant="fast",
-            description="Lower-latency Falcon Core variant for short answers.",
+            description="Lower-latency Saker Core variant for short answers.",
             backend="core",
             context_window=settings.max_context_tokens,
             local=True,
@@ -83,10 +83,10 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-core-think",
-            name="Falcon Think",
+            name="Saker Think",
             family="falcon",
             variant="think",
-            description="Deeper planning and analysis with Falcon Core.",
+            description="Deeper planning and analysis with Saker Core.",
             backend="core",
             context_window=settings.max_context_tokens,
             local=True,
@@ -94,10 +94,10 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-code",
-            name="Falcon Code",
+            name="Saker Code",
             family="falcon",
             variant="code",
-            description="Falcon Core tuned for software and architecture work.",
+            description="Saker Core tuned for software and architecture work.",
             backend="core",
             context_window=settings.max_context_tokens,
             local=True,
@@ -105,7 +105,7 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-local",
-            name="Falcon Local",
+            name="Saker Local",
             family="falcon",
             variant="local",
             description="Open weights served through Ollama or a local OpenAI-compatible endpoint.",
@@ -116,10 +116,10 @@ def catalog(*, local_ready: bool = False, hf_ready: bool = False) -> list[Falcon
         ),
         FalconModel(
             id="falcon-instruct",
-            name="Falcon Instruct",
+            name="Saker Instruct",
             family="falcon",
             variant="instruct",
-            description="Hugging Face instruct weights loaded into the Falcon serving module.",
+            description="Hugging Face instruct weights loaded into the Saker serving module.",
             backend="huggingface",
             context_window=settings.max_context_tokens,
             local=True,

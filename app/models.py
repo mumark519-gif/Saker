@@ -764,7 +764,7 @@ class WorkMissionRun(Base):
 
 
 class WorkJob(Base):
-    """Persistent unit of Falcon Work, always owned by a Project."""
+    """Persistent unit of Saker Work, always owned by a Project."""
 
     __tablename__ = "work_jobs"
 
@@ -908,7 +908,7 @@ class WorkExecutionAction(Base):
 
 
 class AgentDefinition(Base):
-    """A reusable, user-owned Falcon agent configuration."""
+    """A reusable, user-owned Saker agent configuration."""
 
     __tablename__ = "agent_definitions"
 
@@ -956,7 +956,7 @@ class ResearchRunRecord(Base):
 
 
 class EditableArtifact(Base):
-    """A durable user-editable Falcon deliverable."""
+    """A durable user-editable Saker deliverable."""
 
     __tablename__ = "editable_artifacts"
 

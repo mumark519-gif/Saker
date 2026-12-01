@@ -1,3 +1,3 @@
-"""Falcon intelligence package."""
+"""Saker intelligence package."""
 
 __all__=[]

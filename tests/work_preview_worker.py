@@ -21,7 +21,7 @@ PREVIEW_PARENT = REPOSITORY / ".test-tmp"
 def validate_preview_root(value: str) -> Path:
     path = Path(value).resolve(strict=True)
     if path.parent != PREVIEW_PARENT.resolve() or not path.name.startswith("falcon-tests-"):
-        raise ValueError("Only an explicitly named disposable Falcon fixture is allowed")
+        raise ValueError("Only an explicitly named disposable Saker fixture is allowed")
     database = path / "falcon.db"
     if database.is_symlink() or not database.is_file():
         raise ValueError("Disposable preview database is missing")

@@ -63,8 +63,8 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
       const result = await workApi.setMode(job.id, mode);
       setJob(result.job);
       setNotice(mode === "together"
-        ? "You're working together now. Falcon will show each step before it runs."
-        : result.change.resume ? "Falcon took it from here and is continuing on its own." : "Falcon will finish the rest on its own.");
+        ? "You're working together now. Saker will show each step before it runs."
+        : result.change.resume ? "Saker took it from here and is continuing on its own." : "Saker will finish the rest on its own.");
     });
   }, [job, act]);
 
@@ -130,7 +130,7 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
             : <div className="fw-card fw-proof-pending">
                 <h3>Proof</h3>
                 <p>{job.status === "needs_attention"
-                  ? "Falcon finished, but the proof did not pass verification. Treat this result as unconfirmed."
+                  ? "Saker finished, but the proof did not pass verification. Treat this result as unconfirmed."
                   : TERMINAL.has(job.status)
                     ? "This run ended without verified proof."
                     : "A receipt appears here when every step has evidence and the result passes an independent check."}</p>
@@ -165,10 +165,10 @@ function StepRow({ step, index, current, approval, busy, job, onApprove, onRejec
         {approval && (
           <div className="fw-decision" role="group" aria-label="Your decision">
             <p>{modeOnly
-              ? "You're working together, so Falcon is checking with you before this step."
+              ? "You're working together, so Saker is checking with you before this step."
               : step.risk_level >= 2
-                ? "This step acts outside Falcon, for example on a website or with your accounts. Falcon needs your approval."
-                : "Falcon needs your approval for this step."}</p>
+                ? "This step acts outside Saker, for example on a website or with your accounts. Saker needs your approval."
+                : "Saker needs your approval for this step."}</p>
             {second && (
               <label className="fw-check">
                 <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
@@ -179,7 +179,7 @@ function StepRow({ step, index, current, approval, busy, job, onApprove, onRejec
               <button className="fw-btn fw-btn-primary" disabled={busy || (second && !confirmed)} onClick={() => onApprove(second)}>Approve step</button>
               <button className="fw-btn fw-btn-quiet" disabled={busy} onClick={onReject}>Stop here</button>
             </div>
-            <p className="fw-decision-foot">To change how this step is done, add guidance with Steer Falcon first, then approve.</p>
+            <p className="fw-decision-foot">To change how this step is done, add guidance with Steer Saker first, then approve.</p>
           </div>
         )}
       </div>
@@ -199,8 +199,8 @@ function Steer({ job, busy, onSteer }: { job: Job; busy: boolean; onSteer: (text
   const [text, setText] = useState("");
   return (
     <form className="fw-card fw-steer" onSubmit={e => { e.preventDefault(); if (text.trim()) { onSteer(text.trim()); setText(""); } }}>
-      <h3>Steer Falcon</h3>
-      <p>Tell Falcon what to change. Your note applies to every remaining step.</p>
+      <h3>Steer Saker</h3>
+      <p>Tell Saker what to change. Your note applies to every remaining step.</p>
       {job.guidance.length > 0 && (
         <ul className="fw-guidance">{job.guidance.map((g, i) => <li key={i}>{g.text}<span>{when(g.at)}</span></li>)}</ul>
       )}

@@ -68,9 +68,9 @@ def _timestamp() -> str:
 
 class WorkerState:
     """
-    State container for one autonomous Falcon task.
+    State container for one autonomous Saker task.
 
-    The state survives across worker rounds and gives Falcon
+    The state survives across worker rounds and gives Saker
     an explicit execution history.
     """
 
@@ -217,7 +217,7 @@ class WorkerState:
 
 class AutonomousWorker:
     """
-    Falcon's autonomous task worker.
+    Saker's autonomous task worker.
 
     Responsibilities:
 
@@ -280,7 +280,7 @@ class AutonomousWorker:
         ] | None = None,
     ) -> dict[str, Any]:
         """
-        Run one autonomous Falcon task.
+        Run one autonomous Saker task.
 
         The worker keeps executing until:
 
@@ -312,7 +312,7 @@ class AutonomousWorker:
             if state.round_limit_reached():
 
                 logger.warning(
-                    "Falcon autonomous worker reached "
+                    "Saker autonomous worker reached "
                     "maximum rounds."
                 )
 
@@ -325,7 +325,7 @@ class AutonomousWorker:
             if state.failure_limit_reached():
 
                 logger.warning(
-                    "Falcon autonomous worker reached "
+                    "Saker autonomous worker reached "
                     "maximum failures."
                 )
 
@@ -340,7 +340,7 @@ class AutonomousWorker:
             # ------------------------------------------------
 
             logger.info(
-                "Falcon autonomous worker executing "
+                "Saker autonomous worker executing "
                 "round %s.",
                 state.round + 1,
             )
@@ -359,7 +359,7 @@ class AutonomousWorker:
             except Exception as exc:
 
                 logger.exception(
-                    "Falcon autonomous worker execution "
+                    "Saker autonomous worker execution "
                     "failed."
                 )
 

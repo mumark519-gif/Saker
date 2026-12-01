@@ -40,7 +40,7 @@ def test_falcon_core_answers_without_external_keys():
 
 def test_falcon_provider_is_always_available():
     assert "falcon" in router.available()
-    response = router.generate("user: Hello Falcon\n", provider="falcon")
+    response = router.generate("user: Hello Saker\n", provider="falcon")
     assert response.provider == "falcon"
     assert response.text
 

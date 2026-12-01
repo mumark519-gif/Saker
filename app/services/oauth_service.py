@@ -131,7 +131,7 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
     ).get("access_token")
     if not token:
         raise HTTPException(502, "OAuth provider did not issue an access token")
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "Falcon-AI"}
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "Saker-AI"}
     profile = _json(session.get(PROVIDERS[provider]["profile"], headers=headers, timeout=15))
     subject, email, verified = (
         str(profile.get("sub") or profile.get("id") or ""),
@@ -149,9 +149,9 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
     if row.link_username:
         linked_user = db.query(User).filter(User.username == row.link_username).first()
         if not linked_user:
-            raise HTTPException(409, "Falcon account is unavailable")
+            raise HTTPException(409, "Saker account is unavailable")
         if identity and identity.username != row.link_username:
-            raise HTTPException(409, "This provider identity is linked to another Falcon account")
+            raise HTTPException(409, "This provider identity is linked to another Saker account")
         if not identity:
             db.add(
                 SocialIdentity(
@@ -169,9 +169,9 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
         return None, row.return_to
     user = db.query(User).filter(User.username == identity.username).first() if identity else None
     if identity and not user:
-        raise HTTPException(409, "Linked Falcon account is unavailable")
+        raise HTTPException(409, "Linked Saker account is unavailable")
     if not identity and db.query(User).filter(User.email == email).first():
-        raise HTTPException(409, "This email belongs to an existing Falcon account. Sign in to that account first.")
+        raise HTTPException(409, "This email belongs to an existing Saker account. Sign in to that account first.")
     if not user:
         base = re.sub(r"[^a-z0-9_-]", "-", email.split("@", 1)[0].lower()).strip("-")[:40] or "falcon-user"
         username = base

@@ -11,7 +11,7 @@ from typing import Any
 @dataclass
 class Action:
     """
-    Represents a computer-use action requested by Falcon.
+    Represents a computer-use action requested by Saker.
 
     This model describes an action. It does not execute it.
     Actual computer interaction must remain behind a
@@ -39,7 +39,7 @@ class Action:
 
 class ComputerUsePolicy:
     """
-    Central authorization policy for Falcon computer-use actions.
+    Central authorization policy for Saker computer-use actions.
 
     The policy distinguishes between:
 
@@ -51,7 +51,7 @@ class ComputerUsePolicy:
         therefore require explicit approval.
 
     BLOCKED
-        Actions that Falcon's computer-use layer must not
+        Actions that Saker's computer-use layer must not
         perform through this policy.
 
     This class only authorizes actions. It never performs them.
@@ -217,7 +217,7 @@ class ComputerUsePolicy:
         approved: bool = False,
     ) -> bool:
         """
-        Determine whether Falcon may proceed with an action.
+        Determine whether Saker may proceed with an action.
 
         Safe actions may proceed when their own action policy
         allows them.
@@ -262,7 +262,7 @@ class ComputerUsePolicy:
         Return a structured authorization decision.
 
         This is preferable to exposing only a boolean because
-        Falcon's orchestration layer needs to know why an action
+        Saker's orchestration layer needs to know why an action
         was accepted or rejected.
         """
 
@@ -282,7 +282,7 @@ class ComputerUsePolicy:
         if classification == "blocked":
             reason = (
                 "This computer-use action is blocked by "
-                "Falcon's security policy."
+                "Saker's security policy."
             )
 
         elif classification == "unknown":

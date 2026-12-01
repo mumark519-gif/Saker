@@ -1,4 +1,4 @@
-"""Hard wall-clock boundary around one Falcon Work model call."""
+"""Hard wall-clock boundary around one Saker Work model call."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def _generate_in_subprocess(task: str, prompt: str, provider: str, model: str,
                             complexity: str | None = "complex",
                             profile: str | None = "falcon-code") -> tuple[str, ModelRoute]:
     if not child_path.is_file():
-        raise RuntimeError("Falcon Work model process is unavailable.")
+        raise RuntimeError("Saker Work model process is unavailable.")
     request = json.dumps({
         "task": task, "prompt": prompt, "provider": provider, "model": model,
         "max_tokens": max_tokens, "timeout_seconds": timeout_seconds,

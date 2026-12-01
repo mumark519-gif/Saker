@@ -1,4 +1,4 @@
-"""Shared, user-isolated storage helpers for generated Falcon artifacts."""
+"""Shared, user-isolated storage helpers for generated Saker artifacts."""
 
 from __future__ import annotations
 

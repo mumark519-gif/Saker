@@ -1,6 +1,6 @@
 import { parseTime, type Job, type Proof, type Step } from "./api";
 
-// The receipt is Falcon Work's signature object: what was done, the evidence
+// The receipt is Saker Work's signature object: what was done, the evidence
 // behind every step, and the independent check that the result is real.
 export default function ProofReceipt({ job, proof, steps }: { job: Job; proof: Proof; steps: Step[] }) {
   const byId = new Map(steps.map(s => [s.id, s]));

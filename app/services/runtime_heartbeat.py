@@ -1,4 +1,4 @@
-"""Persistent, non-secret process telemetry for Falcon background services."""
+"""Persistent, non-secret process telemetry for Saker background services."""
 from __future__ import annotations
 
 import logging

@@ -108,7 +108,7 @@ def create_task_state(
     memories: list | None = None,
 ) -> dict[str, Any]:
     """
-    Create a complete Falcon task-state object.
+    Create a complete Saker task-state object.
     """
 
     timestamp = _now()
@@ -180,11 +180,11 @@ class TaskStateStore:
     """
     Thread-safe task state store.
 
-    This gives Falcon one consistent interface for task state.
+    This gives Saker one consistent interface for task state.
 
     The implementation can later be replaced with PostgreSQL,
     Redis, or another durable backend without changing the
-    rest of Falcon's task engine.
+    rest of Saker's task engine.
     """
 
     def __init__(
@@ -502,7 +502,7 @@ class TaskStateStore:
         understanding: dict[str, Any],
     ) -> dict[str, Any]:
         """
-        Store Falcon's task understanding.
+        Store Saker's task understanding.
         """
 
         if not isinstance(
@@ -1024,7 +1024,7 @@ class TaskStateStore:
         """
         Return task snapshots.
 
-        Useful later for Falcon's frontend task dashboard.
+        Useful later for Saker's frontend task dashboard.
         """
 
         username = (

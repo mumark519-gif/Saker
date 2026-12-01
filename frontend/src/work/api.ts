@@ -1,4 +1,4 @@
-// Falcon Work API client. Every call goes through the shared authenticated
+// Saker Work API client. Every call goes through the shared authenticated
 // request helper so sign-in, expiry and error messages behave the same way.
 import { workRequest } from "../lib/api";
 

@@ -1,5 +1,5 @@
 from app.core.logger import logger
 
-logger.info("Falcon AI started successfully.")
+logger.info("Saker started successfully.")
 
 print("Logging test completed.")

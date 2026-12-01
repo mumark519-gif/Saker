@@ -1,7 +1,7 @@
-"""Backward-compatible Falcon settings facade.
+"""Backward-compatible Saker settings facade.
 
 New code should prefer ``app.core.settings.settings`` and snake_case fields.
-Older modules/tests in Falcon still use the original UPPER_CASE names, so this
+Older modules/tests in Saker still use the original UPPER_CASE names, so this
 facade intentionally exposes both without maintaining two configuration
 sources.
 """

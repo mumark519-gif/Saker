@@ -58,8 +58,8 @@ def issue_session(
                 notified = bool(
                     send_email(
                         str(user.email),
-                        "New Falcon sign-in",
-                        "Falcon detected a sign-in from a new browser or network. "
+                        "New Saker sign-in",
+                        "Saker detected a sign-in from a new browser or network. "
                         "Review and revoke sessions you do not recognize in Settings > Security.",
                     )
                 )
@@ -118,7 +118,7 @@ def register(
     verification_link = f"{settings.public_base_url}/verify-email?token={verification_token}"
     delivered = bool(
         email
-        and send_email(email, "Verify your Falcon account", f"Verify your Falcon account:\n\n{verification_link}\n")
+        and send_email(email, "Verify your Saker account", f"Verify your Saker account:\n\n{verification_link}\n")
     )
     response = {
         "message": "User registered successfully",

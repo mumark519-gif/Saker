@@ -34,7 +34,7 @@ def ask_gemini(prompt: str):
         return getattr(response, "text", "") or ""
     except Exception as exc:
         return (
-            "Falcon AI could not contact the Gemini model at the moment. "
+            "Saker could not contact the Gemini model at the moment. "
             f"Provider error: {exc}"
         )
 
@@ -50,6 +50,6 @@ def stream_gemini(prompt: str):
                 yield text
     except Exception as exc:
         yield (
-            "Falcon AI could not contact the Gemini model at the moment. "
+            "Saker could not contact the Gemini model at the moment. "
             f"Provider error: {exc}"
         )

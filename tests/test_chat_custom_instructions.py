@@ -22,7 +22,7 @@ def test_prepare_chat_includes_custom_instructions(client, db_session, monkeypat
     monkeypatch.setattr(chat_service, "search_documents", lambda *_: [])
     monkeypatch.setattr(chat_service, "search_memories", lambda *_: [])
 
-    request = ChatRequest(chat_id=chat_id, message="Summarize Falcon briefly.")
+    request = ChatRequest(chat_id=chat_id, message="Summarize Saker briefly.")
     *_, prepared = chat_service._prepare_chat_context(request, username, db_session)
 
     system_items = [item for item in prepared.context.items if item.kind == "system"]

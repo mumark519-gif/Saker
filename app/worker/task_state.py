@@ -41,9 +41,9 @@ class TaskPriority(str, Enum):
 
 class TaskState:
     """
-    Persistent in-memory representation of a Falcon Worker task.
+    Persistent in-memory representation of a Saker Worker task.
 
-    This object represents WHAT Falcon is currently doing,
+    This object represents WHAT Saker is currently doing,
     independently from HOW a specific tool or agent performs it.
 
     Later systems can persist this state in PostgreSQL/Redis/etc.

@@ -23,7 +23,7 @@ DEFAULT_TIMEOUT = 300
 @dataclass
 class WorkerAction:
     """
-    One executable action inside a Falcon task.
+    One executable action inside a Saker task.
     """
 
     action_id: str
@@ -56,7 +56,7 @@ class WorkerAction:
 @dataclass
 class WorkerTask:
     """
-    Persistent conceptual representation of a Falcon task.
+    Persistent conceptual representation of a Saker task.
     """
 
     task_id: str
@@ -99,7 +99,7 @@ class WorkerTask:
 
 class WorkerEngine:
     """
-    Falcon's general-purpose task execution engine.
+    Saker's general-purpose task execution engine.
 
     The Worker is intentionally independent from specific tools.
 
@@ -156,7 +156,7 @@ class WorkerEngine:
         metadata: dict[str, Any] | None = None,
     ) -> WorkerTask:
         """
-        Create a new Falcon worker task.
+        Create a new Saker worker task.
         """
 
         task_id = str(
@@ -186,7 +186,7 @@ class WorkerEngine:
         self.tasks[task_id] = task
 
         logger.info(
-            "Falcon worker task created: %s",
+            "Saker worker task created: %s",
             task_id,
         )
 
@@ -597,7 +597,7 @@ class WorkerEngine:
         action.status = "retrying"
 
         logger.warning(
-            "Falcon worker retrying action '%s'.",
+            "Saker worker retrying action '%s'.",
             action.action_id,
         )
 
@@ -636,7 +636,7 @@ class WorkerEngine:
         task.started_at = time.time()
 
         logger.info(
-            "Falcon worker started task %s.",
+            "Saker worker started task %s.",
             task_id,
         )
 
@@ -751,7 +751,7 @@ class WorkerEngine:
                 action.attempts += 1
 
                 logger.info(
-                    "Falcon worker executing action %s.",
+                    "Saker worker executing action %s.",
                     action.action_id,
                 )
 
@@ -820,7 +820,7 @@ class WorkerEngine:
                 except Exception as exc:
 
                     logger.exception(
-                        "Falcon worker action failed: %s",
+                        "Saker worker action failed: %s",
                         action.action_id,
                     )
 
@@ -906,7 +906,7 @@ class WorkerEngine:
                 task.status = "complete"
 
         logger.info(
-            "Falcon worker task %s finished with status=%s.",
+            "Saker worker task %s finished with status=%s.",
             task_id,
             task.status,
         )
@@ -963,7 +963,7 @@ class WorkerEngine:
                     action.status = "cancelled"
 
         logger.info(
-            "Falcon worker task cancelled: %s",
+            "Saker worker task cancelled: %s",
             task_id,
         )
 
@@ -1157,7 +1157,7 @@ def create_worker(
     verifier: Callable[..., Any] | None = None,
 ) -> WorkerEngine:
     """
-    Create a configured Falcon Worker Engine.
+    Create a configured Saker Worker Engine.
     """
 
     return WorkerEngine(

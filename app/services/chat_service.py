@@ -38,15 +38,15 @@ from app.tools.tool_policy import request_tool_scope, source_policy
 
 
 def _provider_error_response(detail: str | None = None) -> dict[str, Any]:
-    """Return Falcon's standard response when no AI provider is available."""
+    """Return Saker's standard response when no AI provider is available."""
     base = (
-        "Falcon could not complete this request because no configured "
+        "Saker could not complete this request because no configured "
         "AI provider is currently available. Configure a provider API "
         "key, wait out a rate limit, or restore provider credits and try again."
     )
     if detail and ("rate limit" in detail.lower() or "429" in detail):
         base = (
-            "Falcon could not complete this request because the configured "
+            "Saker could not complete this request because the configured "
             "model provider is rate-limited. Wait a moment and try again, or "
             "switch to another configured provider."
         )
@@ -107,7 +107,7 @@ def _prepare_chat_context(
             Relevant uploaded-document knowledge.
 
         prompt:
-            Final prompt passed into Falcon's orchestrator.
+            Final prompt passed into Saker's orchestrator.
     """
 
     is_incognito = bool(getattr(request, "incognito", False))
@@ -265,7 +265,7 @@ def _prepare_chat_context(
         needed = ", ".join(str(item) for item in work_routing_decision["missing"])
         prepared = replace(prepared, prompt=prepared.prompt + (
             "\nFALCON WORK ADMISSION GATE:\n"
-            f"This request looks actionable, but Falcon still needs: {needed}. "
+            f"This request looks actionable, but Saker still needs: {needed}. "
             "Ask only for those essential fields in one short reply. "
             "Do not invent a reservation, application, payment, confirmation number, "
             "or completed side effect. Do not ask for unrelated preferences yet.\n"
@@ -279,9 +279,9 @@ def _run_orchestration(
     db: Session,
     request: Any,
 ) -> dict[str, Any]:
-    """Run Falcon's orchestration layer."""
+    """Run Saker's orchestration layer."""
 
-    logger.info("Running Falcon Orchestrator...")
+    logger.info("Running Saker Orchestrator...")
 
     policy = source_policy(request.message)
     analysis = classify_task(request.message)
@@ -359,7 +359,7 @@ def chat(
     background_tasks: BackgroundTasks | None = None,
 ) -> dict[str, Any]:
     """
-    Execute a complete Falcon chat request.
+    Execute a complete Saker chat request.
 
     Pipeline:
 
@@ -431,7 +431,7 @@ def chat(
         if orchestration.get("error"):
             answer = orchestration.get(
                 "message",
-                "Falcon could not complete this request.",
+                "Saker could not complete this request.",
             )
 
         # ------------------------------------------------------------------
@@ -474,7 +474,7 @@ def chat(
         )
         answer = falcon_own_module.verification.gate_answer(prepared.analysis, answer, verification)
 
-        logger.info("Falcon generated a response.")
+        logger.info("Saker generated a response.")
 
         # ------------------------------------------------------------------
         # Persistence
@@ -526,7 +526,7 @@ def chat(
         # through the API.
         return {
             "response": (
-                "Falcon encountered an unexpected error while processing "
+                "Saker encountered an unexpected error while processing "
                 "your request. Please try again."
             ),
             "routing": None,
@@ -541,7 +541,7 @@ def chat_stream(
     background_tasks: BackgroundTasks | None = None,
 ) -> Iterator[str]:
     """
-    Streaming version of Falcon chat.
+    Streaming version of Saker chat.
 
     The streaming path follows the same commercial and processing pipeline
     as normal chat, while yielding model output incrementally.
@@ -614,7 +614,7 @@ def chat_stream(
 
         def _preparation_error_generator() -> Iterator[str]:
             yield (
-                "Falcon encountered an error while preparing your request. "
+                "Saker encountered an error while preparing your request. "
                 "Please try again."
             )
 
@@ -628,7 +628,7 @@ def chat_stream(
 
         answer = orchestration.get(
             "message",
-            "Falcon could not complete this request.",
+            "Saker could not complete this request.",
         )
 
         def _orchestration_error_generator() -> Iterator[str]:
@@ -706,7 +706,7 @@ def chat_stream(
         )
 
         answer = (
-            "Falcon could not select an available AI provider. "
+            "Saker could not select an available AI provider. "
             "Please try again."
         )
 
@@ -798,7 +798,7 @@ def chat_stream(
                 full_answer = falcon_own_module.verification.gate_answer(prepared.analysis, full_answer, verification)
                 yield full_answer
             logger.info(
-                "Falcon verification completed: passed=%s confidence=%.2f",
+                "Saker verification completed: passed=%s confidence=%.2f",
                 verification.passed,
                 verification.confidence,
             )
@@ -885,7 +885,7 @@ def chat_stream(
                 full_answer = partial_answer + error_message
             else:
                 full_answer = (
-                    "Falcon encountered an error while generating "
+                    "Saker encountered an error while generating "
                     "your response. Please try again."
                 )
                 yield full_answer

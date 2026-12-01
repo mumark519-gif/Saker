@@ -20,13 +20,13 @@ def env_csv(name: str) -> tuple[str, ...]:
 
 
 def finance_api_key() -> str | None:
-    """Use the canonical credential, falling back to Falcon's legacy name."""
+    """Use the canonical credential, falling back to Saker's legacy name."""
     return os.getenv("ALPHA_VANTAGE_API_KEY") or os.getenv("ALPE_API_KEY")
 
 
 @dataclass(frozen=True)
 class FalconSettings:
-    app_name: str = os.getenv("APP_NAME", "Falcon AI")
+    app_name: str = os.getenv("APP_NAME", "Saker")
     env: str = os.getenv("APP_ENV", "development")
     secret_key: str = os.getenv("SECRET_KEY", "change-me")
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./falcon.db")
@@ -123,7 +123,7 @@ settings = FalconSettings()
 
 
 def validate_production_settings(configuration: FalconSettings) -> None:
-    """Reject production configurations that cannot meet Falcon's safety boundary."""
+    """Reject production configurations that cannot meet Saker's safety boundary."""
     if configuration.env != "production":
         return
     secret = configuration.secret_key.strip()

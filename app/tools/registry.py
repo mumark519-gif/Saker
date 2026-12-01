@@ -14,7 +14,7 @@ from app.tools.tool_registry import registry
 def register_tool(name: str, func: Callable[..., Any]) -> None:
     registry.register(
         name=name,
-        description=getattr(func, "__doc__", None) or f"Falcon {name} tool",
+        description=getattr(func, "__doc__", None) or f"Saker {name} tool",
         executor=func,
         requires_permission=name in {"python", "browser"},
         retryable=name != "python",

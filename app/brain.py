@@ -8,10 +8,10 @@ from app.core.logger import logger
 
 class FalconBrain:
     """
-    Central public interface for Falcon's intelligence.
+    Central public interface for Saker's intelligence.
 
     The brain does not implement individual capabilities.
-    It delegates cognitive work to Falcon's orchestration layer.
+    It delegates cognitive work to Saker's orchestration layer.
 
     Future capabilities such as:
     - voice
@@ -30,7 +30,7 @@ class FalconBrain:
     - autonomous task execution
 
     can connect to this interface without changing the
-    external API of Falcon's brain.
+    external API of Saker's brain.
     """
 
     def __init__(self, db=None):
@@ -42,7 +42,7 @@ class FalconBrain:
         question: str,
     ) -> dict[str, Any]:
         """
-        Send a user request through Falcon's complete
+        Send a user request through Saker's complete
         orchestration pipeline.
         """
 
@@ -67,13 +67,13 @@ class FalconBrain:
 
         except Exception as exc:
             logger.exception(
-                "Falcon Brain execution failed."
+                "Saker Brain execution failed."
             )
 
             return {
                 "error": True,
                 "message": (
-                    "Falcon Brain encountered an internal "
+                    "Saker Brain encountered an internal "
                     "processing error."
                 ),
                 "details": str(exc),
@@ -84,7 +84,7 @@ def create_brain(
     db=None,
 ) -> FalconBrain:
     """
-    Create a Falcon Brain instance.
+    Create a Saker Brain instance.
     """
 
     return FalconBrain(
@@ -117,7 +117,7 @@ def run(
     question: str,
 ) -> dict[str, Any]:
     """
-    Compatibility alias for Falcon's main brain entry point.
+    Compatibility alias for Saker's main brain entry point.
     """
 
     return ask(

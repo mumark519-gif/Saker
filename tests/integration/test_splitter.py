@@ -1,7 +1,7 @@
 from app.documents.text_splitter import split_text
 
 text = (
-    "Falcon AI is the future of enterprise artificial intelligence. "
+    "Saker is the future of enterprise artificial intelligence. "
     * 100
 )
 

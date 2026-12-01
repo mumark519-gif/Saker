@@ -28,7 +28,7 @@ def test_upload_document():
         files={
             "file": (
                 "test.txt",
-                b"Falcon AI is an intelligent business assistant.",
+                b"Saker is an intelligent business assistant.",
                 "text/plain"
             )
         }

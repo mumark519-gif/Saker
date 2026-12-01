@@ -23,7 +23,7 @@ def _copy(value: Any) -> Any:
 
 class ConversationContext:
     """
-    Stateful context for one Falcon conversation.
+    Stateful context for one Saker conversation.
 
     Responsibilities:
 

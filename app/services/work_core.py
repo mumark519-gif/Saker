@@ -1,4 +1,4 @@
-"""Database-backed Falcon Work execution core.
+"""Database-backed Saker Work execution core.
 
 The core deliberately separates an attempted action from a verified step. It
 persists every transition so a process restart never turns an issued action
@@ -818,7 +818,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
     project = db.query(Project).filter_by(id=job.project_id, username=job.username).one()
     if step.kind == "reasoning":
         result = classify_task(job.goal).to_dict()
-        return result, "task_understanding", "Falcon classified the objective and execution requirements."
+        return result, "task_understanding", "Saker classified the objective and execution requirements."
     if step.kind == "context":
         result = {
             "project_id": project.id, "name": project.name,
@@ -826,7 +826,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             "context_keys": sorted((project.context_json or {}).keys()),
             "source_context": (step.input_json or {}).get("source_context"),
         }
-        return result, "project_context", "Falcon loaded the owned project context."
+        return result, "project_context", "Saker loaded the owned project context."
     if step.kind == "agent":
         observations = (
             db.query(WorkObservation).filter_by(job_id=job.id, username=job.username)
@@ -844,7 +844,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
         if not str(answer).strip():
             raise RuntimeError("The specialist returned no analysis.")
         result = {"analysis": answer, "provider": route.provider, "model": route.model}
-        return result, "specialist_analysis", "Falcon produced a grounded specialist analysis."
+        return result, "specialist_analysis", "Saker produced a grounded specialist analysis."
     if step.kind == "action":
         bound = step.input_json or {}
         if step.capability == "booking.confirm":
@@ -1126,7 +1126,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             db.commit()
             return result, "artifact", f"Created and inspected {kind} artifact {path.name}."
         kind = editable_kind
-        title = re.sub(r"\s+", " ", job.goal).strip()[:180] or "Falcon Work deliverable"
+        title = re.sub(r"\s+", " ", job.goal).strip()[:180] or "Saker Work deliverable"
         artifact = create_editable_artifact(
             db, job.username, title=title, kind=kind, content=content, project_id=job.project_id,
             persist=False, artifact_id=step.id,
@@ -1199,7 +1199,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             "evidence": [{"kind": item.kind, "summary": item.summary} for item in observations],
         }
         job.result_json = result
-        return result, "result", "Falcon assembled the verified completion report."
+        return result, "result", "Saker assembled the verified completion report."
     raise NotImplementedError(f"No Work executor is connected for step kind '{step.kind}'.")
 
 
@@ -1416,7 +1416,7 @@ def _bind_browser_action(db: Session, job: WorkJob, step: WorkStep) -> None:
     target = max(candidates, key=score, default=None)
     if target is None or score(target) == (0, 0):
         raise NotImplementedError(
-            "Falcon could not bind the requested external action to one observed control. "
+            "Saker could not bind the requested external action to one observed control. "
             "Observe the page and specify the exact control before continuing."
         )
     identity = interactive_browser.target_identity(dict(target))
@@ -1465,7 +1465,7 @@ def _bind_github_action(db: Session, job: WorkJob, step: WorkStep) -> bool:
     parameters = {
         "repository": repository,
         "title": title,
-        "body": f"Created by Falcon Work for the approved objective:\n\n{job.goal}"[:10_000],
+        "body": f"Created by Saker Work for the approved objective:\n\n{job.goal}"[:10_000],
     }
     step.capability = "github.create_issue"
     step.input_json = {
@@ -1969,7 +1969,7 @@ def _run_job(db: Session, job: WorkJob) -> WorkJob:
         return job
     db.commit()
     db.refresh(job)
-    _event(db, job, "JOB_STARTED", "Falcon Work started the job.")
+    _event(db, job, "JOB_STARTED", "Saker Work started the job.")
     db.commit()
     rows = _steps(db, job)
     index = 0

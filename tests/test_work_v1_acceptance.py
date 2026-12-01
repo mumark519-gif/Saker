@@ -1,4 +1,4 @@
-"""Falcon Work V1 acceptance scenarios A–H (controlled adapters + durable core)."""
+"""Saker Work V1 acceptance scenarios A–H (controlled adapters + durable core)."""
 from __future__ import annotations
 
 import pytest

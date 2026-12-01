@@ -46,7 +46,7 @@ def _walk(value: Any) -> Iterator[Mapping[str, Any]]:
     """Yield mappings nested in a Stripe object.
 
     Stripe has changed the invoice nesting used for subscription metadata over
-    time. Walking the signed object lets Falcon support both the legacy
+    time. Walking the signed object lets Saker support both the legacy
     ``subscription_details`` shape and the newer ``parent`` shape without
     depending on a particular Stripe SDK version.
     """
@@ -188,7 +188,7 @@ def _find_subscription(
 
 
 def apply_stripe_event(db: Session, event: Mapping[str, Any]) -> bool:
-    """Apply one verified Stripe event to Falcon's local entitlements.
+    """Apply one verified Stripe event to Saker's local entitlements.
 
     The organization plan is the authorization source used by usage limits, so
     it and the latest subscription plan must change atomically. Unknown plans

@@ -6,7 +6,7 @@ _TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
 
 
 class FalconTokenizer:
-    """Whitespace/punctuation tokenizer used by Falcon Core and cache keys."""
+    """Whitespace/punctuation tokenizer used by Saker Core and cache keys."""
 
     def encode(self, text: str) -> list[str]:
         return _TOKEN.findall(text or "")

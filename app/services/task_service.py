@@ -202,7 +202,7 @@ def claim_next(db: Session, username: str | None = None) -> AgentTask | None:
         db.rollback()
         return None
     db.refresh(task)
-    event(db, task, "started", "Task claimed by a Falcon worker.")
+    event(db, task, "started", "Task claimed by a Saker worker.")
     db.commit()
     db.refresh(task)
     return task

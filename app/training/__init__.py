@@ -1,4 +1,4 @@
-"""Reproducible Falcon dataset preparation, training, and evaluation utilities."""
+"""Reproducible Saker dataset preparation, training, and evaluation utilities."""
 
 from app.training.dataset_pipeline import DatasetPipeline
 

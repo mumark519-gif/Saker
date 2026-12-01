@@ -19,7 +19,7 @@ def test_research_requests_reject_blank_questions_and_unknown_fields(client, mon
 
 def test_normalises_canonical_provider_results():
     rows, error = _normalise_search_response(
-        {"query": "falcon", "results": [{"title": "Falcon", "url": "https://example.test", "score": 0.9}]}
+        {"query": "falcon", "results": [{"title": "Saker", "url": "https://example.test", "score": 0.9}]}
     )
 
     assert error is None
@@ -27,9 +27,9 @@ def test_normalises_canonical_provider_results():
 
 
 def test_research_modes_build_bounded_queries():
-    assert _search_queries("Falcon AI", "quick") == ["Falcon AI"]
-    assert len(_search_queries("Falcon AI", "deep")) == 3
-    assert "peer reviewed" in _search_queries("Falcon AI", "academic")[1]
+    assert _search_queries("Saker", "quick") == ["Saker"]
+    assert len(_search_queries("Saker", "deep")) == 3
+    assert "peer reviewed" in _search_queries("Saker", "academic")[1]
 
 
 def test_run_research_keeps_provider_envelope_results(monkeypatch):
@@ -49,7 +49,7 @@ def test_run_research_keeps_provider_envelope_results(monkeypatch):
         }
 
     monkeypatch.setattr("app.tools.web_search.web_search", fake_search)
-    result = run_research(ResearchRequest(query="Falcon AI", mode="deep"), current_user="tester")
+    result = run_research(ResearchRequest(query="Saker", mode="deep"), current_user="tester")
 
     assert len(calls) == 3
     assert result["mode"] == "deep"
@@ -75,7 +75,7 @@ def test_durable_research_run_preserves_evidence_report_and_user_scope(client, d
     created = client.post(
         "/research/runs",
         headers=headers,
-        json={"query": "Falcon adoption", "mode": "deep"},
+        json={"query": "Saker adoption", "mode": "deep"},
     )
     assert created.status_code == 201, created.text
     run = created.json()

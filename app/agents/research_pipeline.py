@@ -9,7 +9,7 @@ def run_research_pipeline(
     use_documents: bool = False,
 ):
     """
-    Falcon Research Pipeline
+    Saker Research Pipeline
 
     Collects knowledge from all available sources
     before the Research Agent starts reasoning.

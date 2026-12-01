@@ -28,7 +28,7 @@ VALID_STEP_TYPES = {
 
 
 PLANNER_PROMPT = """
-You are Falcon AI's Execution Planner.
+You are Saker's Execution Planner.
 
 Your job is NOT to answer the user's question.
 
@@ -304,7 +304,7 @@ def _fallback_plan(
     Safe deterministic fallback when the planner model
     is unavailable.
 
-    This function is intentionally deterministic so Falcon
+    This function is intentionally deterministic so Saker
     can continue functioning even when every AI provider is
     unavailable.
     """
@@ -674,7 +674,7 @@ def create_plan(
     question: str,
 ) -> dict[str, list[dict[str, Any]]]:
     """
-    Create and validate a Falcon execution plan.
+    Create and validate a Saker execution plan.
 
     The planner never executes tools or agents itself.
     """

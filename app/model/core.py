@@ -69,7 +69,7 @@ def _compose(question: str, prompt: str, variant: str) -> str:
 
     if intent == "greeting":
         return (
-            "Hello — I am Falcon. I can research, write, analyze, plan and help you "
+            "Hello — I am Saker. I can research, write, analyze, plan and help you "
             "build software. What should we work on?"
         )
 
@@ -78,7 +78,7 @@ def _compose(question: str, prompt: str, variant: str) -> str:
             f"## Approach\n"
             f"I am treating this as an engineering task: {question.strip()}\n\n"
             f"## Recommended shape\n"
-            f"1. Keep the existing Falcon API contracts stable so the UI can keep iterating.\n"
+            f"1. Keep the existing Saker API contracts stable so the UI can keep iterating.\n"
             f"2. Put new behavior behind a service/module boundary, not inside route handlers.\n"
             f"3. Add a focused test for the success path and one failure path.\n\n"
             f"## Starter sketch\n"
@@ -133,17 +133,17 @@ def _compose(question: str, prompt: str, variant: str) -> str:
         body = (
             f"## Brief\n{question.strip()}\n\n"
             "## Draft\n"
-            "Falcon Fable 5 is ready to turn this brief into polished communication. "
+            "Saker Fable 5 is ready to turn this brief into polished communication. "
             "I will preserve the requested audience, tone, format, and factual constraints, "
             "while keeping unsupported claims out of the finished work."
         )
     else:
         body = (
             f"{question.strip()}\n\n"
-            f"Here is a direct Falcon Core answer. I will stay specific to what you asked, "
+            f"Here is a direct Saker Core answer. I will stay specific to what you asked, "
             f"use retrieved context when it is present, and avoid inventing credentials or "
             f"infrastructure that this environment does not have.\n\n"
-            f"If you want more depth, switch to Falcon Think. If you want code, switch to Falcon Code."
+            f"If you want more depth, switch to Saker Think. If you want code, switch to Saker Code."
         )
 
     if grounding:

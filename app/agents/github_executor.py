@@ -1,5 +1,5 @@
 """
-Falcon AI - GitHub Execution Layer
+Saker - GitHub Execution Layer
 
 Complete GitHub execution pipeline:
 
@@ -705,7 +705,7 @@ def execute_github_operation(
         return GitHubExecutionResult(
             success=False,
             operation=operation,
-            message=("Falcon could not determine a supported GitHub operation."),
+            message=("Saker could not determine a supported GitHub operation."),
             confidence=route.confidence,
             error=("unsupported_github_operation"),
             metadata={
@@ -723,7 +723,7 @@ def execute_github_operation(
             return GitHubExecutionResult(
                 success=False,
                 operation=operation,
-                message=("Falcon does not currently have GitHub read permission."),
+                message=("Saker does not currently have GitHub read permission."),
                 confidence=route.confidence,
                 error=("read_permission_required"),
                 metadata={
@@ -742,7 +742,7 @@ def execute_github_operation(
                 success=False,
                 operation=operation,
                 message=(
-                    "This GitHub operation requires write permission. Falcon has not been granted write permission."
+                    "This GitHub operation requires write permission. Saker has not been granted write permission."
                 ),
                 confidence=route.confidence,
                 requires_write_permission=True,

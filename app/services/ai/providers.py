@@ -297,9 +297,9 @@ class ProviderRouter:
     def _candidate_names(self, preferred: str | None = None) -> list[str]:
         """Order providers for failover.
 
-        Falcon Core is a local template backend. It must not silently replace a
+        Saker Core is a local template backend. It must not silently replace a
         failed cloud provider when the operator selected OpenAI/Anthropic/etc.
-        Include Falcon only when it is the preferred or default provider, or when
+        Include Saker only when it is the preferred or default provider, or when
         no other provider is configured.
         """
         configured = self.available()

@@ -189,7 +189,7 @@ def execute_adaptively(
     use_documents: bool = False,
 ) -> dict[str, Any]:
     """
-    Execute Falcon work adaptively.
+    Execute Saker work adaptively.
 
     Flow:
 
@@ -220,7 +220,7 @@ def execute_adaptively(
     ):
 
         logger.info(
-            "Falcon adaptive execution round %s/%s.",
+            "Saker adaptive execution round %s/%s.",
             round_number,
             MAX_EXECUTION_ROUNDS,
         )
@@ -271,7 +271,7 @@ def execute_adaptively(
         if observation["successful"]:
 
             logger.info(
-                "Falcon execution succeeded on round %s.",
+                "Saker execution succeeded on round %s.",
                 round_number,
             )
 
@@ -364,7 +364,7 @@ def execute_adaptively(
         if round_number >= MAX_EXECUTION_ROUNDS:
 
             logger.warning(
-                "Falcon reached maximum adaptive "
+                "Saker reached maximum adaptive "
                 "execution rounds."
             )
 
@@ -421,7 +421,7 @@ def execute_adaptively(
         ).strip().lower()
 
         logger.info(
-            "Falcon recovery decision: %s",
+            "Saker recovery decision: %s",
             action,
         )
 

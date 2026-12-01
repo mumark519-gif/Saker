@@ -193,7 +193,7 @@ def delete_account_data(db: Session, username: str) -> str:
     except Exception:
         cleanup_errors.append("generated_artifacts")
     if cleanup_errors:
-        raise AccountDeletionBlocked("Falcon could not securely erase all stored files. Account deletion was stopped.")
+        raise AccountDeletionBlocked("Saker could not securely erase all stored files. Account deletion was stopped.")
 
     deletion_id = uuid4().hex
     for table in reversed(Base.metadata.sorted_tables):

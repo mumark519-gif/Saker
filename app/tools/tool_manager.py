@@ -64,7 +64,7 @@ def _browser(
 
 def register_default_tools() -> None:
     """
-    Register Falcon's built-in tools.
+    Register Saker's built-in tools.
 
     Safe to call repeatedly.
     """
@@ -128,7 +128,7 @@ def _normalize_result(
     duration_ms: float,
 ) -> dict:
     """
-    Convert any tool output into Falcon's standard
+    Convert any tool output into Saker's standard
     structured result format.
 
     IMPORTANT:
@@ -323,7 +323,7 @@ def execute_tool(
     attempt_limit: int | None = None,
 ) -> dict:
     """
-    Execute one Falcon tool safely.
+    Execute one Saker tool safely.
 
     Flow:
 
@@ -520,7 +520,7 @@ def execute_tool(
 
         try:
             logger.info(
-                "Executing Falcon tool '%s' attempt %s/%s.",
+                "Executing Saker tool '%s' attempt %s/%s.",
                 tool_name,
                 attempt,
                 max_attempts,
@@ -721,7 +721,7 @@ def execute_tools(
 
 def get_available_tools() -> list[dict]:
     """
-    Return the tools currently registered with Falcon.
+    Return the tools currently registered with Saker.
 
     This gives the planner/reasoning layer a clean way to
     discover available capabilities.

@@ -18,7 +18,7 @@ def test_projects_and_tasks():
 
     h = auth()
     grant_paid_code(client, h)
-    p = client.post("/projects", headers=h, json={"name": "Falcon Build", "description": "Product"})
+    p = client.post("/projects", headers=h, json={"name": "Saker Build", "description": "Product"})
     assert p.status_code == 200
     pid = p.json()["id"]
     t = client.post(

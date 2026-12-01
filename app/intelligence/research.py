@@ -107,7 +107,7 @@ class ResearchController:
             "",
             "## Scope and method",
             "",
-            "Falcon searched the configured provider, deduplicated results, scored source quality, and assembled the evidence below. Findings are extractive summaries of returned search excerpts; follow the citations for full-source verification.",
+            "Saker searched the configured provider, deduplicated results, scored source quality, and assembled the evidence below. Findings are extractive summaries of returned search excerpts; follow the citations for full-source verification.",
             "",
             "## Evidence-backed findings",
             "",

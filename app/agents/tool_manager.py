@@ -19,7 +19,7 @@ from app.core.logger import logger
 
 class ToolManager:
     """
-    Falcon's central tool-management interface.
+    Saker's central tool-management interface.
 
     Responsibilities:
 
@@ -79,7 +79,7 @@ class ToolManager:
         plan: dict[str, Any],
     ) -> dict[str, Any]:
         """
-        Ask Falcon's tool-reasoning layer which tools
+        Ask Saker's tool-reasoning layer which tools
         should actually be used.
         """
 
@@ -108,7 +108,7 @@ class ToolManager:
         step: dict[str, Any],
     ) -> dict[str, Any]:
         """
-        Execute one tool request through Falcon's
+        Execute one tool request through Saker's
         existing tool executor.
         """
 

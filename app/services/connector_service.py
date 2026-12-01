@@ -141,7 +141,7 @@ def install(db: Session, username: str, connector_id: str, config: dict) -> Conn
     if connector.implementation_status == "catalog_only":
         raise PermissionError(
             f"{connector.name} is listed in the catalog only. "
-            "Falcon will not store credentials for a connector that has no live authentication or action path."
+            "Saker will not store credentials for a connector that has no live authentication or action path."
         )
     row = db.query(ConnectorInstallation).filter_by(username=username, connector_id=connector_id).first()
     if not row:

@@ -4,12 +4,12 @@ from app.services.ai.ai_gateway import generate
 
 
 def get_system_prompt(message: str):
-    """Falcon Work uses one general specialist prompt for every legacy route."""
+    """Saker Work uses one general specialist prompt for every legacy route."""
     return RESEARCH_PROMPT
 
 
 def classify_agent(message: str):
-    """Classify a request using Falcon's unified AI provider gateway."""
+    """Classify a request using Saker's unified AI provider gateway."""
     prompt = (
         CLASSIFIER_PROMPT
         + "\n\nQuestion:\n"

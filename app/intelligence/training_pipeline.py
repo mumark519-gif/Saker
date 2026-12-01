@@ -1,4 +1,4 @@
-"""Reproducible, offline Falcon model-data and evaluation pipeline.
+"""Reproducible, offline Saker model-data and evaluation pipeline.
 
 This module deliberately does not download checkpoints or call a provider.  It
 produces a deterministic baseline artifact (a versioned character n-gram model)

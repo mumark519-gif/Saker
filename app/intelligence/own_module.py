@@ -53,7 +53,7 @@ class PreparedFalconRequest:
 
 
 class FalconOwnModule:
-    """Falcon's provider-independent intelligence control plane.
+    """Saker's provider-independent intelligence control plane.
 
     The module owns task understanding, context selection, planning, profile
     routing, verification policy, and execution instructions. Foundation models
@@ -160,7 +160,7 @@ class FalconOwnModule:
     ) -> PreparedFalconRequest:
         normalized_goal = str(goal or "").strip()
         if not normalized_goal:
-            raise ValueError("Falcon Own Module requires a non-empty goal.")
+            raise ValueError("Saker Own Module requires a non-empty goal.")
         analysis = classify_task(normalized_goal)
         profile = self.profiles.choose(analysis, requested_model=requested_model)
         plan = self.planning.create(normalized_goal, analysis, available_tools=available_tools)
@@ -207,8 +207,8 @@ class FalconOwnModule:
             "plan": plan.to_dict(),
         }
         return (
-            "You are a model worker operating inside the Falcon Own Module.\n"
-            "Falcon owns task classification, context policy, planning, tools, agents, and verification.\n\n"
+            "You are a model worker operating inside the Saker Own Module.\n"
+            "Saker owns task classification, context policy, planning, tools, agents, and verification.\n\n"
             f"USER GOAL:\n{goal}\n\n"
             "FALCON CONTROL STATE:\n"
             f"{json.dumps(control_state, ensure_ascii=False, default=str, indent=2)}\n\n"

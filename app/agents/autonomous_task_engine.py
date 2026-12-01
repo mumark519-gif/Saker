@@ -92,7 +92,7 @@ def _safe_json(
     max_length: int | None = None,
 ) -> str:
     """
-    Safely serialize arbitrary Falcon state.
+    Safely serialize arbitrary Saker state.
 
     This prevents malformed objects from breaking the
     autonomous task loop.
@@ -280,7 +280,7 @@ def understand_task(
         }
 
     prompt = """
-You are Falcon AI's Task Understanding Engine.
+You are Saker's Task Understanding Engine.
 
 Understand the user's requested task before execution.
 
@@ -419,7 +419,7 @@ Format:
     except Exception as exc:
 
         logger.exception(
-            "Falcon task understanding failed."
+            "Saker task understanding failed."
         )
 
         return {
@@ -448,7 +448,7 @@ def decide_recovery(
     observation: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Decide whether Falcon should retry, replan, ask permission,
+    Decide whether Saker should retry, replan, ask permission,
     or stop.
 
     Recovery is model-assisted but constrained by deterministic
@@ -494,7 +494,7 @@ def decide_recovery(
         }
 
     prompt = """
-You are Falcon AI's Recovery Decision Engine.
+You are Saker's Recovery Decision Engine.
 
 An autonomous task execution step failed.
 
@@ -590,7 +590,7 @@ Format:
     except Exception as exc:
 
         logger.exception(
-            "Falcon recovery reasoning failed."
+            "Saker recovery reasoning failed."
         )
 
         return {
@@ -634,7 +634,7 @@ def verify_task_completion(
     result: Any,
 ) -> dict[str, Any]:
     """
-    Determine whether Falcon actually completed the requested
+    Determine whether Saker actually completed the requested
     task rather than merely completing its internal workflow.
     """
 
@@ -744,7 +744,7 @@ def execute_autonomous_task(
     initial_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
-    Falcon's autonomous coworker execution loop.
+    Saker's autonomous coworker execution loop.
 
     Architecture:
 
@@ -769,7 +769,7 @@ def execute_autonomous_task(
         EXECUTE AGAIN
 
     The engine deliberately accepts plan_fn and execute_fn
-    callbacks so it can connect to Falcon's existing planner
+    callbacks so it can connect to Saker's existing planner
     and execution systems without duplicating them.
     """
 
@@ -824,7 +824,7 @@ def execute_autonomous_task(
         task["state"] = "failed"
 
         task["error"] = (
-            "Falcon could not understand the requested task."
+            "Saker could not understand the requested task."
         )
 
         return task
@@ -862,7 +862,7 @@ def execute_autonomous_task(
         except Exception as exc:
 
             logger.exception(
-                "Falcon autonomous planning failed."
+                "Saker autonomous planning failed."
             )
 
             task["state"] = "failed"
@@ -895,7 +895,7 @@ def execute_autonomous_task(
         task["state"] = "executing"
 
         logger.info(
-            "Falcon autonomous task '%s' round %s/%s.",
+            "Saker autonomous task '%s' round %s/%s.",
             task["task_id"],
             round_number,
             MAX_TASK_ROUNDS,
@@ -1032,7 +1032,7 @@ def execute_autonomous_task(
                 task["consecutive_failures"] = 0
 
                 logger.info(
-                    "Falcon autonomous task '%s' completed.",
+                    "Saker autonomous task '%s' completed.",
                     task["task_id"],
                 )
 
@@ -1077,7 +1077,7 @@ def execute_autonomous_task(
             task["result"] = result
 
             logger.warning(
-                "Falcon autonomous task '%s' "
+                "Saker autonomous task '%s' "
                 "reached consecutive failure limit.",
                 task["task_id"],
             )

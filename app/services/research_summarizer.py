@@ -10,7 +10,7 @@ def summarize_research(
         return ""
 
     prompt = f"""
-You are Falcon AI.
+You are Saker.
 
 You have collected information from multiple webpages.
 

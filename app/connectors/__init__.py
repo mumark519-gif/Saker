@@ -1,4 +1,4 @@
-"""Falcon connector framework."""
+"""Saker connector framework."""
 
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -49,7 +49,7 @@ BUILTIN_CONNECTORS = [
         "booking",
         "Hotel booking",
         "Search authorized hotel inventory and confirm reservations only after explicit approval. "
-        "Catalog only until a licensed provider is connected; Falcon never invents a confirmation.",
+        "Catalog only until a licensed provider is connected; Saker never invents a confirmation.",
         "travel",
         auth="api_key",
         implementation_status="catalog_only",

@@ -301,7 +301,7 @@ def _parse_repository(value: str) -> tuple[str, str]:
 
 class GitHubClient:
     """
-    Complete GitHub REST API client for Falcon AI.
+    Complete GitHub REST API client for Saker.
     """
 
     def __init__(
@@ -338,7 +338,7 @@ class GitHubClient:
             {
                 "Accept": "application/vnd.github+json",
                 "X-GitHub-Api-Version": API_VERSION,
-                "User-Agent": "Falcon-AI-GitHub-Client",
+                "User-Agent": "Saker-AI-GitHub-Client",
             }
         )
 
@@ -1215,7 +1215,7 @@ class GitHubClient:
         We therefore collect review comments and normalize them as review
         thread-like records.
 
-        The optional file_path='unresolved' used by Falcon's parameter
+        The optional file_path='unresolved' used by Saker's parameter
         extractor is treated as a filter request rather than a real file path.
         """
 
@@ -1314,10 +1314,10 @@ class GitHubClient:
         Resolve a GitHub review thread.
 
         The REST API does not provide a universal REST mutation for modern
-        review-thread resolution. Falcon therefore exposes a clear response
+        review-thread resolution. Saker therefore exposes a clear response
         rather than pretending that the operation succeeded.
 
-        GraphQL support can be added later without changing the Falcon
+        GraphQL support can be added later without changing the Saker
         executor interface.
         """
 
@@ -2401,7 +2401,7 @@ class GitHubClient:
 
 def create_github_client() -> GitHubClient:
     """
-    Create a configured Falcon GitHub client.
+    Create a configured Saker GitHub client.
 
     The token and repository are loaded from environment variables.
     """
@@ -2425,7 +2425,7 @@ RealGitHubClient = GitHubClient
 if __name__ == "__main__":
 
     print(
-        "Falcon GitHub client module loaded."
+        "Saker GitHub client module loaded."
     )
 
     token_configured = bool(

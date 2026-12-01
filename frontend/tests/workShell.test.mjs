@@ -9,10 +9,10 @@ const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
 
 test("one brand file names both products and both modes", () => {
   const brand = read("src/work/brand.ts");
-  assert.match(brand, /workName: "Falcon Work"/);
-  assert.match(brand, /buildName: "Falcon Build"/);
-  assert.match(brand, /label: "Work for me"/);
-  assert.match(brand, /label: "Work with me"/);
+  assert.match(brand, /ai: "Saker"/);
+  assert.match(brand, /codeName: "Saker Code"/);
+  assert.match(brand, /label: "Work"/);
+  assert.match(brand, /label: "Cowork"/);
 });
 
 test("the mode switch is a keyboard-operable radio group in the top bar", () => {
@@ -45,4 +45,18 @@ test("proof is shown only when verification passed", () => {
   const run = read("src/work/RunView.tsx");
   assert.match(run, /job\.proof_available && proof\s*\?\s*<ProofReceipt/);
   assert.match(run, /Done, not proven|did not pass verification/);
+});
+
+test("the switcher offers Work, Cowork and a jump to Code, like Claude's", () => {
+  const sw = read("src/work/ModeSwitch.tsx");
+  assert.match(sw, /\["autonomous", "together", "code"\]/);
+  assert.match(sw, /window\.location\.assign\(BRAND\.codeUrl\)/);
+  const shell = read("src/work/WorkApp.tsx");
+  assert.match(shell, /mode=together/); // Saker Code can deep-link into Cowork
+});
+
+test("both themes are defined and the choice is remembered", () => {
+  const css = read("src/work/work.css");
+  assert.match(css, /\[data-theme="dark"\] \{/);
+  assert.match(read("src/work/WorkApp.tsx"), /saker_theme/);
 });

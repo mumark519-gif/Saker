@@ -7,12 +7,12 @@ from app.ai_service import ask_ai
 from app.core.logger import logger
 
 AGENT_INTELLIGENCE_PROMPT = """
-You are part of Falcon AI's Agent Intelligence Layer.
+You are part of Saker's Agent Intelligence Layer.
 
 You are a specialist agent working inside a larger AI system.
 
 Your job is to analyze the assigned task carefully and return
-structured findings that another Falcon component can use.
+structured findings that another Saker component can use.
 
 Do not blindly agree with assumptions.
 
@@ -90,7 +90,7 @@ def _normalize_result(
     result: Any,
 ) -> dict:
     """
-    Convert model output into Falcon's standard agent result contract.
+    Convert model output into Saker's standard agent result contract.
     """
 
     agent_name = agent.upper()
@@ -262,7 +262,7 @@ def detect_agent_conflicts(
     agent_results: dict[str, Any],
 ):
     """
-    Ask Falcon to identify contradictions between specialists.
+    Ask Saker to identify contradictions between specialists.
     """
 
     findings = combine_agent_findings(
@@ -276,7 +276,7 @@ def detect_agent_conflicts(
         }
 
     prompt = """
-You are Falcon AI's cross-agent verification engine.
+You are Saker's cross-agent verification engine.
 
 Several specialist agents analyzed the same user request.
 

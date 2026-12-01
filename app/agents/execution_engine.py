@@ -39,7 +39,7 @@ def _store_tool_result(
     result: Any,
 ) -> str:
     """
-    Store a tool result inside Falcon's shared context.
+    Store a tool result inside Saker's shared context.
     """
 
     mapping = {
@@ -70,7 +70,7 @@ def _store_agent_result(
     result: Any,
 ) -> str:
     """
-    Store an agent result inside Falcon's shared context.
+    Store an agent result inside Saker's shared context.
     """
 
     key = agent_name.lower()
@@ -403,7 +403,7 @@ def _execute_step(
     memories: list | None,
 ) -> dict:
     """
-    Execute one validated Falcon execution step.
+    Execute one validated Saker execution step.
     """
 
     valid, error = _validate_step(
@@ -528,7 +528,7 @@ def execute_plan(
     memories=None,
 ):
     """
-    Execute a complete Falcon plan.
+    Execute a complete Saker plan.
 
     Responsibilities:
 
@@ -625,7 +625,7 @@ def execute_plan(
     ):
 
         logger.info(
-            "Executing Falcon plan step %s/%s.",
+            "Executing Saker plan step %s/%s.",
             index,
             len(steps),
         )
@@ -708,7 +708,7 @@ def execute_plan(
             if attempt <= MAX_STEP_RETRIES:
 
                 logger.warning(
-                    "Retrying Falcon plan step %s "
+                    "Retrying Saker plan step %s "
                     "(attempt %s/%s).",
                     index,
                     attempt + 1,
@@ -839,7 +839,7 @@ def execute_plan(
     )
 
     logger.info(
-        "Falcon plan execution finished: "
+        "Saker plan execution finished: "
         "status=%s completed=%s failed=%s total=%s",
         results["status"],
         results["completed_steps"],

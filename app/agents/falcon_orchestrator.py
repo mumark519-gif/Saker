@@ -13,7 +13,7 @@ from app.intelligence.reflection import ReflectionController
 
 class FalconOrchestrator:
     """
-    Top-level cognitive control plane for Falcon AI.
+    Top-level cognitive control plane for Saker.
 
     This component is intentionally kept separate from the existing
     app.agents.orchestrator.py.
@@ -32,7 +32,7 @@ class FalconOrchestrator:
 
     Long-term role:
         This is the control plane that can eventually sit above
-        Falcon's own intelligence/model.
+        Saker's own intelligence/model.
     """
 
     def __init__(self) -> None:
@@ -104,20 +104,20 @@ class FalconOrchestrator:
         context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
-        Prepare Falcon's cognitive state without executing the goal.
+        Prepare Saker's cognitive state without executing the goal.
         """
 
         goal = str(goal or "").strip()
 
         if not goal:
             raise ValueError(
-                "Falcon requires a non-empty goal."
+                "Saker requires a non-empty goal."
             )
 
         context = self._safe_context(context)
 
         logger.info(
-            "Falcon Intelligence preparing goal."
+            "Saker Intelligence preparing goal."
         )
 
         # --------------------------------------------------------
@@ -148,7 +148,7 @@ class FalconOrchestrator:
         }
 
         logger.info(
-            "Falcon Intelligence preparation completed."
+            "Saker Intelligence preparation completed."
         )
 
         return state
@@ -163,7 +163,7 @@ class FalconOrchestrator:
         retries: int = 2,
     ) -> dict[str, Any]:
         """
-        Execute an approved operation through Falcon's execution
+        Execute an approved operation through Saker's execution
         controller.
 
         This is intentionally generic so higher-level systems can
@@ -255,7 +255,7 @@ class FalconOrchestrator:
         router.
 
         The model router remains the provider abstraction for now.
-        Falcon's own model can later replace this layer without
+        Saker's own model can later replace this layer without
         changing the control plane.
         """
 
@@ -280,7 +280,7 @@ class FalconOrchestrator:
         **kwargs: Any,
     ) -> dict[str, Any]:
         """
-        Run Falcon's complete top-level intelligence cycle.
+        Run Saker's complete top-level intelligence cycle.
 
         Flow:
 
@@ -308,7 +308,7 @@ class FalconOrchestrator:
 
         it will be executed through ExecutionController.
 
-        Otherwise Falcon performs a reasoning/response cycle without
+        Otherwise Saker performs a reasoning/response cycle without
         pretending that an external action was completed.
         """
 
@@ -461,7 +461,7 @@ class FalconOrchestrator:
 
             if not response:
                 response = (
-                    "Falcon completed its processing but "
+                    "Saker completed its processing but "
                     "did not produce a usable response."
                 )
 
@@ -514,7 +514,7 @@ class FalconOrchestrator:
                 state["status"] = "completed_with_warnings"
 
             logger.info(
-                "Falcon Intelligence answer completed: status=%s",
+                "Saker Intelligence answer completed: status=%s",
                 state["status"],
             )
 
@@ -524,7 +524,7 @@ class FalconOrchestrator:
 
         except Exception as exc:
             logger.exception(
-                "Falcon Intelligence orchestration failed."
+                "Saker Intelligence orchestration failed."
             )
 
             return {
@@ -532,7 +532,7 @@ class FalconOrchestrator:
                 "goal": goal,
                 "context": context,
                 "response": (
-                    "Falcon encountered an internal processing "
+                    "Saker encountered an internal processing "
                     "error while handling your request."
                 ),
                 "error": str(exc),

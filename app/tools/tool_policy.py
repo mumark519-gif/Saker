@@ -123,7 +123,7 @@ def is_auto_allowed(
     tool_input: str = "",
 ) -> bool:
     """
-    Determine whether Falcon can execute the tool automatically.
+    Determine whether Saker can execute the tool automatically.
     """
 
     tool_name = (
@@ -145,7 +145,7 @@ def validate_permission(
     tool_input: str = "",
 ) -> dict:
     """
-    Validate whether Falcon may execute a tool.
+    Validate whether Saker may execute a tool.
 
     Policy:
 

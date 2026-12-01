@@ -1,4 +1,4 @@
-"""Public API schemas for Falcon AI.
+"""Public API schemas for Saker.
 
 The package is the single canonical schema namespace.  Keeping the public
 request/response models here avoids the historical collision between

@@ -317,13 +317,13 @@ def test_interactive_browser_encrypts_resumable_non_sensitive_field_state():
         "storage_state": {"cookies": [{"name": "session", "value": "opaque"}], "origins": []},
         "field_state": [{
             "ref": "e1", "target": {"ref": "e1", "tag": "input", "role": "", "name": "Search", "type": "text"},
-            "action": "type", "value": "Falcon query",
+            "action": "type", "value": "Saker query",
         }],
     }
     session.browser_state_encrypted = interactive_browser.encrypt_secret(__import__("json").dumps(payload))
     assert interactive_browser._state(session) == payload["storage_state"]
     assert interactive_browser._field_state(session) == payload["field_state"]
-    assert "Falcon query" not in str(interactive_browser._state(session))
+    assert "Saker query" not in str(interactive_browser._state(session))
 
 
 def test_failed_navigation_can_be_retried_as_a_new_durable_action(client, monkeypatch):

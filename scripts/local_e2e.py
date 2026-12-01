@@ -172,7 +172,7 @@ def main() -> None:
     routing = (chat_result or {}).get("routing") or {}
     honest_failure = "rate-limited" in response_text.lower() or "not currently available" in response_text.lower()
     live_answer = "PONG" in response_text.upper() and routing.get("provider") not in {None, "falcon"}
-    template_leak = "Here is a direct Falcon Core answer" in response_text
+    template_leak = "Here is a direct Saker Core answer" in response_text
     _ok(
         "chat_pipeline",
         status == 200 and not template_leak and (live_answer or honest_failure),

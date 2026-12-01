@@ -183,7 +183,7 @@ def test_delete_chat():
 @patch(
     "app.services.chat_service.orchestrate",
     return_value={
-        "synthesis_prompt": "Mocked Falcon AI response"
+        "synthesis_prompt": "Mocked Saker response"
     }
 )
 @patch(
@@ -202,7 +202,7 @@ def test_delete_chat():
 )
 @patch(
     "app.services.chat_service.model_router.generate_with_meta",
-    return_value=("Mocked Falcon AI response", type("Decision", (), {"provider": "test", "model": "mock"})()),
+    return_value=("Mocked Saker response", type("Decision", (), {"provider": "test", "model": "mock"})()),
 )
 def test_chat_with_mocked_ai(
     mock_router,
@@ -249,7 +249,7 @@ def test_chat_with_mocked_ai(
 
     data = response.json()
 
-    assert data["response"] == "Mocked Falcon AI response"
+    assert data["response"] == "Mocked Saker response"
 
     mock_orchestrate.assert_called_once()
     mock_router.assert_called_once()
@@ -259,7 +259,7 @@ def test_chat_with_mocked_ai(
 @patch(
     "app.services.chat_service.model_router.generate_with_meta",
     return_value=(
-        "Falcon AI was created to help businesses analyze problems and make better decisions.",
+        "Saker was created to help businesses analyze problems and make better decisions.",
         type("Decision", (), {"provider": "test", "model": "mock"})(),
     ),
 )
@@ -271,7 +271,7 @@ def test_chat_with_mocked_ai(
     "app.services.chat_service.orchestrate",
     return_value={
         "synthesis_prompt": (
-            "Falcon AI was created to help businesses "
+            "Saker was created to help businesses "
             "analyze problems and make better decisions."
         )
     }
@@ -315,7 +315,7 @@ def test_chat_uses_uploaded_document(
         files={
             "file": (
                 "falcon_knowledge.txt",
-                b"Falcon AI was created to help businesses analyze problems and make better decisions.",
+                b"Saker was created to help businesses analyze problems and make better decisions.",
                 "text/plain"
             )
         }
@@ -330,7 +330,7 @@ def test_chat_uses_uploaded_document(
         },
         json={
             "chat_id": chat_id,
-            "message": "What was Falcon AI created to do?"
+            "message": "What was Saker created to do?"
         }
     )
 

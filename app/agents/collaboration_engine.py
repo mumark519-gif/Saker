@@ -29,7 +29,7 @@ def _normalize_agent_results(
     """
     Normalize the collection of specialist results.
 
-    Falcon's collaboration layer expects:
+    Saker's collaboration layer expects:
 
         {
             "AGENT_NAME": result,
@@ -289,7 +289,7 @@ def collaborate(
     """
 
     logger.info(
-        "Running Falcon Multi-Agent Collaboration..."
+        "Running Saker Multi-Agent Collaboration..."
     )
 
     normalized_results = _normalize_agent_results(
@@ -632,7 +632,7 @@ def synthesize_collaboration(
         )
 
     prompt = """
-You are Falcon AI's Multi-Agent Synthesis Engine.
+You are Saker's Multi-Agent Synthesis Engine.
 
 Your job is to combine specialist analyses into one accurate
 intermediate answer.
@@ -665,13 +665,13 @@ Rules:
 
 10. Answer the user's actual question directly.
 
-11. Do not mention internal Falcon architecture,
+11. Do not mention internal Saker architecture,
     specialist agents, planners, workflows, or collaboration
     unless that information is specifically relevant to the
     user's question.
 
 12. Produce a clear, useful intermediate answer that can
-    safely pass through Falcon's final reflection layer.
+    safely pass through Saker's final reflection layer.
 
 Return ONLY the synthesized answer.
 """
@@ -740,6 +740,6 @@ Return ONLY the synthesized answer.
                     return answer
 
         return (
-            "Falcon was unable to synthesize the specialist "
+            "Saker was unable to synthesize the specialist "
             f"results: {exc}"
         )

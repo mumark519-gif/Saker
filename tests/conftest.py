@@ -1,4 +1,4 @@
-"""Pytest configuration and fixtures for Falcon AI tests."""
+"""Pytest configuration and fixtures for Saker tests."""
 import os
 import tempfile
 from pathlib import Path

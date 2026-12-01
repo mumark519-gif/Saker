@@ -1,4 +1,4 @@
-"""Backup and restore Falcon's local data volume without following symlinks."""
+"""Backup and restore Saker's local data volume without following symlinks."""
 from __future__ import annotations
 
 import argparse

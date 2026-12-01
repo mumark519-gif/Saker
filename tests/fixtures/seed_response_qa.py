@@ -1,4 +1,4 @@
-"""Seed only Falcon's explicitly isolated local response-rendering QA database.
+"""Seed only Saker's explicitly isolated local response-rendering QA database.
 
 This is development fixture content, not generated analysis or execution evidence.
 Never point this script at a user or production database.

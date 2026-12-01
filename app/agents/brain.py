@@ -7,7 +7,7 @@ def think(
     question: str,
 ):
     """
-    Canonical entry point for Falcon's cognitive system.
+    Canonical entry point for Saker's cognitive system.
 
     Brain delegates the complete cognitive workflow
     to the central orchestrator.
@@ -22,7 +22,7 @@ def think(
     if result.get("error"):
         return result.get(
             "message",
-            "Falcon encountered an internal error.",
+            "Saker encountered an internal error.",
         )
 
     return result.get(

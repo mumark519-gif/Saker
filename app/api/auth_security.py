@@ -288,8 +288,8 @@ def resend_verification(
         if user.email:
             send_email(
                 user.email,
-                "Verify your Falcon account",
-                f"Verify your Falcon account:\n\n{link}\n\nThis link expires in 48 hours.",
+                "Verify your Saker account",
+                f"Verify your Saker account:\n\n{link}\n\nThis link expires in 48 hours.",
             )
     response = {"message": "If the account exists and is unverified, verification instructions have been issued."}
     if raw and settings.env != "production":
@@ -307,7 +307,7 @@ def request_reset(username: str, db: Session = Depends(get_db)):
         if user.email:
             sent = send_email(
                 user.email,
-                "Reset your Falcon password",
+                "Reset your Saker password",
                 f"Use this link to reset your password:\n\n{link}\n\nThis link expires in 2 hours.",
             )
     return {
@@ -372,7 +372,7 @@ def mfa_setup(current_user: str = Depends(get_current_user), db: Session = Depen
     db.commit()
     return {
         "secret": secret,
-        "otpauth": "otpauth://totp/Falcon:{0}?secret={1}&issuer=Falcon".format(current_user, secret),
+        "otpauth": "otpauth://totp/Saker:{0}?secret={1}&issuer=Saker".format(current_user, secret),
         "current_code": totp(secret),
     }
 

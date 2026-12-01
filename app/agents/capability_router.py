@@ -291,7 +291,7 @@ CAPABILITY_SIGNALS = {
 @dataclass
 class CapabilityRoute:
     """
-    Structured representation of Falcon's capability decision.
+    Structured representation of Saker's capability decision.
     """
 
     capabilities: list[str] = field(
@@ -398,13 +398,13 @@ def route_capabilities(
     question: str,
 ) -> CapabilityRoute:
     """
-    Determine which Falcon capabilities should participate
+    Determine which Saker capabilities should participate
     in solving a request.
 
     This layer does NOT execute anything.
 
     It only determines the capability graph that the rest of
-    Falcon can use.
+    Saker can use.
     """
 
     normalized = _normalize_question(
@@ -644,7 +644,7 @@ def route_capabilities(
     )
 
     logger.info(
-        "Falcon capability route: primary=%s capabilities=%s confidence=%.2f",
+        "Saker capability route: primary=%s capabilities=%s confidence=%.2f",
         route.primary_capability,
         route.capabilities,
         route.confidence,
@@ -661,7 +661,7 @@ def primary_capability(
     question: str,
 ) -> str:
     """
-    Return Falcon's primary capability for a request.
+    Return Saker's primary capability for a request.
     """
 
     return route_capabilities(

@@ -1,4 +1,4 @@
-// Falcon Work core API client: authentication and the shared request helper.
+// Saker Work core API client: authentication and the shared request helper.
 // Product calls live next to their screens (see src/work/api.ts).
 import { expireCurrentSession } from "./authExpiration";
 

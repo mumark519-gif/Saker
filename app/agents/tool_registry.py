@@ -11,7 +11,7 @@ from typing import Any, Callable
 @dataclass
 class ToolDefinition:
     """
-    Canonical definition of a Falcon capability/tool.
+    Canonical definition of a Saker capability/tool.
 
     Every executable capability should eventually be registered
     through this structure.
@@ -55,7 +55,7 @@ class ToolDefinition:
 
 class ToolRegistry:
     """
-    Central registry for Falcon executable capabilities.
+    Central registry for Saker executable capabilities.
 
     The registry is deliberately independent from the LLM.
 

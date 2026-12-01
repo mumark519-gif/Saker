@@ -78,7 +78,7 @@ def _owned(db: Session, username: str, definition_id: str) -> AgentDefinition:
 def _validate_scope(db: Session, username: str, project_id: str | None, tools: list[str], knowledge_ids: list[str]):
     normalized_tools = list(dict.fromkeys(str(tool).strip().lower() for tool in tools))
     if any(tool not in ALLOWED_TOOLS for tool in normalized_tools):
-        raise HTTPException(422, "Agent tools must use the supported Falcon tool catalog")
+        raise HTTPException(422, "Agent tools must use the supported Saker tool catalog")
     knowledge = list(dict.fromkeys(str(item).strip() for item in knowledge_ids if str(item).strip()))
     if project_id and not db.query(Project).filter_by(id=project_id, username=username).first():
         raise HTTPException(404, "Project not found")

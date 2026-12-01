@@ -9,8 +9,8 @@ ARTICLES = [
         "id": "start",
         "title": "Getting started",
         "body": (
-            "Sign in, start a chat, and ask Falcon to research, write, analyze or build. "
-            "Falcon Core is the onboard model and works without a third-party API key. "
+            "Sign in, start a chat, and ask Saker to research, write, analyze or build. "
+            "Saker Core is the onboard model and works without a third-party API key. "
             "Optional OpenAI, Anthropic, Gemini, Kimi, Ollama or local vLLM endpoints can be added in .env."
         ),
     },
@@ -18,9 +18,9 @@ ARTICLES = [
         "id": "models",
         "title": "Models",
         "body": (
-            "The Modules menu includes Fable 5, GPT Astra, Grok, Kimi K3 and Falcon's own module. "
+            "The Modules menu includes Fable 5, GPT Astra, Grok, Kimi K3 and Saker's own module. "
             "Provider-backed modules use the configured OpenAI, xAI and Kimi credentials when available; "
-            "Falcon modules remain available through Falcon's own runtime."
+            "Saker modules remain available through Saker's own runtime."
         ),
     },
     {

@@ -1,4 +1,4 @@
-"""Trusted, disposable process for one bounded Falcon Work model invocation."""
+"""Trusted, disposable process for one bounded Saker Work model invocation."""
 
 from __future__ import annotations
 

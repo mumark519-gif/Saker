@@ -73,7 +73,7 @@ def test_chat_service_threads_work_controls_to_orchestrator():
 
 def test_chat_service_automatically_enables_web_for_current_requests():
     request = SimpleNamespace(
-        message="What is the latest Falcon market news today?",
+        message="What is the latest Saker market news today?",
         mode="chat",
         web_enabled=False,
         actions=[],

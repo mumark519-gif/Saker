@@ -1,6 +1,6 @@
 """Billing domain helpers.
 
-Payment-provider adapters live separately from Falcon's entitlement model so a
+Payment-provider adapters live separately from Saker's entitlement model so a
 provider can be changed without changing plans, usage, or authorization logic.
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ def require_feature(db: Session, username: str, feature: str, organization_id: s
 
 
 def require_feature_http(db: Session, username: str, feature: str) -> None:
-    """Use the shared policy at Falcon's HTTP-facing admission boundaries."""
+    """Use the shared policy at Saker's HTTP-facing admission boundaries."""
     try:
         require_feature(db, username, feature)
     except PermissionError as exc:

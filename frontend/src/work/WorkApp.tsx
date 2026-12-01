@@ -14,10 +14,25 @@ type Route =
   | { name: "home" } | { name: "runs" } | { name: "run"; id: string } | { name: "proof" }
   | { name: "routines" } | { name: "files" };
 
-const MODE_KEY = "falcon_work_mode";
+const MODE_KEY = "saker_work_mode";
+const THEME_KEY = "saker_theme";
+type Theme = "light" | "dark";
+
+// Saker Code links here with #/?mode=together (Cowork) or #/?mode=autonomous (Work).
+function modeFromLink(): WorkMode | null {
+  const query = window.location.hash.split("?")[1];
+  const mode = query ? new URLSearchParams(query).get("mode") : null;
+  return mode === "together" || mode === "autonomous" ? mode : null;
+}
+
+function initialTheme(): Theme {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 function parse(hash: string): Route {
-  const [, first, second] = hash.replace(/^#/, "").split("/");
+  const [, first, second] = hash.replace(/^#/, "").split("?")[0].split("/");
   if (first === "run" && second && /^[a-f0-9]{32}$/.test(second)) return { name: "run", id: second };
   if (first === "runs" || first === "proof" || first === "routines" || first === "files") return { name: first };
   return { name: "home" };
@@ -26,11 +41,11 @@ function parse(hash: string): Route {
 export function go(path: string) { window.location.hash = path; }
 
 const NAV: { route: Route["name"]; path: string; label: string; hint: string }[] = [
-  { route: "home", path: "#/", label: "New task", hint: "Hand Falcon something to do" },
-  { route: "runs", path: "#/runs", label: "Runs", hint: "Everything Falcon is doing or did" },
+  { route: "home", path: "#/", label: "New task", hint: "Hand Saker something to do" },
+  { route: "runs", path: "#/runs", label: "Runs", hint: "Everything Saker is doing or did" },
   { route: "proof", path: "#/proof", label: "Proof", hint: "Receipts for verified work" },
   { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule" },
-  { route: "files", path: "#/files", label: "Files", hint: "Files Falcon can use" },
+  { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use" },
 ];
 
 export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
@@ -38,7 +53,12 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [project, setProject] = useState<Project | null>(null);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [defaultMode, setDefaultMode] = useState<WorkMode>(
-    () => (localStorage.getItem(MODE_KEY) === "together" ? "together" : "autonomous"));
+    () => modeFromLink() ?? (localStorage.getItem(MODE_KEY) === "together" ? "together" : "autonomous"));
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
   // When a run is open, the switch steers that run; RunView registers how.
   const [runMode, setRunMode] = useState<{ mode: WorkMode; set: (m: WorkMode) => void; busy: boolean } | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
@@ -47,7 +67,11 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const user = getUsernameFromToken() ?? "you";
 
   useEffect(() => {
-    const onHash = () => { setRoute(parse(window.location.hash)); setNavOpen(false); };
+    const onHash = () => {
+      setRoute(parse(window.location.hash)); setNavOpen(false);
+      const linked = modeFromLink();
+      if (linked) setDefaultMode(linked);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -90,10 +114,10 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
 
   return (
     <div className="fw-app">
-      <aside className={`fw-nav ${navOpen ? "is-open" : ""}`} aria-label="Falcon Work">
+      <aside className={`fw-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.workName}>
         <a className="fw-brand" href="#/">
-          <FalconMark />
-          <span>{BRAND.workName}</span>
+          <SakerMark />
+          <span>{BRAND.ai}</span>
         </a>
         <nav>
           {NAV.map(item => (
@@ -105,10 +129,11 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           ))}
         </nav>
         <div className="fw-nav-foot">
-          <a className="fw-sibling" href={BRAND.buildUrl} title={`Software work lives in ${BRAND.buildName}`}>
-            <span>Building software?</span>
-            <strong>Open {BRAND.buildName}</strong>
-          </a>
+          <button type="button" className="fw-theme" onClick={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
+                  aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+            <span aria-hidden className="fw-theme-icon" data-theme-icon={theme} />
+            {theme === "dark" ? "Light theme" : "Dark theme"}
+          </button>
           <div className="fw-user">
             <span className="fw-avatar" aria-hidden>{user.slice(0, 1).toUpperCase()}</span>
             <span className="fw-user-name">{user}</span>
@@ -152,7 +177,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
-export function FalconMark({ size = 22 }: { size?: number }) {
+export function SakerMark({ size = 22 }: { size?: number }) {
   // A stooping falcon reduced to three strokes: wings, body, and the cere.
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="fw-mark">

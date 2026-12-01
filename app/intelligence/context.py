@@ -11,7 +11,7 @@ from typing import Any
 @dataclass
 class ContextMessage:
     """
-    One normalized message inside Falcon's context window.
+    One normalized message inside Saker's context window.
     """
 
     role: str
@@ -36,7 +36,7 @@ class ContextMessage:
 @dataclass
 class ContextWindow:
     """
-    Structured context window for Falcon's intelligence layer.
+    Structured context window for Saker's intelligence layer.
 
     Stores:
 

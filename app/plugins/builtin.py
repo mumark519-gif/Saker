@@ -9,7 +9,7 @@ from app.tools.tool_registry import registry
 
 SOURCE_LINKS = {
     "id": "source-links", "name": "Source Links", "version": "1.0.0",
-    "publisher": "Falcon", "description": "Extract web source links from supplied text for review.",
+    "publisher": "Saker", "description": "Extract web source links from supplied text for review.",
     "category": "Research", "permissions": ["Read text supplied to this tool"],
     "risk": "read_only", "tool_id": "plugin.source-links.extract", "requires_connection": False,
 }

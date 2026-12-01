@@ -10,7 +10,7 @@ from app.services.ai.providers import BaseProvider, ProviderError
 
 
 class FalconProvider(BaseProvider):
-    """Falcon's first-party model provider. Core is always available."""
+    """Saker's first-party model provider. Core is always available."""
 
     name = "falcon"
 
@@ -26,11 +26,11 @@ class FalconProvider(BaseProvider):
             text, backend = runtime.generate(prompt, model=model)
             return ProviderResponse(self.name, model, text, {"backend": backend})
         except Exception as exc:
-            raise ProviderError(f"Falcon model failed: {exc}", provider=self.name) from exc
+            raise ProviderError(f"Saker model failed: {exc}", provider=self.name) from exc
 
     def stream(self, prompt: str, **kwargs: Any) -> Iterator[str]:
         try:
             model = str(kwargs.get("model") or self.model)
             yield from runtime.stream(prompt, model=model)
         except Exception as exc:
-            raise ProviderError(f"Falcon model streaming failed: {exc}", provider=self.name) from exc
+            raise ProviderError(f"Saker model streaming failed: {exc}", provider=self.name) from exc

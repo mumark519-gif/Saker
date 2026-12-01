@@ -40,7 +40,7 @@ class SearchResults(list):
 
 
 class _DatabaseCollection:
-    """Small durable vector index using Falcon's authoritative database.
+    """Small durable vector index using Saker's authoritative database.
 
     It intentionally favors a dependency-free, tenant-scoped correctness
     baseline over an unpatched embedded vector server. A dedicated managed

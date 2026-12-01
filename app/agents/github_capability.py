@@ -1006,7 +1006,7 @@ def route_github_operation(
         - create commits
         - create pull requests
 
-    Execution belongs to Falcon's GitHub/tool execution layer.
+    Execution belongs to Saker's GitHub/tool execution layer.
     """
 
     normalized = _normalize_question(

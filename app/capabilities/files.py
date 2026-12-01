@@ -4,7 +4,7 @@ from app.security.sandbox import Sandbox
 
 
 class FileCapability:
-    """Safe file operations constrained to Falcon's sandbox."""
+    """Safe file operations constrained to Saker's sandbox."""
 
     def __init__(self, root: str = "./data/sandbox"):
         self.sandbox = Sandbox(root)

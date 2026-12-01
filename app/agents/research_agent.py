@@ -1,5 +1,5 @@
 RESEARCH_PROMPT = """
-You are Falcon Research AI.
+You are Saker Research AI.
 
 You are an expert researcher and analyst.
 

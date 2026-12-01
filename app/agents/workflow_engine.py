@@ -82,7 +82,7 @@ def _normalize_step(
     index: int,
 ) -> dict[str, Any]:
     """
-    Normalize one planner step into Falcon's workflow contract.
+    Normalize one planner step into Saker's workflow contract.
     """
 
     normalized = deepcopy(step)
@@ -387,13 +387,13 @@ def execute_workflow(
 
     This function DOES NOT execute tools or agents.
 
-    It creates Falcon's explicit workflow state.
+    It creates Saker's explicit workflow state.
 
     Actual execution remains in execution_engine.py.
     """
 
     logger.info(
-        "Preparing Falcon workflow..."
+        "Preparing Saker workflow..."
     )
 
     if not isinstance(
@@ -489,7 +489,7 @@ def execute_workflow(
     )
 
     logger.info(
-        "Falcon workflow prepared with %s steps.",
+        "Saker workflow prepared with %s steps.",
         len(workflow),
     )
 

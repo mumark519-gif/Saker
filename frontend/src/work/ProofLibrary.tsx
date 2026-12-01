@@ -14,7 +14,7 @@ export default function ProofLibrary({ metrics }: { metrics: Metrics | null }) {
       <section className="fw-record" aria-label="Reliability record">
         <div className="fw-record-main">
           <span className="fw-record-value">{rate == null ? "No record yet" : `${Math.round(rate * 100)}%`}</span>
-          <p>of finished tasks were completed <em>and</em> passed verification. Stopped tasks don't count against Falcon; unproven ones do.</p>
+          <p>of finished tasks were completed <em>and</em> passed verification. Stopped tasks don't count against Saker; unproven ones do.</p>
         </div>
         {metrics && (
           <dl className="fw-record-stats">
@@ -27,7 +27,7 @@ export default function ProofLibrary({ metrics }: { metrics: Metrics | null }) {
       </section>
       {error && <p className="fw-banner fw-banner-error">{error}</p>}
       {rows === null ? <p className="fw-empty">Loading receipts…</p> : rows.length === 0
-        ? <p className="fw-empty">No receipts yet. Every task Falcon finishes and verifies gets one.</p>
+        ? <p className="fw-empty">No receipts yet. Every task Saker finishes and verifies gets one.</p>
         : <div className="fw-panel fw-panel-flush"><ul className="fw-list">{rows.map(row => (
             <li key={row.job_id}><a href={`#/run/${row.job_id}`}>
               <span className="fw-dot" data-tone="proven" />

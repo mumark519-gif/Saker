@@ -144,7 +144,7 @@ def model_call_reservation(provider: str, model: str, prompt: str, max_output_to
             ))
         ):
             return 0.0, "local_zero_provider_bill"
-        raise ValueError("Falcon's configured inference backend has no enforceable model cost ceiling.")
+        raise ValueError("Saker's configured inference backend has no enforceable model cost ceiling.")
     if provider not in {"openai", "anthropic", "openai-compatible", "kimi", "xai"}:
         raise ValueError(f"Model cost ceiling is not available for provider {provider}.")
     try:

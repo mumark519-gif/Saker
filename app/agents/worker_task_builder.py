@@ -19,12 +19,12 @@ MAX_ACTIONS = 50
 # ============================================================
 
 WORKER_TASK_PROMPT = """
-You are Falcon AI's General Worker Task Builder.
+You are Saker's General Worker Task Builder.
 
 Your job is to convert a user's goal or an existing execution
 plan into a concrete sequence of executable actions.
 
-Falcon is a general-purpose AI system.
+Saker is a general-purpose AI system.
 
 Actions may eventually involve:
 
@@ -81,7 +81,7 @@ Rules:
 
 13. High-risk or irreversible actions should require permission.
 
-14. Prefer existing Falcon capabilities when they clearly fit.
+14. Prefer existing Saker capabilities when they clearly fit.
 
 15. Do not create a browser action simply because a website was
     mentioned.
@@ -91,7 +91,7 @@ Rules:
 17. If the task cannot yet be completed because information is
     missing, represent the missing-information requirement.
 
-18. Keep the plan generic enough that future Falcon tools can
+18. Keep the plan generic enough that future Saker tools can
     execute it.
 
 Return ONLY valid JSON.
@@ -571,7 +571,7 @@ def build_worker_task(
     """
     Build a structured worker task.
 
-    If an existing Falcon plan is supplied, the model uses it as
+    If an existing Saker plan is supplied, the model uses it as
     the primary planning context instead of starting from zero.
     """
 
@@ -661,7 +661,7 @@ def build_worker_task(
             )
 
         logger.info(
-            "Falcon worker task built: %s actions.",
+            "Saker worker task built: %s actions.",
             len(
                 task.get(
                     "actions",
@@ -702,7 +702,7 @@ def build_worker_task_from_plan(
     plan: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Explicit helper for converting Falcon's planner output
+    Explicit helper for converting Saker's planner output
     into worker-ready task state.
     """
 

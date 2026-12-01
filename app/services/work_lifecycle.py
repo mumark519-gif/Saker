@@ -1,4 +1,4 @@
-"""Canonical Falcon Work V1 lifecycle vocabulary.
+"""Canonical Saker Work V1 lifecycle vocabulary.
 
 Internal storage keeps the historical status strings used by the durable runner
 (`pending`, `waiting_approval`, `blocked`, …). Public API responses also expose

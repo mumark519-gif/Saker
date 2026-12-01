@@ -190,7 +190,7 @@ def test_session_devices_identify_current_and_revoke_other_sessions(client, db_s
     second = client.post(
         "/login",
         data={"username": "session-user", "password": password},
-        headers={"user-agent": "Falcon desktop test"},
+        headers={"user-agent": "Saker desktop test"},
     ).json()
     second_token = second["access_token"]
     second_headers = {"Authorization": f"Bearer {second_token}"}
@@ -199,7 +199,7 @@ def test_session_devices_identify_current_and_revoke_other_sessions(client, db_s
     assert len(rows) == 2
     assert sum(row["current"] for row in rows) == 1
     current = next(row for row in rows if row["current"])
-    assert current["user_agent"] == "Falcon desktop test"
+    assert current["user_agent"] == "Saker desktop test"
     assert current["active"] is True
     assert current["last_seen_at"] is not None
 
@@ -223,13 +223,13 @@ def test_new_browser_sign_in_is_audited_and_notified(client, db_session, monkeyp
     response = client.post(
         "/login",
         data={"username": "device-alert-user", "password": password},
-        headers={"user-agent": "Previously unseen Falcon browser"},
+        headers={"user-agent": "Previously unseen Saker browser"},
     )
 
     assert response.status_code == 200
     assert "access_token" in response.json()
     assert len(deliveries) == 1
-    assert deliveries[0][1] == "New Falcon sign-in"
+    assert deliveries[0][1] == "New Saker sign-in"
     event = db_session.query(AuditLogRecord).filter_by(event="auth.new_environment_detected").one()
     assert event.details["notification_sent"] is True
     assert "ip" not in event.details

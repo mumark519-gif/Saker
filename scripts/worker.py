@@ -1,4 +1,4 @@
-"""Durable Falcon worker. Run one or more replicas under ECS/Kubernetes/systemd."""
+"""Durable Saker worker. Run one or more replicas under ECS/Kubernetes/systemd."""
 from __future__ import annotations
 
 import argparse
@@ -75,7 +75,7 @@ def main(*, once: bool = False) -> int:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Process Falcon's durable work queues.")
+    parser = argparse.ArgumentParser(description="Process Saker's durable work queues.")
     parser.add_argument("--once", action="store_true", help="Process one cycle and exit nonzero on dispatch errors.")
     args = parser.parse_args()
     raise SystemExit(main(once=args.once))

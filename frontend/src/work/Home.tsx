@@ -37,7 +37,7 @@ export default function Home({ project, mode, onStarted }: { project: Project; m
       onStarted();
       go(`/run/${job.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Falcon could not create this task.");
+      setError(e instanceof Error ? e.message : "Saker could not create this task.");
       setBusy(false);
     }
   }
@@ -48,14 +48,14 @@ export default function Home({ project, mode, onStarted }: { project: Project; m
   return (
     <div className="fw-home">
       <section className="fw-ask">
-        <h1>What should Falcon get done?</h1>
+        <h1>What should Saker get done?</h1>
         <p className="fw-ask-mode">
           <strong>{BRAND.modes[mode].label}.</strong> {BRAND.modes[mode].explain}
         </p>
         <form className="fw-composer" onSubmit={start}>
           <label htmlFor="fw-goal" className="fw-sr">Describe the task</label>
           <textarea id="fw-goal" ref={input} value={goal} rows={3} maxLength={20000}
-                    placeholder="Describe the outcome you want. Falcon will plan it, do it, and prove it's done."
+                    placeholder="Describe the outcome you want. Saker will plan it, do it, and prove it's done."
                     onChange={e => setGoal(e.target.value)}
                     onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void start(); }} />
           <div className="fw-composer-bar">
@@ -77,7 +77,7 @@ export default function Home({ project, mode, onStarted }: { project: Project; m
         <section className="fw-panel" aria-labelledby="needs-you">
           <h2 id="needs-you">Needs you</h2>
           {decisions.length === 0
-            ? <p className="fw-empty">Nothing is waiting on you. Falcon will ask here before any step that needs your decision.</p>
+            ? <p className="fw-empty">Nothing is waiting on you. Saker will ask here before any step that needs your decision.</p>
             : <ul className="fw-list">{decisions.slice(0, 5).map(d => (
                 <li key={d.decision.id}>
                   <a href={`#/run/${d.job_id}`}>

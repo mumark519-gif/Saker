@@ -89,7 +89,7 @@ def subscription(current_user: str = Depends(get_current_user), db: Session = De
 @router.post("/api-keys")
 def create_key(body: ApiKeyCreate, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     record, raw = create_api_key(db, current_user, body.name)
-    return {"id": record.id, "name": record.name, "prefix": record.key_prefix, "api_key": raw, "warning": "Store this key now; Falcon never stores the plaintext key."}
+    return {"id": record.id, "name": record.name, "prefix": record.key_prefix, "api_key": raw, "warning": "Store this key now; Saker never stores the plaintext key."}
 
 
 @router.get("/api-keys")

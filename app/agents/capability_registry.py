@@ -55,7 +55,7 @@ CATEGORY_SYSTEM = "system"
 @dataclass(frozen=True)
 class Capability:
     """
-    Description of one Falcon capability.
+    Description of one Saker capability.
 
     A capability is metadata describing an available action.
 
@@ -89,7 +89,7 @@ class Capability:
 
 class CapabilityRegistry:
     """
-    Central registry for Falcon's capabilities.
+    Central registry for Saker's capabilities.
     """
 
     def __init__(self) -> None:
@@ -573,7 +573,7 @@ _CORE_CAPABILITIES = [
     Capability(
         name="file_read",
         description=(
-            "Read files supplied to Falcon or available "
+            "Read files supplied to Saker or available "
             "through authorized connections."
         ),
         category=CATEGORY_FILES,
@@ -905,7 +905,7 @@ def execute_capability(
     if capability is None:
 
         raise ValueError(
-            f"Unknown Falcon capability: {name}"
+            f"Unknown Saker capability: {name}"
         )
 
     if not capability.enabled:

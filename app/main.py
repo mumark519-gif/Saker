@@ -134,7 +134,7 @@ app.add_middleware(
 async def product_boundary(request, call_next):
     """Keep internal route names private while supporting the public /api surface.
 
-    The browser uses /api/* in both development and production. Internally Falcon
+    The browser uses /api/* in both development and production. Internally Saker
     keeps the existing route modules stable, so the public prefix is normalized
     here instead of duplicating every router.
     """
@@ -201,4 +201,4 @@ if settings.env in {"development", "testing"}:
 
 @app.get("/")
 def root():
-    return {"message": "Welcome to Falcon AI!"}
+    return {"message": "Welcome to Saker!"}

@@ -4,7 +4,7 @@ from app.ai_service import ask_ai
 def classify_memory_ai(memory: dict):
 
     prompt = f"""
-You are Falcon AI's Memory Intelligence Engine.
+You are Saker's Memory Intelligence Engine.
 
 Analyze the following memory:
 

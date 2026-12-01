@@ -6,7 +6,7 @@ from app.ai_service import ask_ai
 from app.core.logger import logger
 
 REASONING_PROMPT = """
-You are Falcon AI's Reasoning Engine.
+You are Saker's Reasoning Engine.
 
 Analyze the execution plan before final synthesis.
 
@@ -103,7 +103,7 @@ def reason(
     """
 
     prompt = """
-You are Falcon AI's Reasoning Engine.
+You are Saker's Reasoning Engine.
 
 Use the supplied plan and context to reason about the user's
 question.
@@ -113,7 +113,7 @@ Do not invent facts.
 Distinguish evidence from assumptions.
 
 Produce a strong draft answer that can later be reviewed
-by Falcon's Reflection Engine.
+by Saker's Reflection Engine.
 
 Return ONLY the draft answer.
 """

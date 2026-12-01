@@ -10,10 +10,10 @@ def test_stream_gemini(mock_stream):
     chunk1.text = "Hello "
 
     chunk2 = MagicMock()
-    chunk2.text = "Falcon"
+    chunk2.text = "Saker"
 
     mock_stream.return_value = [chunk1, chunk2]
 
     result = "".join(stream_gemini("Hi"))
 
-    assert result == "Hello Falcon"
+    assert result == "Hello Saker"

@@ -13,7 +13,7 @@ def screen(prompt: str) -> str | None:
     text = (prompt or "").lower()
     if any(token in text for token in _REFUSALS):
         return (
-            "I cannot help with that request. Falcon is designed for lawful "
+            "I cannot help with that request. Saker is designed for lawful "
             "research, software, business and analysis work."
         )
     return None

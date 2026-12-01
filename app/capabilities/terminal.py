@@ -36,7 +36,7 @@ class TerminalCapability:
 
     This mirrors the intent of app.security.policy.SecurityPolicy and
     app.intelligence.computer_use.ComputerUsePolicy, which define approval
-    rules elsewhere in Falcon but previously weren't connected to this
+    rules elsewhere in Saker but previously weren't connected to this
     capability at all.
     """
 
@@ -48,7 +48,7 @@ class TerminalCapability:
         for pattern in _HARD_DENYLIST:
             if pattern in lowered:
                 raise TerminalPermissionError(
-                    f"Command blocked by Falcon's terminal safety policy: "
+                    f"Command blocked by Saker's terminal safety policy: "
                     f"matches denied pattern '{pattern}'."
                 )
 
@@ -83,7 +83,7 @@ class TerminalCapability:
                 "returncode": None,
                 "error": (
                     "This command modifies files or state and requires "
-                    "explicit approval (approved=True) before Falcon will "
+                    "explicit approval (approved=True) before Saker will "
                     "run it."
                 ),
                 "requires_approval": True,

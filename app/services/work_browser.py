@@ -1,4 +1,4 @@
-"""Bounded public-web interaction for Falcon Work.
+"""Bounded public-web interaction for Saker Work.
 
 This is a deliberately credential-free HTTP interaction worker. It can inspect
 pages, follow safe public URLs and submit reviewable forms. JavaScript-rendered

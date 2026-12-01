@@ -18,7 +18,7 @@ def ask_ai(
     provider: str | None = None,
     **kwargs,
 ) -> str:
-    """Main Falcon AI facade.
+    """Main Saker facade.
 
     All application-level AI calls should flow through the unified provider
     gateway so OpenAI, Anthropic/Claude, Kimi, and other compatible providers
@@ -35,7 +35,7 @@ def analyze_business_problem(
     provider: str | None = None,
     **kwargs,
 ) -> str:
-    """Analyze a business problem through Falcon's unified AI gateway."""
+    """Analyze a business problem through Saker's unified AI gateway."""
     text = _validate_prompt(problem)
     prompt = (
         "Analyze the following business problem as a professional business "
@@ -62,7 +62,7 @@ def extract_memory(message: str) -> dict[str, str]:
     """Extract durable user facts from a message.
 
     This compatibility facade keeps the memory subsystem independent from the
-    concrete model provider. It asks the unified Falcon gateway for structured
+    concrete model provider. It asks the unified Saker gateway for structured
     JSON and safely falls back to a small deterministic extractor when a model
     is unavailable or returns malformed data.
     """

@@ -75,11 +75,11 @@ def _build_agent_task(
     question: str,
 ) -> str:
     """
-    Build the specialist task passed into Falcon's
+    Build the specialist task passed into Saker's
     structured intelligence layer.
 
     The intelligence layer is responsible for converting
-    the specialist response into Falcon's standard result
+    the specialist response into Saker's standard result
     contract.
     """
 
@@ -122,7 +122,7 @@ def run_agent(
 
     Returns the specialist answer as plain text.
 
-    This function remains available so older Falcon components
+    This function remains available so older Saker components
     can continue using the original text-based agent interface.
     """
 
@@ -171,10 +171,10 @@ def run_intelligent_agent(
     memories=None,
 ):
     """
-    Execute one specialist agent through Falcon's structured
+    Execute one specialist agent through Saker's structured
     intelligence layer.
 
-    The result follows Falcon's normalized agent contract:
+    The result follows Saker's normalized agent contract:
 
         {
             "agent": "...",

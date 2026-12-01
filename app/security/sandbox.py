@@ -11,5 +11,5 @@ class Sandbox:
     def safe_path(self, relative: str) -> Path:
         p = (self.root / relative).resolve()
         if self.root not in p.parents and p != self.root:
-            raise PermissionError("Path escapes Falcon sandbox")
+            raise PermissionError("Path escapes Saker sandbox")
         return p

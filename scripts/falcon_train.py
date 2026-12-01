@@ -1,4 +1,4 @@
-"""Offline Falcon baseline train/evaluate/export command.
+"""Offline Saker baseline train/evaluate/export command.
 
 Usage: python -m scripts.falcon_train train --data data.jsonl --output model.json
 No network access, credentials, or external checkpoint downloads are used.

@@ -37,8 +37,8 @@ class RunRequest(BaseModel):
         default="own",
         description=(
             "Execution mode. "
-            "'own' uses Falcon's proprietary intelligence control plane. "
-            "'orchestrated' uses Falcon's top-level control plane. "
+            "'own' uses Saker's proprietary intelligence control plane. "
+            "'orchestrated' uses Saker's top-level control plane. "
             "'engine' directly invokes FalconIntelligence."
         ),
     )
@@ -77,7 +77,7 @@ def status(current_user: str = Depends(get_current_user)) -> dict[str, Any]:
 @router.post("/run")
 def run(request: RunRequest, background_tasks: BackgroundTasks, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     """
-    Run Falcon Intelligence.
+    Run Saker Intelligence.
 
     Default flow:
 
@@ -208,7 +208,7 @@ def run(request: RunRequest, background_tasks: BackgroundTasks, current_user: st
                 "mode": "engine",
                 "goal": goal,
                 "response": (
-                    "Falcon's intelligence engine encountered "
+                    "Saker's intelligence engine encountered "
                     "an internal error."
                 ),
                 "error": "intelligence_engine_error",
@@ -241,7 +241,7 @@ def run(request: RunRequest, background_tasks: BackgroundTasks, current_user: st
 
         except Exception:
             logger.exception(
-                "Falcon top-level orchestrator failed."
+                "Saker top-level orchestrator failed."
             )
 
             return {
@@ -249,7 +249,7 @@ def run(request: RunRequest, background_tasks: BackgroundTasks, current_user: st
                 "mode": "orchestrated",
                 "goal": goal,
                 "response": (
-                    "Falcon encountered an internal error "
+                    "Saker encountered an internal error "
                     "while processing your request."
                 ),
                 "error": "orchestration_error",

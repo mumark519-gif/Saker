@@ -34,7 +34,7 @@ export default function FilesView({ project }: { project: Project }) {
         <input ref={picker} type="file" multiple hidden accept=".txt,.md,.csv,.json,.html,.xml,.yaml,.yml"
                onChange={e => { void add(e.target.files); e.target.value = ""; }} />
       </header>
-      <p className="fw-lede">Falcon can read, edit and upload these files while it works in <strong>{project.name}</strong>. Text files up to 1 MB.</p>
+      <p className="fw-lede">Saker can read, edit and upload these files while it works in <strong>{project.name}</strong>. Text files up to 1 MB.</p>
       {notice && <p className="fw-banner" role="status">{notice}</p>}
       {error && <p className="fw-banner fw-banner-error">{error}</p>}
       <div className="fw-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void add(e.dataTransfer.files); }}>

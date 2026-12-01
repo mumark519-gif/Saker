@@ -17,7 +17,7 @@ class ModelDecision:
 
 class FalconModelRouter:
     """
-    Capability-aware model router for Falcon AI.
+    Capability-aware model router for Saker.
 
     Selects an available provider based on the task and supports:
     - explicit provider selection
@@ -110,7 +110,7 @@ class FalconModelRouter:
                 order = ["openai", "anthropic", "xai", "falcon", "gemini", "kimi", "openai-compatible"]
             else:
                 order = ["openai", "anthropic", "xai", "falcon", "gemini", "kimi", "openai-compatible"]
-            reason = f"Falcon {routed_domain or 'general'} {routed_complexity} routing policy"
+            reason = f"Saker {routed_domain or 'general'} {routed_complexity} routing policy"
 
         # Coding / repository work.
         elif (

@@ -194,7 +194,7 @@ def should_use_python(
     Determine whether actual computation or Python execution is likely useful.
 
     This is intentionally conservative. A word such as "model" alone
-    should not automatically cause Falcon to execute Python.
+    should not automatically cause Saker to execute Python.
     """
 
     q = _normalize_question(
@@ -237,7 +237,7 @@ def should_use_browser(
     """
     Determine whether direct webpage/browser interaction is required.
 
-    Merely mentioning a website does not necessarily mean Falcon
+    Merely mentioning a website does not necessarily mean Saker
     should use browser interaction.
     """
 

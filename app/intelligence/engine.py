@@ -12,7 +12,7 @@ from app.ai_service import ask_ai
 
 class FalconIntelligence:
     """
-    Unified Falcon cognition loop.
+    Unified Saker cognition loop.
 
     Pipeline:
 
@@ -24,7 +24,7 @@ class FalconIntelligence:
             -> verify
             -> synthesize
 
-    This class coordinates Falcon's existing intelligence,
+    This class coordinates Saker's existing intelligence,
     planning, execution, reflection, verification, and AI
     generation layers.
 
@@ -75,12 +75,12 @@ class FalconIntelligence:
         goal: str,
     ) -> Any:
         """
-        Create an execution plan using Falcon's planner.
+        Create an execution plan using Saker's planner.
         """
 
         if not goal.strip():
             raise ValueError(
-                "Falcon cannot create a plan for an empty goal."
+                "Saker cannot create a plan for an empty goal."
             )
 
         return create_plan(
@@ -102,7 +102,7 @@ class FalconIntelligence:
         use_documents: bool = False,
     ) -> dict[str, Any]:
         """
-        Execute a generated Falcon plan.
+        Execute a generated Saker plan.
 
         The actual work is delegated to the execution engine.
         """
@@ -193,7 +193,7 @@ class FalconIntelligence:
         """
 
         prompt = f"""
-Act as Falcon AI's execution-result summarizer.
+Act as Saker's execution-result summarizer.
 
 User Goal:
 {goal}
@@ -316,7 +316,7 @@ Rules:
         verification: dict[str, Any],
     ) -> str:
         """
-        Produce the final user-facing Falcon response.
+        Produce the final user-facing Saker response.
 
         The synthesis layer must remain grounded in the
         execution and verification state.
@@ -337,7 +337,7 @@ Rules:
         ).lower()
 
         prompt = f"""
-Act as Falcon AI's final synthesis layer.
+Act as Saker's final synthesis layer.
 
 User Goal:
 {goal}
@@ -376,7 +376,7 @@ CRITICAL RULES:
 7. Use the reflection to improve accuracy and clarity.
 8. Do not expose internal reasoning or hidden chain-of-thought.
 9. Answer the user's actual goal rather than merely
-   describing Falcon's internal pipeline.
+   describing Saker's internal pipeline.
 10. Keep the final answer concise but useful.
 """
 
@@ -406,17 +406,17 @@ CRITICAL RULES:
             "success",
         }:
             return (
-                "Falcon completed the requested execution."
+                "Saker completed the requested execution."
             )
 
         if execution_status == "partial":
             return (
-                "Falcon completed part of the requested task, "
+                "Saker completed part of the requested task, "
                 "but the execution was not fully successful."
             )
 
         return (
-            "Falcon could not complete the requested task."
+            "Saker could not complete the requested task."
         )
 
     # ========================================================
@@ -433,7 +433,7 @@ CRITICAL RULES:
         use_documents: bool = False,
     ) -> dict[str, Any]:
         """
-        Run Falcon's complete cognition pipeline.
+        Run Saker's complete cognition pipeline.
 
         Returns the complete structured task state.
         """
@@ -459,7 +459,7 @@ CRITICAL RULES:
                 "execution": {
                     "status": "error",
                     "error": (
-                        "Falcon received an empty goal."
+                        "Saker received an empty goal."
                     ),
                 },
                 "reflection": "",
@@ -470,7 +470,7 @@ CRITICAL RULES:
                     ),
                 },
                 "response": (
-                    "Please provide a task for Falcon to complete."
+                    "Please provide a task for Saker to complete."
                 ),
             }
 
@@ -500,7 +500,7 @@ CRITICAL RULES:
             )
 
             response = (
-                "Falcon could not create an execution plan: "
+                "Saker could not create an execution plan: "
                 f"{exc}"
             )
 

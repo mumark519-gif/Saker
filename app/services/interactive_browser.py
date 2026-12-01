@@ -1,4 +1,4 @@
-"""Isolated Playwright runtime for project-owned Falcon Work sessions."""
+"""Isolated Playwright runtime for project-owned Saker Work sessions."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def _browser_runtime():
     if sync_playwright is None:
         raise HTTPException(
             503,
-            "Interactive browser support is not installed on this Falcon worker.",
+            "Interactive browser support is not installed on this Saker worker.",
         )
     return sync_playwright()
 

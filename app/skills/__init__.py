@@ -1,4 +1,4 @@
-"""Falcon reusable Skills registry."""
+"""Saker reusable Skills registry."""
 from dataclasses import asdict, dataclass
 from typing import Any
 

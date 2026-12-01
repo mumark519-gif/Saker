@@ -12,12 +12,12 @@ def test_document_search():
     document_id = "pytest_document"
 
     text = """
-    Falcon AI is an artificial intelligence assistant.
+    Saker is an artificial intelligence assistant.
 
-    Falcon AI helps businesses analyze problems,
+    Saker helps businesses analyze problems,
     improve operations, and make better decisions.
 
-    Falcon AI can also remember important information
+    Saker can also remember important information
     about users and search uploaded documents.
     """
 
@@ -31,7 +31,7 @@ def test_document_search():
     # Search the document
     result = search_documents(
         username,
-        "What is Falcon AI?",
+        "What is Saker?",
     )
 
     # Verify that relevant knowledge was found
@@ -49,7 +49,7 @@ def test_document_isolation():
         user_a,
         "user_a_document",
         """
-        User A owns a secret company called Falcon Technologies.
+        User A owns a secret company called Saker Technologies.
         """,
     )
 
@@ -67,8 +67,8 @@ def test_document_isolation():
     # User B searches their own documents
     result_b = search_documents(user_b, "What company does the user own?")
 
-    assert "Falcon Technologies" in result_a
-    assert "Falcon Technologies" not in result_b
+    assert "Saker Technologies" in result_a
+    assert "Saker Technologies" not in result_b
 
 
 def test_document_search_can_be_restricted_to_selected_knowledge():

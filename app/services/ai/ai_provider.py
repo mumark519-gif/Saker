@@ -15,7 +15,7 @@ from app.services.ai.openai_provider import (
 
 class AIProviderError(Exception):
     """
-    Raised when Falcon cannot reach its configured AI provider.
+    Raised when Saker cannot reach its configured AI provider.
     """
 
 
@@ -23,7 +23,7 @@ def ask_ai(
     prompt: str,
 ) -> str:
     """
-    Main AI gateway used by Falcon.
+    Main AI gateway used by Saker.
 
     All planners, agents, reasoning engines, reflection,
     synthesis, and other AI components should call this
@@ -52,7 +52,7 @@ def ask_ai(
     )
 
     logger.info(
-        "Falcon AI provider selected: %s",
+        "Saker provider selected: %s",
         provider,
     )
 
@@ -71,7 +71,7 @@ def ask_ai(
             )
 
             raise AIProviderError(
-                "Falcon AI could not reach "
+                "Saker could not reach "
                 "the OpenAI provider."
             ) from exc
 

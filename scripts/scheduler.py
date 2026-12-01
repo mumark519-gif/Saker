@@ -1,4 +1,4 @@
-"""Durable Falcon schedule runner for scheduled tasks and automations."""
+"""Durable Saker schedule runner for scheduled tasks and automations."""
 
 from __future__ import annotations
 

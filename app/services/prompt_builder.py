@@ -9,14 +9,14 @@ def build_prompt(
     knowledge: Any,
 ) -> str:
     """
-    Build the final synthesis prompt for Falcon AI.
+    Build the final synthesis prompt for Saker.
 
     The planner and document-search services may return structured objects
     rather than plain strings, so this function intentionally accepts
     flexible input types and serializes them safely for the model prompt.
     """
 
-    prompt = "You are Falcon AI.\n\n"
+    prompt = "You are Saker.\n\n"
 
     # ------------------------------------------------------------------
     # Execution plan

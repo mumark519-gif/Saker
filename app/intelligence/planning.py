@@ -47,7 +47,7 @@ class ExecutionPlan:
 
 
 class Planner:
-    """Builds a task-specific, dependency-aware Falcon execution plan."""
+    """Builds a task-specific, dependency-aware Saker execution plan."""
 
     @staticmethod
     def _id() -> str:
@@ -64,7 +64,7 @@ class Planner:
     ) -> ExecutionPlan:
         normalized_goal = str(goal or "").strip()
         if not normalized_goal:
-            raise ValueError("Falcon cannot plan an empty goal.")
+            raise ValueError("Saker cannot plan an empty goal.")
         analysis = analysis or classify_task(normalized_goal)
         allowed = available_tools
         steps: list[PlanStep] = []
@@ -201,7 +201,7 @@ class Planner:
         specialist = analysis.suggested_agents[0] if analysis.suggested_agents else "general"
         if analysis.complexity is not Complexity.SIMPLE or specialist != "general":
             add(
-                f"Have the Falcon {specialist} specialist analyze the grounded evidence.",
+                f"Have the Saker {specialist} specialist analyze the grounded evidence.",
                 kind="agent",
                 agent=specialist,
                 criteria=["analysis distinguishes facts, assumptions, and uncertainty"],

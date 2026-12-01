@@ -66,7 +66,7 @@ def _execution_success(execution: Any) -> bool:
 
 
 class FalconVerificationEngine:
-    """Applies evidence gates before Falcon reports a result as complete."""
+    """Applies evidence gates before Saker reports a result as complete."""
 
     def verify(
         self,
@@ -165,8 +165,8 @@ class FalconVerificationEngine:
         if analysis.requires_external_action and not report.completion_confirmed:
             return (
                 "I have not confirmed completion of this action. "
-                "Use the relevant Falcon workspace to review and approve the action; "
-                "Falcon must inspect its result before reporting it as done."
+                "Use the relevant Saker workspace to review and approve the action; "
+                "Saker must inspect its result before reporting it as done."
             )
         if not report.passed:
             notes = " ".join(issue.message for issue in report.issues)

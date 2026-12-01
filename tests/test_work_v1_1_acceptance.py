@@ -1,4 +1,4 @@
-"""Falcon Work V1.1 acceptance: approve/resume, AgentTask, multi-worker, provider honesty."""
+"""Saker Work V1.1 acceptance: approve/resume, AgentTask, multi-worker, provider honesty."""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
