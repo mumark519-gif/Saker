@@ -1,102 +1,59 @@
 import { Link } from "react-router-dom";
+import { Apple, Globe, Monitor, Terminal } from "lucide-react";
+import { BRAND } from "../../brand";
+import { FinalCta } from "./parts";
 
-const RELEASES: {
-  os: string;
-  arch: string;
-  status: "ready" | "pending";
-  minOs: string;
-  note: string;
-  href?: string;
-  sha256?: string;
-  version?: string;
-}[] = [
-  {
-    os: "Windows",
-    arch: "x64 (NSIS / MSI)",
-    status: "ready",
-    minOs: "Windows 10 1809+",
-    note: "Unsigned local x64 build. Verify checksum before installation. Code signing/notarization remains required for commercial trust.",
-    href: "/downloads/Kernel-AI-0.1.0-x64-setup.exe",
-    sha256: "5B8BABD5770BE32F4F622D1A58E3FE27714797343F73BB598B7379C2C0BD893B",
-    version: "0.1.0",
-  },
-  {
-    os: "Windows",
-    arch: "x64 (MSI)",
-    status: "ready",
-    minOs: "Windows 10 1809+",
-    note: "Unsigned local x64 MSI build. Verify the checksum before installation.",
-    href: "/downloads/Kernel-AI-0.1.0-x64.msi",
-    sha256: "437E12A43622975C2A5BCB238A7519A97C60866D47CB38B695996B575A6A6174",
-    version: "0.1.0",
-  },
-  {
-    os: "Windows",
-    arch: "ARM64",
-    status: "pending",
-    minOs: "Windows 11 ARM",
-    note: "Not packaged yet.",
-  },
-  {
-    os: "macOS",
-    arch: "Apple Silicon",
-    status: "pending",
-    minOs: "macOS 13+",
-    note: "CI runner + notarization not configured. No fake .dmg links.",
-  },
-  {
-    os: "macOS",
-    arch: "Intel",
-    status: "pending",
-    minOs: "macOS 13+",
-    note: "CI runner not configured.",
-  },
-  {
-    os: "Linux",
-    arch: "x64 (.deb / AppImage / RPM)",
-    status: "pending",
-    minOs: "glibc 2.31+",
-    note: "Release automation pending.",
-  },
+// Desktop builds are published by the signed release workflow to GitHub Releases.
+// Set VITE_SAKER_DESKTOP_RELEASES_URL to that page once the first signed release is out.
+const env = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {});
+const RELEASES_URL = env.VITE_SAKER_DESKTOP_RELEASES_URL || "";
+
+const PLATFORMS = [
+  { os: "Windows", icon: Monitor, detail: "Windows 10 (1809) or later, x64" },
+  { os: "macOS", icon: Apple, detail: "macOS 13 or later, Apple silicon and Intel" },
+  { os: "Linux", icon: Terminal, detail: "AppImage, .deb and .rpm, x64" },
 ];
 
 export default function DownloadPage() {
   return (
-    <div className="page marketing-page">
-      <h1>Download Saker Code</h1>
-      <p className="lead muted">
-        Desktop apps provide the full Saker Code IDE with local folders, Monaco, terminal/PTY, Git, and native project workflows.
-        The web app provides Agents, projects, cloud tasks, models, and customization. We only expose installers that exist.
-      </p>
-      <div className="banner-warn">
-        Windows x64 unsigned artifacts are published with SHA-256 checksums. macOS/Linux and signed release artifacts remain pending.
-      </div>
-      <div className="plan-grid">
-        {RELEASES.map((r) => (
-          <div key={`${r.os}-${r.arch}`} className="plan-card">
-            <h3>{r.os}</h3>
-            <p className="muted">{r.arch}</p>
-            <p className="muted">Min OS: {r.minOs}</p>
-            <span className="status-pill">{r.status}</span>
-            {r.version && <p>Version {r.version}</p>}
-            {r.sha256 && <p className="muted">SHA-256: {r.sha256}</p>}
-            <p className="muted">{r.note}</p>
-            {r.status === "ready" && r.href ? (
-              <a href={r.href}><button className="primary" type="button">Download</button></a>
-            ) : (
-              <button type="button" disabled>Installer pending verification</button>
-            )}
+    <div className="mk-page">
+      <section className="mk-hero mk-hero-product">
+        <div className="mk-hero-copy">
+          <h1>{BRAND.name} for desktop.</h1>
+          <p className="mk-lead">
+            The full IDE with {BRAND.ai} built in: your local folders, a terminal, Git, and agents that prove their changes with your tests.
+          </p>
+        </div>
+      </section>
+      <section className="mk-section mk-pricing-section">
+        <div className="mk-plans mk-plans-3">
+          {PLATFORMS.map(({ os, icon: Icon, detail }) => (
+            <article key={os} className="mk-plan">
+              <span className="mk-icon-tile"><Icon size={20} /></span>
+              <h2>{os}</h2>
+              <p className="mk-plan-line">{detail}</p>
+              {RELEASES_URL ? (
+                <a className="mk-btn mk-btn-primary" href={RELEASES_URL}>Download for {os}</a>
+              ) : (
+                <span className="mk-btn mk-btn-secondary mk-btn-disabled" aria-disabled="true">Coming soon</span>
+              )}
+            </article>
+          ))}
+        </div>
+        <p className="mk-pricing-note">
+          {RELEASES_URL ? "Every release is code-signed and published with SHA-256 checksums." : "Signed desktop releases are on the way. Everything except the local IDE already works in your browser."}
+        </p>
+      </section>
+      <section className="mk-section mk-split">
+        <div className="mk-split-copy">
+          <h2>Start in your browser today.</h2>
+          <p>Chat, background agents, projects, skills and MCP servers all run in the browser with the same account and credits as the desktop app.</p>
+          <div className="mk-cta-row">
+            <Link to="/signup" className="mk-btn mk-btn-primary"><Globe size={16} />Open {BRAND.name} in the browser</Link>
           </div>
-        ))}
-      </div>
-      <h2>Also available in the browser</h2>
-      <p className="muted">Saker Code Agent and Saker Code IDE run at <Link to="/signup">the web app</Link> with the same account, credits, and cloud workers.</p>
-      <h2>Release policy</h2>
-      <ul className="muted">
-        <li>Checksums published with every artifact</li>
-        <li>Code signing / notarization claimed only after certificates are configured</li>
-        <li>Auto-update endpoints documented when wired</li>
-      </ul>
+        </div>
+      </section>
+      <FinalCta title="Ship changes you can trust." lead="Start free with monthly credits, or bring your own key." />
     </div>
   );
 }

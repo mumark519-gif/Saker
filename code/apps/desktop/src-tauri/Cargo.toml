@@ -1,12 +1,12 @@
 [package]
-name = "kernel-ai"
+name = "saker-code"
 version = "0.1.0"
-description = "Kernel AI Desktop"
-authors = ["Kernel AI"]
+description = "Saker Code desktop IDE"
+authors = ["Falcon"]
 edition = "2021"
 
 [lib]
-name = "kernel_ai_lib"
+name = "saker_code_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

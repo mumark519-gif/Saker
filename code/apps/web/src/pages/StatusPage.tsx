@@ -1,53 +1,60 @@
 import { useEffect, useState } from "react";
+import { BRAND } from "../brand";
 
 type Ready = {
   ready: boolean;
-  database: { ok: boolean; error: string | null };
-  redis: { ok: boolean; error: string | null };
+  database: { ok: boolean };
+  redis: { ok: boolean };
   ai: { any_provider_configured: boolean };
   sandbox: { docker_available?: boolean; status?: string };
-  billing_provider: string;
-  github_oauth_configured: boolean;
-  smtp_configured: boolean;
-  node_dap_configured: boolean;
 };
 
+type State = "operational" | "degraded" | "checking";
+
+// Public status: what customers rely on, in their words. Internal setup details
+// (billing, email, debugger configuration) belong in operator dashboards, not here.
 export default function StatusPage() {
   const [ready, setReady] = useState<Ready | null>(null);
-  const [error, setError] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     void fetch("/ready", { credentials: "include" })
-      .then(async (res) => ({ ok: res.ok, data: await res.json() as Ready }))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error("Readiness endpoint failed");
-        setReady(data);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Status unavailable"));
+      .then((res) => res.json() as Promise<Ready>)
+      .then((data) => { setReady(data); setCheckedAt(new Date()); })
+      .catch(() => { setFailed(true); setCheckedAt(new Date()); });
   }, []);
 
+  const state = (ok: boolean | undefined): State => (failed ? "degraded" : ready ? (ok ? "operational" : "degraded") : "checking");
+  const services: { name: string; detail: string; state: State }[] = [
+    { name: `${BRAND.name} app`, detail: "Sign-in, projects and settings", state: state(ready?.database.ok) },
+    { name: "Background agents", detail: "Agent queue and cloud workers", state: state(ready?.redis.ok) },
+    { name: "AI models", detail: "Chat, planning and agent steps", state: state(ready?.ai.any_provider_configured) },
+    { name: "Test sandboxes", detail: "Isolated test runs for agent changes", state: state(ready?.sandbox.docker_available ?? ready?.sandbox.status === "ready") },
+  ];
+  const allOk = services.every((s) => s.state === "operational");
+  const checking = services.some((s) => s.state === "checking");
+
   return (
-    <div className="page marketing-page">
-      <h1>System status</h1>
-      {error && <p className="error">{error}</p>}
-      {!ready && !error && <p className="muted">Checking services…</p>}
-      {ready && (
-        <>
-          <div className={`banner-${ready.ready ? "ok" : "warn"}`}>
-            {ready.ready ? "Core services ready" : "Core services degraded"}
-          </div>
-          <div className="plan-grid">
-            <div className="plan-card"><h3>Database</h3><span className="status-pill">{ready.database.ok ? "ready" : "degraded"}</span></div>
-            <div className="plan-card"><h3>Redis / worker queue</h3><span className="status-pill">{ready.redis.ok ? "ready" : "degraded"}</span></div>
-            <div className="plan-card"><h3>AI providers</h3><span className="status-pill">{ready.ai.any_provider_configured ? "configured" : "none"}</span></div>
-            <div className="plan-card"><h3>Sandbox</h3><span className="status-pill">{ready.sandbox.docker_available ? "ready" : "unavailable"}</span></div>
-            <div className="plan-card"><h3>Billing</h3><span className="status-pill">{ready.billing_provider === "none" ? "not configured" : ready.billing_provider}</span></div>
-            <div className="plan-card"><h3>GitHub OAuth</h3><span className="status-pill">{ready.github_oauth_configured ? "configured" : "not configured"}</span></div>
-            <div className="plan-card"><h3>Email</h3><span className="status-pill">{ready.smtp_configured ? "configured" : "not configured"}</span></div>
-            <div className="plan-card"><h3>Node debugger</h3><span className="status-pill">{ready.node_dap_configured ? "configured" : "not configured"}</span></div>
-          </div>
-        </>
-      )}
+    <div className="mk-page">
+      <section className="mk-pricing-head">
+        <h1>System status</h1>
+        <p className={`mk-status-banner ${checking ? "" : allOk ? "is-ok" : "is-warn"}`}>
+          <span className="mk-status-dot" aria-hidden />
+          {checking ? "Checking services…" : allOk ? "All systems operational" : "Some services are degraded"}
+        </p>
+      </section>
+      <section className="mk-section mk-section-narrow mk-pricing-section">
+        <div className="mk-status-list">
+          {services.map((s) => (
+            <div key={s.name} className="mk-status-row">
+              <div><strong>{s.name}</strong><span>{s.detail}</span></div>
+              <span className={`mk-status-pill is-${s.state}`}>{s.state === "operational" ? "Operational" : s.state === "degraded" ? "Degraded" : "Checking"}</span>
+            </div>
+          ))}
+        </div>
+        {checkedAt && <p className="mk-pricing-note">Last checked {checkedAt.toLocaleTimeString()}. Report a problem at <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>.</p>}
+      </section>
     </div>
   );
 }

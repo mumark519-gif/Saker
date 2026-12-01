@@ -1,4 +1,4 @@
-/** Kernel slash invokes parsed from composer text. */
+/** Saker Code slash invokes parsed from composer text. */
 
 const SLASH_RE = /(?:^|\s)\/([a-z0-9][a-z0-9\-_]{1,63})\b/gi;
 

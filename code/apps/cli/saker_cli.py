@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kernel CLI — Claude Code / Codex-style headless agent against the Kernel API."""
+"""Saker Code CLI: run Saker Code agents from your terminal."""
 
 from __future__ import annotations
 
@@ -15,11 +15,11 @@ import typer
 from rich.console import Console
 from rich.markdown import Markdown
 
-app = typer.Typer(add_completion=False, no_args_is_help=True, help="Kernel AI CLI")
+app = typer.Typer(add_completion=False, no_args_is_help=True, help="Saker Code CLI")
 console = Console()
 
-DEFAULT_API = os.environ.get("KERNEL_API_URL", "http://127.0.0.1:8000")
-STATE_FILE = Path(os.environ.get("KERNEL_CLI_COOKIE", Path.home() / ".kernel" / "cli_state.json"))
+DEFAULT_API = os.environ.get("SAKER_CODE_API_URL", "http://127.0.0.1:8000")
+STATE_FILE = Path(os.environ.get("SAKER_CLI_STATE", Path.home() / ".saker" / "cli_state.json"))
 
 
 def _load_state() -> dict[str, Any]:
@@ -93,7 +93,7 @@ def whoami(api: str = typer.Option(DEFAULT_API, "--api")) -> None:
     with _client(api) as client:
         r = client.get("/api/auth/me")
         if r.status_code >= 400:
-            console.print("[yellow]Not signed in[/yellow]. Run: kernel login")
+            console.print("[yellow]Not signed in[/yellow]. Run: saker login")
             raise typer.Exit(1)
         console.print_json(data=r.json())
 
@@ -113,7 +113,7 @@ def list_projects(api: str = typer.Option(DEFAULT_API, "--api")) -> None:
 
 @app.command()
 def agent(
-    goal: str = typer.Argument(..., help="Task goal for the shared Kernel agent engine"),
+    goal: str = typer.Argument(..., help="What you want the agent to do"),
     project_id: str = typer.Option(..., "--project", "-p", help="Project UUID"),
     model: str = typer.Option("xai:grok-4.7", "--model", "-m"),
     yolo: bool = typer.Option(False, "--yolo", help="Auto-approve dangerous commands"),

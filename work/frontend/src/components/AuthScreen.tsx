@@ -77,8 +77,8 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     if (!socialProviders[provider]) {
       setError(
         provider === "google"
-          ? "Google sign-in is not connected yet. Ask an operator to configure Google OAuth, or continue with email."
-          : "GitHub sign-in is not connected yet. Continue with email, or ask an operator to configure GitHub OAuth.",
+          ? "Google sign-in isn't available right now. Continue with email."
+          : "GitHub sign-in isn't available right now. Continue with email.",
       );
       return;
     }
@@ -115,7 +115,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
           setNotice(
             registration.delivery === "email"
               ? "Check your email for a verification link."
-              : "Account created. Email delivery is not configured here — use the development verify action below.",
+              : "Account created. Use the button below to verify your email and continue.",
           );
           return;
         }
@@ -232,9 +232,6 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
                 <GitHubMark />
                 <span>{socialBusy === "github" ? "Redirecting to GitHub…" : "Continue with GitHub"}</span>
               </button>
-              {!socialProviders.google && (
-                <p className="auth-premium-hint">Google OAuth can be enabled with operator credentials. Email sign-in always works.</p>
-              )}
             </div>
           )}
 

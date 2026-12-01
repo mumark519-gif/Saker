@@ -27,7 +27,7 @@ export default function Dashboard() {
         </div>
         <div className="card">
           <h3>Saker Code IDE</h3>
-          <p className="muted">Full IDE with Monaco, terminal, Git panel, and agent sidebar.</p>
+          <p className="muted">A full editor with a terminal, Git and Saker built in.</p>
           <Link to="/projects"><button className="primary">Open projects</button></Link>
         </div>
         <div className="card">

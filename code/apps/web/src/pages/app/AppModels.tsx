@@ -66,7 +66,7 @@ export default function AppModels() {
             <p className="muted">{m.provider}</p>
             <p className="micro muted">{m.id}</p>
             <p className="muted">Roles: {(m.roles || []).join(", ") || "—"}</p>
-            {!m.configured && <p className="banner-warn micro">Add a server-side API key for {m.provider} to enable.</p>}
+            {!m.configured && <p className="banner-warn micro">Add your own {m.provider} key in Settings to use this model.</p>}
           </div>
         ))}
       </div>

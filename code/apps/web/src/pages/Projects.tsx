@@ -39,10 +39,9 @@ export default function Projects() {
     <div className="app-page">
       <header className="app-page-head">
         <div>
-          <p className="eyebrow">Workspace</p>
           <h1>Projects</h1>
           <p className="muted">
-            Open a project for cloud agents in the web app or the full IDE in the desktop app.
+            Each project holds your code, rules and agent history. Import one from GitHub in Settings, or start a new workspace here.
           </p>
         </div>
       </header>
@@ -57,7 +56,7 @@ export default function Projects() {
       </form>
 
       {projects.length === 0 ? (
-        <EmptyState title="No projects yet" body="Create a project to queue cloud agents." />
+        <EmptyState title="No projects yet" body="Name your first project above, or connect GitHub in Settings to import a repository." />
       ) : (
         <div className="projects-list">
           {projects.map((p) => (

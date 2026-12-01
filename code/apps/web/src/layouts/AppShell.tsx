@@ -133,7 +133,7 @@ export default function AppShell() {
 
         <div className="rail-foot">
           {!collapsed && credits != null && (
-            <button type="button" className="usage-foot" title="Usage" onClick={() => nav("/app/settings/usage")}>
+            <button type="button" className="usage-foot" title={`${usedPct}% of monthly credits used`} onClick={() => nav("/app/settings/usage")}>
               <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden>
                 <circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
                 <circle
@@ -149,7 +149,7 @@ export default function AppShell() {
                   transform="rotate(-90 11 11)"
                 />
               </svg>
-              <span>{usedPct}%</span>
+              {!collapsed && <span className="usage-foot-text"><strong>{100 - usedPct}%</strong> of monthly credits left</span>}
             </button>
           )}
           <AccountMenu

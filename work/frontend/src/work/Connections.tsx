@@ -55,7 +55,7 @@ export default function Connections() {
                 {busy ? "Opening Google…" : "Connect Google"}</button>}
         </div>
         {google?.configured === false && (
-          <p className="fw-connection-note">Google isn't set up on this server yet. An administrator needs to add a Google OAuth client.</p>
+          <p className="fw-connection-note">Google connections aren't available in this workspace yet. Contact your administrator or Saker support.</p>
         )}
         <ul className="fw-abilities">
           {ABILITIES.map(item => {

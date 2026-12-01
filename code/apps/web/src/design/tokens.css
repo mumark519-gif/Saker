@@ -1,28 +1,28 @@
 :root {
   /* Saker Code: night-slate ink (Saker Work's ink, inverted) with the falcon-cere accent.
      The accent marks the one thing that needs attention; green is reserved for proof. */
-  --bg: #0a1218;
-  --bg-elev: #111c24;
-  --bg-panel: #0e1820;
-  --bg-sidebar: #0c151c;
-  --bg-composer: #15222c;
-  --bg-input: #15222c;
+  --bg: #0a1219;
+  --bg-elev: #0f1a23;
+  --bg-panel: #0c161e;
+  --bg-sidebar: #070d12;
+  --bg-composer: #121e28;
+  --bg-input: #121e28;
   --bg-hover: rgba(255, 255, 255, 0.04);
   --bg-active: rgba(255, 255, 255, 0.07);
   --bg-message: transparent;
   --bg-message-user: #1b2a35;
-  --line: #1f2e3a;
-  --line-strong: #2c3f4e;
-  --text: #ecf1f4;
-  --text-secondary: #a9b7c1;
-  --muted: #7a8c9b;
+  --line: rgba(160, 185, 205, 0.13);
+  --line-strong: rgba(160, 185, 205, 0.22);
+  --text: #eef3f6;
+  --text-secondary: #b3c2cd;
+  --muted: #7c8e9c;
   --accent: #f0b323;
   --accent-strong: #f6c544;
   --accent-muted: rgba(240, 179, 35, 0.13);
-  --accent-2: #3fb67f;
+  --accent-2: #43c28a;
   --danger: #e0734f;
   --warning: #d4a84b;
-  --success: #3fb67f;
+  --success: #43c28a;
   --ide-bg: #0a1218;
   --ide-editor: #0f1a22;
   --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4);

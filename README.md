@@ -33,10 +33,15 @@ saker/
 ├── code/                 Saker Code
 │   ├── apps/api/         FastAPI backend, agents, proof of done
 │   ├── apps/worker/      Background agent worker
-│   ├── apps/web/         React app and the shared Saker website (home, products, pricing)
+│   ├── apps/web/         React app and the Saker website (home, products, pricing, legal)
 │   ├── apps/desktop/     Tauri desktop IDE
+│   ├── apps/cli/         Saker Code in the terminal
 │   └── tests/            pytest suite
-└── .github/workflows/    CI for each product, triggered only by changes to its folder
+├── deploy/               One-command production stack for both products
+├── ARCHITECTURE.md       How the products fit together and how proof works
+├── LAUNCH.md             Company, payments, Google verification and launch steps
+├── Makefile              make install, make test, make deploy-check
+└── .github/              CI per product, desktop releases, Dependabot
 ```
 
 ## Run locally
@@ -69,24 +74,20 @@ cd apps/web && npm ci && npm run dev
 
 ## Deploy
 
-For everything beyond code that's needed to go live (company, banking, payments, Google verification, legal and hosting), see [`LAUNCH.md`](LAUNCH.md).
+Everything runs on one host with HTTPS: see [`deploy/README.md`](deploy/README.md).
 
+```bash
+cp deploy/.env.example deploy/.env   # fill in every value
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
 
-| Service | Source | Guide |
-| --- | --- | --- |
-| Saker Work API and app | `work/infra/docker` | [`work/infra/DEPLOYMENT.md`](work/infra/DEPLOYMENT.md) |
-| Saker Code API, worker, web and website | `code/Dockerfile`, `code/apps/web/Dockerfile` | [`code/README.md`](code/README.md#deploy) |
-
-Link the two apps to each other per environment:
-
-- Saker Work: `VITE_SAKER_CODE_URL`, `VITE_SAKER_SITE_URL`
-- Saker Code: `VITE_SAKER_WORK_URL`, `VITE_SAKER_WORK_API_URL`
-
-Never commit `.env` files or databases; `.env.example` in each folder lists every setting.
+For what's needed beyond code (company, banking, payments, Google verification, legal review), see [`LAUNCH.md`](LAUNCH.md). For how it all fits together, see [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Tests
 
 ```bash
+make test          # everything, or run each suite:
+
 # Saker Work
 cd work && python -m pytest tests --ignore=tests/e2e
 cd work/frontend && npm test && npm run build

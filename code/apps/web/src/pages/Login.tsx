@@ -54,15 +54,14 @@ export default function Login() {
           {" · "}
           <Link to="/pricing">View plans</Link>
         </p>
-        <p className="muted micro">OAuth (Google/GitHub) appears here when client IDs are configured. Password sessions use httpOnly cookies + CSRF.</p>
       </div>
       <aside className="auth-aside">
-        <h2>Cloud agents that outlive your laptop</h2>
-        <p>Queue a task, close the browser, reconnect later — worker leases keep execution honest.</p>
+        <h2>Agents that keep working after you leave</h2>
+        <p>Hand an agent a task, close your laptop, and come back to a change that passed your tests.</p>
         <ul>
-          <li>Shared engine for Agent + IDE</li>
-          <li>Credits & usage in settings</li>
-          <li>Skills, marketplace, MCP</li>
+          <li>Changes proven with your test suite</li>
+          <li>Models from Anthropic, OpenAI, Google and xAI</li>
+          <li>Skills, extensions and MCP servers</li>
         </ul>
       </aside>
     </div>

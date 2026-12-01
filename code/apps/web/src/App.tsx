@@ -2,13 +2,13 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
-import { CodeProduct, EnterprisePage, WorkProduct } from "./pages/marketing/ProductPages";
+import { ChangelogPage, CodeProduct, EnterprisePage, WorkProduct } from "./pages/marketing/ProductPages";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Projects from "./pages/Projects";
 import AgentWorkspace from "./pages/AgentWorkspace";
 import IdeDesktopGate from "./pages/IdeDesktopGate";
-import IdeWorkspace from "./pages/IdeWorkspace";
+import NotFoundPage from "./pages/marketing/NotFoundPage";
 import Settings from "./pages/Settings";
 import Billing from "./pages/Billing";
 import Docs from "./pages/Docs";
@@ -24,7 +24,6 @@ import ArtifactsPage from "./pages/app/ArtifactsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
 import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";
-import { StaticPage } from "./pages/marketing/StaticPage";
 import StatusPage from "./pages/StatusPage";
 import VerifyEmail from "./pages/VerifyEmail";
 import ResetPassword from "./pages/ResetPassword";
@@ -78,13 +77,13 @@ export default function App() {
           <Route path="/product" element={<Navigate to="/code" replace />} />
           <Route path="/work" element={<WorkProduct />} />
           <Route path="/code" element={<CodeProduct />} />
-          <Route path="/features" element={<StaticPage title="Features" lead="Chat, background agents, an IDE in your browser and on your desktop, your choice of model, and changes that are tested before they reach you."><p>Every agent change runs your tests in an isolated sandbox. If they fail, the agent repairs the change or tells you plainly that it isn't proven.</p></StaticPage>} />
-          <Route path="/features/ai-coding" element={<StaticPage title="AI coding" lead="Ask about your code, edit inline, and make changes across many files, with every result checked." />} />
-          <Route path="/features/autonomous-agents" element={<StaticPage title="Autonomous agents" lead="Hand an agent a task and close the tab. It keeps working in the cloud, asks before risky steps, and proves the change with your tests." />} />
-          <Route path="/features/ide" element={<StaticPage title="Saker Code IDE" lead="A full editor with Saker built in: Ask, Plan, Agent and Debug modes, side-by-side diffs and a command palette." />} />
-          <Route path="/features/models" element={<StaticPage title="Models" lead="Choose models from Anthropic, OpenAI, Google and xAI, or bring your own API key and skip credits entirely." />} />
-          <Route path="/features/marketplace" element={<StaticPage title="Marketplace, skills & MCP" lead="Add reviewed extensions, teach Saker your team's workflows with skills, and connect tools through MCP servers."><p>Find them in <Link to="/app/settings/marketplace">Settings</Link> after you sign in.</p></StaticPage>} />
-          <Route path="/features/github" element={<StaticPage title="GitHub" lead="Connect GitHub to import repositories and open pull requests with the test results attached." />} />
+          <Route path="/features" element={<Navigate to="/code" replace />} />
+          <Route path="/features/ai-coding" element={<Navigate to="/code" replace />} />
+          <Route path="/features/autonomous-agents" element={<Navigate to="/code" replace />} />
+          <Route path="/features/ide" element={<Navigate to="/code" replace />} />
+          <Route path="/features/models" element={<Navigate to="/code" replace />} />
+          <Route path="/features/marketplace" element={<Navigate to="/code" replace />} />
+          <Route path="/features/github" element={<Navigate to="/code" replace />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/download" element={<DownloadPage />} />
           <Route path="/download/windows" element={<DownloadPage />} />
@@ -97,9 +96,10 @@ export default function App() {
           <Route path="/acceptable-use" element={<AcceptableUsePage />} />
           <Route path="/subprocessors" element={<SubprocessorsPage />} />
           <Route path="/documentation" element={<Docs />} />
-          <Route path="/changelog" element={<StaticPage title="Changelog" lead="Release notes for Saker Code are published with each version." />} />
+          <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="/status" element={<StatusPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
 
         <Route path="/login" element={<><LegacyNav /><Login /></>} />
@@ -125,6 +125,8 @@ export default function App() {
           <Route path="billing" element={<Billing />} />
           <Route path="settings" element={<Settings />} />
           <Route path="settings/:section" element={<Settings />} />
+          <Route path="ide" element={<Navigate to="/app/projects" replace />} />
+          <Route path="*" element={<Navigate to="/app" replace />} />
         </Route>
         <Route path="/app/ide/:projectId" element={<Private><IdeDesktopGate /></Private>} />
 

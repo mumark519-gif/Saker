@@ -260,3 +260,41 @@ export function EnterprisePage() {
     </div>
   );
 }
+
+const CHANGES: { title: string; date: string; items: string[] }[] = [
+  {
+    title: "Saker preview",
+    date: "December 2026",
+    items: [
+      "Saker Work: Work and Cowork modes you can switch mid-task, with a proof receipt for every finished task.",
+      "Share receipts as signed links that show what was checked, never your files. Turn a link off at any time.",
+      "Only verified tasks count against your monthly allowance; tasks that fail verification are free.",
+      "Google connections for sending approved email, creating events and working with your Drive files.",
+      "Saker Code: background agents that run your tests in a sandbox and repair failing changes.",
+      "Bring your own Anthropic, OpenAI, Google or xAI key; those requests don't use credits.",
+      "Settings, two-step verification, session control, data export and account deletion in both apps.",
+    ],
+  },
+];
+
+export function ChangelogPage() {
+  return (
+    <div className="mk-page">
+      <section className="mk-hero mk-hero-product">
+        <div className="mk-hero-copy">
+          <h1>Changelog</h1>
+          <p className="mk-lead">What's new in {BRAND.workName} and {BRAND.name}.</p>
+        </div>
+      </section>
+      <section className="mk-section mk-section-narrow mk-pricing-section">
+        {CHANGES.map((c) => (
+          <article key={c.title} className="mk-change">
+            <p className="mk-change-date">{c.date}</p>
+            <h2>{c.title}</h2>
+            <ul className="mk-checks">{c.items.map((i) => <li key={i}><Check size={16} />{i}</li>)}</ul>
+          </article>
+        ))}
+      </section>
+    </div>
+  );
+}

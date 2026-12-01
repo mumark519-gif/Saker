@@ -2027,7 +2027,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kernel-ai"
+name = "saker-code"
 version = "0.1.0"
 dependencies = [
  "portable-pty",

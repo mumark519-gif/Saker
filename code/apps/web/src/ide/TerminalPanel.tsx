@@ -115,7 +115,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     buffers.current.set(id, "");
     setTabs((t) => [...t, { id, mode: "desktop-conpty" }]);
     setActiveId(id);
-    appendBuffer(id, "\r\n[kernel] Desktop ConPTY ready\r\n");
+    appendBuffer(id, "\r\n[saker] Desktop ConPTY ready\r\n");
     return id;
   }
 
@@ -141,7 +141,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
             const msg = JSON.parse(ev.data);
             if (msg.type === "error") setError(String(msg.message || "PTY error"));
             if (msg.type === "ready") {
-              appendBuffer(session.id, `\r\n[kernel] PTY ready · mode=${msg.mode}\r\n`);
+              appendBuffer(session.id, `\r\n[saker] PTY ready · mode=${msg.mode}\r\n`);
             } else if (msg.type !== "error") {
               appendBuffer(session.id, ev.data);
             }
@@ -154,7 +154,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         const text = new TextDecoder().decode(bytes);
         appendBuffer(session.id, text);
       };
-      ws.onclose = () => appendBuffer(session.id, "\r\n[kernel] session closed\r\n");
+      ws.onclose = () => appendBuffer(session.id, "\r\n[saker] session closed\r\n");
       ws.onerror = () => setError("WebSocket error — is the API proxying /api/pty?");
       sockets.current.set(session.id, ws);
       buffers.current.set(session.id, "");

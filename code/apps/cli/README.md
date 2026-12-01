@@ -1,22 +1,14 @@
-# Kernel CLI
+# Saker Code CLI
 
-Headless Kernel Agent (Claude Code / Codex lane) against the same API + shared engine.
+Run Saker Code agents from your terminal, using the same account, projects and agent engine as the web app.
 
-## Install
-
-```powershell
-pip install -r apps/api/requirements.txt
-$env:PYTHONPATH="apps/cli;apps/api"
+```bash
+pip install typer httpx rich
+python -m saker_cli login --api https://code.saker.ai
+python -m saker_cli whoami
+python -m saker_cli projects
+python -m saker_cli agent "Add a health check endpoint" -p <PROJECT_ID>
+python -m saker_cli ask "Explain how sessions expire"
 ```
 
-## Usage
-
-```powershell
-python -m kernel_cli login --api http://127.0.0.1:8000
-python -m kernel_cli whoami
-python -m kernel_cli projects
-python -m kernel_cli agent "Add health check" -p <PROJECT_UUID> --model xai:grok-4.7
-python -m kernel_cli ask "Explain the agent lease model"
-```
-
-Requires API + worker running for cloud tasks. Session state is stored in `~/.kernel/cli_state.json`.
+Set `SAKER_CODE_API_URL` to change the default API. Your session is stored in `~/.saker/cli_state.json`.
