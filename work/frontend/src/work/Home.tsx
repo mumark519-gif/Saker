@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BRAND } from "./brand";
+import UsageMeter, { useUsage } from "./UsageMeter";
 import { statusLabel, tone, when, workApi, type Decision, type Job, type Project, type WorkMode } from "./api";
 import { go } from "./WorkApp";
 
@@ -38,13 +39,14 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
       go(`/run/${job.id}`);
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
-      setError(/paid plan/i.test(message)
+      setError(/verified tasks|support/i.test(message) ? message : /paid plan/i.test(message)
         ? "Running tasks needs a paid plan. Open Plan to upgrade, then start this task again."
         : message || "Saker could not create this task.");
       setBusy(false);
     }
   }
 
+  const usage = useUsage(jobs?.length);
   const running = (jobs ?? []).filter(j => ["running", "queued", "pending", "paused"].includes(j.status)).slice(0, 4);
   const proven = (jobs ?? []).filter(j => j.status === "completed").slice(0, 4);
 
@@ -75,6 +77,7 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
           </div>
         </form>
         {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+        {plan !== "free" && <UsageMeter usage={usage} />}
         <div className="fw-starters" aria-label="Example tasks">
           {STARTERS.map(item => (
             <button key={item} type="button" onClick={() => { setGoal(item); input.current?.focus(); }}>{item}</button>

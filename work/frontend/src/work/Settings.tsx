@@ -4,6 +4,7 @@ import { BRAND } from "./brand";
 import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
 import PlanView from "./PlanView";
+import UsageMeter, { useUsage } from "./UsageMeter";
 
 export const SECTIONS = [
   { id: "general", label: "General", icon: User },
@@ -46,7 +47,7 @@ export default function Settings(props: Props) {
         {current.id === "notifications" && <Notifications />}
         {current.id === "security" && <Security account={props.account} onAccount={props.onAccount} onSignOut={props.onSignOut} />}
         {current.id === "connections" && <ConnectionsLink />}
-        {current.id === "billing" && <PlanView embedded />}
+        {current.id === "billing" && <Billing />}
         {current.id === "privacy" && <Privacy account={props.account} onSignOut={props.onSignOut} />}
       </div>
     </div>
@@ -357,6 +358,20 @@ function Privacy({ account, onSignOut }: { account: Account | null; onSignOut: (
           </form>
         )}
       </Group>
+    </>
+  );
+}
+
+function Billing() {
+  const usage = useUsage();
+  return (
+    <>
+      {usage && (
+        <Group title="This month">
+          <div className="fw-row fw-row-stack"><UsageMeter usage={usage} /></div>
+        </Group>
+      )}
+      <PlanView embedded />
     </>
   );
 }

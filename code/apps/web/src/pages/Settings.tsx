@@ -18,7 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import type React from "react";
-import { api } from "../lib/api";
+import { api, type ProviderKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 
@@ -251,6 +251,8 @@ export default function Settings() {
           </>
         )}
 
+        {active === "models" && <OwnKeys onError={setError} onMessage={setMessage} />}
+
         {active === "models" && (
           <Group title="Available models" note="Models are connected on the server. A model shows as unavailable until its provider key is set; Saker never pretends one is live.">
             {models.length === 0 && <Row label="No models listed" hint="Ask your administrator to connect a model provider." />}
@@ -453,5 +455,46 @@ export default function Settings() {
         )}
       </section>
     </div>
+  );
+}
+
+// Bring your own provider key: requests on it use the user's account with that
+// provider and don't use Saker credits. The key never comes back to the browser.
+function OwnKeys({ onError, onMessage }: { onError: (m: string) => void; onMessage: (m: string) => void }) {
+  const [keys, setKeys] = useState<ProviderKey[] | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  useEffect(() => { api.providerKeys().then((r) => setKeys(r.keys)).catch(() => setKeys([])); }, []);
+  const save = async (provider: string) => {
+    try {
+      setKeys((await api.saveProviderKey(provider, value)).keys);
+      setEditing(null); setValue(""); onMessage("Key saved. Requests to this provider now use your key and don't use credits.");
+    } catch (e) { onError(e instanceof Error ? e.message : "Could not save the key."); }
+  };
+  const remove = async (provider: string) => {
+    try { setKeys((await api.deleteProviderKey(provider)).keys); onMessage("Key removed."); }
+    catch (e) { onError(e instanceof Error ? e.message : "Could not remove the key."); }
+  };
+  if (!keys) return null;
+  return (
+    <Group title="Your API keys" note="Add your own provider key to use your account with that provider. Those requests don't use Saker credits. Keys are encrypted and only the last four characters are shown.">
+      {keys.map((k) => (
+        <div key={k.provider}>
+          <Row label={k.name} hint={k.connected ? `Your key ending in ${k.last4}` : "Using Saker's key"}>
+            {k.connected
+              ? <button type="button" className="set-btn" onClick={() => void remove(k.provider)}>Remove</button>
+              : editing !== k.provider && <button type="button" className="set-btn" onClick={() => { setEditing(k.provider); setValue(""); }}>Add key</button>}
+          </Row>
+          {editing === k.provider && (
+            <form className="set-form set-form-inline" onSubmit={(e) => { e.preventDefault(); void save(k.provider); }}>
+              <input className="set-input" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)}
+                     placeholder={`Paste your ${k.name} API key`} aria-label={`${k.name} API key`} required />
+              <button type="button" className="set-btn" onClick={() => setEditing(null)}>Cancel</button>
+              <button type="submit" className="set-btn set-btn-primary">Save key</button>
+            </form>
+          )}
+        </div>
+      ))}
+    </Group>
   );
 }

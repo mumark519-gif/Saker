@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronsUpDown, CreditCard, ExternalLink, LifeBuoy, LogOut, Monitor, Moon, Plug, Settings, Sun } from "lucide-react";
 import { logout } from "../lib/api";
 import { BRAND } from "./brand";
+import UsageMeter, { useUsage } from "./UsageMeter";
 import type { Account } from "./api";
 
 export type ThemePref = "light" | "dark" | "system";
@@ -10,6 +11,7 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
   account: Account | null; fallbackName: string; theme: ThemePref; onTheme: (t: ThemePref) => void; onSignOut: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const usage = useUsage(open);
   const root = useRef<HTMLDivElement>(null);
   const name = account?.username ?? fallbackName;
 
@@ -42,6 +44,9 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
             </span>
             {account && <em className="fw-plan-chip">{account.plan === "free" ? "Free" : account.plan[0].toUpperCase() + account.plan.slice(1)}</em>}
           </div>
+          {usage && account?.plan !== "free" && (
+            <button role="menuitem" className="fw-menu-usage" onClick={() => go("#/settings/billing")}><UsageMeter usage={usage} compact /></button>
+          )}
           <button role="menuitem" onClick={() => go("#/settings/general")}><Settings size={15} />Settings</button>
           <button role="menuitem" onClick={() => go("#/settings/billing")}><CreditCard size={15} />Plan and billing</button>
           <button role="menuitem" onClick={() => go("#/connections")}><Plug size={15} />Connections</button>

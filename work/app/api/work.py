@@ -17,7 +17,15 @@ from app.database import get_db
 from app.enterprise.billing.service import require_feature_http
 from app.intelligence.computer_use import Action, computer_use_policy
 from app.models import Project, WorkAction, WorkApproval, WorkJob, WorkJobEvent, WorkMission, WorkSession, WorkStep
-from app.services import code_workspace, interactive_browser, proof_share, work_missions, work_overview, work_runner
+from app.services import (
+    code_workspace,
+    interactive_browser,
+    proof_share,
+    work_missions,
+    work_overview,
+    work_runner,
+    work_usage,
+)
 from app.services.security_service import as_utc, decrypt_secret, encrypt_secret
 from app.services.work_browser import fetch, page_dict, submit, validate_form_fields
 from app.services.work_core import (
@@ -36,6 +44,7 @@ from app.services.work_core import (
 )
 from app.services.work_modes import add_guidance, set_mode
 from app.services.work_proof import completion_proof_available
+from app.services.work_v1_budget import validated_budget
 
 router = APIRouter(prefix="/work", tags=["work"])
 
@@ -327,12 +336,22 @@ def create_work_job(
     db: Session = Depends(get_db),
 ):
     try:
+        work_usage.require_task_available(db, current_user)
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    try:
         return serialize_job(db, create_job(db, current_user, body.project_id, body.goal,
                                            budget=body.budget, mode=body.mode))
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/usage")
+def work_usage_summary(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """This month's verified-task allowance. Unverified tasks are listed but not charged."""
+    return {**work_usage.summary(db, current_user), "task_cap": validated_budget()}
 
 
 @router.get("/jobs")

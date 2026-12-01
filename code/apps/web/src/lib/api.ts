@@ -78,6 +78,8 @@ export type AgentTask = {
   updated_at: string;
 };
 
+export type ProviderKey = { provider: string; name: string; connected: boolean; last4: string | null; added_at: string | null };
+
 export const api = {
   register: (body: { email: string; password: string; name: string }) =>
     request<User>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
@@ -539,6 +541,11 @@ export const api = {
   billingHistory: () => request<{ events: Record<string, unknown>[] }>("/api/billing/history"),
   billingSubscription: () => request<Record<string, unknown>>("/api/billing/subscription"),
   getPreferences: () => request<{ data: Record<string, unknown> }>("/api/preferences"),
+  providerKeys: () => request<{ keys: ProviderKey[] }>("/api/provider-keys"),
+  saveProviderKey: (provider: string, key: string) =>
+    request<{ keys: ProviderKey[] }>(`/api/provider-keys/${encodeURIComponent(provider)}`, { method: "PUT", body: JSON.stringify({ key }) }),
+  deleteProviderKey: (provider: string) =>
+    request<{ keys: ProviderKey[] }>(`/api/provider-keys/${encodeURIComponent(provider)}`, { method: "DELETE" }),
   putPreferences: (data: Record<string, unknown>) =>
     request<{ data: Record<string, unknown> }>("/api/preferences", {
       method: "PUT",

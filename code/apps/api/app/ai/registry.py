@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 from dataclasses import dataclass
 
 from app.config import get_settings
@@ -35,7 +37,23 @@ MODELS: tuple[ModelSpec, ...] = (
 )
 
 
-def provider_configured(provider: str) -> bool:
+# Keys a user brought themselves, bound for the current request or agent run.
+# A user's own key is preferred over Saker's key for that provider.
+_user_keys: ContextVar[dict[str, str]] = ContextVar("saker_user_provider_keys", default={})
+
+
+def bind_user_keys(keys: dict[str, str]) -> None:
+    _user_keys.set({k: v for k, v in keys.items() if v})
+
+
+def using_user_key(provider: str) -> bool:
+    return bool(_user_keys.get().get(provider))
+
+
+def provider_key(provider: str) -> str:
+    own = _user_keys.get().get(provider)
+    if own:
+        return own
     s = get_settings()
     mapping = {
         "openai": s.openai_api_key,
@@ -43,7 +61,11 @@ def provider_configured(provider: str) -> bool:
         "google": s.google_api_key,
         "xai": s.xai_api_key,
     }
-    return bool(mapping.get(provider, "").strip())
+    return (mapping.get(provider) or "").strip()
+
+
+def provider_configured(provider: str) -> bool:
+    return bool(provider_key(provider))
 
 
 def list_models() -> list[dict]:

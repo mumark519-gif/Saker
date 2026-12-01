@@ -502,3 +502,16 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .fw-palette-hint { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--step--1); color: var(--ink-3); }
 .fw-palette-enter { color: var(--ink-3); }
 .fw-palette-empty { padding: 18px 12px; color: var(--ink-3); }
+
+/* ---------- Verified-task usage meter ---------- */
+.fw-usage { display: grid; gap: 7px; margin-top: 14px; }
+.fw-usage-row { display: flex; justify-content: space-between; gap: 12px; font-size: var(--step--1); color: var(--ink-2); }
+.fw-usage-row strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.fw-usage-reset { color: var(--ink-3); }
+.fw-usage-bar { height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.fw-usage-bar i { display: block; height: 100%; border-radius: inherit; background: var(--proof); transition: width .4s ease; }
+.fw-usage[data-low] .fw-usage-bar i { background: var(--cere); }
+.fw-usage-note { margin: 0; font-size: var(--step--1); color: var(--ink-3); }
+.fw-usage-compact { margin: 0; width: 100%; gap: 5px; }
+.fw-usage-compact .fw-usage-row { font-size: 0.75rem; }
+.fw-menu-pop .fw-menu-usage { display: block; padding: 8px 10px 10px; }

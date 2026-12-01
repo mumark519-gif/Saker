@@ -26,6 +26,7 @@ from app.routers import (
     lsp,
     marketplace,
     preferences,
+    provider_keys,
     projects,
     pty,
     uploads,
@@ -130,6 +131,7 @@ app.include_router(github.router)
 app.include_router(marketplace.router)
 app.include_router(automations.router)
 app.include_router(preferences.router)
+app.include_router(provider_keys.router)
 app.include_router(organizations.router)
 app.include_router(scim.router)
 if hasattr(models, "McpServer"):

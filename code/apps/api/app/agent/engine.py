@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
+from app.services.provider_keys import bind_for_user
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent, User
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
@@ -170,6 +171,7 @@ async def run_agent_task(
 
     user = db.get(User, task.user_id)
     exec_limit = limits_for(user)["max_execution_seconds"] if user else 600
+    bind_for_user(db, task.user_id)
 
     task.status = AgentTaskStatus.planning
     if not task.started_at:
