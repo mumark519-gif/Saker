@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { BRAND } from "../brand";
 import {
   Boxes,
   Cable,
@@ -14,27 +15,51 @@ import {
   User,
   Wand2,
   Bell,
+  Users,
 } from "lucide-react";
+import type React from "react";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 
 const SECTIONS = [
-  { id: "general", label: "General", icon: Monitor },
-  { id: "account", label: "Account", icon: User },
-  { id: "models", label: "Models", icon: Sparkles },
-  { id: "plans", label: "Plans & billing", icon: CreditCard },
-  { id: "usage", label: "Usage", icon: Gauge },
-  { id: "skills", label: "Skills", icon: Wand2 },
-  { id: "marketplace", label: "Marketplace", icon: Package },
-  { id: "mcp", label: "MCP & connectors", icon: Cable },
-  { id: "github", label: "GitHub", icon: Github },
-  { id: "security", label: "Security & privacy", icon: Shield },
-  { id: "sessions", label: "Sessions", icon: KeyRound },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "desktop", label: "Desktop", icon: Boxes },
-  { id: "teams", label: "Teams & organizations", icon: Boxes },
+  { id: "general", label: "General", icon: Monitor, group: "You" },
+  { id: "account", label: "Account", icon: User, group: "You" },
+  { id: "notifications", label: "Notifications", icon: Bell, group: "You" },
+  { id: "security", label: "Privacy", icon: Shield, group: "You" },
+  { id: "sessions", label: "Sessions", icon: KeyRound, group: "You" },
+  { id: "models", label: "Models", icon: Sparkles, group: "Saker Code" },
+  { id: "skills", label: "Skills", icon: Wand2, group: "Saker Code" },
+  { id: "marketplace", label: "Extensions", icon: Package, group: "Saker Code" },
+  { id: "mcp", label: "MCP servers", icon: Cable, group: "Saker Code" },
+  { id: "github", label: "GitHub", icon: Github, group: "Saker Code" },
+  { id: "desktop", label: "Desktop app", icon: Boxes, group: "Saker Code" },
+  { id: "plans", label: "Plans and billing", icon: CreditCard, group: "Billing" },
+  { id: "usage", label: "Usage", icon: Gauge, group: "Billing" },
+  { id: "teams", label: "Teams", icon: Users, group: "Billing" },
 ] as const;
+const GROUPS = ["You", "Saker Code", "Billing"] as const;
+
+function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="set-row">
+      <div className="set-row-text"><span className="set-row-label">{label}</span>{hint ? <span className="set-row-hint">{hint}</span> : null}</div>
+      {children ? <div className="set-row-control">{children}</div> : null}
+    </div>
+  );
+}
+function Group({ title, children, note }: { title?: string; children: React.ReactNode; note?: React.ReactNode }) {
+  return (
+    <section className="set-group">
+      {title && <h3>{title}</h3>}
+      <div className="set-group-rows">{children}</div>
+      {note ? <p className="set-note">{note}</p> : null}
+    </section>
+  );
+}
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={() => onChange(!checked)}><span /></button>;
+}
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -42,7 +67,7 @@ export default function Settings() {
   const { section } = useParams();
   const nav = useNavigate();
   const { user, logout } = useAuth();
-  const { theme, toggle } = useTheme();
+  const { pref, setPref } = useTheme();
   const active = (SECTIONS.find((s) => s.id === section)?.id || "general") as SectionId;
 
   const [models, setModels] = useState<{ id: string; name: string; provider: string; configured: boolean; roles: string[] }[]>([]);
@@ -165,340 +190,266 @@ export default function Settings() {
     }
   }
 
+  const savePref = (key: string, value: boolean, set: (v: boolean) => void) => {
+    set(value);
+    void api.putPreferences({ [key]: value }).then(() => setMessage("Saved")).catch((err) => { set(!value); setError(err.message); });
+  };
+  const ghConnected = Boolean(gh && (gh.connected || gh.login));
+
   return (
-    <div className="settings-shell">
-      <aside className="settings-rail">
-        <h2>Settings</h2>
-        <nav>
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className={active === s.id ? "rail-link active" : "rail-link"}
-              onClick={() => nav(`/app/settings/${s.id}`)}
-            >
-              <s.icon size={16} />
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </nav>
-        <Link className="muted" to="/app">← Back to app</Link>
-      </aside>
-      <section className="settings-main">
-        <header className="app-page-head">
-          <div>
-            <h1>{title}</h1>
-            <p className="muted">Enterprise-style settings surface covering models, plans, usage, skills, marketplace, and security.</p>
+    <div className="set-shell">
+      <nav className="set-nav" aria-label="Settings">
+        <h1>Settings</h1>
+        {GROUPS.map((g) => (
+          <div key={g} className="set-nav-group">
+            <span className="set-nav-label">{g}</span>
+            {SECTIONS.filter((s) => s.group === g).map((s) => (
+              <button key={s.id} type="button" aria-current={active === s.id ? "page" : undefined} onClick={() => { setMessage(""); setError(""); nav(`/app/settings/${s.id}`); }}>
+                <s.icon size={15} />
+                <span>{s.label}</span>
+              </button>
+            ))}
           </div>
-        </header>
-        {error && <p className="error">{error}</p>}
-        {message && <p className="banner-ok">{message}</p>}
+        ))}
+      </nav>
+      <section className="set-main">
+        <h2 className="set-title">{title}</h2>
+        {error && <p className="set-banner set-banner-error" role="alert">{error}</p>}
+        {message && <p className="set-banner" role="status">{message}</p>}
 
         {active === "general" && (
-          <div className="panel settings-panel">
-            <h3>Appearance</h3>
-            <p className="muted">Theme applies across marketing, `/app`, Agent, and IDE.</p>
-            <button type="button" onClick={toggle}>Switch to {theme === "dark" ? "light" : "dark"}</button>
-            <h3>Product surfaces</h3>
-            <ul>
-              <li><Link to="/app/chat">Agents Window (web)</Link></li>
-              <li><Link to="/app/agents">Background agents</Link></li>
-              <li><Link to="/app/projects">Projects</Link></li>
-              <li><Link to="/download">Saker Code IDE (desktop)</Link></li>
-            </ul>
-          </div>
+          <>
+            <Group title="Theme">
+              <div className="set-theme-cards" role="radiogroup" aria-label="Theme">
+                {([["light", "Light"], ["dark", "Dark"], ["system", "System"]] as const).map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={pref === id} data-preview={id} className="set-theme-card" onClick={() => setPref(id)}>
+                    <span className="set-theme-preview" aria-hidden><i /><i /><i /></span>
+                    <strong>{label}</strong>
+                  </button>
+                ))}
+              </div>
+            </Group>
+            <Group title="Where you work">
+              <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
+              <Row label="Background agents" hint="Agents that work on a branch and prove the change before you merge."><Link className="set-btn" to="/app/agents">Open</Link></Row>
+              <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row>
+              <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><a className="set-btn" href={BRAND.workUrl}>Open</a></Row>
+            </Group>
+          </>
         )}
 
         {active === "account" && (
-          <div className="panel settings-panel">
-            <h3>Profile</h3>
-            <p><strong>{user?.name || "—"}</strong></p>
-            <p>{user?.email}</p>
-            <p className="muted">Plan: {user?.plan} · Email verified: {String(user?.email_verified)}</p>
-            <button type="button" onClick={() => void logout()}>Log out</button>
-          </div>
+          <>
+            <Group title="Profile">
+              <Row label="Name"><span className="set-value">{user?.name || "Not set"}</span></Row>
+              <Row label="Email" hint={user?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link."}><span className="set-value">{user?.email}</span></Row>
+              <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{(user?.plan || "free").replace(/^./, (c) => c.toUpperCase())}</button></Row>
+            </Group>
+            <Group title="Session">
+              <Row label="Log out" hint="Signs you out of Saker Code on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
+            </Group>
+          </>
         )}
 
         {active === "models" && (
-          <div className="panel settings-panel">
-            <h3>Model gateway</h3>
-            <p className="muted">Providers are configured with server-side API keys. Unconfigured models stay unavailable — never pretended live.</p>
-            <div className="plan-grid">
-              {models.map((m) => (
-                <div key={m.id} className="plan-card">
-                  <h3>{m.name}</h3>
-                  <p className="muted">{m.provider} · {m.id}</p>
-                  <span className="status-pill">{m.configured ? "configured" : "unavailable"}</span>
-                  <p className="muted">Roles: {(m.roles || []).join(", ") || "—"}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          <Group title="Available models" note="Models are connected on the server. A model shows as unavailable until its provider key is set; Saker never pretends one is live.">
+            {models.length === 0 && <Row label="No models listed" hint="Ask your administrator to connect a model provider." />}
+            {models.map((m) => (
+              <Row key={m.id} label={m.name} hint={`${m.provider.replace(/^./, (c) => c.toUpperCase())} · ${(m.roles || []).join(", ") || "general"}`}>
+                <span className={`set-tag ${m.configured ? "set-tag-ok" : ""}`}>{m.configured ? "Available" : "Unavailable"}</span>
+              </Row>
+            ))}
+          </Group>
         )}
 
         {active === "plans" && (
-          <div className="panel settings-panel">
-            <h3>Plans & billing</h3>
-            <p className="muted">Individual: Free / Pro / Max. Business: Team / Enterprise. Checkout fails closed without a merchant provider.</p>
-            <div className="plan-grid">
-              {plans.map((p) => (
-                <div key={String(p.code)} className="plan-card">
-                  <h3>{String(p.name)}</h3>
-                  <p className="muted">{String(p.tagline)}</p>
-                  <button type="button" onClick={() => void checkout(String(p.code))}>Checkout {String(p.name)}</button>
-                </div>
-              ))}
-            </div>
-            <Link to="/pricing">Open public pricing & feature matrix →</Link>
-          </div>
-        )}
-
-        {active === "usage" && (
-          <div className="panel settings-panel">
-            <h3>Credits wallet</h3>
-            <div className="dash-grid">
-              <div className="panel">
-                <h4>Balance</h4>
-                <p style={{ fontSize: "1.4rem", margin: 0 }}>{String(credits?.balance ?? "—")}</p>
-                <p className="muted">Monthly grant {String(credits?.monthly_grant ?? "—")} · plan {String(credits?.plan ?? user?.plan ?? "—")}</p>
-              </div>
-              <div className="panel">
-                <h4>Tokens</h4>
-                <p className="muted">In: {String(usage?.tokens_in ?? 0)}</p>
-                <p className="muted">Out: {String(usage?.tokens_out ?? 0)}</p>
-              </div>
-            </div>
-            <h3>Billing history</h3>
-            {billingHistory.length === 0 && <p className="muted">No billing events yet.</p>}
-            <ul>
-              {billingHistory.slice(0, 12).map((e) => (
-                <li key={String(e.id)}>
-                  {String(e.kind)} · {String(e.provider)} · {String(e.amount_cents || 0)}¢ · {String(e.created_at || "")}
-                </li>
-              ))}
-            </ul>
-            <Link to="/app/usage">Full ledger →</Link>
-          </div>
-        )}
-
-        {active === "skills" && (
-          <div className="panel settings-panel">
-            <h3>Skills</h3>
-            <p className="muted">Bundled skills plus project skills in <code>.kernel/skills/*/SKILL.md</code> (Claude Code–style skill packs, Kernel-native).</p>
-            <label>
-              Project
-              <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-            <ul>
-              {skills.map((s) => (
-                <li key={String(s.id)}>
-                  <strong>{String(s.invoke || s.name)}</strong> — {String(s.description)} <span className="muted">({String(s.source)})</span>
-                </li>
-              ))}
-            </ul>
-            <form className="form-stack" onSubmit={saveSkill}>
-              <h4>Create project skill</h4>
-              <input placeholder="skill-name" value={skillName} onChange={(e) => setSkillName(e.target.value)} required />
-              <textarea rows={8} value={skillBody} onChange={(e) => setSkillBody(e.target.value)} required />
-              <button className="primary" type="submit">Save SKILL.md</button>
-            </form>
-          </div>
-        )}
-
-        {active === "marketplace" && (
-          <div className="panel settings-panel">
-            <h3>Marketplace</h3>
-            <p className="muted">First-party Saker Code catalog. Third-party Open VSX–style extension fleets require supply-chain review before we claim parity.</p>
-            <div className="plan-grid">
-              {catalog.map((item) => {
-                const id = String(item.id);
-                const on = installed.includes(id);
+          <>
+            <div className="set-plans">
+              {plans.map((p) => {
+                const current = String(p.code) === (user?.plan || "free");
                 return (
-                  <div key={id} className="plan-card">
-                    <h3>{String(item.name)}</h3>
-                    <p className="muted">{String(item.kind)} · {String(item.publisher)} · v{String(item.version)}</p>
-                    <p>{String(item.description)}</p>
-                    <span className="status-pill">{item.verified ? "verified" : "unverified"}</span>
-                    {on ? (
-                      <button type="button" onClick={() => void uninstallPlugin(id)}>Uninstall</button>
-                    ) : (
-                      <button className="primary" type="button" disabled={!item.installable} onClick={() => void installPlugin(id)}>
-                        {item.installable ? "Install" : "Blocked"}
-                      </button>
-                    )}
-                    {item.note ? <p className="muted">{String(item.note)}</p> : null}
+                  <div key={String(p.code)} className={`set-plan ${current ? "is-current" : ""}`}>
+                    <strong>{String(p.name)}</strong>
+                    <p>{String(p.tagline)}</p>
+                    {current ? <span className="set-tag set-tag-ok">Current plan</span>
+                      : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
                   </div>
                 );
               })}
             </div>
-          </div>
+            <p className="set-note">One account covers {BRAND.name} and {BRAND.workName}. <Link to="/pricing">Compare plans in detail</Link></p>
+          </>
+        )}
+
+        {active === "usage" && (
+          <>
+            <div className="set-stats">
+              <div><span>Credits left</span><strong>{String(credits?.balance ?? "—")}</strong><em>of {String(credits?.monthly_grant ?? "—")} this month</em></div>
+              <div><span>Tokens in</span><strong>{Number(usage?.tokens_in ?? 0).toLocaleString()}</strong><em>this month</em></div>
+              <div><span>Tokens out</span><strong>{Number(usage?.tokens_out ?? 0).toLocaleString()}</strong><em>this month</em></div>
+            </div>
+            <Group title="Billing history" note={<Link to="/app/usage">See the full usage ledger</Link>}>
+              {billingHistory.length === 0 && <Row label="No billing events yet" />}
+              {billingHistory.slice(0, 12).map((e) => (
+                <Row key={String(e.id)} label={String(e.kind).replace(/_/g, " ")} hint={`${String(e.provider)} · ${new Date(String(e.created_at || "")).toLocaleDateString()}`}>
+                  <span className="set-value">${(Number(e.amount_cents || 0) / 100).toFixed(2)}</span>
+                </Row>
+              ))}
+            </Group>
+          </>
+        )}
+
+        {active === "skills" && (
+          <>
+            <Group title="Project">
+              <Row label="Skills for" hint={<>Project skills live in <code>.kernel/skills/&lt;name&gt;/SKILL.md</code>.</>}>
+                <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Row>
+            </Group>
+            <Group title="Installed skills">
+              {skills.length === 0 && <Row label="No skills yet" />}
+              {skills.map((sk) => (
+                <Row key={String(sk.id)} label={<code>{String(sk.invoke || sk.name)}</code>} hint={String(sk.description)}>
+                  <span className="set-tag">{String(sk.source)}</span>
+                </Row>
+              ))}
+            </Group>
+            <Group title="New skill">
+              <form className="set-form" onSubmit={saveSkill}>
+                <label>Name<input className="set-input" placeholder="release-checklist" value={skillName} onChange={(e) => setSkillName(e.target.value)} required /></label>
+                <label>Instructions<textarea className="set-input set-mono" rows={8} value={skillBody} onChange={(e) => setSkillBody(e.target.value)} required /></label>
+                <div className="set-actions"><button className="set-btn set-btn-primary" type="submit" disabled={!projectId}>Save skill</button></div>
+              </form>
+            </Group>
+          </>
+        )}
+
+        {active === "marketplace" && (
+          <Group title="Extensions" note="Only reviewed first-party extensions can be installed today.">
+            {catalog.map((item) => {
+              const id = String(item.id);
+              const on = installed.includes(id);
+              return (
+                <Row key={id} label={<>{String(item.name)} {item.verified ? <span className="set-tag set-tag-ok">Verified</span> : null}</>}
+                     hint={`${String(item.description)} · ${String(item.publisher)} · v${String(item.version)}`}>
+                  {on ? <button type="button" className="set-btn" onClick={() => void uninstallPlugin(id)}>Remove</button>
+                    : <button type="button" className="set-btn set-btn-primary" disabled={!item.installable} onClick={() => void installPlugin(id)}>{item.installable ? "Install" : "Not available"}</button>}
+                </Row>
+              );
+            })}
+          </Group>
         )}
 
         {active === "mcp" && (
-          <div className="panel settings-panel">
-            <h3>MCP & connectors</h3>
-            <p className="muted">
-              Live MCP servers from your account. Catalog MCP plugins still require install from Marketplace / Customize.
-              Secrets stay server-side.
-            </p>
-            <h4>Connected servers</h4>
-            {mcpServers.length === 0 && <p className="muted">No MCP servers configured yet. Add them in Customize.</p>}
-            <ul>
-              {mcpServers.map((s) => (
-                <li key={String(s.id)}>
-                  {String(s.name)} · {String(s.transport)} · {String(s.status)} · tools {(s.tools as unknown[] | undefined)?.length || 0}
-                </li>
+          <>
+            <Group title="Your MCP servers" note={<>Secrets stay on the server. <Link to="/app/customize">Add or edit servers in Customize</Link></>}>
+              {mcpServers.length === 0 && <Row label="No servers yet" hint="Connect tools like databases, issue trackers or docs so agents can use them." />}
+              {mcpServers.map((sv) => (
+                <Row key={String(sv.id)} label={String(sv.name)} hint={`${String(sv.transport)} · ${(sv.tools as unknown[] | undefined)?.length || 0} tools`}>
+                  <span className={`set-tag ${sv.status === "connected" ? "set-tag-ok" : ""}`}>{String(sv.status)}</span>
+                </Row>
               ))}
-            </ul>
-            <h4>Catalog MCP</h4>
-            <ul>
-              {catalog.filter((c) => c.kind === "mcp").map((c) => (
-                <li key={String(c.id)}>{String(c.name)} — {String(c.description)}</li>
-              ))}
-            </ul>
-            <Link to="/app/customize">Open Customize hub →</Link>
-          </div>
+            </Group>
+            {catalog.some((c) => c.kind === "mcp") && (
+              <Group title="From the catalog">
+                {catalog.filter((c) => c.kind === "mcp").map((c) => <Row key={String(c.id)} label={String(c.name)} hint={String(c.description)} />)}
+              </Group>
+            )}
+          </>
         )}
 
         {active === "github" && (
-          <div className="panel settings-panel">
-            <h3>GitHub</h3>
-            <p className="muted">Tokens never return to the browser. Live import requires OAuth app credentials.</p>
-            <pre>{JSON.stringify(gh, null, 2)}</pre>
-            <div className="cta-row">
-              <button className="primary" type="button" onClick={() => void api.githubConnect().then((r) => { window.location.href = r.authorize_url; }).catch((e) => setError(e.message))}>Connect GitHub</button>
-              <button type="button" onClick={() => void api.githubRepos().then((r) => setRepos(r.repos)).catch((e) => setError(e.message))}>List repos</button>
-            </div>
-            <ul>
-              {repos.map((r) => (
-                <li key={r.full_name}>
-                  {r.full_name}{" "}
-                  <button type="button" onClick={() => void api.githubImport(r.full_name, r.default_branch).then((res) => setMessage(`Imported ${res.imported_files} files`)).catch((e) => setError(e.message))}>Import</button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <>
+            <Group title="Connection" note="Your GitHub token stays on the server and is never sent to the browser.">
+              <Row label="GitHub" hint={ghConnected ? `Connected${gh?.login ? ` as ${String(gh.login)}` : ""}` : "Connect to import repositories and open pull requests."}>
+                {ghConnected
+                  ? <button type="button" className="set-btn" onClick={() => void api.githubRepos().then((r) => setRepos(r.repos)).catch((e) => setError(e.message))}>Show repositories</button>
+                  : <button type="button" className="set-btn set-btn-primary" onClick={() => void api.githubConnect().then((r) => { window.location.href = r.authorize_url; }).catch((e) => setError(e.message))}>Connect GitHub</button>}
+              </Row>
+            </Group>
+            {repos.length > 0 && (
+              <Group title="Repositories">
+                {repos.map((r) => (
+                  <Row key={r.full_name} label={r.full_name} hint={`Default branch ${r.default_branch}`}>
+                    <button type="button" className="set-btn" onClick={() => void api.githubImport(r.full_name, r.default_branch).then((res) => setMessage(`Imported ${res.imported_files} files from ${r.full_name}`)).catch((e) => setError(e.message))}>Import</button>
+                  </Row>
+                ))}
+              </Group>
+            )}
+          </>
         )}
 
         {active === "security" && (
-          <div className="panel settings-panel">
-            <h3>Security & privacy</h3>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={privacyMode}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setPrivacyMode(next);
-                  void api
-                    .putPreferences({ privacy_mode: next })
-                    .then(() => setMessage("Privacy preference saved"))
-                    .catch((err) => setError(err.message));
-                }}
-              />
-              <span>Privacy mode — do not use my code to train Saker or third-party models (policy preference; enforce in contracts when hosted).</span>
-            </label>
-            <ul>
-              <li>httpOnly session cookies + CSRF on mutating routes</li>
-              <li>Sandbox fail-closed without Docker</li>
-              <li>Provider keys only in server env</li>
-              <li>Credit ledger with idempotent debits</li>
-            </ul>
-            <Link to="/security">Public security page →</Link>
-          </div>
+          <Group title="Your code" note={<>How we protect your account and code: <Link to="/security">Security at {BRAND.company}</Link></>}>
+            <Row label="Privacy mode" hint={`Don't use my code or chats to train ${BRAND.ai} or third-party models.`}>
+              <Toggle checked={privacyMode} label="Privacy mode" onChange={(v) => savePref("privacy_mode", v, setPrivacyMode)} />
+            </Row>
+          </Group>
         )}
 
         {active === "sessions" && (
-          <div className="panel settings-panel">
-            <h3>Sessions</h3>
-            <p className="muted">Active browser session is cookie-backed. Logout revokes the current session token.</p>
-            <button type="button" onClick={() => void logout()}>Sign out this device</button>
-          </div>
+          <Group title="This device" note="You stay signed in with a secure, http-only cookie.">
+            <Row label="Current browser" hint="Signed in now"><button type="button" className="set-btn" onClick={() => void logout()}>Sign out</button></Row>
+          </Group>
         )}
 
         {active === "notifications" && (
-          <div className="panel settings-panel">
-            <h3>Notifications</h3>
-            <p className="muted">Preferences are saved. Delivery stays off until SMTP / desktop plugins are configured — no fake delivery.</p>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={notifyEmail}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setNotifyEmail(next);
-                  void api.putPreferences({ notify_email: next }).catch((err) => setError(err.message));
-                }}
-              />
-              Email when agent completes (requires SMTP)
-            </label>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={notifyDesktop}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setNotifyDesktop(next);
-                  void api.putPreferences({ notify_desktop: next }).catch((err) => setError(err.message));
-                }}
-              />
-              Desktop notification preference (Tauri)
-            </label>
-          </div>
+          <Group title="When an agent finishes" note="Email delivery needs mail to be configured on the server; until then your choice is saved but nothing is sent.">
+            <Row label="Email" hint="Send me an email when a background agent finishes or needs me.">
+              <Toggle checked={notifyEmail} label="Email notifications" onChange={(v) => savePref("notify_email", v, setNotifyEmail)} />
+            </Row>
+            <Row label="Desktop" hint="Show a system notification in the desktop app.">
+              <Toggle checked={notifyDesktop} label="Desktop notifications" onChange={(v) => savePref("notify_desktop", v, setNotifyDesktop)} />
+            </Row>
+          </Group>
         )}
 
         {active === "teams" && (
-          <div className="panel settings-panel">
-            <h3>Teams & organizations</h3>
-            <p className="muted">Create a team, manage seats, and export organization audit logs. SSO remains provider-configured until an Identity Provider is connected.</p>
-            <form className="form-stack" onSubmit={(e) => {
-              e.preventDefault();
-              void api.createOrganization(organizationName).then((org) => {
-                setOrganizationName("");
-                setOrganizationId(org.id);
-                setMessage(`Created ${org.name}`);
-                return api.organizations();
-              }).then((r) => setOrganizations(r.organizations)).catch((err) => setError(err instanceof Error ? err.message : "Create failed"));
-            }}>
-              <h4>New organization</h4>
-              <input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} placeholder="Engineering" required />
-              <button className="primary" type="submit">Create organization</button>
-            </form>
+          <>
+            <Group title="Create a team">
+              <form className="set-form set-form-inline" onSubmit={(e) => {
+                e.preventDefault();
+                void api.createOrganization(organizationName).then((org) => {
+                  setOrganizationName("");
+                  setOrganizationId(org.id);
+                  setMessage(`Created ${org.name}`);
+                  return api.organizations();
+                }).then((r) => setOrganizations(r.organizations)).catch((err) => setError(err instanceof Error ? err.message : "Could not create the team"));
+              }}>
+                <input className="set-input" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} placeholder="Engineering" aria-label="Team name" required />
+                <button className="set-btn set-btn-primary" type="submit">Create team</button>
+              </form>
+            </Group>
             {organizations.length > 0 && (
-              <>
-                <label>
-                  Organization
-                  <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>
+              <Group title="Members" note="Single sign-on is available once your identity provider is connected.">
+                <Row label="Team">
+                  <select className="set-input" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>
                     {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
                   </select>
-                </label>
-                <div className="cta-row">
-                  <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="member@company.com" type="email" />
-                  <button type="button" className="primary" onClick={() => void api.addOrganizationMember(organizationId, inviteEmail).then(() => {
+                  <a className="set-btn" href={`/api/organizations/${organizationId}/audit.csv`}>Export audit log</a>
+                </Row>
+                {organizationMembers.map((member) => (
+                  <Row key={member.email} label={member.email} hint={member.status}><span className="set-tag">{member.role}</span></Row>
+                ))}
+                <div className="set-form set-form-inline">
+                  <input className="set-input" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="name@company.com" type="email" aria-label="Email to invite" />
+                  <button type="button" className="set-btn set-btn-primary" disabled={!inviteEmail} onClick={() => void api.addOrganizationMember(organizationId, inviteEmail).then(() => {
                     setInviteEmail("");
                     setMessage("Member added");
                     return api.organizationMembers(organizationId);
-                  }).then((r) => setOrganizationMembers(r.members)).catch((err) => setError(err instanceof Error ? err.message : "Invite failed"))}>Add member</button>
-                  <a href={`/api/organizations/${organizationId}/audit.csv`}><button type="button">Export audit CSV</button></a>
+                  }).then((r) => setOrganizationMembers(r.members)).catch((err) => setError(err instanceof Error ? err.message : "Could not add the member"))}>Add member</button>
                 </div>
-                <ul>
-                  {organizationMembers.map((member) => (
-                    <li key={member.email}><strong>{member.email}</strong> · {member.role} · {member.status}</li>
-                  ))}
-                </ul>
-              </>
+              </Group>
             )}
-          </div>
+          </>
         )}
 
         {active === "desktop" && (
-          <div className="panel settings-panel">
-            <h3>Desktop</h3>
-            <p className="muted">Tauri 2 Windows scaffold is in-repo. Installer links stay disabled until Rust builds produce verified artifacts with checksums.</p>
-            <Link to="/download"><button className="primary" type="button">Open download page</button></Link>
-          </div>
+          <Group title="Saker Code for desktop">
+            <Row label="Desktop IDE" hint="Downloads appear here once each build is signed and its checksum is published."><Link className="set-btn set-btn-primary" to="/download">Go to downloads</Link></Row>
+          </Group>
         )}
       </section>
     </div>

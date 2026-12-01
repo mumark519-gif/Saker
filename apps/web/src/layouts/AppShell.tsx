@@ -1,21 +1,5 @@
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
-  FolderGit2,
-  MessageSquare,
-  PanelLeft,
-  Puzzle,
-  Search,
-  Settings,
-  Sparkles,
-  Workflow,
-  Plus,
-} from "lucide-react";
-import { useAuth } from "../lib/auth";
-import { useTheme } from "../lib/theme";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight, FolderGit2, MessageSquare, Puzzle, Search, Sparkles, Workflow, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { isDesktopShell } from "../lib/desktop";
@@ -24,17 +8,15 @@ import { IconButton } from "../components/ui/IconButton";
 import AppCommandPalette from "../components/AppCommandPalette";
 import ProjectPicker from "../components/ProjectPicker";
 import type { Project } from "../lib/api";
-import FamilySwitch from "../components/FamilySwitch";
+import AppSwitch from "../components/AppSwitch";
+import AccountMenu from "../components/AccountMenu";
 
 type Conv = { id: string; title: string; snippet: string; updated_at: string | null };
 
 export default function AppShell() {
-  const { user, logout } = useAuth();
-  const { theme, toggle } = useTheme();
   const nav = useNavigate();
   const location = useLocation();
   const [credits, setCredits] = useState<{ balance: number; monthly_grant: number } | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("kernel_rail_collapsed") === "1");
   const [chats, setChats] = useState<Conv[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string; github_repo: string | null }[]>([]);
@@ -74,36 +56,26 @@ export default function AppShell() {
     <div className="app-shell premium-shell" style={{ ["--rail-w" as string]: `${width}px` }}>
       <aside className={`app-rail ${collapsed ? "collapsed" : ""}`} style={{ width }}>
         <div className="rail-top">
-          {!collapsed ? (
-            <Link className="brand" to="/app">
-              Saker Code
-            </Link>
-          ) : (
-            <Link className="brand compact" to="/app" title="Saker Code">
-              K
-            </Link>
-          )}
-          <div className="rail-top-actions">
-            {!collapsed && (
-              <>
-                <IconButton label="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}>
-                  <Search size={14} />
-                </IconButton>
-                <IconButton label="New chat" onClick={() => nav("/app/chat")}>
-                  <Plus size={14} />
-                </IconButton>
-                {desktop ? (
-                  <IconButton label="Open IDE project" onClick={() => setPickerOpen(true)}>
-                    <FolderGit2 size={14} />
-                  </IconButton>
-                ) : null}
-              </>
-            )}
-            <IconButton label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((v) => !v)}>
-              {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
-            </IconButton>
-          </div>
+          <AppSwitch compact={collapsed} />
+          <IconButton label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((v) => !v)}>
+            {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+          </IconButton>
         </div>
+        {!collapsed && (
+          <div className="rail-actions">
+            <button type="button" className="rail-new" onClick={() => nav("/app/chat")}>
+              <Plus size={15} /> New chat
+            </button>
+            <IconButton label="Search and commands (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}>
+              <Search size={14} />
+            </IconButton>
+            {desktop ? (
+              <IconButton label="Open IDE project" onClick={() => setPickerOpen(true)}>
+                <FolderGit2 size={14} />
+              </IconButton>
+            ) : null}
+          </div>
+        )}
 
         <div className="rail-scroll">
           <nav className="rail-section">
@@ -180,58 +152,17 @@ export default function AppShell() {
               <span>{usedPct}%</span>
             </button>
           )}
-          <div className="account-menu">
-            <button type="button" className="account-trigger" onClick={() => setMenuOpen((v) => !v)}>
-              <span className="avatar">{(user?.name || user?.email || "?").slice(0, 1).toUpperCase()}</span>
-              {!collapsed && (
-                <>
-                  <span className="account-meta">
-                    <strong>{user?.name || "Account"}</strong>
-                    <em>{user?.plan || "free"}</em>
-                  </span>
-                  <ChevronDown size={14} />
-                </>
-              )}
-            </button>
-            {menuOpen && (
-              <div className="account-dropdown">
-                <button type="button" onClick={() => { setMenuOpen(false); nav("/app/settings/account"); }}>Account</button>
-                <button type="button" onClick={() => { setMenuOpen(false); nav("/app/settings/plans"); }}>Plans & billing</button>
-                <button type="button" onClick={() => { setMenuOpen(false); nav("/app/usage"); }}>
-                  <CreditCard size={14} /> Usage
-                </button>
-                <button type="button" onClick={() => { setMenuOpen(false); nav("/app/agents"); }}>Background agents</button>
-                {desktop ? (
-                  <button type="button" onClick={() => { setMenuOpen(false); setPickerOpen(true); }}>Open IDE…</button>
-                ) : (
-                  <button type="button" onClick={() => { setMenuOpen(false); nav("/download"); }}>Download IDE (desktop)</button>
-                )}
-                <button type="button" onClick={() => { setMenuOpen(false); nav("/app/settings/general"); }}>
-                  <Settings size={14} /> Settings
-                </button>
-                <button type="button" onClick={toggle}>
-                  {theme === "dark" ? "Light theme" : "Dark theme"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCollapsed((v) => !v);
-                    setMenuOpen(false);
-                  }}
-                >
-                  <PanelLeft size={14} /> {collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                </button>
-                <button type="button" onClick={() => void logout()}>
-                  Log out
-                </button>
-              </div>
-            )}
-          </div>
+          <AccountMenu
+            collapsed={collapsed}
+            desktop={desktop}
+            usedPct={credits ? usedPct : null}
+            onToggleRail={() => setCollapsed((v) => !v)}
+            onOpenIde={() => setPickerOpen(true)}
+          />
         </div>
       </aside>
       {!collapsed && <div className="app-rail-splitter" onMouseDown={rail.beginDrag("x")} />}
       <main className="app-main">
-        <FamilySwitch />
         <div className="app-main-body">
           <Outlet />
         </div>

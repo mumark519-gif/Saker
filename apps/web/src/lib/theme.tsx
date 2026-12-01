@@ -1,16 +1,34 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 type Theme = "dark" | "light";
-const ThemeContext = createContext<{ theme: Theme; toggle: () => void } | null>(null);
+export type ThemePref = Theme | "system";
+type Ctx = { theme: Theme; pref: ThemePref; setPref: (p: ThemePref) => void; toggle: () => void };
+const ThemeContext = createContext<Ctx | null>(null);
+
+const KEY = "kernel_theme";
+const system = (): Theme => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark");
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>((localStorage.getItem("kernel_theme") as Theme) || "dark");
+  const [pref, setPref] = useState<ThemePref>(() => {
+    const saved = localStorage.getItem(KEY);
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark";
+  });
+  const [theme, setTheme] = useState<Theme>(() => (pref === "system" ? system() : pref));
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("kernel_theme", theme);
-  }, [theme]);
+    const apply = () => {
+      const next = pref === "system" ? system() : pref;
+      setTheme(next);
+      document.documentElement.setAttribute("data-theme", next);
+    };
+    apply();
+    localStorage.setItem(KEY, pref);
+    if (pref !== "system") return;
+    const media = window.matchMedia?.("(prefers-color-scheme: light)");
+    media?.addEventListener?.("change", apply);
+    return () => media?.removeEventListener?.("change", apply);
+  }, [pref]);
   return (
-    <ThemeContext.Provider value={{ theme, toggle: () => setTheme((t) => (t === "dark" ? "light" : "dark")) }}>
+    <ThemeContext.Provider value={{ theme, pref, setPref, toggle: () => setPref(theme === "dark" ? "light" : "dark") }}>
       {children}
     </ThemeContext.Provider>
   );
