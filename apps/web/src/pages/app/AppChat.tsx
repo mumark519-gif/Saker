@@ -225,7 +225,7 @@ export default function AppChat() {
     <div className={`agents-window chat-surface ${empty ? "is-empty" : "has-thread"}`}>
       {empty ? (
         <div className="agents-center-stage">
-          <div className="agents-mark">Kernel</div>
+          <div className="agents-mark">Falcon Build</div>
           <p className="muted agents-center-sub">Plan, search, build anything</p>
           <div className="agents-composer-inner agents-composer-center">{composer}</div>
           {error ? <div className="error agents-error">{error}</div> : null}
@@ -235,7 +235,7 @@ export default function AppChat() {
           <div className="agents-thread">
             {log.map((m, i) => (
               <div key={i} className={`agents-msg ${m.role}`}>
-                <div className="agents-msg-role">{m.role === "user" ? "You" : "Kernel"}</div>
+                <div className="agents-msg-role">{m.role === "user" ? "You" : "Falcon"}</div>
                 <div className="agents-msg-body">
                   {m.role === "assistant" ? (
                     <ChatMarkdown text={m.content || (busy && i === log.length - 1 ? "…" : "")} />

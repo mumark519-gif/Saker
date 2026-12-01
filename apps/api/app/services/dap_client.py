@@ -167,7 +167,7 @@ def start_session(
         "initialize",
         {
             "clientID": "kernel-ai",
-            "clientName": "Kernel AI",
+            "clientName": "Falcon Build",
             "adapterID": adapter,
             "pathFormat": "path",
             "linesStartAt1": True,

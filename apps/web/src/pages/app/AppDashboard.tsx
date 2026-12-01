@@ -52,7 +52,7 @@ export default function AppDashboard() {
             <h3>Projects</h3>
             <Link to="/app/projects">All</Link>
           </div>
-          {projects.length === 0 && <EmptyState title="No projects" body="Create a project to open Kernel IDE." />}
+          {projects.length === 0 && <EmptyState title="No projects" body="Create a project to open Falcon Build IDE." />}
           {projects.slice(0, 5).map((p) => (
             <Link key={p.id} to={`/app/agents/${p.id}`} className="continue-row">
               <strong>{p.name}</strong>

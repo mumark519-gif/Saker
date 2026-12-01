@@ -276,7 +276,7 @@ async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, s
         "model": name,
         "max_tokens": 4096,
         "temperature": 0.2,
-        "system": system or "You are Kernel AI, a coding assistant.",
+        "system": system or "You are Falcon Build, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
         "stream": True,
     }
@@ -401,7 +401,7 @@ async def _anthropic_chat(
         "model": name,
         "max_tokens": 4096,
         "temperature": temperature,
-        "system": system or "You are Kernel AI, a coding assistant.",
+        "system": system or "You are Falcon Build, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
     }
     payload_tools = _anthropic_tools_payload(tools)

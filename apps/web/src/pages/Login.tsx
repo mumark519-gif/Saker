@@ -29,7 +29,7 @@ export default function Login() {
   return (
     <div className="auth-screen">
       <div className="auth-panel">
-        <Link className="brand" to="/">Kernel <span>AI</span></Link>
+        <Link className="brand" to="/">Falcon <span>Build</span></Link>
         <h1>Welcome back</h1>
         <p className="muted">Sign in to Agent, IDE, usage, and cloud tasks on this account.</p>
         <form className="form-stack" onSubmit={onSubmit}>

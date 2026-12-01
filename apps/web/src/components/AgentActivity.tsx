@@ -1,4 +1,4 @@
-import { FileCode2, Terminal, Wrench, CheckCircle2, AlertCircle, Loader2, Shield } from "lucide-react";
+import { FileCode2, Terminal, Wrench, CheckCircle2, AlertCircle, Loader2, Shield, BadgeCheck } from "lucide-react";
 
 export type ActivityEvent = {
   id?: string;
@@ -23,7 +23,18 @@ function label(kind: string, payload: Record<string, unknown>) {
   if (kind === "awaiting_approval") return `Approval · ${String(payload.command || "").slice(0, 80)}`;
   if (kind === "status") return `Status · ${String(payload.status || "")}`;
   if (kind === "plan") return "Plan ready";
-  if (kind === "completed") return "Completed";
+  if (kind === "completed") {
+    if (payload.proven === true) return "Completed and proven";
+    return payload.proof ? "Completed, not proven" : "Completed";
+  }
+  if (kind === "verifying") return "Running the final check";
+  if (kind === "proof") {
+    const status = String(payload.status || "");
+    if (status === "passed") return "Proof · passed";
+    if (status === "failed") return "Proof · check failed";
+    if (status === "unavailable") return "Proof · could not run the check";
+    return "Proof · nothing to verify";
+  }
   if (kind === "failed") return `Failed · ${String(payload.error || "").slice(0, 100)}`;
   if (kind === "model_request") return "Thinking…";
   if (kind === "model_response") return "Model reply";
@@ -40,6 +51,7 @@ function Icon({ kind }: { kind: string }) {
   if (kind === "awaiting_approval") return <Shield size={14} />;
   if (kind.includes("terminal") || (kind === "tool_call" )) return <Wrench size={14} />;
   if (kind === "completed") return <CheckCircle2 size={14} />;
+  if (kind === "proof" || kind === "verifying") return <BadgeCheck size={14} />;
   if (kind === "failed") return <AlertCircle size={14} />;
   if (kind === "model_request") return <Loader2 size={14} className="spin" />;
   if (kind === "tool_result") return <Terminal size={14} />;
@@ -48,7 +60,7 @@ function Icon({ kind }: { kind: string }) {
 
 export default function AgentActivity({ events, compact }: Props) {
   const visible = events.filter((e) =>
-    ["tool_call", "tool_result", "file_change", "awaiting_approval", "status", "plan", "completed", "failed", "model_request", "todos"].includes(e.kind)
+    ["tool_call", "tool_result", "file_change", "awaiting_approval", "status", "plan", "completed", "failed", "model_request", "todos", "verifying", "proof"].includes(e.kind)
   ).slice(-(compact ? 12 : 40));
 
   if (visible.length === 0) return null;
@@ -68,6 +80,7 @@ export default function AgentActivity({ events, compact }: Props) {
               {ev.kind === "tool_result" && typeof (ev.payload.result as { stdout?: string } | undefined)?.stdout === "string" && (
                 <pre className="k-activity-term">{((ev.payload.result as { stdout: string }).stdout).slice(0, 400)}</pre>
               )}
+              {ev.kind === "proof" && <ProofNote payload={ev.payload} />}
               {ev.kind === "todos" && Array.isArray(ev.payload.todos) && (
                 <ul className="k-activity-todos">
                   {(ev.payload.todos as { content?: string; status?: string }[]).slice(0, 8).map((t, idx) => (
@@ -81,6 +94,22 @@ export default function AgentActivity({ events, compact }: Props) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function ProofNote({ payload }: { payload: Record<string, unknown> }) {
+  const status = String(payload.status || "skipped");
+  const command = typeof payload.command === "string" ? payload.command : null;
+  return (
+    <div className="k-proof" data-status={status}>
+      {command ? <code>{command}</code> : null}
+      {typeof payload.exit_code === "number" ? <span> · exit {payload.exit_code}</span> : null}
+      {status === "passed" ? (
+        <p>Independent final run passed and source files were unchanged during the check.</p>
+      ) : (
+        <p>{String(payload.reason || "No verification was needed.")}</p>
+      )}
     </div>
   );
 }

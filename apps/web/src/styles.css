@@ -899,3 +899,40 @@ button.linkish {
   .agents-window-rail { display: none; }
   .continue-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Falcon Build landing ---------- */
+.fb-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3rem; align-items: center; max-width: 1140px; margin: 0 auto; padding: 5rem 1.25rem 3rem; }
+.fb-hero h1 { font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1; letter-spacing: -0.04em; font-weight: 700; margin: 0 0 1.25rem; color: var(--text); }
+.fb-lead { font-size: 1.15rem; line-height: 1.55; color: var(--text-secondary); max-width: 34rem; margin: 0 0 1.75rem; }
+.fb-run { margin: 0; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-md); }
+.fb-run figcaption { padding: 0.8rem 1.1rem; border-bottom: 1px solid var(--line); font-weight: 600; color: var(--text); }
+.fb-run ol { list-style: none; margin: 0; padding: 0.6rem 0; font-family: var(--font-mono); font-size: 0.82rem; }
+.fb-run li { display: grid; grid-template-columns: 4.5rem 1fr auto; gap: 0.6rem; padding: 0.42rem 1.1rem; color: var(--text-secondary); }
+.fb-run li span { font-family: var(--font-sans); font-weight: 600; color: var(--muted); }
+.fb-run li em { font-style: normal; color: var(--muted); white-space: nowrap; }
+.fb-run li[data-state="fail"] em { color: var(--danger); }
+.fb-run li[data-state="pass"] em { color: var(--success); }
+.fb-run li[data-state="fail"] { background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.fb-receipt { display: grid; gap: 0.15rem; padding: 0.95rem 1.1rem; border-top: 1px dashed var(--line-strong); background: color-mix(in srgb, var(--success) 10%, transparent); }
+.fb-receipt strong { color: var(--success); font-size: 1rem; }
+.fb-receipt span { color: var(--text-secondary); font-size: 0.85rem; }
+.fb-sibling { border-top: 1px solid var(--line); }
+@media (max-width: 900px) { .fb-hero { grid-template-columns: 1fr; padding-top: 3rem; } }
+
+/* ---------- Proof of done in the activity feed ---------- */
+.k-proof { margin-top: 0.4rem; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--line); font-size: var(--text-sm); }
+.k-proof[data-status="passed"] { border-color: color-mix(in srgb, var(--success) 55%, var(--line)); background: color-mix(in srgb, var(--success) 10%, transparent); }
+.k-proof[data-status="failed"] { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.k-proof[data-status="unavailable"] { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.k-proof code { font-family: var(--font-mono); }
+.k-proof p { margin: 0.2rem 0 0; color: var(--text-secondary); }
+.rail-sibling { display: grid; margin: 0 0.25rem 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; font-size: var(--text-sm); color: var(--muted); }
+.rail-sibling strong { color: var(--text); font-weight: 600; }
+.rail-sibling:hover { border-color: var(--line-strong); }
+@media (max-width: 720px) {
+  .marketing-shell .topnav { flex-wrap: nowrap; gap: 0.5rem; }
+  .marketing-shell .topnav .brand { white-space: nowrap; }
+  .marketing-shell .navlinks a:not(:last-child) { display: none; }
+  .marketing-shell .navlinks { margin-left: auto; }
+  .marketing-shell .topnav > button.ghost { display: none; }
+}

@@ -58,7 +58,7 @@ export default function PricingPage() {
       <h1>Pricing</h1>
       <p className="lead muted">
         Individual plans for solo developers. Business plans for teams and enterprises.
-        Every price and feature cell is served from Kernel’s billing catalog — not hard-coded marketing fiction.
+        Every price and feature cell is served from Falcon Build’s billing catalog — not hard-coded marketing fiction.
       </p>
 
       <div className="cta-row">
@@ -70,7 +70,7 @@ export default function PricingPage() {
       </div>
 
       {!configured && (
-        <p className="banner-warn">Checkout is fail-closed until a payment provider is configured for Kernel. You can still review plans and create a free account.</p>
+        <p className="banner-warn">Checkout is fail-closed until a payment provider is configured for Falcon Build. You can still review plans and create a free account.</p>
       )}
       {error && <p className="error">{error}</p>}
 

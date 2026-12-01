@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent, User
@@ -213,7 +214,7 @@ async def run_agent_task(
     mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
     all_specs = builtin_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
     system = (
-        "You are the Kernel shared coding agent used by Kernel Agent and Kernel IDE.\n"
+        "You are the Falcon Build coding agent, shared by the Falcon Build Agent and IDE.\n"
         "Prefer edit_file for surgical changes; use write_file for new files.\n"
         "Use glob/search_code before large edits. Use run_terminal for tests.\n"
         f"{mode_note}\n"
@@ -273,6 +274,8 @@ async def run_agent_task(
     file_changes: list[dict[str, Any]] = []
     incomplete: list[str] = []
     max_iters = 10
+    repair_cycles = 0
+    proof: dict[str, Any] | None = None
 
     try:
         for iteration in range(max_iters):
@@ -421,6 +424,19 @@ async def run_agent_task(
                         plan_payload = {"title": "Implementation plan", "steps": steps or [{"step": 1, "action": "See summary"}], "summary": result.text}
                     task.plan = {**(task.plan or {}), **plan_payload, "mode": "plan", "status": "ready"}
                     _emit(db, task, "plan", task.plan)
+                if (mode or "").lower() not in {"plan", "ask", "review"} and file_changes:
+                    # Proof of done: an independent final check, not the model's own report.
+                    _emit(db, task, "verifying", {"repair_cycle": repair_cycles})
+                    proof = verify_completion(task.project_id, ide_context, file_changes)
+                    proof["repair_cycles"] = repair_cycles
+                    _emit(db, task, "proof", proof)
+                    if proof["status"] == "failed" and repair_cycles < MAX_REPAIR_CYCLES:
+                        repair_cycles += 1
+                        messages.append({"role": "assistant", "content": result.text})
+                        messages.append({"role": "user", "content": repair_prompt(proof, repair_cycles)})
+                        continue
+                    if proof["status"] == "failed":
+                        incomplete.append(f"Final verification failed: {proof.get('reason')}")
                 task.status = AgentTaskStatus.completed
                 task.result = {
                     "summary": result.text,
@@ -432,6 +448,8 @@ async def run_agent_task(
                     "cloud": True,
                     "todos": (task.result or {}).get("todos") or [],
                     "plan": plan_payload or task.plan,
+                    "proof": proof,
+                    "proven": bool(proof and proof.get("status") == "passed"),
                 }
                 write_task_summary(task.id, {"status": "completed", "result": task.result})
                 _finish(db, task)

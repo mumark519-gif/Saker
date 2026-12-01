@@ -11,10 +11,10 @@ export default function IdeDesktopGate() {
   return (
     <div className="ide-gate">
       <div className="ide-gate-card">
-        <p className="eyebrow">Kernel IDE</p>
+        <p className="eyebrow">Falcon Build IDE</p>
         <h1>Desktop app only</h1>
         <p className="muted">
-          Kernel IDE runs in the desktop application for local workspaces, native filesystem access, and terminal workflows.
+          Falcon Build IDE runs in the desktop application for local workspaces, native filesystem access, and terminal workflows.
           Autonomous agents remain available in the web app.
         </p>
         <div className="cta-row">

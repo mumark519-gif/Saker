@@ -109,7 +109,7 @@ export default function IdeWorkspace() {
   const [modelId, setModelId] = useState("xai:grok-4.7");
   const [models, setModels] = useState<{ id: string; configured: boolean; name: string; popular?: boolean; tier?: string }[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [agentLog, setAgentLog] = useState("Shared Kernel agent · Ask / Plan / Agent / Debug\n");
+  const [agentLog, setAgentLog] = useState("Shared Falcon Build agent · Ask / Plan / Agent / Debug\n");
   const [selection, setSelection] = useState("");
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
@@ -678,7 +678,7 @@ export default function IdeWorkspace() {
       label: "File: Open Local Folder (Desktop)",
       run: () => {
         if (!isDesktopShell()) {
-          setError("Open Local Folder requires Kernel Desktop");
+          setError("Open Local Folder requires Falcon Build Desktop");
           return;
         }
         const path = window.prompt("Absolute workspace folder path");
@@ -723,7 +723,7 @@ export default function IdeWorkspace() {
           label: "Open Local Folder…",
           run: () => {
             if (!isDesktopShell()) {
-              setError("Requires Kernel Desktop");
+              setError("Requires Falcon Build Desktop");
               return;
             }
             const path = window.prompt("Absolute workspace folder path");
@@ -805,7 +805,7 @@ export default function IdeWorkspace() {
             bottomPane.setSize(148);
             setBottomTab("terminal");
             setBottomOpen(true);
-            setTerminalOut("Kernel IDE Terminal\n— new session —\n");
+            setTerminalOut("Falcon Build IDE Terminal\n— new session —\n");
           },
         },
       ],
@@ -824,7 +824,7 @@ export default function IdeWorkspace() {
     <div className="kide" style={layoutStyle}>
       <div className="kide-titlebar">
         <Link className="kide-brand" to="/app" title="Agents Window">
-          Kernel
+          Falcon Build
         </Link>
         <button type="button" className="kide-agents-btn" onClick={() => nav("/app")} title="Open Agents Window">
           Agents
@@ -1046,7 +1046,7 @@ export default function IdeWorkspace() {
                             disabled={!commitMsg.trim()}
                             onClick={() =>
                               void api
-                                .githubCommit(projectId, commitMsg || "Update from Kernel IDE")
+                                .githubCommit(projectId, commitMsg || "Update from Falcon Build IDE")
                                 .then((r) => {
                                   setOutputLog((o) => o + `pushed ${r.sha.slice(0, 7)} → ${r.branch}\n${r.url}\n`);
                                   setCommitMsg("");
@@ -1125,7 +1125,7 @@ export default function IdeWorkspace() {
                           <button
                             type="button"
                             onClick={() => {
-                              const title = window.prompt("PR title", "Kernel changes");
+                              const title = window.prompt("PR title", "Falcon Build changes");
                               if (!title) return;
                               const head = window.prompt("Head branch", project?.github_branch || "main");
                               void api
@@ -1542,7 +1542,7 @@ export default function IdeWorkspace() {
             />
           ) : (
             <div className="kide-editor-empty">
-              <h2>Kernel IDE</h2>
+              <h2>Falcon Build IDE</h2>
               <p className="muted">Open a file from the explorer, or press Ctrl/Cmd+P for the command palette.</p>
             </div>
           )}

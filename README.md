@@ -1,4 +1,12 @@
-# Kernel AI
+# Falcon Build
+
+Falcon Build (formerly Kernel AI) is a coding agent and IDE that proves its work. When the agent finishes a change, Falcon Build runs the project's tests itself as an independent final check. A task counts as **proven** only if that check exits 0 and did not modify source files. If the check fails, the agent gets the failure back and repairs the code (up to two cycles); it is told never to weaken or delete tests.
+
+- Set the check per task with `verify_command` in the task context, or let Falcon Build detect it (`npm test`, `pytest`, `go test`, `cargo test`).
+- Without a test command or a sandbox, the result is recorded as "could not run the check", never as passed.
+- Implementation: `apps/api/app/agent/proof.py`; tests: `tests/test_proof_of_done.py`.
+
+Falcon Build is part of the Falcon family with **Falcon Work** (non-coding tasks). Product names live in `apps/web/src/brand.ts`. Internal identifiers such as the `.kernel/` project folder are unchanged so existing projects keep working.
 
 AI-powered coding platform: browser IDE, autonomous agents, multi-model orchestration, sandboxed execution, GitHub integration, and subscriptions.
 

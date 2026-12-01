@@ -83,8 +83,8 @@ export default function CustomizePage() {
       <header className="app-page-head">
         <div>
           <p className="eyebrow">Customize</p>
-          <h1>Extend Kernel</h1>
-          <p className="muted">Plugins, skills, MCP, and rules — Kernel Customize hub with real install side-effects.</p>
+          <h1>Extend Falcon Build</h1>
+          <p className="muted">Plugins, skills, MCP, and rules — Customize hub with real install side-effects.</p>
         </div>
         <Link to="/app/settings/general"><button type="button">All settings</button></Link>
       </header>

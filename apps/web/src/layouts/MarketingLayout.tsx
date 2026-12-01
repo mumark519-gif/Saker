@@ -8,7 +8,7 @@ export default function MarketingLayout() {
   return (
     <div className="shell marketing-shell">
       <header className="topnav">
-        <Link className="brand" to="/">Kernel <span>AI</span></Link>
+        <Link className="brand" to="/">Falcon <span>Build</span></Link>
         <nav className="navlinks">
           <Link to="/product">Product</Link>
           <Link to="/pricing">Pricing</Link>
@@ -27,7 +27,7 @@ export default function MarketingLayout() {
       <Outlet />
       <footer className="site-footer">
         <div>
-          <strong>Kernel AI</strong>
+          <strong>Falcon Build</strong>
           <p className="muted">AI coding platform — Agent + IDE + Desktop.</p>
         </div>
         <div className="footer-cols">

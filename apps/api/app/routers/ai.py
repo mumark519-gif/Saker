@@ -180,7 +180,7 @@ async def chat(
     if body.open_files:
         context_bits.append("Open files: " + ", ".join(body.open_files))
     system = (
-        "You are Kernel AI coding assistant used in Kernel IDE and Kernel Agent. "
+        "You are the Falcon Build coding assistant, used in the Falcon Build IDE and Agent. "
         "Be precise. Prefer code changes with file paths. Never claim edits succeeded unless confirmed."
     )
     if body.project_id:
@@ -298,7 +298,7 @@ async def chat_stream(
         .all()
     )
     system = (
-        "You are Kernel AI coding assistant used in Kernel IDE and Kernel Agent. "
+        "You are the Falcon Build coding assistant, used in the Falcon Build IDE and Agent. "
         "Be precise. Prefer code changes with file paths. Never claim edits succeeded unless confirmed."
     )
     if body.project_id:

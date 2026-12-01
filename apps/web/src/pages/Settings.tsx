@@ -204,7 +204,7 @@ export default function Settings() {
               <li><Link to="/app/chat">Agents Window (web)</Link></li>
               <li><Link to="/app/agents">Background agents</Link></li>
               <li><Link to="/app/projects">Projects</Link></li>
-              <li><Link to="/download">Kernel IDE (desktop)</Link></li>
+              <li><Link to="/download">Falcon Build IDE (desktop)</Link></li>
             </ul>
           </div>
         )}
@@ -310,7 +310,7 @@ export default function Settings() {
         {active === "marketplace" && (
           <div className="panel settings-panel">
             <h3>Marketplace</h3>
-            <p className="muted">First-party Kernel catalog. Third-party Open VSX–style extension fleets require supply-chain review before we claim parity.</p>
+            <p className="muted">First-party Falcon Build catalog. Third-party Open VSX–style extension fleets require supply-chain review before we claim parity.</p>
             <div className="plan-grid">
               {catalog.map((item) => {
                 const id = String(item.id);
@@ -398,7 +398,7 @@ export default function Settings() {
                     .catch((err) => setError(err.message));
                 }}
               />
-              <span>Privacy mode — do not use my code to train Kernel or third-party models (policy preference; enforce in contracts when hosted).</span>
+              <span>Privacy mode — do not use my code to train Falcon or third-party models (policy preference; enforce in contracts when hosted).</span>
             </label>
             <ul>
               <li>httpOnly session cookies + CSRF on mutating routes</li>

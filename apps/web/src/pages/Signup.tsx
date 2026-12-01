@@ -36,8 +36,8 @@ export default function Signup() {
   return (
     <div className="auth-screen">
       <div className="auth-panel">
-        <Link className="brand" to="/">Kernel <span>AI</span></Link>
-        <h1>Create your Kernel account</h1>
+        <Link className="brand" to="/">Falcon <span>Build</span></Link>
+        <h1>Create your Falcon Build account</h1>
         <p className="muted">Free plan includes limited Agent, IDE, skills, and credit wallet. Upgrade when billing is configured.</p>
         <div className="cta-row">
           <button type="button" className={audience === "individual" ? "primary" : ""} onClick={() => setAudience("individual")}>Individual</button>
