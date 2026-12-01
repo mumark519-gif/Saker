@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.models import Chat, EditableArtifact, FinanceCompanyEntity
 

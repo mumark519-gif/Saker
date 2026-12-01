@@ -7,23 +7,17 @@ from app.api.auth import router as auth_router
 from app.api.auth_security import router as auth_security_router
 from app.api.automations import router as automations_router
 from app.api.billing import router as billing_router
-from app.api.business import router as business_router
 from app.api.capabilities import router as capabilities_router
 from app.api.chat import router as chat_router
-from app.api.code_workspace import router as code_workspace_router
 from app.api.commercial import router as commercial_router
 from app.api.connectors import router as connectors_router
 from app.api.documents import router as documents_router
 from app.api.evaluation import router as evaluation_router
-from app.api.finance import router as finance_router
-from app.api.finance_watchlists import router as finance_watchlists_router
 from app.api.help import router as help_router
 from app.api.intelligence import router as intelligence_router
-from app.api.maps import router as maps_router
 from app.api.memory import router as memory_router
 from app.api.models import router as models_router
 from app.api.multimodal import router as multimodal_router
-from app.api.news import router as news_router
 from app.api.notifications import router as notifications_router
 from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
@@ -54,7 +48,6 @@ for r in [
     billing_router,
     auth_security_router,
     artifacts_router,
-    business_router,
     intelligence_router,
     multimodal_router,
     plugins_router,
@@ -65,12 +58,7 @@ for r in [
     skills_router,
     automations_router,
     models_router,
-    news_router,
-    maps_router,
     help_router,
-    finance_router,
-    finance_watchlists_router,
-    code_workspace_router,
     work_router,
     preferences_router,
 ]:

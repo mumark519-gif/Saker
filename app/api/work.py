@@ -15,7 +15,6 @@ from app.auth import get_current_user
 from app.core.settings import inline_requests_allowed, settings
 from app.database import get_db
 from app.enterprise.billing.service import require_feature_http
-from app.finance.contracts import FinanceAnalysisSpec
 from app.intelligence.computer_use import Action, computer_use_policy
 from app.models import Project, WorkAction, WorkApproval, WorkJob, WorkJobEvent, WorkMission, WorkSession, WorkStep
 from app.services import code_workspace, interactive_browser, work_missions, work_overview, work_runner
@@ -35,14 +34,7 @@ from app.services.work_core import (
     run_job,
     serialize_job,
 )
-from app.services.work_kernel_v1 import (
-    cancel_coding_job,
-    coding_outcome_metrics,
-    create_coding_job,
-    pause_coding_job,
-    resume_coding_job,
-    run_coding_job,
-)
+from app.services.work_modes import add_guidance, set_mode
 from app.services.work_proof import completion_proof_available
 
 router = APIRouter(prefix="/work", tags=["work"])
@@ -81,10 +73,19 @@ class JobCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     project_id: str = Field(min_length=1, max_length=128)
     goal: str = Field(min_length=1, max_length=20_000)
-    kind: str = Field(default="general", pattern="^(general|coding_v1)$")
-    permissions: list[str] = Field(default_factory=list, max_length=4)
+    kind: str = Field(default="general", pattern="^general$")
+    mode: str = Field(default="autonomous", pattern="^(autonomous|together)$")
     budget: dict[str, float] | None = None
-    finance: FinanceAnalysisSpec | None = None
+
+
+class ModeChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: str = Field(pattern="^(autonomous|together)$")
+
+
+class GuidanceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=2_000)
 
 
 class ApprovalGrant(BaseModel):
@@ -151,25 +152,6 @@ def configure_mission_run_event(mission_id: str, body: MissionRunEventConfig,
                                current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
         mission = work_missions.configure_run_event(db, current_user, mission_id, body.source_job_id)
-        return work_missions.serialize_mission(db, mission)
-    except LookupError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
-
-
-class MissionFinanceConditionConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    alert_id: str | None = Field(default=None, min_length=1, max_length=64)
-    max_runs: int = Field(default=1, ge=1, le=100)
-
-
-@router.put("/missions/{mission_id}/finance-condition")
-def configure_mission_finance_condition(mission_id: str, body: MissionFinanceConditionConfig,
-                                       current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
-    try:
-        mission = work_missions.configure_finance_condition(
-            db, current_user, mission_id, body.alert_id, body.max_runs)
         return work_missions.serialize_mission(db, mission)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -345,14 +327,8 @@ def create_work_job(
     db: Session = Depends(get_db),
 ):
     try:
-        if body.kind == "coding_v1":
-            if body.finance is not None:
-                raise ValueError("Finance settings apply to general Work runs only.")
-            return serialize_job(db, create_coding_job(
-                db, current_user, body.project_id, body.goal, body.permissions, body.budget,
-            ))
         return serialize_job(db, create_job(db, current_user, body.project_id, body.goal,
-                                           budget=body.budget, finance=body.finance))
+                                           budget=body.budget, mode=body.mode))
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
@@ -448,7 +424,66 @@ def list_work_proof(
 
 @router.get("/metrics")
 def get_work_metrics(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
-    return coding_outcome_metrics(db, current_user)
+    """Honest reliability record: only runs with verified Proof count as done."""
+    rows = db.query(WorkJob).filter(WorkJob.username == current_user).order_by(
+        WorkJob.created_at.desc()).limit(500).all()
+    finished = [job for job in rows if job.status in {"completed", "failed", "cancelled", "blocked"}]
+    proven = sum(1 for job in finished if job.status == "completed" and completion_proof_available(db, job))
+    claimed = sum(1 for job in finished if job.status == "completed")
+    attempted = len([job for job in finished if job.status != "cancelled"])
+    return {
+        "window": len(rows),
+        "finished": len(finished),
+        "completed_with_proof": proven,
+        "completed_without_proof": claimed - proven,
+        "failed_or_blocked": sum(1 for job in finished if job.status in {"failed", "blocked"}),
+        "cancelled": sum(1 for job in finished if job.status == "cancelled"),
+        "proven_success_rate": round(proven / attempted, 4) if attempted else None,
+        "definition": "Proven success rate counts only runs whose Proof passed verification, "
+                      "divided by runs that finished without being cancelled.",
+    }
+
+
+class ProjectFileWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=1_000_000)
+
+
+@router.get("/projects/{project_id}/files")
+def list_work_project_files(project_id: str, current_user: str = Depends(get_current_user),
+                            db: Session = Depends(get_db)):
+    """Files Falcon may read, edit or upload while working in this Project."""
+    _require_work_access(db, current_user)
+    try:
+        return code_workspace.tree(db, project_id, current_user)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.put("/projects/{project_id}/files")
+def write_work_project_file(project_id: str, body: ProjectFileWrite,
+                            current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Add or replace one Project file as an owner-authored, audited revision."""
+    _require_work_access(db, current_user)
+    try:
+        workspace = code_workspace.workspace(db, project_id, current_user)
+        existing = {entry["path"] for entry in code_workspace.tree(db, project_id, current_user)["entries"]
+                    if entry["type"] == "file"}
+        path = code_workspace.validate_path(body.path)
+        operation = "edit" if path in existing else "create"
+        proposal = code_workspace.create_proposal(
+            db, project_id, current_user, f"Owner file: {path}", workspace.revision,
+            [{"operation": operation, "path": path, "content": body.content}],
+        )
+        applied = code_workspace.decide_proposal(
+            db, project_id, current_user, proposal["id"], accept=True, expected_revision=workspace.revision,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"path": path, "revision": applied["revision"], "operation": operation}
 
 
 @router.get("/overview")
@@ -478,10 +513,6 @@ def run_work_job(
 ):
     job = _job(db, current_user, job_id)
     _require_work_access(db, current_user)
-    if job.kind == "coding_v1":
-        if job.status != "created":
-            raise HTTPException(409, f"A {job.status} coding job cannot be started.")
-        return serialize_job(db, run_coding_job(db, job) if _inline_requests_allowed() else queue_job(db, job))
     if job.status != "pending":
         raise HTTPException(409, f"A {job.status} job cannot be started.")
     return serialize_job(db, run_job(db, job) if _inline_requests_allowed() else queue_job(db, job))
@@ -495,10 +526,6 @@ def resume_work_job(
 ):
     job = _job(db, current_user, job_id)
     _require_work_access(db, current_user)
-    if job.kind == "coding_v1":
-        if job.status in {"completed", "cancelled", "failed"}:
-            raise HTTPException(409, f"A {job.status} coding job cannot be resumed.")
-        return serialize_job(db, resume_coding_job(db, job, execute=_inline_requests_allowed()))
     if job.status in {"completed", "cancelled"}:
         raise HTTPException(409, f"A {job.status} job cannot be resumed.")
     return serialize_job(db, resume_job(db, job, execute=_inline_requests_allowed()))
@@ -507,14 +534,46 @@ def resume_work_job(
 @router.post("/jobs/{job_id}/pause")
 def pause_work_job(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     job = _job(db, current_user, job_id)
-    return serialize_job(db, pause_coding_job(db, job) if job.kind == "coding_v1" else pause_job(db, job))
+    return serialize_job(db, pause_job(db, job))
+
+
+@router.post("/jobs/{job_id}/mode")
+def change_work_job_mode(job_id: str, body: ModeChange, current_user: str = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Switch between Work for me (autonomous) and Work with me (together), even mid-run."""
+    job = _job(db, current_user, job_id)
+    _require_work_access(db, current_user)
+    # If a worker is mid-step, the new mode applies from the next step boundary.
+    try:
+        change = set_mode(db, job, body.mode)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    db.refresh(job)
+    if change["resume"]:
+        job = resume_job(db, job, execute=_inline_requests_allowed())
+    return {"change": change, "job": serialize_job(db, job)}
+
+
+@router.post("/jobs/{job_id}/guidance", status_code=201)
+def add_work_job_guidance(job_id: str, body: GuidanceCreate, current_user: str = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    """Steer a running job. Guidance applies to every remaining step."""
+    job = _job(db, current_user, job_id)
+    _require_work_access(db, current_user)
+    try:
+        items = add_guidance(db, job, body.text)
+    except ValueError as exc:
+        raise HTTPException(409 if "cannot" in str(exc) else 422, str(exc)) from exc
+    db.commit()
+    db.refresh(job)
+    return {"guidance": items, "job": serialize_job(db, job)}
 
 
 @router.get("/jobs/{job_id}/proof")
 def get_work_job_proof(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     job = _job(db, current_user, job_id)
-    if not job.proof_json or ((job.kind != "coding_v1" or job.status == "completed")
-                              and not completion_proof_available(db, job)):
+    if not job.proof_json or not completion_proof_available(db, job):
         raise HTTPException(404, "Proof of Work is not available yet.")
     return job.proof_json
 
@@ -528,8 +587,6 @@ def cancel_work_job(
     job = _job(db, current_user, job_id)
     if job.status in {"completed", "cancelled"}:
         raise HTTPException(409, f"A {job.status} job cannot be cancelled.")
-    if job.kind == "coding_v1":
-        return serialize_job(db, cancel_coding_job(db, job))
     return serialize_job(db, cancel_job(db, job))
 
 

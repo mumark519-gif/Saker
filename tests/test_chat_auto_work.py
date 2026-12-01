@@ -29,10 +29,9 @@ def test_repository_change_routes_to_work():
     decision = automatic_work_decision("Fix the failing tests in my repository")
     assert decision["route"] == "work"
     assert decision["requires_approval"] is False
+    # Repository changes belong to Falcon Build; Work routes them back to chat.
     assert contextual_work_decision("Fix the failing tests in my repository", None) == {
-        "route": "chat",
-        "reason": "missing_information",
-        "missing": ["Code Project or repository context"],
+        "route": "chat", "reason": "falcon_build", "missing": [],
     }
 
 
@@ -46,10 +45,6 @@ def test_repository_review_is_work_but_not_a_write_authorization():
     assert decision["requires_approval"] is False
 
 
-def test_finance_analysis_routes_to_verified_work_without_transaction_approval():
-    decision = automatic_work_decision("Analyze NVDA and assess whether it is a good investment")
-    assert decision["route"] == "work"
-    assert decision["requires_approval"] is False
 
 
 def test_named_scholarship_application_routes_to_work():

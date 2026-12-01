@@ -3,10 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agents.agent_runner import run_intelligent_agent
-from app.agents.business_agent import BUSINESS_PROMPT
-from app.agents.coding_agent import CODING_PROMPT
 from app.agents.context_selector import select_context
-from app.agents.investment_agent import INVESTMENT_PROMPT
 from app.agents.research_agent import RESEARCH_PROMPT
 from app.agents.shared_context import SharedContext
 from app.agents.tool_executor import execute_tool_step
@@ -17,9 +14,9 @@ from app.core.logger import logger
 # ============================================================
 
 AGENT_CONFIG = {
-    "BUSINESS": BUSINESS_PROMPT,
-    "CODING": CODING_PROMPT,
-    "INVESTMENT": INVESTMENT_PROMPT,
+    "BUSINESS": RESEARCH_PROMPT,
+    "CODING": RESEARCH_PROMPT,
+    "INVESTMENT": RESEARCH_PROMPT,
     "RESEARCH": RESEARCH_PROMPT,
 }
 

@@ -1,4 +1,4 @@
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.api import chat as chat_api
 from app.models import AuditLogRecord, Chat

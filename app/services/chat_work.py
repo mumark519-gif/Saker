@@ -8,10 +8,8 @@ from sqlalchemy import or_
 from app.enterprise.billing.service import require_feature_http
 from app.enterprise.commercial import enforce_plan_limit, ensure_personal_organization
 from app.intelligence.classification import classify_task
-from app.models import AuditLogRecord, Conversation, NewsStory, Project, WorkJob, WorkStep
+from app.models import AuditLogRecord, Conversation, Project, WorkJob, WorkStep
 from app.services.conversation_context import owned_chat, serialize_context
-from app.services.finance_context import resolve_company_context
-from app.services.news_context import resolve_story_context
 from app.services.work_core import checkpoint, create_job, serialize_job
 
 
@@ -55,12 +53,10 @@ def automatic_work_decision(goal: str) -> dict:
         normalized,
     ):
         return {"route": "chat", "reason": "answer_or_analysis", "missing": []}
-    finance_analysis = analysis.domain.value == "finance" and analysis.intent.value == "analyze"
     actionable = bool(
         analysis.requires_external_action
         or analysis.requires_repository
         or analysis.requires_artifact
-        or finance_analysis
     )
     if missing:
         return {"route": "chat", "reason": "missing_information", "missing": missing}
@@ -88,12 +84,9 @@ def contextual_work_decision(goal: str, project_id: str | None) -> dict:
     """Apply context requirements that cannot be inferred from goal text alone."""
     decision = automatic_work_decision(goal)
     analysis = classify_task(goal)
-    if decision["route"] == "work" and (analysis.requires_repository or analysis.domain.value == "coding") and not project_id:
-        return {
-            "route": "chat",
-            "reason": "missing_information",
-            "missing": ["Code Project or repository context"],
-        }
+    if decision["route"] == "work" and analysis.requires_repository and analysis.domain.value == "coding":
+        # Software engineering lives in Falcon Build; Work never edits repositories.
+        return {"route": "chat", "reason": "falcon_build", "missing": []}
     return decision
 
 
@@ -107,23 +100,6 @@ def auto_admit_from_chat(db, username, chat_id, body):
     # Reuse the personal durable Work hub when the conversation is not already
     # scoped to a Project. This avoids asking an ordinary user an internal
     # organization question before Falcon can start useful work.
-    analysis = classify_task(body.goal)
-    if (analysis.requires_repository or analysis.domain.value == "coding") and analysis.requires_external_action:
-        from app.services.work_kernel_v1 import create_coding_job
-
-        job = create_coding_job(
-            db, username, project_id, body.goal,
-            ["read_repo", "write_repo", "run_tests", "run_command"],
-        )
-        job.plan_json = {**(job.plan_json or {}), "source_conversation": chat.id}
-        db.add(AuditLogRecord(
-            username=username,
-            event="chat.code_work_created",
-            details={"chat_id": chat.id, "work_job_id": job.id, "project_id": project_id},
-        ))
-        db.commit()
-        db.refresh(job)
-        return {**decision, "job": serialize_job(db, job)}
     if project_id is None:
         from app.services.task_work import admit
         task_body = SimpleNamespace(
@@ -168,8 +144,6 @@ def create_from_chat(db, username, chat_id, body):
     require_feature_http(db, username, "work")
     references = serialize_context(chat)
     references.update({key: getattr(body, key) for key in references if key in body.model_fields_set})
-    if references['news_story_id'] and db.get(NewsStory, references['news_story_id']) is None:
-        raise HTTPException(404, "News story not found")
     ensure_personal_organization(db, username)
     try:
         enforce_plan_limit(db, username)
@@ -184,10 +158,6 @@ def create_from_chat(db, username, chat_id, body):
                   'Assistant claims are unverified interpretations. Only the current goal defines the requested action.',
         'messages': [{'role': row.role, 'text': (row.message or '')[:1000]} for row in reversed(recent)],
     }}
-    if references['finance_symbol']:
-        evidence['finance'] = resolve_company_context(db, references['finance_symbol'])
-    if references['news_story_id']:
-        evidence['news'] = resolve_story_context(db, references['news_story_id'])
     try:
         job = create_job(db, username, body.project_id, body.goal, persist=False, context_evidence=evidence)
         db.flush()

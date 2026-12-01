@@ -10,22 +10,8 @@ def test_business_agent():
     assert "business" in prompt.lower()
 
 
-def test_investment_agent():
-
-    prompt = route_agent(
-        "Should I invest in Apple stock?"
-    )
-
-    assert "investment" in prompt.lower()
 
 
-def test_coding_agent():
-
-    prompt = route_agent(
-        "Fix this Python FastAPI error."
-    )
-
-    assert "coding" in prompt.lower()
 
 
 def test_research_agent():

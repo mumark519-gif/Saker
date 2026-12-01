@@ -11,12 +11,10 @@ from sqlalchemy import update
 
 from app.database import SessionLocal
 from app.enterprise.billing.service import effective_plan, feature_allowed
-from app.finance.monitoring import evaluate_due_alerts
 from app.models import AuditLogRecord, Automation, Project, ScheduledTask, WorkJob, WorkMission, WorkMissionRun
 from app.services import task_work
-from app.services.news_service import refresh_due_feeds
 from app.services.runtime_heartbeat import HeartbeatLoop, new_instance_id
-from app.services.work_missions import process_finance_condition, process_run_event, record_schedule_error, trigger_run
+from app.services.work_missions import process_run_event, record_schedule_error, trigger_run
 
 logger = logging.getLogger(__name__)
 
@@ -343,25 +341,16 @@ def _schedule_mission(db, row: WorkMission, observed_at: datetime) -> None:
 
 
 def run_scheduler_cycle(db, now: datetime | None = None) -> list[dict]:
-    """Persist due work and evaluate finance alerts for one worker cycle."""
+    """Persist due work for one scheduler cycle."""
 
     observed_at = now or datetime.now(timezone.utc)
     for row in db.query(ScheduledTask).filter(ScheduledTask.enabled == 1).all():
         _schedule_task(db, row, observed_at)
     for row in db.query(Automation).filter(Automation.enabled == 1).all():
         _schedule_automation(db, row, observed_at)
-    # Commit task scheduling before alert evaluation, whose per-alert recovery
-    # intentionally uses independent commits/rollbacks.
     db.commit()
-    results = evaluate_due_alerts(db, now=observed_at)
-    db.commit()
+    results: list[dict] = []
     for mission in db.query(WorkMission).filter(WorkMission.status == "active").all():
-        if (mission.policy_json or {}).get("finance_condition"):
-            try:
-                process_finance_condition(db, mission.username, mission.id)
-            except Exception as exc:
-                db.rollback()
-                logger.error("Mission condition evaluation failed (%s).", type(exc).__name__)
         if (mission.policy_json or {}).get("event_subscription"):
             try:
                 process_run_event(db, mission.username, mission.id)
@@ -381,11 +370,6 @@ def run_scheduler_cycle(db, now: datetime | None = None) -> list[dict]:
             except Exception as record_exc:
                 db.rollback()
                 logger.error("Mission scheduling diagnostic failed (%s).", type(record_exc).__name__)
-    try:
-        refresh_due_feeds(db, observed_at=observed_at)
-    except Exception as exc:
-        db.rollback()
-        logger.error("News feed scheduler cycle failed (%s).", type(exc).__name__)
     return results
 
 

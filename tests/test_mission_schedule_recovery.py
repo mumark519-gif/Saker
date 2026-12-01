@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from test_finance_api import _auth
+from auth_support import _auth
 from test_work_core import _project, _verified_plan
 
 from app.models import WorkMission, WorkMissionRun

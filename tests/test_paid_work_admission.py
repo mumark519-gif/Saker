@@ -1,6 +1,6 @@
 import pytest
 from billing_support import grant_paid_code
-from test_finance_api import _auth
+from auth_support import _auth
 from test_work_core import _verified_plan
 
 from app.models import (
@@ -13,7 +13,7 @@ from app.models import (
     WorkJobEvent,
     WorkStep,
 )
-from app.services import chat_work, work_core, work_kernel_v1
+from app.services import chat_work, work_core
 
 
 def _free_project(client, headers):
@@ -23,7 +23,7 @@ def _free_project(client, headers):
 
 
 @pytest.mark.parametrize('prefix', ['', '/api/v1'])
-@pytest.mark.parametrize('kind', ['general', 'coding_v1'])
+@pytest.mark.parametrize('kind', ['general'])
 def test_free_work_admission_never_plans_or_persists(client, db_session, monkeypatch, prefix, kind):
     _, headers = _auth(client)
     project_id = _free_project(client, headers)
@@ -32,7 +32,6 @@ def test_free_work_admission_never_plans_or_persists(client, db_session, monkeyp
         raise AssertionError('Planning or workspace creation before paid admission')
 
     monkeypatch.setattr(work_core.planner, 'create', forbidden)
-    monkeypatch.setattr(work_kernel_v1.code_workspace, 'workspace', forbidden)
     response = client.post(prefix + '/work/jobs', headers=headers,
                            json={'project_id': project_id, 'goal': 'Research an investment report', 'kind': kind})
     assert response.status_code == 403, response.text
@@ -51,10 +50,9 @@ def test_free_chat_handoff_denied_before_context_providers(client, db_session, m
     def forbidden(*args, **kwargs):
         raise AssertionError('Live source resolution before paid admission')
 
-    monkeypatch.setattr(chat_work, 'resolve_company_context', forbidden)
-    monkeypatch.setattr(chat_work, 'resolve_story_context', forbidden)
+    monkeypatch.setattr(chat_work, 'create_job', forbidden)
     response = client.post(prefix + f'/chat/{chat_id}/work', headers=headers,
-                           json={'project_id': project_id, 'goal': 'Prepare a report', 'finance_symbol': 'NVDA'})
+                           json={'project_id': project_id, 'goal': 'Prepare a report'})
     assert response.status_code == 403, response.text
     assert db_session.query(WorkJob).count() == 0
     assert client.get(prefix + f'/chat/{chat_id}/work', headers=headers).status_code == 200

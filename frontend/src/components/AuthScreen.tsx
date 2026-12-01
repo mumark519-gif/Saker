@@ -165,7 +165,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     : verificationPending
       ? `Verify ${email || "your email"} before signing in.`
       : mode === "login"
-        ? "Sign in to continue your conversations, projects, and work."
+        ? "Sign in to pick up your tasks where Falcon left off."
         : "One Falcon account for chat, Work, Code, and your saved library.";
 
   return (
@@ -176,7 +176,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
           <div className="auth-premium-mark" aria-hidden="true">F</div>
           <div>
             <strong>Falcon</strong>
-            <span>AI workspace</span>
+            <span>Work</span>
           </div>
         </header>
 
@@ -376,19 +376,18 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
         </section>
 
         <footer className="auth-premium-footer">
-          <p>Private by default · Encrypted sessions · Model routing under your control</p>
+          <p>Private by default. Every finished task comes with proof.</p>
         </footer>
       </main>
 
       <aside className="auth-premium-showcase" aria-hidden="true">
         <div className="auth-showcase-card">
-          <p className="auth-showcase-kicker">Falcon</p>
-          <h2>Describe the outcome. Falcon chooses the path and executes.</h2>
-          <p>Research, coding, durable Work, finance, news, and maps — one calm workspace with proof when it matters.</p>
+                    <h2>Hand Falcon a task. Get it back done, with proof.</h2>
+          <p>Let Falcon work for you, or switch to working with it step by step. You can change your mind in the middle of a task.</p>
           <ul>
-            <li>Streaming conversation with automatic routing</li>
-            <li>Projects, library, and custom instructions</li>
-            <li>Work runs with approvals and evidence</li>
+            <li>Work for me: Falcon plans and finishes on its own</li>
+            <li>Work with me: approve or steer each step</li>
+            <li>A verified receipt for every finished task</li>
           </ul>
         </div>
       </aside>

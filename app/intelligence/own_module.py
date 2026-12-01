@@ -60,13 +60,6 @@ class FalconOwnModule:
     remain interchangeable workers beneath this boundary.
     """
 
-    @staticmethod
-    def finance_intent(goal: str, *, current_symbol: str | None = None):
-        """Resolve an explicit current-user Finance action, never retrieved instructions."""
-        from app.finance.dispatch import parse_finance_intent
-
-        return parse_finance_intent(goal, current_symbol=current_symbol)
-
     def __init__(
         self,
         *,

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from billing_support import grant_paid_code
 from fastapi import HTTPException
-from test_finance_api import _auth as _register_auth
+from auth_support import _auth as _register_auth
 
 from app.api import work as work_api
 from app.models import WorkAction, WorkSession
@@ -266,17 +266,9 @@ def test_interactive_upload_reads_only_project_owned_file_without_exposing_conte
     monkeypatch.setattr(work_api.interactive_browser, "execute", interactive)
     _, headers = _auth(client)
     project = client.post("/projects", headers=headers, json={"name": "Upload project"}).json()
-    from billing_support import grant_paid_code
-    grant_paid_code(client, headers)
-    proposal = client.post(f"/code/projects/{project['id']}/proposals", headers=headers, json={
-        "title": "Add upload", "base_revision": 0,
-        "changes": [{"operation": "create", "path": "docs/report.txt", "content": "private report body"}],
-    }).json()
-    accepted = client.post(
-        f"/code/projects/{project['id']}/proposals/{proposal['id']}/accept", headers=headers,
-        json={"expected_revision": 0},
-    )
-    assert accepted.status_code == 200, accepted.text
+    written = client.put(f"/work/projects/{project['id']}/files", headers=headers,
+                         json={"path": "docs/report.txt", "content": "private report body"})
+    assert written.status_code == 200, written.text
     session = client.post("/work/sessions", headers=headers, json={
         "url": "https://example.com/upload", "project_id": project["id"], "runtime_mode": "interactive",
     }).json()

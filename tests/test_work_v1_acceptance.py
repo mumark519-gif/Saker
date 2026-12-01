@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pytest
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.intelligence.classification import classify_task
 from app.intelligence.planning import planner

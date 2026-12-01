@@ -5,14 +5,11 @@ from typing import Any
 from app.agents.adaptive_execution_engine import (
     execute_adaptively,
 )
-from app.agents.business_agent import BUSINESS_PROMPT
-from app.agents.coding_agent import CODING_PROMPT
 from app.agents.collaboration_engine import (
     collaborate,
     synthesize_collaboration,
 )
 from app.agents.execution_engine import execute_plan
-from app.agents.investment_agent import INVESTMENT_PROMPT
 from app.agents.planner import create_plan
 from app.agents.reasoning_engine import reason_about_plan
 from app.agents.reflection_engine import (
@@ -44,9 +41,9 @@ memory_provider = MemoryProvider()
 
 
 AGENT_PROMPTS = {
-    "BUSINESS": BUSINESS_PROMPT,
-    "CODING": CODING_PROMPT,
-    "INVESTMENT": INVESTMENT_PROMPT,
+    "BUSINESS": RESEARCH_PROMPT,
+    "CODING": RESEARCH_PROMPT,
+    "INVESTMENT": RESEARCH_PROMPT,
     "RESEARCH": RESEARCH_PROMPT,
 }
 
@@ -65,19 +62,19 @@ ALLOWED_REQUEST_ACTIONS = {
 
 def run_business_agent(question: str):
     """Run the legacy Business specialist directly."""
-    prompt = BUSINESS_PROMPT + "\n\nUser:\n" + str(question or "")
+    prompt = RESEARCH_PROMPT + "\n\nUser:\n" + str(question or "")
     return ask_ai(prompt)
 
 
 def run_coding_agent(question: str):
     """Run the legacy Coding specialist directly."""
-    prompt = CODING_PROMPT + "\n\nUser:\n" + str(question or "")
+    prompt = RESEARCH_PROMPT + "\n\nUser:\n" + str(question or "")
     return ask_ai(prompt)
 
 
 def run_investment_agent(question: str):
     """Run the legacy Investment specialist directly."""
-    prompt = INVESTMENT_PROMPT + "\n\nUser:\n" + str(question or "")
+    prompt = RESEARCH_PROMPT + "\n\nUser:\n" + str(question or "")
     return ask_ai(prompt)
 
 

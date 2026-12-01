@@ -19,7 +19,7 @@ def grant_paid_code(client, headers):
 
 def paid_auth(client):
     """Explicit opt-in for execution regressions; ordinary registration is Free."""
-    from test_finance_api import _auth
+    from auth_support import _auth
     username, headers = _auth(client)
     grant_paid_code(client, headers)
     return username, headers

@@ -120,11 +120,6 @@ def run(request: RunRequest, background_tasks: BackgroundTasks, current_user: st
     )
 
     if mode in {"own", "falcon-own", "default"}:
-        intent = falcon_own_module.finance_intent(goal)
-        if intent is not None:
-            from app.finance.dispatch import dispatch_finance_intent
-            return dispatch_finance_intent(db, current_user, goal, intent, project_id=request.project_id,
-                                           incognito=request.incognito, background_tasks=background_tasks)
         context = request.context
         prepared = falcon_own_module.prepare(
             goal,

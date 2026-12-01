@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import logging
-from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
-from threading import Event, Thread
+from datetime import datetime, timezone
 from typing import Any, Mapping
 from uuid import uuid4
 
@@ -13,17 +11,9 @@ from sqlalchemy.orm import Session
 from app.agents.falcon_orchestrator import orchestrator
 from app.database import SessionLocal
 from app.enterprise.billing.service import require_feature
-from app.finance.artifacts import discard_finance_artifacts
-from app.finance.data import FinanceDataRateLimitError
-from app.finance.valuation import FinanceCalculationRangeError
-from app.finance.workflow import FINANCE_WORKFLOW, run_company_analysis
 from app.intelligence.own_module import AgentToolPermissionError, falcon_own_module
 from app.models import AgentDefinition, AgentTask, AgentTaskEvent, DocumentFile, Project
-from app.services.artifact_storage import user_artifact_root
 
-FINANCE_HEARTBEAT_INTERVAL_SECONDS = 30
-FINANCE_QUOTA_RETRY_DELAY = timedelta(minutes=5)
-FINANCE_QUOTA_MAX_RETRIES = 2
 _logger = logging.getLogger(__name__)
 
 
@@ -237,38 +227,10 @@ def _heartbeat_once(task_id: str) -> bool:
         return bool(changed)
 
 
-@contextmanager
-def _finance_heartbeat(task: AgentTask):
-    if (task.input_json or {}).get("workflow") != FINANCE_WORKFLOW:
-        yield
-        return
-
-    stop = Event()
-
-    def beat() -> None:
-        while not stop.wait(FINANCE_HEARTBEAT_INTERVAL_SECONDS):
-            try:
-                if not _heartbeat_once(task.id):
-                    break
-            except Exception:
-                # A transient heartbeat failure must not mask the workflow's
-                # result; the next beat can recover, or stale-run recovery can.
-                continue
-
-    worker = Thread(target=beat, name=f"finance-heartbeat-{task.id[:8]}", daemon=True)
-    worker.start()
-    try:
-        yield
-    finally:
-        stop.set()
-        worker.join(timeout=5)
-
-
 def _execute_and_finalize(db: Session, task: AgentTask) -> AgentTask:
     try:
         _require_execution_access(db, task)
-        with _finance_heartbeat(task):
-            result = _execute_task(db, task)
+        result = _execute_task(db, task)
         _require_execution_access(db, task)
         if isinstance(result, Mapping) and str(result.get("status", "")).lower() in {
             "error",
@@ -301,16 +263,6 @@ def _execute_and_finalize(db: Session, task: AgentTask) -> AgentTask:
                 "Task completed and returned a result.",
                 {"status": result.get("status") if isinstance(result, Mapping) else None},
             )
-        elif (task.input_json or {}).get("workflow") == FINANCE_WORKFLOW and isinstance(result, Mapping):
-            artifacts = result.get("artifacts") or []
-            if artifacts:
-                try:
-                    discard_finance_artifacts(
-                        output_directory=user_artifact_root(task.username), username=task.username,
-                        run_id=task.id, artifacts=artifacts,
-                    )
-                except Exception:
-                    _logger.exception("Could not discard outputs from a superseded Finance run")
     except TaskExecutionAccessDenied as exc:
         db.rollback()
         _record_failure(db, task, str(exc))
@@ -322,26 +274,6 @@ def _execute_and_finalize(db: Session, task: AgentTask) -> AgentTask:
             task.finished_at = now()
             task.updated_at = now()
             event(db, task, "cancelled", "Task execution stopped after cancellation.")
-    except FinanceDataRateLimitError as exc:
-        db.rollback()
-        if ((task.input_json or {}).get("workflow") == FINANCE_WORKFLOW
-                and (task.retry_count or 0) < FINANCE_QUOTA_MAX_RETRIES):
-            retry_seconds = exc.retry_after_seconds
-            delay = (timedelta(seconds=min(max(retry_seconds, 300), 86_400))
-                     if isinstance(retry_seconds, int) else FINANCE_QUOTA_RETRY_DELAY)
-            scheduled = now() + delay
-            attempt = (task.retry_count or 0) + 1
-            changed = (
-                db.query(AgentTask)
-                .filter(AgentTask.id == task.id, AgentTask.status == "running")
-                .update({"status": "queued", "retry_after": scheduled, "retry_count": attempt,
-                         "error": None, "updated_at": now()}, synchronize_session=False)
-            )
-            if changed:
-                event(db, task, "retry_scheduled", "Finance provider quota reached; retry scheduled.",
-                      {"retry_after": scheduled.isoformat(), "attempt": attempt})
-        else:
-            _record_failure(db, task, "Finance provider quota remained unavailable after bounded retries. Try again later.")
     except AgentToolPermissionError:
         db.rollback()
         _record_failure(db, task, "Agent plan requested an unauthorized tool. Review the agent's tool permissions and create a new run.")
@@ -349,11 +281,7 @@ def _execute_and_finalize(db: Session, task: AgentTask) -> AgentTask:
         # Provider/HTTP/tool exceptions may embed credentials or private content.
         # Roll back a failed DB transaction before recording a safe error summary.
         db.rollback()
-        safe_error = (
-            "Finance valuation exceeded the supported numeric range. Review cash-flow and rate assumptions, then retry."
-            if isinstance(exc, FinanceCalculationRangeError) and (task.input_json or {}).get("workflow") == FINANCE_WORKFLOW
-            else f"Task execution failed ({type(exc).__name__}). Check the configured providers and tools before retrying."
-        )
+        safe_error = f"Task execution failed ({type(exc).__name__}). Check the configured providers and tools before retrying."
         _record_failure(db, task, safe_error)
     db.commit()
     db.refresh(task)
@@ -374,38 +302,6 @@ def _record_failure(db: Session, task: AgentTask, safe_error: str) -> None:
 
 def _execute_task(db: Session, task: AgentTask) -> Any:
     inputs = dict(task.input_json or {})
-    if inputs.get("workflow") == FINANCE_WORKFLOW:
-
-        def report(
-            step: str,
-            message: str,
-            percent: int,
-            payload: Mapping[str, Any] | None = None,
-        ) -> None:
-            db.refresh(task)
-            if task.status != "running":
-                raise TaskCancelled()
-            _require_execution_access(db, task)
-            event(
-                db,
-                task,
-                "progress",
-                message,
-                {
-                    "step": step,
-                    "progress": max(0, min(100, int(percent))),
-                    **dict(payload or {}),
-                },
-            )
-            task.updated_at = now()
-            db.commit()
-
-        return run_company_analysis(
-            inputs,
-            username=task.username,
-            run_id=task.id,
-            progress=report,
-        )
     definition = inputs.get("agent_definition")
     if isinstance(definition, Mapping):
         from app.services.skill_service import discover_enabled_skills

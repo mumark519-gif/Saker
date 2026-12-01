@@ -12,22 +12,16 @@ from app.api.auth import router as auth_router
 from app.api.auth_security import router as auth_security_router
 from app.api.automations import router as automations_router
 from app.api.billing import router as billing_router
-from app.api.business import router as business_router
 from app.api.capabilities import router as capabilities_router
 from app.api.chat import router as chat_router
-from app.api.code_workspace import router as code_workspace_router
 from app.api.commercial import router as commercial_router
 from app.api.documents import router as document_router
 from app.api.evaluation import router as evaluation_router
-from app.api.finance import router as finance_router
-from app.api.finance_watchlists import router as finance_watchlists_router
 from app.api.help import router as help_router
 from app.api.intelligence import router as intelligence_router
-from app.api.maps import router as maps_router
 from app.api.memory import router as memory_router
 from app.api.models import router as models_router
 from app.api.multimodal import router as multimodal_router
-from app.api.news import router as news_router
 from app.api.notifications import router as notifications_router
 from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
@@ -172,7 +166,6 @@ app.middleware("http")(log_requests)
 
 
 app.include_router(auth_router)
-app.include_router(business_router)
 app.include_router(chat_router)
 app.include_router(document_router)
 app.include_router(memory_router)
@@ -195,13 +188,8 @@ app.include_router(artifacts_router)
 app.include_router(v1_router)
 app.include_router(automations_router)
 app.include_router(models_router)
-app.include_router(news_router)
 app.include_router(notifications_router)
-app.include_router(maps_router)
 app.include_router(help_router)
-app.include_router(finance_router)
-app.include_router(finance_watchlists_router)
-app.include_router(code_workspace_router)
 app.include_router(work_router)
 app.include_router(platform_search_router)
 app.include_router(preferences_router)

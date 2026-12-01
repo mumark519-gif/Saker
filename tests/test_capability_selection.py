@@ -24,7 +24,7 @@ def test_repository_routing_selects_verified_github_and_never_catalog_connectors
         enabled_skills=[{"id": "coding-agent"}],
         connected_connectors=[{"id": "github", "name": "GitHub", "description": "Repositories", "category": "developer"}],
     )
-    assert result["selected_skills"] == ["coding-agent"]
+    assert result["selected_skills"] == []
     assert result["selected_connectors"] == ["github"]
     assert result["required_tools"] == ["files", "terminal", "git", "github"]
 

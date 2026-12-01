@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import uuid
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -142,11 +141,7 @@ def main() -> None:
         status == 200 and prefs.get("custom_instructions") == "Keep answers under two sentences.",
     )
 
-    status, maps = _request(base, "GET", "/maps/status", token=token)
-    _ok("maps_status", status == 200 and "configured" in maps, str(maps))
 
-    status, news = _request(base, "GET", "/news/sources", token=token)
-    _ok("news_sources", status == 200 and "configured" in news, str(news))
 
     status, connectors = _request(base, "GET", "/v1/connectors", token=token)
     if isinstance(connectors, dict):

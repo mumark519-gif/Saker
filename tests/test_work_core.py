@@ -7,7 +7,7 @@ from threading import Event
 from types import SimpleNamespace
 
 import pytest
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.intelligence.classification import classify_task
 from app.intelligence.planning import ExecutionPlan, PlanStep
@@ -1048,19 +1048,11 @@ def test_work_job_executes_project_files_terminal_and_git_with_observed_results(
     monkeypatch.setattr(work_core, "execute_workspace_command", execute)
     username, headers = _auth(client)
     project = _project(client, headers)
-    proposal = client.post(f"/code/projects/{project['id']}/proposals", headers=headers, json={
-        "title": "Add tests",
-        "base_revision": 0,
-        "changes": [
-            {"operation": "create", "path": "pyproject.toml", "content": "[tool.pytest.ini_options]\n"},
-            {"operation": "create", "path": "tests/test_ok.py", "content": "def test_ok():\n    assert True\n"},
-        ],
-    })
-    assert proposal.status_code == 200, proposal.text
-    assert client.post(
-        f"/code/projects/{project['id']}/proposals/{proposal.json()['id']}/accept",
-        headers=headers, json={"expected_revision": 0},
-    ).status_code == 200
+    for path, content in {"pyproject.toml": "[tool.pytest.ini_options]\n",
+                          "tests/test_ok.py": "def test_ok():\n    assert True\n"}.items():
+        written = client.put(f"/work/projects/{project['id']}/files", headers=headers,
+                             json={"path": path, "content": content})
+        assert written.status_code == 200, written.text
     job = client.post(
         "/work/jobs", headers=headers,
         json={"project_id": project["id"], "goal": "Inspect this repository and run its tests."},
@@ -1106,171 +1098,5 @@ def test_work_terminal_nonzero_exit_is_failed_not_verified(client, monkeypatch):
     assert not any(event["type"] == "STEP_VERIFIED" for event in result["events"])
 
 
-def test_coding_work_plan_proposes_approves_applies_tests_and_verifies(client, monkeypatch):
-    goal = "Fix the bug in this repository and implement the corrected result."
-    analysis = classify_task(goal)
-    plan = real_planner.create(goal, analysis)
-    kinds = [step.kind for step in plan.steps]
-    assert kinds.index("code_proposal") < kinds.index("code_apply") < kinds.index("verification")
-    assert [step.tool for step in plan.steps if step.kind == "tool"] == ["files", "terminal", "git"]
-    assert kinds.index("code_apply") < next(
-        index for index, step in enumerate(plan.steps) if step.tool == "terminal"
-    )
-
-    def model(_task, prompt, **_kwargs):
-        if "Return only one JSON object" in prompt:
-            return json.dumps({
-                "title": "Fix greeting",
-                "changes": [{
-                    "operation": "edit", "path": "src/app.py",
-                    "content": "def greeting():\n    return 'fixed'\n", "new_path": None,
-                }],
-            }), SimpleNamespace(provider="test", model="code")
-        return "The observed implementation returns the wrong greeting.", SimpleNamespace(provider="test", model="critic")
-
-    commands = []
-    monkeypatch.setattr(work_core.model_router, "generate_with_meta", model)
-    monkeypatch.setattr(work_core, "execute_workspace_command", lambda _db, project_id, username, argv, timeout_seconds=30, deadline_at=None: (
-        commands.append(argv) or {
-            "status": "completed", "exit_code": 0, "stdout": "passed", "stderr": "",
-            "stdout_truncated": False, "stderr_truncated": False,
-            "executable": argv[0], "command_sha256": "digest",
-        }
-    ))
-    _, headers = _auth(client)
-    project = _project(client, headers)
-    proposal = client.post(f"/code/projects/{project['id']}/proposals", headers=headers, json={
-        "title": "Initial source", "base_revision": 0,
-        "changes": [
-            {"operation": "create", "path": "src/app.py", "content": "def greeting():\n    return 'broken'\n"},
-            {"operation": "create", "path": "pyproject.toml", "content": "[tool.pytest.ini_options]\n"},
-            {"operation": "create", "path": "tests/test_app.py", "content": "def test_app():\n    assert True\n"},
-        ],
-    }).json()
-    assert client.post(
-        f"/code/projects/{project['id']}/proposals/{proposal['id']}/accept",
-        headers=headers, json={"expected_revision": 0},
-    ).status_code == 200
-    created = client.post(
-        "/work/jobs", headers=headers, json={"project_id": project["id"], "goal": goal},
-    )
-    assert created.status_code == 201, created.text
-    job_id = created.json()["id"]
-
-    waiting = client.post(f"/work/jobs/{job_id}/run", headers=headers)
-    assert waiting.status_code == 200, waiting.text
-    body = waiting.json()
-    assert body["status"] == "waiting_approval"
-    apply_step = next(step for step in body["steps"] if step["kind"] == "code_apply")
-    pending = next(item for item in body["approvals"] if item["step_id"] == apply_step["id"])
-    before = client.get(
-        f"/code/projects/{project['id']}/file", headers=headers, params={"path": "src/app.py"},
-    ).json()
-    assert "broken" in before["content"]
-
-    approved = client.post(
-        f"/work/jobs/{job_id}/steps/{apply_step['id']}/approve", headers=headers,
-        json={"scope_hash": pending["scope_hash"]},
-    )
-    assert approved.status_code == 200, approved.text
-    completed = client.post(f"/work/jobs/{job_id}/resume", headers=headers)
-    assert completed.status_code == 200, completed.text
-    result = completed.json()
-    assert result["status"] == "completed"
-    assert result["verification"]["verified"] is True
-    after = client.get(
-        f"/code/projects/{project['id']}/file", headers=headers, params={"path": "src/app.py"},
-    ).json()
-    assert after["content"] == "def greeting():\n    return 'fixed'\n"
-    assert commands == [["python", "-m", "pytest", "-q"], ["git", "status", "--short"]]
 
 
-def test_failed_code_verification_replans_repairs_reapproves_and_retests(client, monkeypatch):
-    goal = "Fix the bug in this repository and implement the corrected result."
-    proposals = []
-
-    def model(_task, prompt, **_kwargs):
-        if "Return only one JSON object" in prompt:
-            repairing = "RECOVERY EVIDENCE" in prompt
-            proposals.append("repair" if repairing else "initial")
-            value = "repaired" if repairing else "first-attempt"
-            return json.dumps({
-                "title": "Repair greeting" if repairing else "Fix greeting",
-                "changes": [{
-                    "operation": "edit", "path": "src/app.py",
-                    "content": f"def greeting():\n    return '{value}'\n", "new_path": None,
-                }],
-            }), SimpleNamespace(provider="test", model="code")
-        return "Inspect the failing greeting implementation.", SimpleNamespace(provider="test", model="critic")
-
-    commands = []
-
-    def execute(_db, _project_id, _username, argv, timeout_seconds=30, deadline_at=None):
-        commands.append(argv)
-        fails = argv[:3] == ["python", "-m", "pytest"] and len(
-            [item for item in commands if item[:3] == ["python", "-m", "pytest"]]
-        ) == 1
-        return {
-            "status": "completed", "exit_code": 1 if fails else 0,
-            "stdout": "", "stderr": "assertion failed" if fails else "",
-            "stdout_truncated": False, "stderr_truncated": False,
-            "executable": argv[0], "command_sha256": "digest",
-        }
-
-    monkeypatch.setattr(work_core.model_router, "generate_with_meta", model)
-    monkeypatch.setattr(work_core, "execute_workspace_command", execute)
-    _, headers = _auth(client)
-    project = _project(client, headers)
-    source = client.post(f"/code/projects/{project['id']}/proposals", headers=headers, json={
-        "title": "Initial source", "base_revision": 0,
-        "changes": [
-            {"operation": "create", "path": "src/app.py", "content": "def greeting():\n    return 'broken'\n"},
-            {"operation": "create", "path": "pyproject.toml", "content": "[tool.pytest.ini_options]\n"},
-            {"operation": "create", "path": "tests/test_app.py", "content": "def test_app():\n    assert True\n"},
-        ],
-    }).json()
-    assert client.post(
-        f"/code/projects/{project['id']}/proposals/{source['id']}/accept",
-        headers=headers, json={"expected_revision": 0},
-    ).status_code == 200
-    job = client.post(
-        "/work/jobs", headers=headers, json={"project_id": project["id"], "goal": goal},
-    ).json()
-
-    first_wait = client.post(f"/work/jobs/{job['id']}/run", headers=headers).json()
-    first_apply = next(step for step in first_wait["steps"] if step["kind"] == "code_apply")
-    first_approval = next(item for item in first_wait["approvals"] if item["step_id"] == first_apply["id"])
-    assert client.post(
-        f"/work/jobs/{job['id']}/steps/{first_apply['id']}/approve", headers=headers,
-        json={"scope_hash": first_approval["scope_hash"]},
-    ).status_code == 200
-    failed = client.post(f"/work/jobs/{job['id']}/resume", headers=headers).json()
-    assert failed["status"] == "failed"
-    terminal = next(step for step in failed["steps"] if step["capability"] == "terminal")
-    assert terminal["attempts"] == 1 and terminal["verification"] is None
-
-    repair_wait = client.post(f"/work/jobs/{job['id']}/resume", headers=headers).json()
-    assert repair_wait["status"] == "waiting_approval"
-    assert len(repair_wait["plan"]["replans"]) == 1
-    repair_apply = [step for step in repair_wait["steps"] if step["kind"] == "code_apply"][-1]
-    repair_approval = next(
-        item for item in repair_wait["approvals"]
-        if item["step_id"] == repair_apply["id"] and item["status"] == "pending"
-    )
-    assert client.post(
-        f"/work/jobs/{job['id']}/steps/{repair_apply['id']}/approve", headers=headers,
-        json={"scope_hash": repair_approval["scope_hash"]},
-    ).status_code == 200
-    completed = client.post(f"/work/jobs/{job['id']}/resume", headers=headers).json()
-    assert completed["status"] == "completed"
-    assert proposals == ["initial", "repair"]
-    assert "PLAN_REVISED" in [event["type"] for event in completed["events"]]
-    repaired = client.get(
-        f"/code/projects/{project['id']}/file", headers=headers, params={"path": "src/app.py"},
-    ).json()
-    assert "repaired" in repaired["content"]
-    assert commands == [
-        ["python", "-m", "pytest", "-q"],
-        ["python", "-m", "pytest", "-q"],
-        ["git", "status", "--short"],
-    ]

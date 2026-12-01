@@ -10,7 +10,6 @@ from app.core.settings import settings
 from app.models import (
     EditableArtifact,
     EditableArtifactVersion,
-    WorkExecutionAction,
     WorkJob,
     WorkObservation,
     WorkStep,
@@ -67,45 +66,7 @@ def deliverable_evidence_available(db: Session, job: WorkJob, claim: dict) -> bo
 
 
 def completion_proof_available(db: Session, job: WorkJob) -> bool:
-    return coding_completion_proof_available(db, job) if job.kind == "coding_v1" else general_proof_available(db, job)
-
-
-def coding_completion_proof_available(db: Session, job: WorkJob) -> bool:
-    """Distinguish successful Code evidence from terminal failure reports."""
-    proof, criterion = job.proof_json, job.criterion_json
-    if (job.kind != "coding_v1" or job.status != "completed" or not isinstance(proof, dict)
-            or proof.get("job_id") != job.id or proof.get("project_id") != job.project_id
-            or proof.get("status") != "completed" or not isinstance(criterion, dict)):
-        return False
-    verification = proof.get("verification")
-    runs = criterion.get("runs")
-    if (not isinstance(verification, dict) or verification.get("status") != "passed"
-            or verification.get("final_test_performed") is not True or not isinstance(runs, list)
-            or verification.get("runs") != runs):
-        return False
-    finals = [run for run in runs if isinstance(run, dict) and run.get("independent_final") is True]
-    if not finals:
-        return False
-    final = finals[-1]
-    evidence = final.get("evidence")
-    if (final.get("status") != "passed" or type(final.get("exit_code")) is not int or final["exit_code"] != 0
-            or not isinstance(evidence, dict) or evidence.get("source_revision_unchanged") is not True
-            or type(evidence.get("source_revision")) is not int or not isinstance(final.get("stdout_ref"), str)):
-        return False
-    action = db.query(WorkExecutionAction).filter_by(
-        id=final["stdout_ref"], job_id=job.id, username=job.username, action_type="test_suite",
-        idempotency_key=final.get("action_key"),
-    ).first()
-    if (action is None or action.status not in {"committed", "verified"}
-            or not isinstance(action.input_json, dict) or action.input_json.get("final") is not True):
-        return False
-    result = action.result_json
-    return bool(isinstance(result, dict) and result.get("status") == "completed"
-                and type(result.get("exit_code")) is int and result["exit_code"] == 0
-                and action.input_json.get("command") == final.get("command") == criterion.get("command")
-                and isinstance(result.get("command_sha256"), str) and bool(result["command_sha256"])
-                and result["command_sha256"] == evidence.get("command_sha256")
-                and re.search(r"\b[1-9]\d* passed\b", str(result.get("stdout") or "")))
+    return general_proof_available(db, job)
 
 
 def general_proof_available(db: Session, job: WorkJob, *, steps: list[WorkStep] | None = None) -> bool:
@@ -143,32 +104,4 @@ def general_proof_available(db: Session, job: WorkJob, *, steps: list[WorkStep] 
                 or verification["observation_id"] not in by_step.get(row.id, set())
                 or verification["observation_id"] not in entries_by_step[row.id]["observation_ids"]):
             return False
-        if row.capability == "finance":
-            from app.services.finance_work import verify_company_result
-
-            request = (row.input_json or {}).get("finance_request")
-            if not isinstance(request, dict):
-                return False
-            observed = [item for item in observations if item.step_id == row.id and item.kind == "finance_evidence"]
-            if (not verify_company_result(row.result_json, symbol=request.get("primary_symbol"),
-                                          run_id=job.id, request=request)["verified"]
-                    or not observed or not all(item.evidence_json == row.result_json for item in observed)):
-                return False
-        if row.capability == "finance_memo":
-            from app.services.finance_work import memo_markdown, verify_company_result
-
-            source = next((item for item in rows if item.capability == "finance"), None)
-            if source is None or not verify_company_result(source.result_json, run_id=job.id)["verified"]:
-                return False
-            snapshot = db.query(EditableArtifactVersion).filter_by(artifact_id=row.id, username=job.username, version=1).first()
-            if (snapshot is None or snapshot.content != memo_markdown(source.result_json)
-                    or not isinstance(row.result_json, dict) or row.result_json.get("content") != snapshot.content):
-                return False
-        if row.capability == "finance_workbook":
-            result = row.result_json if isinstance(row.result_json, dict) else {}
-            if not deliverable_evidence_available(db, job, {
-                "id": result.get("id"), "kind": result.get("kind"), "version": None,
-                "sha256": result.get("sha256"),
-            }):
-                return False
     return all(set(item["observation_ids"]).issubset(by_step.get(item["step_id"], set())) for item in entries)

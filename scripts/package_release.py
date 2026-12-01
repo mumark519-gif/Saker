@@ -35,7 +35,7 @@ EXCLUDED_DIRS = frozenset({
     "test-results", "playwright-report", "checkpoints", "model_weights", "transformer_output",
 })
 # This is an importable Python package, not the checkout's runtime data tree.
-SOURCE_DATA_DIRS = frozenset({("app", "finance", "data")})
+SOURCE_DATA_DIRS: frozenset[tuple[str, ...]] = frozenset()
 TEXT_SUFFIXES = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".css", ".html", ".md", ".txt", ".toml", ".ini", ".yaml", ".yml", ".sql", ".sh", ".ps1", ".tf", ".hcl", ".xml", ".conf", ".mako"})
 ASSET_SUFFIXES = frozenset({".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2"})
 SPECIAL_FILES = frozenset({"dockerfile", ".dockerignore", ".gitignore", ".env.example", "license", "makefile", ".npmrc", ".nvmrc"})

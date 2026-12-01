@@ -12,7 +12,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import FinanceAlert, FinanceAlertEvent, Project, WorkJob, WorkMission, WorkMissionRun
+from app.models import Project, WorkJob, WorkMission, WorkMissionRun
 from app.services.notification_service import mission_notice
 from app.services.work_core import cancel_job, checkpoint, create_job, run_job, serialize_job, validate_goal
 from app.services.work_proof import completion_proof_available, deliverable_evidence_available
@@ -187,7 +187,6 @@ def serialize_mission(db: Session, mission: WorkMission) -> dict:
         "max_scheduled_runs": (mission.policy_json or {}).get("max_scheduled_runs"),
         "webhook_enabled": bool(mission.webhook_secret_hash),
         "event_subscription": (mission.policy_json or {}).get("event_subscription"),
-        "finance_condition": (mission.policy_json or {}).get("finance_condition"),
         "max_webhook_runs": (mission.policy_json or {}).get("max_webhook_runs"),
         "budget": (mission.policy_json or {}).get("budget"),
         "deadline_at": (mission.policy_json or {}).get("deadline_at"),
@@ -583,63 +582,6 @@ def process_run_event(db: Session, username: str, mission_id: str) -> WorkJob | 
         return None
     trigger_key = "event:run_verified:" + source.id
     return trigger_run(db, username, mission.id, trigger_key)
-
-
-def configure_finance_condition(db: Session, username: str, mission_id: str,
-                                alert_id: str | None, max_runs: int = 1) -> WorkMission:
-    mission = owned_mission(db, username, mission_id, lock=True)
-    if mission.status == "cancelled":
-        raise ValueError("Mission is cancelled")
-    policy = dict(mission.policy_json or {})
-    if alert_id is None:
-        policy.pop("finance_condition", None)
-    else:
-        if not 1 <= max_runs <= 100:
-            raise ValueError("Condition Run cap must be between 1 and 100")
-        alert = db.query(FinanceAlert).filter_by(id=alert_id, username=username).first()
-        if alert is None:
-            raise LookupError("Finance alert not found")
-        # Only future persisted observations can justify new work. Configuration
-        # does not turn old alerts or provider text into executable instructions.
-        latest = db.query(FinanceAlertEvent.id).filter_by(alert_id=alert_id, username=username).order_by(
-            FinanceAlertEvent.id.desc()).first()
-        policy["finance_condition"] = {
-            "alert_id": alert_id, "after_event_id": latest[0] if latest else 0,
-            "max_runs": max_runs,
-        }
-    mission.policy_json = policy
-    mission.updated_at = _now()
-    db.commit()
-    return mission
-
-
-def process_finance_condition(db: Session, username: str, mission_id: str) -> WorkJob | None:
-    mission = owned_mission(db, username, mission_id, lock=True)
-    condition = (mission.policy_json or {}).get("finance_condition") or {}
-    alert_id = condition.get("alert_id")
-    if mission.status != "active" or not alert_id:
-        db.rollback()
-        return None
-    alert = db.query(FinanceAlert).filter_by(id=alert_id, username=username).first()
-    if alert is None:
-        db.rollback()
-        return None
-    prefix = "condition:finance:" + alert_id + ":"
-    count = db.query(WorkMissionRun).filter(
-        WorkMissionRun.mission_id == mission.id,
-        WorkMissionRun.trigger_key.startswith(prefix),
-    ).count()
-    event = db.query(FinanceAlertEvent).filter(
-        FinanceAlertEvent.alert_id == alert_id, FinanceAlertEvent.username == username,
-        FinanceAlertEvent.event_type == "triggered",
-        FinanceAlertEvent.id > int(condition.get("after_event_id") or 0),
-    ).order_by(FinanceAlertEvent.id.desc()).first()
-    if event is None or count >= int(condition.get("max_runs") or 0):
-        db.rollback()
-        return None
-    # Coalesce missed observations to the newest event; the unique trigger key
-    # and Mission guard deduplicate concurrent schedulers and crash replays.
-    return trigger_run(db, username, mission.id, prefix + str(event.id))
 
 
 def revoke_webhook(db: Session, username: str, mission_id: str) -> None:

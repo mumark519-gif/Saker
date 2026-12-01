@@ -1,6 +1,6 @@
 import pytest
 from billing_support import grant_paid_code
-from test_finance_api import _auth
+from auth_support import _auth
 
 
 def test_connector_install_is_configuration_only_and_never_returns_secret(client):

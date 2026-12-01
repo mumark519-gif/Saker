@@ -2,7 +2,7 @@
 
 import pytest
 from billing_support import grant_paid_code
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.api import agents
 from app.models import AgentTask, AgentTaskEvent, ScheduledTask, Subscription, WorkApproval, WorkJob

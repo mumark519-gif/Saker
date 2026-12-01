@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrate
@@ -29,40 +29,12 @@ from app.services.chat_manager import update_chat_title
 from app.services.chat_work import contextual_work_decision
 from app.services.connector_service import discover_connected_connectors
 from app.services.conversation_manager import save_message
-from app.services.finance_context import resolve_company_context
-from app.services.map_context import resolve_map_context
 from app.services.memory_manager import save_memories
 from app.services.memory_service import search_memories
-from app.services.news_context import resolve_news_query_context, resolve_story_context
 from app.services.preference_service import get_preferences
 from app.services.skill_service import discover_enabled_skills
 from app.services.vector_service import search_documents
 from app.tools.tool_policy import request_tool_scope, source_policy
-
-
-def _finance_chat_response(request, current_user, db, background_tasks):
-    if source_policy(request.message) != "auto":
-        # Automatic Finance admission fetches external data even without a web tool.
-        return None
-    current_symbol = getattr(request, "finance_symbol", None)
-    intent = (falcon_own_module.finance_intent(request.message, current_symbol=current_symbol)
-              if current_symbol else falcon_own_module.finance_intent(request.message))
-    if intent is None:
-        return None
-    from app.finance.dispatch import dispatch_finance_intent
-    incognito = bool(getattr(request, "incognito", False))
-    owned_chat = None
-    if not incognito:
-        owned_chat = db.query(Chat).filter_by(id=request.chat_id, username=current_user).first()
-        if owned_chat is None:
-            raise HTTPException(status_code=404, detail="Chat not found")
-    response = dispatch_finance_intent(db, current_user, request.message, intent,
-                                      project_id=owned_chat.project_id if owned_chat else None,
-                                      incognito=incognito, background_tasks=background_tasks)
-    if not incognito:
-        save_message(db, current_user, request.chat_id, "user", request.message)
-        save_message(db, current_user, request.chat_id, "assistant", response["response"])
-    return response
 
 
 def _provider_error_response(detail: str | None = None) -> dict[str, Any]:
@@ -252,7 +224,6 @@ def _prepare_chat_context(
         request.message,
         project_context["id"] if project_context else None,
     )
-    map_context = resolve_map_context(request.message) if retrieval_policy == "auto" else None
     prepared = falcon_own_module.prepare(
         request.message,
         username=current_user,
@@ -264,10 +235,6 @@ def _prepare_chat_context(
         memories=memories,
         documents=knowledge,
         project=project_context,
-        finance=resolve_company_context(db, request.finance_symbol) if retrieval_policy == "auto" and getattr(request, "finance_symbol", None) else None,
-        news=(resolve_story_context(db, request.news_story_id)
-              if retrieval_policy != "files_only" and getattr(request, "news_story_id", None)
-              else resolve_news_query_context(db, request.message) if retrieval_policy == "auto" else None),
         extra={
             "legacy_plan": plan_data,
             "web_enabled": bool(getattr(request, "web_enabled", False)),
@@ -278,7 +245,6 @@ def _prepare_chat_context(
             "connected_connectors": connected_connectors,
             "capability_selection": capability_selection,
             "work_routing_decision": work_routing_decision,
-            "maps_context": map_context,
         },
     )
 
@@ -433,9 +399,6 @@ def chat(
             "error": "plan_limit",
         }
 
-    finance_response = _finance_chat_response(request, current_user, db, background_tasks)
-    if finance_response is not None:
-        return finance_response
 
     try:
         # ------------------------------------------------------------------
@@ -624,15 +587,6 @@ def chat_stream(
     # Prepare common chat context
     # ------------------------------------------------------------------
 
-    finance_response = _finance_chat_response(request, current_user, db, background_tasks)
-    if finance_response is not None:
-        def _finance_generator():
-            if finance_response.get("routing"):
-                yield "__ROUTE__" + json.dumps(finance_response["routing"]) + "\n"
-            if finance_response.get("workflow_run"):
-                yield "__WORKFLOW__" + json.dumps(finance_response["workflow_run"]) + "\n"
-            yield finance_response["response"]
-        return _finance_generator()
 
     try:
         _, _, _, prompt, prepared = _prepare_chat_context(

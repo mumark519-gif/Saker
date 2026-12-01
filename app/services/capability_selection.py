@@ -5,17 +5,14 @@ from typing import Any
 
 from app.intelligence.contracts import TaskAnalysis, TaskDomain
 from app.services.booking_work import is_hotel_booking_goal
-from app.services.map_context import map_intent
-from app.services.news_context import news_intent
 
 SKILLS_BY_DOMAIN = {
     TaskDomain.RESEARCH: ("deep-research",),
-    TaskDomain.CODING: ("coding-agent",),
     TaskDomain.DATA: ("data-analysis",),
     TaskDomain.DOCUMENT: ("document-writer", "slide-maker"),
     TaskDomain.CREATIVE: ("document-writer", "slide-maker", "image-director"),
     TaskDomain.WORK: ("browser-operator", "automation-builder", "travel-planner"),
-    TaskDomain.FINANCE: ("finance-analyst", "data-analysis", "deep-research"),
+    TaskDomain.FINANCE: ("data-analysis", "deep-research"),
 }
 
 AGENT_CAPABILITY_SCHEMA = {
@@ -24,18 +21,6 @@ AGENT_CAPABILITY_SCHEMA = {
         "domains": {TaskDomain.RESEARCH, TaskDomain.GENERAL},
         "signals": ("research", "compare", "investigate", "literature", "sources"),
         "tools": ("web_search", "research", "document_search"),
-    },
-    "finance": {
-        "purpose": "Market and company financial analysis",
-        "domains": {TaskDomain.FINANCE},
-        "signals": ("valuation", "earnings", "portfolio", "stock", "dcf"),
-        "tools": ("finance", "python", "web_search"),
-    },
-    "coding": {
-        "purpose": "Repository inspection, repair, and verified coding Work",
-        "domains": {TaskDomain.CODING},
-        "signals": ("repository", "bug", "pytest", "pull request", "code"),
-        "tools": ("files", "terminal", "git", "github"),
     },
     "documents": {
         "purpose": "Reports, memos, presentations, and document synthesis",
@@ -53,7 +38,7 @@ AGENT_CAPABILITY_SCHEMA = {
         "purpose": "Travel planning and authorized booking workflows",
         "domains": {TaskDomain.WORK},
         "signals": ("hotel", "flight", "booking", "itinerary", "reservation"),
-        "tools": ("booking.search", "maps", "web_search"),
+        "tools": ("booking.search", "web_search"),
     },
     "work": {
         "purpose": "Browser and operational Work with approvals",
@@ -145,12 +130,6 @@ def select_capabilities(
         selected_connectors.append("github")
 
     required_tools = list(analysis.suggested_tools)
-    map_request = map_intent(goal)
-    news_request = news_intent(goal)
-    if map_request:
-        required_tools.append("maps")
-    if news_request:
-        required_tools.append("news")
     if is_hotel_booking_goal(goal):
         required_tools.append("booking.search")
 
@@ -185,7 +164,7 @@ def select_capabilities(
         "selected_connectors": list(dict.fromkeys(selected_connectors)),
         "executable_connectors": list(dict.fromkeys(executable_connectors)),
         "selected_agents": list(dict.fromkeys(selected_agents)),
-        "needs_current_research": analysis.requires_current_data or "web_search" in analysis.suggested_tools or bool(map_request) or bool(news_request),
+        "needs_current_research": analysis.requires_current_data or "web_search" in analysis.suggested_tools,
         "requires_approval": analysis.requires_external_action or is_hotel_booking_goal(goal),
         "requires_verification": analysis.requires_verification,
         "booking_provider_required": is_hotel_booking_goal(goal),

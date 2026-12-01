@@ -1,6 +1,5 @@
 /* Premium Falcon auth — calm product surfaces, Google/GitHub first, Falcon identity. */
 
-@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap");
 
 .auth-premium {
   --auth-bg: #f2f1ee;
@@ -22,7 +21,7 @@
     radial-gradient(720px 460px at 92% 108%, rgba(170, 186, 210, 0.22), transparent 55%),
     linear-gradient(180deg, var(--auth-bg), var(--auth-bg-deep));
   color: var(--auth-ink);
-  font-family: "Instrument Sans", "Segoe UI", sans-serif;
+  font-family: var(--font);
 }
 
 .auth-premium-atmosphere {
@@ -171,7 +170,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font: 600 14px "Instrument Sans", sans-serif;
+  font: 600 14px var(--font);
   cursor: pointer;
   transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease, border-color 160ms ease;
 }

@@ -74,7 +74,7 @@ def test_search_adapter_records_observation_time_without_attesting_article_fresh
 def test_sources_survive_response_and_owned_history_but_not_incognito(
     client, db_session, monkeypatch, endpoint, incognito,
 ):
-    from test_finance_api import _auth
+    from auth_support import _auth
 
     from app.models import Conversation
 

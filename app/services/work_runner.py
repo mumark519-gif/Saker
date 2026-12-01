@@ -24,7 +24,7 @@ class RunnerLeaseLost(Exception):
 def missing_execution_features(db: Session, job: WorkJob) -> list[str]:
     """Re-read paid access at a safe dispatch boundary, never from job inputs."""
     plan = effective_plan(db, job.username)
-    required = ("work", "code") if job.kind == "coding_v1" else ("work",)
+    required = ("work",)
     if "agent_definition" in (job.plan_json or {}):
         required = (*required, "agents")
     return [feature for feature in required if not feature_allowed(plan, feature)]

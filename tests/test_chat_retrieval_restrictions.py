@@ -19,13 +19,6 @@ def test_explicit_restriction_overrides_freshness_heuristic(message):
     assert not should_use_web(message)
 
 
-def test_no_web_finance_does_not_admit_external_work(monkeypatch):
-    def forbidden(*args, **kwargs):
-        pytest.fail("Restricted request reached automatic Finance dispatch")
-
-    monkeypatch.setattr(chat_service.falcon_own_module, "finance_intent", forbidden)
-    request = SimpleNamespace(message="Analyze NVDA. Do not search the web.", finance_symbol="NVDA")
-    assert chat_service._finance_chat_response(request, "alice", None, None) is None
 
 
 @pytest.mark.parametrize("tool", ["web_search", "browser", "future.external-tool"])
@@ -97,35 +90,6 @@ def test_tool_executor_blocks_reintroduced_retry_step_before_provider(monkeypatc
             assert result["status"] == "blocked"
 
 
-@pytest.mark.parametrize("message", [
-    "Use only the files I uploaded to summarize current results.",
-    "Do not search the web. Explain this report.",
-])
-def test_real_context_preparation_does_not_fetch_selected_company(
-    client, db_session, monkeypatch, message,
-):
-    from test_finance_api import _auth
-
-    from app.api.chat import ChatRequest
-    from app.models import Conversation
-
-    username, headers = _auth(client)
-    chat_id = client.post("/create_chat", headers=headers, json={"title": "Restricted sources"}).json()["chat_id"]
-    def forbidden(*_, **__):
-        pytest.fail("Restricted context reached an external company provider")
-    monkeypatch.setattr(chat_service, "resolve_company_context", forbidden)
-    monkeypatch.setattr(chat_service, "create_plan", lambda *_: {})
-    monkeypatch.setattr(chat_service, "search_documents", lambda *_: [])
-    if message.startswith("Use only"):
-        monkeypatch.setattr(chat_service, "search_memories", forbidden)
-    else:
-        monkeypatch.setattr(chat_service, "search_memories", lambda *_: [])
-    request = ChatRequest(chat_id=chat_id, message=message, finance_symbol="NVDA")
-    *_, prompt, prepared = chat_service._prepare_chat_context(request, username, db_session)
-    assert "CURRENT USER SOURCE RESTRICTION:" in prompt
-    assert "No external retrieval was authorized" in prepared.prompt
-    assert not any(item.kind == "finance" for item in prepared.context.items)
-    assert db_session.query(Conversation).filter_by(chat_id=chat_id, role="user").count() == 1
 
 
 def test_request_scopes_are_isolated_across_concurrent_tasks():

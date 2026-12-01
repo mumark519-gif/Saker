@@ -94,7 +94,7 @@ def test_explicitly_allowlisted_user_is_a_platform_admin(monkeypatch):
 
 @pytest.mark.parametrize("prefix", ["", "/api/v1"])
 def test_platform_admin_routes_deny_personal_workspace_owner(client, monkeypatch, prefix):
-    from test_finance_api import _auth
+    from auth_support import _auth
 
     _, headers = _auth(client)
     workspace = client.get("/commercial/organization", headers=headers)

@@ -61,10 +61,8 @@ def test_release_excludes_known_audit_and_ui_snapshot_directories_without_deleti
 
 
 def test_release_keeps_importable_data_package_and_deployment_templates(tmp_path):
-    expected = {"app/finance/data/__init__.py", "app/finance/data/providers.py",
-                "frontend/nginx.conf", "migrations/script.py.mako"}
-    excluded = {"app/finance/data/export.csv", "app/finance/data/customer.json",
-                "app/data/private.py", "private-memo.md", "customers.json", "notes.txt"}
+    expected = {"frontend/nginx.conf", "migrations/script.py.mako"}
+    excluded = {"app/data/private.py", "private-memo.md", "customers.json", "notes.txt"}
     for name in expected | excluded:
         _write(tmp_path, name)
     report = build_archive(tmp_path, tmp_path / "release.zip")

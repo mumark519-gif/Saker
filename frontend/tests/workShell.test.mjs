@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+  entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
+
+test("one brand file names both products and both modes", () => {
+  const brand = read("src/work/brand.ts");
+  assert.match(brand, /workName: "Falcon Work"/);
+  assert.match(brand, /buildName: "Falcon Build"/);
+  assert.match(brand, /label: "Work for me"/);
+  assert.match(brand, /label: "Work with me"/);
+});
+
+test("the mode switch is a keyboard-operable radio group in the top bar", () => {
+  const sw = read("src/work/ModeSwitch.tsx");
+  assert.match(sw, /role="radiogroup"/);
+  assert.match(sw, /role="radio"/);
+  assert.match(sw, /ArrowLeft/);
+  const shell = read("src/work/WorkApp.tsx");
+  assert.match(shell, /fw-top-center[\s\S]*<ModeSwitch/);
+  // On a run page the switch steers that run instead of the default for new tasks.
+  assert.match(shell, /route\.name === "run" && runMode \? runMode\.mode : defaultMode/);
+});
+
+test("runs send their mode and can be switched or steered mid-run", () => {
+  const api = read("src/work/api.ts");
+  assert.match(api, /\{ project_id: projectId, goal, mode \}/);
+  assert.match(api, /\/mode`, \{ mode \}/);
+  assert.match(api, /\/guidance`, \{ text \}/);
+});
+
+test("removed products leave no trace in the Work frontend", () => {
+  const files = walk(new URL("../src", import.meta.url).pathname).filter(f => /\.(tsx?|css)$/.test(f));
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    assert.doesNotMatch(text, /\/(finance|news|maps|code)\//, file);
+  }
+});
+
+test("proof is shown only when verification passed", () => {
+  const run = read("src/work/RunView.tsx");
+  assert.match(run, /job\.proof_available && proof\s*\?\s*<ProofReceipt/);
+  assert.match(run, /Done, not proven|did not pass verification/);
+});

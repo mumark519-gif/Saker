@@ -25,13 +25,11 @@ from app.capabilities.presentations import PresentationCapability
 from app.capabilities.spreadsheets import SpreadsheetCapability
 from app.core.settings import settings
 from app.enterprise.billing.service import require_feature_http
-from app.finance.contracts import FinanceAnalysisSpec
 from app.intelligence.classification import classify_task
 from app.intelligence.model_router import model_router
 from app.intelligence.planning import ExecutionPlan, planner
 from app.models import (
     AgentDefinition,
-    CodeProposal,
     DocumentFile,
     EditableArtifact,
     EditableArtifactVersion,
@@ -53,10 +51,10 @@ from app.services.artifact_storage import artifact_metadata, user_artifact_root
 from app.services.code_execution import execute_workspace_command
 from app.services.connector_service import approve_github_action, create_github_action
 from app.services.editable_artifact_service import create as create_editable_artifact
-from app.services.finance_work import FinanceQuotaDeferred
 from app.services.runtime_heartbeat import worker_availability
 from app.services.work_decision_policy import external_action_risk
 from app.services.work_lifecycle import lifecycle_payload
+from app.services.work_modes import guidance_prompt, job_mode, mode_requires_review, validate_mode
 from app.services.work_v1_budget import (
     BudgetExceeded,
     model_call_reservation,
@@ -76,7 +74,7 @@ RECOVERABLE_STATES = {"pending", "running", "paused", "failed", "blocked", "wait
 _runner_context: ContextVar[tuple[str, str] | None] = ContextVar("general_work_runner", default=None)
 EXECUTABLE_TOOLS = {
     "web_search", "document_search", "python", "browser",
-    "files", "terminal", "git", "github", "research", "finance", "booking.search",
+    "files", "terminal", "git", "github", "research", "booking.search",
 }
 PARALLEL_READ_TOOLS = {"web_search", "document_search", "python"}
 DECISION_WINDOW = timedelta(minutes=30)
@@ -202,8 +200,6 @@ def _risk(kind: str, tool: str | None, requested: bool) -> int:
         return 0
     if kind == "artifact" or tool in {"files", "git"}:
         return 1
-    if kind in {"code_proposal", "code_apply"}:
-        return 1
     if tool == "browser":
         return 2 if requested else 0
     if kind == "action":
@@ -217,11 +213,11 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
                required_artifacts: list[str] | None = None,
                context_evidence: dict | None = None,
                intent_goal: str | None = None,
-               finance: FinanceAnalysisSpec | dict | None = None,
                admission_approval: bool = False,
                allowed_tools: set[str] | None = None,
                knowledge_document_ids: list[str] | None = None,
-               agent_definition_id: str | None = None) -> WorkJob:
+               agent_definition_id: str | None = None,
+               mode: str | None = None) -> WorkJob:
     project = db.query(Project).filter_by(id=project_id, username=username).first()
     if project is None:
         raise LookupError("Project not found")
@@ -238,7 +234,7 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
             raise PermissionError("Work agent project scope does not match the Run.")
         if definition.model_mode not in {"auto", "fast", "reasoning"}:
             raise ValueError("Work agent model mode is unsupported.")
-        if allowed_tools is not None or knowledge_document_ids is not None or finance is not None:
+        if allowed_tools is not None or knowledge_document_ids is not None:
             raise ValueError("Saved agent permissions cannot be overridden at Work admission.")
         allowed_tools = set(definition.tools_json or [])
         if not allowed_tools <= {"web_search", "document_search", "python"}:
@@ -260,37 +256,12 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
             DocumentFile.id.in_(knowledge_document_ids), DocumentFile.username == username,
         ).count() != len(knowledge_document_ids):
             raise PermissionError("Work knowledge selection requires owned documents.")
+    mode = validate_mode(mode)
     goal = validate_goal(goal)
-    # Mission requirements are trusted structural metadata, not user intent.
-    # Keep their safety disclaimers out of the conservative company parser.
-    routing_goal = validate_goal(intent_goal) if intent_goal is not None else goal
+    if intent_goal is not None:
+        validate_goal(intent_goal)
     limits = validated_budget(budget)
     analysis = classify_task(goal)
-    finance_request = None
-    if finance is not None:
-        from app.finance.workflow import _normalize_comparisons, _normalize_symbol
-        from app.services.finance_work import company_plan
-
-        if execution_plan is not None or required_artifacts is not None:
-            raise ValueError("Explicit Finance settings cannot be combined with another execution plan or output selection.")
-        selected = FinanceAnalysisSpec.model_validate(finance)
-        primary = _normalize_symbol(selected.primary_symbol, "primary_symbol")
-        peers = _normalize_comparisons(selected.comparison_symbols, primary)
-        outputs = [kind for kind, enabled in selected.artifacts.model_dump().items() if enabled]
-        execution_plan = company_plan(goal, required_artifacts=outputs)
-        finance_request = {"primary_symbol": primary, "comparison_symbols": peers, "goal": goal,
-                           "assumptions": selected.assumptions.model_dump(exclude_none=True),
-                           "artifacts": {"spreadsheet": False, "memo": False}}
-    elif agent_snapshot is None and execution_plan is None and re.search(r"\b(?:analy[sz]e|value|valuate|research|valuation|DCF|investment)\b", routing_goal, re.I):
-        from app.finance.dispatch import parse_finance_intent
-        from app.services.finance_work import company_plan
-
-        intent = parse_finance_intent(routing_goal)
-        if intent is not None and intent.primary_symbol and not intent.clarification:
-            execution_plan = company_plan(goal, required_artifacts=required_artifacts or None)
-            finance_request = {"primary_symbol": intent.primary_symbol,
-                               "comparison_symbols": list(intent.comparison_symbols), "goal": goal,
-                               "assumptions": {}, "artifacts": {"spreadsheet": False, "memo": False}}
     execution_plan = execution_plan or planner.create(
         goal, analysis, require_verification=True,
         available_tools=allowed_tools,
@@ -309,19 +280,14 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
             raise ValueError("Work context evidence exceeds its size limit.")
         if not any(step.kind == "context" for step in execution_plan.steps):
             raise ValueError("This execution plan cannot preserve source context.")
-    news_evidence = (context_evidence or {}).get("news")
     source_query = None
-    if isinstance(news_evidence, dict):
-        source_query = str(news_evidence.get("title") or "")[:500]
-        sources = news_evidence.get("sources") or []
-        if sources and isinstance(sources[0], dict):
-            source_query += " " + str(sources[0].get("url") or "")[:2048]
     job = WorkJob(
         id=uuid4().hex, username=username, project_id=project_id, goal=goal,
         status="pending", plan_json=execution_plan.to_dict(), tools_used_json=[],
         artifacts_json=[], budget_json=limits, consumed_json={},
         version=1, cancel_requested=0, created_at=now(), updated_at=now(),
     )
+    job.plan_json = {**job.plan_json, "mode": mode}
     if allowed_tools is not None:
         job.plan_json = {**job.plan_json, "allowed_tools": sorted(allowed_tools)}
     if knowledge_document_ids is not None:
@@ -344,7 +310,6 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
             status="pending", depends_on_json=[id_map[item] for item in planned.depends_on],
             success_criteria_json=list(planned.success_criteria),
             input_json={"goal": goal, **({"artifact_kind": planned.artifact_kind} if planned.artifact_kind else {}),
-                        **({"finance_request": finance_request} if planned.tool == "finance" and finance_request else {}),
                         **({"source_context": _clean(context_evidence)}
                            if planned.kind == "context" and context_evidence is not None else {}),
                         **({"search_query": source_query.strip()}
@@ -356,8 +321,7 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
     _event(db, job, "PLAN_CREATED", "Execution plan persisted.", {"steps": len(execution_plan.steps)})
     if context_evidence is not None:
         _event(db, job, "CONTEXT_ATTACHED", "Source evidence snapshot attached; no additional permissions granted.",
-               {"kinds": sorted(context_evidence),
-                "news_story_id": news_evidence.get("story_id") if isinstance(news_evidence, dict) else None})
+               {"kinds": sorted(context_evidence)})
     if admission_approval:
         db.flush()
         first = _steps(db, job)[0]
@@ -457,12 +421,7 @@ def _verify_step_result(step: WorkStep, result: Any) -> dict[str, Any]:
         checks.append({"name": name, "passed": bool(condition)})
 
     mapping = result if isinstance(result, Mapping) else {}
-    if step.kind == "tool" and step.capability == "finance":
-        from app.services.finance_work import verify_company_result
-        request = (step.input_json or {}).get("finance_request", {})
-        checks.extend(verify_company_result(result, symbol=request.get("primary_symbol"),
-                                           run_id=step.job_id, request=request)["checks"])
-    elif step.kind == "tool" and step.capability == "research":
+    if step.kind == "tool" and step.capability == "research":
         from app.services.research_verification import verify_research
         checks.extend(verify_research(result)["checks"])
     elif step.kind == "tool" and step.capability in {"terminal", "git"}:
@@ -505,12 +464,6 @@ def _verify_step_result(step: WorkStep, result: Any) -> dict[str, Any]:
         require("provider recorded", bool(mapping.get("provider")))
         require("source labeled", mapping.get("source") in {"live", "test_adapter"})
         require("live flag honest", mapping.get("live") is (mapping.get("source") == "live"))
-    elif step.kind == "code_proposal":
-        require("proposal persisted", bool(mapping.get("id")))
-        require("reviewable changes exist", isinstance(mapping.get("changes"), list) and bool(mapping.get("changes")))
-    elif step.kind == "code_apply":
-        require("workspace revision advanced", isinstance(mapping.get("revision"), int))
-        require("proposal accepted", mapping.get("status") == "accepted")
     elif step.kind == "artifact":
         require("artifact identifier recorded", bool(mapping.get("id")))
         require("artifact kind recorded", bool(mapping.get("kind")))
@@ -578,7 +531,7 @@ def _require_or_request_approval(db: Session, job: WorkJob, step: WorkStep) -> b
             job.goal, step.capability, step.input_json or {}, existing_risk=step.risk_level,
         )
         step.approval_required = 1
-    if not step.approval_required:
+    if not step.approval_required and not mode_requires_review(job, step):
         return True
     expected = _scope_hash(job, step)
     approval = _approval(db, job, step)
@@ -717,29 +670,6 @@ def refresh_decision(db: Session, job: WorkJob, step: WorkStep, scope_hash: str)
         return job
 
 
-def _discard_pending_code_proposals(db: Session, job: WorkJob) -> list[str]:
-    proposal_ids: set[str] = set()
-    for item in _steps(db, job):
-        for value in (item.input_json, item.result_json):
-            if isinstance(value, Mapping) and value.get("proposal_id"):
-                proposal_ids.add(str(value["proposal_id"]))
-            if item.kind == "code_proposal" and isinstance(value, Mapping) and value.get("id"):
-                proposal_ids.add(str(value["id"]))
-    rejected: list[str] = []
-    for proposal_id in proposal_ids:
-        proposal = db.query(CodeProposal).filter_by(
-            id=proposal_id, project_id=job.project_id, username=job.username
-        ).first()
-        if proposal is None:
-            continue
-        if proposal.status == "pending":
-            code_workspace.decide_proposal(
-                db, job.project_id, job.username, proposal_id, accept=False
-            )
-            rejected.append(proposal_id)
-    return rejected
-
-
 def deny_approval(
     db: Session, job: WorkJob, step: WorkStep, username: str, scope_hash: str,
 ) -> WorkApproval:
@@ -757,7 +687,6 @@ def deny_approval(
     if changed.rowcount != 1:
         db.rollback()
         raise RuntimeError("Approval was already decided.")
-    rejected = _discard_pending_code_proposals(db, job)
     for item in _steps(db, job):
         if item.status not in {"completed", "cancelled"}:
             item.status = "cancelled"
@@ -769,7 +698,7 @@ def deny_approval(
     job.completed_at = now()
     job.updated_at = now()
     _event(db, job, "APPROVAL_DENIED", "The exact action scope was declined.", {
-        "step_id": step.id, "rejected_code_proposals": rejected,
+        "step_id": step.id,
     })
     _event(db, job, "JOB_CANCELLED", "Job cancelled after approval was declined.")
     db.commit()
@@ -848,6 +777,7 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
             "not installation, execution authority or tool permission grants):\n"
             + json.dumps(discover_enabled_skills(db, job.username), ensure_ascii=False)
         )
+    prompt += guidance_prompt(job)
     decision = model_router.choose(job.goal, domain=domain, profile=profile, **routing)
     maximum_output_tokens = 2048
     try:
@@ -915,69 +845,6 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             raise RuntimeError("The specialist returned no analysis.")
         result = {"analysis": answer, "provider": route.provider, "model": route.model}
         return result, "specialist_analysis", "Falcon produced a grounded specialist analysis."
-    if step.kind == "code_proposal":
-        workspace = code_workspace.workspace(db, job.project_id, job.username)
-        tree = code_workspace.tree(db, job.project_id, job.username)
-        sources = []
-        size = 0
-        for entry in tree["entries"]:
-            if entry["type"] != "file" or len(sources) >= 80:
-                continue
-            source = code_workspace.read_file(db, job.project_id, job.username, entry["path"])
-            encoded = len(source["content"].encode("utf-8"))
-            if size + encoded > 120_000:
-                break
-            size += encoded
-            sources.append({"path": source["path"], "content": source["content"]})
-        if not sources:
-            raise RuntimeError("The managed project workspace has no source files to modify.")
-        prompt = (
-            "Return only one JSON object describing the smallest source change that satisfies the goal. "
-            "Schema: {\"title\": string, \"changes\": [{\"operation\": \"create\"|\"edit\"|"
-            "\"delete\"|\"rename\", \"path\": string, \"content\": string|null, "
-            "\"new_path\": string|null}]}. For edit, content must be the complete resulting file. "
-            "Do not use markdown fences. Do not add secrets, generated dependencies, or unrelated changes.\n\n"
-            f"GOAL: {job.goal}\nPROJECT REVISION: {workspace.revision}\n"
-            f"FILES: {json.dumps(sources, ensure_ascii=False)}"
-        )
-        recovery = (step.input_json or {}).get("recovery")
-        if recovery:
-            prompt += (
-                "\n\nRECOVERY EVIDENCE FROM THE FAILED VERIFICATION COMMAND: "
-                f"{json.dumps(_clean(recovery), ensure_ascii=False)}\n"
-                "Correct the observed failure; do not merely suppress or delete the test."
-            )
-        answer, route = _budgeted_generate(db, job, prompt, domain="coding", profile="falcon-code")
-        text = str(answer or "").strip()
-        if text.startswith("```"):
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
-        try:
-            start, end = text.index("{"), text.rindex("}") + 1
-            payload = json.loads(text[start:end])
-        except (ValueError, json.JSONDecodeError) as exc:
-            raise RuntimeError("The coding worker did not return a valid structured change proposal.") from exc
-        if not isinstance(payload, dict) or not isinstance(payload.get("changes"), list):
-            raise RuntimeError("The coding worker returned an invalid change proposal schema.")
-        title = str(payload.get("title") or "Falcon Work source changes")[:200]
-        _assert_general_runner(db, job)
-        proposal = code_workspace.create_proposal(
-            db, job.project_id, job.username, title, workspace.revision, payload["changes"]
-        )
-        proposal["provider"] = route.provider
-        proposal["model"] = route.model
-        return proposal, "code_proposal", f"Created reviewable code proposal {proposal['id']} at revision {workspace.revision}."
-    if step.kind == "code_apply":
-        bound = step.input_json or {}
-        proposal_id = str(bound.get("proposal_id") or "")
-        revision = bound.get("base_revision")
-        if not proposal_id or not isinstance(revision, int):
-            raise RuntimeError("The approved code step is not bound to an exact proposal revision.")
-        _assert_general_runner(db, job)
-        applied = code_workspace.decide_proposal(
-            db, job.project_id, job.username, proposal_id,
-            accept=True, expected_revision=revision,
-        )
-        return applied, "code_change", f"Applied approved proposal {proposal_id} as revision {applied['revision']}."
     if step.kind == "action":
         bound = step.input_json or {}
         if step.capability == "booking.confirm":
@@ -1106,32 +973,6 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
         }
         return result, "browser_observation", "Executed the approved browser control and observed the resulting page."
     if step.kind == "artifact":
-        if step.capability in {"finance_workbook", "finance_memo"}:
-            from app.services.finance_work import memo_markdown, verify_company_result
-
-            source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, capability="finance").one()
-            data = source.result_json or {}
-            if (source.status != "completed" or not verify_company_result(data, run_id=job.id)["verified"]
-                    or not (job.verification_json or {}).get("verified")):
-                raise RuntimeError("Finance evidence must pass independent verification before generating outputs.")
-            if step.capability == "finance_memo":
-                output_kind = (step.input_json or {}).get("artifact_kind", "memo")
-                if output_kind not in {"memo", "report", "document"}:
-                    raise RuntimeError("Unsupported Finance narrative format; no output was substituted.")
-                content = memo_markdown(data)
-                existing = db.get(EditableArtifact, step.id)
-                if existing is not None:
-                    result = _editable_step_output(db, job, step, existing)
-                    if existing.kind != output_kind or result.get("content") != content:
-                        raise RuntimeError("The saved Finance memo does not match its observed source version.")
-                    return result, "artifact", "Recovered the saved sourced investment memo."
-                artifact = create_editable_artifact(db, job.username, title=data["memo"]["title"],
-                    kind=output_kind, content=content, project_id=job.project_id, persist=False, artifact_id=step.id)
-                attached = {"id": artifact.id, "title": artifact.title, "kind": output_kind, "version": 1,
-                            "source_run_id": job.id, "source_step_id": source.id,
-                            "url": f"/api/v1/artifacts/editable/{artifact.id}"}
-                job.artifacts_json = [item for item in job.artifacts_json or [] if item.get("id") != step.id] + [attached]
-                return {**attached, "current_version": 1, "content": content}, "artifact", "Saved a versioned, source-attributed investment memo."
         if step.capability == "research_report":
             from app.services.research_verification import verify_research
             source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, capability="research").one()
@@ -1235,37 +1076,21 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             f"GOAL: {job.goal}\nPROJECT: {project.name}\n"
             f"EVIDENCE: {json.dumps(_clean(evidence), ensure_ascii=False)}"
         )
-        if step.capability == "finance_workbook":
-            # Use Falcon's existing traced Finance workbook generator, never
-            # ask a language model to invent financial cells or sources.
-            from app.finance.artifacts import create_valuation_workbook
-            create_valuation_workbook(binary_path, data)
-            content = "finance_workbook"
-            route = None
-        else:
-            answer, route = _budgeted_generate(db, job, prompt, profile="falcon-fable-5")
-            content = str(answer or "").strip()
+        answer, route = _budgeted_generate(db, job, prompt, profile="falcon-fable-5")
+        content = str(answer or "").strip()
         if not content:
             raise RuntimeError("The artifact worker returned no content.")
         _assert_general_runner(db, job)
         if presentation_requested or spreadsheet_requested:
-            spec = None
-            if step.capability != "finance_workbook":
-                if content.startswith("```"):
-                    content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.IGNORECASE)
-                try:
-                    start, end = content.index("{"), content.rindex("}") + 1
-                    spec = json.loads(content[start:end])
-                except (ValueError, json.JSONDecodeError) as exc:
-                    raise RuntimeError("The artifact worker returned invalid structured JSON.") from exc
+            if content.startswith("```"):
+                content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.IGNORECASE)
+            try:
+                start, end = content.index("{"), content.rindex("}") + 1
+                spec = json.loads(content[start:end])
+            except (ValueError, json.JSONDecodeError) as exc:
+                raise RuntimeError("The artifact worker returned invalid structured JSON.") from exc
             root = user_artifact_root(job.username)
-            if step.capability == "finance_workbook":
-                path = binary_path
-                inspection = SpreadsheetCapability().inspect(str(path))
-                if inspection.get("sheets") != ["Summary", "Inputs", "DCF Model", "Sensitivity", "Comparable Companies", "Financials", "Audit Trail", "Sources"]:
-                    raise RuntimeError("The Finance workbook failed source/audit sheet verification.")
-                kind = "spreadsheet"
-            elif presentation_requested:
+            if presentation_requested:
                 slides = spec.get("slides") if isinstance(spec, Mapping) else None
                 if not isinstance(slides, list):
                     raise RuntimeError("The artifact worker returned an invalid presentation schema.")
@@ -1295,7 +1120,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             }
             job.artifacts_json = [*(job.artifacts_json or []), attached]
             result = {**attached, "inspection": inspection,
-                      "provider": route.provider if route else "falcon", "model": route.model if route else "finance-calculations"}
+                      "provider": route.provider if route else "falcon", "model": route.model if route else "falcon"}
             step.input_json = {**(step.input_json or {}), "generated_receipt": result}
             _assert_general_runner(db, job)
             db.commit()
@@ -1339,22 +1164,6 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
                         or not all(observation.evidence_json == item.result_json
                                    and verify_research(observation.evidence_json)["verified"] for observation in observed)):
                     missing.append({"step_id": item.id, "reason": "Research provenance failed independent persisted-evidence checks"})
-            if item.capability == "finance":
-                from app.services.finance_work import verify_company_result
-                observed = db.query(WorkObservation).filter_by(job_id=job.id, step_id=item.id,
-                    username=job.username, kind="finance_evidence").all()
-                request = (item.input_json or {}).get("finance_request", {})
-                if (not verify_company_result(item.result_json, symbol=request.get("primary_symbol"),
-                                               run_id=job.id, request=request)["verified"] or not observed
-                        or not all(observation.evidence_json == item.result_json for observation in observed)):
-                    missing.append({"step_id": item.id, "reason": "Finance persisted provenance or arithmetic failed verification"})
-            if item.capability == "finance_memo":
-                from app.services.finance_work import memo_markdown
-                source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, capability="finance").one()
-                result = item.result_json or {}
-                snapshot = db.query(EditableArtifactVersion).filter_by(artifact_id=item.id, username=job.username, version=1).first()
-                if snapshot is None or snapshot.content != memo_markdown(source.result_json) or result.get("content") != snapshot.content:
-                    missing.append({"step_id": item.id, "reason": "Finance memo version no longer matches its source evidence"})
             if item.capability == "research_report":
                 result = item.result_json or {}
                 artifact = db.query(EditableArtifact).filter_by(
@@ -1452,81 +1261,6 @@ def _run_tool(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, str]
         except BookingProviderError as exc:
             raise RuntimeError(str(exc)) from exc
         return _clean(result), "booking_inventory", "Retrieved hotel inventory from the configured booking provider."
-    if tool == "finance":
-        from app.finance.data import (
-            FinanceDataAuthenticationError,
-            FinanceDataError,
-            FinanceDataRateLimitError,
-            FinanceDataUnavailableError,
-            create_finance_data_provider,
-        )
-        from app.finance.workflow import run_company_analysis
-
-        request = (step.input_json or {}).get("finance_request")
-        if not isinstance(request, dict) or not request.get("primary_symbol"):
-            raise RuntimeError("This Finance step has no persisted company request.")
-        try:
-            provider = create_finance_data_provider()
-        except Exception:
-            raise RuntimeError("Finance provider configuration is unavailable; check its setup before retrying.") from None
-        configured_timeout = getattr(provider, "timeout", None)
-
-        class MeteredProvider:
-            def __getattr__(self, name):
-                value = getattr(provider, name)
-                if not callable(value) or not name.startswith("get_"):
-                    return value
-                def invoke(*args, **kwargs):
-                    _reserve_budget(db, job, tool_calls=1)
-                    if type(configured_timeout) in {int, float} and configured_timeout > 0:
-                        provider.timeout = remaining_invocation_seconds(
-                            job.budget_json or validated_budget(), job.started_at,
-                            configured_timeout, minimum_seconds=0.1,
-                        )
-                    try:
-                        response = value(*args, **kwargs)
-                    except (FinanceDataAuthenticationError, FinanceDataRateLimitError):
-                        raise  # Fatal workflow errors are sanitized at the boundary below.
-                    except FinanceDataError:
-                        raise FinanceDataUnavailableError("Finance provider data was unavailable or inconsistent.") from None
-                    _reserve_budget(db, job)
-                    return response
-                return invoke
-
-        def progress(phase, message, percent, payload=None):
-            _reserve_budget(db, job)
-            _event(db, job, "FINANCE_PROGRESS", message, {"step_id": step.id, "phase": phase,
-                   "progress": percent, **dict(payload or {})})
-            _assert_general_runner(db, job)
-            db.commit()
-
-        def sec_facts(**kwargs):
-            from app.finance.data.sec_edgar import company_facts
-            _reserve_budget(db, job, tool_calls=1)
-            kwargs["timeout"] = remaining_invocation_seconds(
-                job.budget_json or validated_budget(), job.started_at,
-                kwargs.get("timeout", 30), minimum_seconds=0.1,
-            )
-            try:
-                response = company_facts(**kwargs)
-            except (BudgetExceeded, work_runner.RunnerLeaseLost):
-                raise
-            except Exception:
-                raise RuntimeError("SEC company-facts data was unavailable; the filing cross-check was not verified.") from None
-            _reserve_budget(db, job)
-            return response
-
-        try:
-            result = run_company_analysis({**request, "artifacts": {"spreadsheet": False, "memo": False}},
-                username=job.username, run_id=job.id, provider=MeteredProvider(), progress=progress,
-                **({"sec_facts_loader": sec_facts} if settings.env != "testing" and settings.sec_edgar_user_agent else {}))
-        except (BudgetExceeded, work_runner.RunnerLeaseLost):
-            raise
-        except FinanceDataRateLimitError as exc:
-            raise FinanceQuotaDeferred(exc.retry_after_seconds) from None
-        except Exception:
-            raise RuntimeError("Finance provider or calculation failed; check configuration, quota and assumptions before retrying.") from None
-        return _clean(result), "finance_evidence", "Retrieved sourced company data and calculated Finance scenarios."
     if tool == "research":
         from app.services.research_operation import perform_research
         from app.services.work_search_runtime import search_work_web
@@ -1836,7 +1570,7 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
     if not _require_or_request_approval(db, job, step):
         return False
     try:
-        _reserve_budget(db, job, tool_calls=1 if step.kind == "tool" and step.capability not in {"research", "finance"} else 0)
+        _reserve_budget(db, job, tool_calls=1 if step.kind == "tool" and step.capability != "research" else 0)
     except work_runner.RunnerLeaseLost:
         raise
     except BudgetExceeded as exc:
@@ -1916,11 +1650,6 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
         return True
     except work_runner.RunnerLeaseLost:
         raise
-    except FinanceQuotaDeferred as exc:
-        _defer_finance_step(db, job, step, exc)
-        _commit_active_run(db, job, checkpoint_before_commit=True,
-                           late_evidence=[{"step_id": step.id, "error": "Finance provider quota reached."}])
-        return False
     except BudgetExceeded as exc:
         step.status = "blocked"
         step.error = str(exc)
@@ -1961,37 +1690,6 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
     if _commit_active_run(db, job, late_evidence=[{"step_id": step.id, "error": step.error}]):
         checkpoint(db, job)
     return False
-
-
-def _defer_finance_step(db: Session, job: WorkJob, step: WorkStep, quota: FinanceQuotaDeferred) -> None:
-    """Requeue only the read-only Finance step within existing recovery budgets."""
-    if step.capability != "finance" or step.attempts >= min(step.max_attempts, 3):
-        step.status = job.status = "failed"
-        step.error = job.error = "Finance provider quota remained unavailable after bounded attempts."
-        step.completed_at = now()
-        _event(db, job, "STEP_FAILED", job.error, {"step_id": step.id})
-        return
-    try:
-        remaining = remaining_invocation_seconds(
-            job.budget_json or validated_budget(), job.started_at,
-            quota.delay_seconds + 1, minimum_seconds=0.1,
-        )
-        if remaining <= quota.delay_seconds:
-            raise BudgetExceeded("max_runtime_seconds", (job.budget_json or validated_budget())["max_runtime_seconds"],
-                                 (job.budget_json or validated_budget())["max_runtime_seconds"])
-        _reserve_budget(db, job, retries=1, persist=False)
-    except BudgetExceeded as exc:
-        step.status = job.status = "blocked"
-        step.error = job.error = "Finance provider retry cannot fit within the remaining Work budget."
-        _event(db, job, "BUDGET_EXHAUSTED", job.error, {"step_id": step.id, "limit": exc.limit})
-        return
-    job.retry_after = now() + timedelta(seconds=quota.delay_seconds)
-    job.status = step.status = "pending"
-    job.error = step.error = None
-    step.updated_at = now()
-    job.version += 1
-    _event(db, job, "FINANCE_RETRY_SCHEDULED", "Finance provider quota reached; a bounded retry is scheduled.",
-           {"step_id": step.id, "retry_after": job.retry_after.isoformat(), "attempts": step.attempts})
 
 
 def _retry_time(job: WorkJob) -> datetime | None:
@@ -2487,7 +2185,7 @@ def queue_job(db: Session, job: WorkJob) -> WorkJob:
 def resume_job(db: Session, job: WorkJob, *, execute: bool = True) -> WorkJob:
     with _general_runner(db, job, states=RECOVERABLE_STATES):
         if not _retry_is_due(job):
-            raise HTTPException(409, "Finance provider retry is not due yet. The scheduled retry time cannot be bypassed.")
+            raise HTTPException(409, "The scheduled retry is not due yet. The retry time cannot be bypassed.")
         if job.pause_requested and job.status == "running":
             _pause_at_checkpoint(db, job)
         else:
@@ -2608,7 +2306,6 @@ def pause_job(db: Session, job: WorkJob) -> WorkJob:
 def cancel_job(db: Session, job: WorkJob) -> WorkJob:
     if job.status in JOB_TERMINAL_STATES:
         return job
-    rejected = _discard_pending_code_proposals(db, job)
     job.cancel_requested = 1
     job.status = "cancelled"
     job.completed_at = now()
@@ -2625,9 +2322,7 @@ def cancel_job(db: Session, job: WorkJob) -> WorkJob:
         if step.status not in {"completed", "cancelled"}:
             step.status = "cancelled"
             step.completed_at = now()
-    _event(db, job, "JOB_CANCELLED", "Job cancelled by its owner.", {
-        "rejected_code_proposals": rejected,
-    })
+    _event(db, job, "JOB_CANCELLED", "Job cancelled by its owner.")
     db.commit()
     checkpoint(db, job)
     db.refresh(job)
@@ -2650,6 +2345,7 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
         "mission_id": mission_link.mission_id if mission_link else None,
         "title": job.title or job.goal.splitlines()[0][:160],
         "kind": job.kind or "general", "permissions": job.permissions_json or {},
+        "mode": job_mode(job), "guidance": (job.plan_json or {}).get("guidance") or [],
         "budget": job.budget_json or {}, "consumed": job.consumed_json or {},
         "criterion": job.criterion_json, "repair_cycles": job.repair_cycles or 0,
         "proof_available": proof_available,

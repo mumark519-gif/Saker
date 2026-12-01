@@ -10,7 +10,6 @@ from app.database import SessionLocal
 from app.services.runtime_heartbeat import HeartbeatLoop, new_instance_id
 from app.services.task_service import process_next
 from app.services.work_core import process_next_work_run
-from app.services.work_kernel_v1 import process_next_coding_run
 from app.services.work_missions import reconcile_cancelled_run
 
 logger = logging.getLogger(__name__)
@@ -28,7 +27,6 @@ def run_worker_cycle() -> WorkerCycle:
     for name, dispatch in (
         ("mission_cancellation", reconcile_cancelled_run),
         ("work", process_next_work_run),
-        ("coding", process_next_coding_run),
         ("task", process_next),
     ):
         db = None

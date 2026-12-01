@@ -1,21 +1,22 @@
-# Falcon AI
+# Falcon Work
 
-Falcon is a general-purpose agentic AI platform with a unified intelligence control plane, multi-provider model routing, research, coding, multimodal capability facades, tools, memory, documents/RAG, enterprise controls, commercial usage management, security, observability, evaluation and a React frontend.
+Falcon Work is an AI agent that does real tasks for you and proves they're done.
 
-## Included
+- **Work for me**: Falcon plans the task and finishes it on its own. It stops only for decisions that need you (for example, acting on a website or with your accounts).
+- **Work with me**: Falcon shows each step before it runs. Approve it, steer it with guidance, or stop it.
+- **Switch at any time**: the mode switch at the top of the app changes how a run continues from its next step. Switching to *Work for me* releases only the reviews that *Work with me* added. Safety approvals required by policy always stay.
+- **Proof of work**: a task counts as done only when every step has stored evidence and the result passes an independent check. Each verified run gets a receipt, and the Proof page shows your proven success rate.
+- **Steer mid-run**: guidance you add applies to every remaining step.
+- **Routines**: run the same task on a schedule, with proof for each run.
 
-- FastAPI backend with modular API/service/agent layers
-- OpenAI, Anthropic, Gemini, Kimi and OpenAI-compatible providers
-- Provider failover and normalized provider errors
-- Chat, streaming, memory and document workflows
-- Research, browser/web-search, coding, business and investment agents
-- Tool registry, permissions, retries and structured tool results
-- Persistent organizations, memberships, plans, subscriptions, usage records, audit records and hashed API keys
-- JWT authentication
-- Alembic production migrations
-- PostgreSQL-ready Docker deployment
-- React/Vite frontend
-- Automated tests
+Software engineering lives in the sibling product, **Falcon Build** (the Kernel AI repository). Falcon Work routes repository changes there instead of editing code itself.
+
+## What's included
+
+- FastAPI backend: durable Work runs, approvals, routines, proof, project files, notifications, billing and security
+- OpenAI, Anthropic, Gemini, Kimi and OpenAI-compatible providers with failover
+- React/Vite frontend (`frontend/`) with the Falcon Work interface
+- Alembic migrations, Docker and Kubernetes deployment files, automated tests
 
 ## Local setup
 
@@ -69,7 +70,7 @@ Before production:
 
 ## Scope boundary
 
-This repository is the commercial Falcon platform and orchestration layer. It does **not** contain a trained proprietary Falcon foundation model. Building a frontier model requires separate model architecture, datasets, training infrastructure, evaluation and model-serving work.
+This repository is the Falcon Work platform and orchestration layer. It does **not** contain a trained proprietary Falcon foundation model. Building a frontier model requires separate model architecture, datasets, training infrastructure, evaluation and model-serving work.
 
 ## Platform implementation
 

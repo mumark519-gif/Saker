@@ -4,10 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from billing_support import paid_auth
-from test_finance_workflow import _provider
 
 from app.database import SessionLocal
-from app.finance import data
 from app.models import (
     AgentTask,
     AuditLogRecord,
@@ -39,7 +37,6 @@ def _seed(client, kind, **values):
 
 @pytest.mark.parametrize("kind", ["automation", "scheduled_task"])
 def test_schedule_admits_work_once_and_independent_worker_produces_proof(client, monkeypatch, kind):
-    monkeypatch.setattr(data, "create_finance_data_provider", _provider)
     username, headers, observed, model = _seed(client, kind)
     with SessionLocal() as db:
         scheduler.run_scheduler_cycle(db, observed)

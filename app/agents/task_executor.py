@@ -1,32 +1,29 @@
 from app.agents.agent_runner import (
     run_intelligent_agent,
 )
-from app.agents.business_agent import BUSINESS_PROMPT
-from app.agents.coding_agent import CODING_PROMPT
 from app.agents.context_selector import (
     select_context,
 )
-from app.agents.investment_agent import INVESTMENT_PROMPT
 from app.agents.research_agent import RESEARCH_PROMPT
 from app.core.logger import logger
 
 AGENT_RUNNERS = {
     "BUSINESS": (
-        BUSINESS_PROMPT,
+        RESEARCH_PROMPT,
         "business",
         "Business agent failed.",
         "Business agent could not complete the task.",
     ),
 
     "CODING": (
-        CODING_PROMPT,
+        RESEARCH_PROMPT,
         "coding",
         "Coding agent failed.",
         "Coding agent could not complete the task.",
     ),
 
     "INVESTMENT": (
-        INVESTMENT_PROMPT,
+        RESEARCH_PROMPT,
         "investment",
         "Investment agent failed.",
         "Investment agent could not complete the task.",

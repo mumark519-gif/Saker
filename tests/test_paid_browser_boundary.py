@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 from billing_support import grant_paid_code
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.api import work
 from app.models import Subscription, WorkAction, WorkSession

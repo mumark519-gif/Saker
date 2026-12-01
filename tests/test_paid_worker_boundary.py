@@ -5,7 +5,7 @@ from test_work_core import _verified_plan
 
 from app.database import SessionLocal
 from app.models import Subscription, WorkCheckpoint, WorkJob, WorkJobEvent, WorkStep
-from app.services import work_core, work_kernel_v1
+from app.services import work_core
 
 
 def _subscription_status(status):
@@ -21,13 +21,12 @@ def _admit(client, monkeypatch, kind='general'):
     project = client.post('/projects', headers=headers, json={'name': 'Worker paid boundary'}).json()
     monkeypatch.setattr(work_core.planner, 'create', _verified_plan)
     response = client.post('/work/jobs', headers=headers,
-                           json={'project_id': project['id'], 'goal': 'Prepare verified work', 'kind': kind,
-                                 'permissions': ['read_repo', 'run_tests']})
+                           json={'project_id': project['id'], 'goal': 'Prepare verified work', 'kind': kind})
     assert response.status_code == 201, response.text
     return response.json()['id'], headers
 
 
-@pytest.mark.parametrize('kind', ['general', 'coding_v1'])
+@pytest.mark.parametrize('kind', ['general'])
 def test_downgraded_queued_worker_pauses_before_execution(client, db_session, monkeypatch, kind):
     job_id, headers = _admit(client, monkeypatch, kind)
     job = db_session.get(WorkJob, job_id)
@@ -40,8 +39,7 @@ def test_downgraded_queued_worker_pauses_before_execution(client, db_session, mo
         raise AssertionError('Worker executed after paid access was revoked')
 
     monkeypatch.setattr(work_core, '_execute_step', forbidden)
-    monkeypatch.setattr(work_kernel_v1, '_action', forbidden)
-    pickup = work_kernel_v1.process_next_coding_run if kind == 'coding_v1' else work_core.process_next_work_run
+    pickup = work_core.process_next_work_run
     result = pickup(db_session)
     assert result.id == job_id
     assert result.status == 'paused'
@@ -50,9 +48,9 @@ def test_downgraded_queued_worker_pauses_before_execution(client, db_session, mo
     assert db_session.query(WorkCheckpoint).filter_by(job_id=job_id).count() >= 2
     event = db_session.query(WorkJobEvent).filter_by(
         job_id=job_id, event_type='EXECUTION_ENTITLEMENT_REQUIRED').one()
-    assert event.payload_json['features'] == (['work', 'code'] if kind == 'coding_v1' else ['work'])
+    assert event.payload_json['features'] == ['work']
     assert pickup(db_session) is None  # No repeated pickup/spin while unpaid.
-    resume = work_kernel_v1.resume_coding_job if kind == 'coding_v1' else work_core.resume_job
+    resume = work_core.resume_job
     assert resume(db_session, job).status == 'paused'
     assert db_session.query(WorkJobEvent).filter_by(
         job_id=job_id, event_type='EXECUTION_ENTITLEMENT_REQUIRED').count() == 1
@@ -88,53 +86,11 @@ def test_general_worker_pauses_between_steps_and_can_resume_after_payment(client
     assert response.json()['status'] == 'completed'
 
 
-def test_coding_worker_pauses_between_phases_without_running_tests(client, db_session, monkeypatch):
-    job_id, _ = _admit(client, monkeypatch, 'coding_v1')
-    job = db_session.get(WorkJob, job_id)
-    actions = []
-
-    def inspect_then_revoke(*args, **kwargs):
-        actions.append('inspect')
-        _subscription_status('past_due')
-        return {'files': []}
-
-    def forbidden(*args, **kwargs):
-        raise AssertionError('Next coding phase ran after revocation')
-
-    monkeypatch.setattr(work_kernel_v1, '_action', inspect_then_revoke)
-    monkeypatch.setattr(work_kernel_v1, '_criterion_run', forbidden)
-    work_kernel_v1.run_coding_job(db_session, job)
-    assert job.status == 'paused' and job.current_step_id == 'baseline'
-    assert actions == ['inspect'] and job.completed_at is None
-    assert job.runner_token is None
 
 
-def test_coding_revocation_during_final_verification_preserves_result_without_completion(client, db_session, monkeypatch):
-    job_id, _ = _admit(client, monkeypatch, 'coding_v1')
-    job = db_session.get(WorkJob, job_id)
-    job.started_at = work_core.now()
-    job.status = 'verifying'
-    job.current_step_id = 'final_verify'
-    db_session.commit()
-
-    def verify_then_revoke(db, run, *args, **kwargs):
-        run.criterion_json = {**run.criterion_json, 'observed_verification': {'passed': True}}
-        db.commit()
-        _subscription_status('past_due')
-        return {'passed': True}
-
-    def forbidden(*args, **kwargs):
-        raise AssertionError('Completion published after revocation')
-
-    monkeypatch.setattr(work_kernel_v1, '_criterion_run', verify_then_revoke)
-    monkeypatch.setattr(work_kernel_v1, '_finish', forbidden)
-    work_kernel_v1.run_coding_job(db_session, job)
-    assert job.status == 'paused' and job.current_step_id == 'final_verify'
-    assert job.criterion_json['observed_verification']['passed'] is True
-    assert job.completed_at is None and job.runner_token is None
 
 
-@pytest.mark.parametrize('kind', ['general', 'coding_v1'])
+@pytest.mark.parametrize('kind', ['general'])
 def test_entitlement_checkpoint_failure_rolls_back_pause_and_audit(client, db_session, monkeypatch, kind):
     job_id, _ = _admit(client, monkeypatch, kind)
     job = db_session.get(WorkJob, job_id)
@@ -146,7 +102,7 @@ def test_entitlement_checkpoint_failure_rolls_back_pause_and_audit(client, db_se
         raise RuntimeError('Checkpoint storage unavailable')
 
     monkeypatch.setattr(work_core, 'checkpoint', broken_checkpoint)
-    runner = work_kernel_v1.run_coding_job if kind == 'coding_v1' else work_core.run_job
+    runner = work_core.run_job
     with pytest.raises(RuntimeError, match='Checkpoint storage unavailable'):
         runner(db_session, job)
     db_session.refresh(job)

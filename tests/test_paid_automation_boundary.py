@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 from billing_support import grant_paid_code
-from test_finance_api import _auth
+from auth_support import _auth
 
 from app.models import AgentTask, AuditLogRecord, Automation, ScheduledTask, Subscription
 from scripts import scheduler
@@ -94,8 +94,6 @@ def test_scheduler_disables_unpaid_or_unowned_stored_schedule_before_enqueue(
         raise AssertionError("Unauthorized scheduled work was enqueued")
 
     monkeypatch.setattr(scheduler.task_work, "admit", forbidden)
-    monkeypatch.setattr(scheduler, "evaluate_due_alerts", lambda *args, **kwargs: [])
-    monkeypatch.setattr(scheduler, "refresh_due_feeds", lambda *args, **kwargs: None)
     scheduler.run_scheduler_cycle(db_session, observed_at)
     assert row.enabled == 0 and row.last_run_at is None
     assert db_session.query(AgentTask).count() == 0
