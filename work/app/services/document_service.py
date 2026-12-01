@@ -1,0 +1,490 @@
+from __future__ import annotations
+
+import hashlib
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.documents.csv_loader import load_csv
+from app.documents.docx_loader import load_docx
+from app.documents.pdf_loader import load_pdf
+from app.documents.txt_loader import load_txt
+from app.models import AuditLogRecord, Chat, ChatDocumentAttachment, DocumentFile, Project
+from app.services.vector_service import add_document, delete_document_index
+
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".csv"}
+SUPPORTED_CONTENT_TYPES = {
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/plain",
+    "text/csv",
+    "application/csv",
+    "application/vnd.ms-excel",
+}
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    key: str
+    filename: str
+    path: str
+    size_bytes: int
+    sha256: str
+
+
+class FileStorage:
+    def save_upload(self, *, upload: UploadFile, key: str, filename: str) -> StoredObject:
+        raise NotImplementedError
+
+    def delete(self, key: str) -> None:
+        raise NotImplementedError
+
+    def path_for(self, key: str) -> str:
+        raise NotImplementedError
+
+
+class LocalFileStorage(FileStorage):
+    def __init__(self, root: str):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _resolve(self, key: str) -> Path:
+        candidate = (self.root / key).resolve()
+        root = self.root.resolve()
+        if root not in candidate.parents and candidate != root:
+            raise ValueError("Invalid storage key.")
+        return candidate
+
+    def save_upload(self, *, upload: UploadFile, key: str, filename: str) -> StoredObject:
+        target_dir = self._resolve(key).parent
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target = target_dir / filename
+        max_bytes = int(settings.max_upload_bytes)
+        size = 0
+        digest = hashlib.sha256()
+
+        with open(target, "wb") as buffer:
+            while True:
+                chunk = upload.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > max_bytes:
+                    buffer.close()
+                    target.unlink(missing_ok=True)
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds the {max_bytes} byte upload limit.",
+                    )
+                digest.update(chunk)
+                buffer.write(chunk)
+
+        return StoredObject(
+            key=str(Path(key) / filename).replace("\\", "/"),
+            filename=filename,
+            path=str(target),
+            size_bytes=size,
+            sha256=digest.hexdigest(),
+        )
+
+    def delete(self, key: str) -> None:
+        self._resolve(key).unlink(missing_ok=True)
+
+    def path_for(self, key: str) -> str:
+        return str(self._resolve(key))
+
+
+class S3FileStorage(FileStorage):
+    def __init__(self, bucket: str, prefix: str = "falcon", region: str = "us-east-1"):
+        import boto3
+
+        self.bucket = bucket
+        self.prefix = prefix.strip("/")
+        self.client = boto3.client("s3", region_name=region)
+
+    def _key(self, key):
+        return f"{self.prefix}/{key}".strip("/")
+
+    def save_upload(self, *, upload: UploadFile, key: str, filename: str) -> StoredObject:
+        import hashlib
+        import tempfile
+
+        raw = upload.file.read()
+        max_bytes = int(settings.max_upload_bytes)
+        if len(raw) > max_bytes:
+            raise HTTPException(413, f"File exceeds the {max_bytes} byte upload limit.")
+        digest = hashlib.sha256(raw).hexdigest()
+        object_key = self._key(f"{key}/{filename}")
+        self.client.put_object(
+            Bucket=self.bucket, Key=object_key, Body=raw, ContentType=upload.content_type or "application/octet-stream"
+        )
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=Path(filename).suffix)
+        tmp.write(raw)
+        tmp.close()
+        return StoredObject(key=object_key, filename=filename, path=tmp.name, size_bytes=len(raw), sha256=digest)
+
+    def delete(self, key):
+        self.client.delete_object(Bucket=self.bucket, Key=key)
+
+    def path_for(self, key):
+        return key
+
+
+def get_storage() -> FileStorage:
+    backend = str(settings.file_storage_backend).lower()
+    if backend == "local":
+        return LocalFileStorage(settings.file_storage_path)
+    if backend == "s3":
+        if not settings.s3_bucket:
+            raise RuntimeError("FALCON_S3_BUCKET is required for S3 storage")
+        return S3FileStorage(settings.s3_bucket, settings.s3_prefix, settings.aws_region)
+    raise RuntimeError(f"Unsupported file storage backend: {backend}")
+
+
+def _extension(filename: str) -> str:
+    return Path(filename or "").suffix.lower()
+
+
+def validate_upload(file: UploadFile) -> str:
+    extension = _extension(file.filename or "")
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Upload PDF, DOCX, TXT, or CSV.",
+        )
+
+    if file.content_type and file.content_type not in SUPPORTED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported content type for this file.",
+        )
+
+    return extension
+
+
+def _extract(filepath: str, extension: str) -> dict[str, Any]:
+    loaders = {
+        ".pdf": load_pdf,
+        ".docx": load_docx,
+        ".txt": load_txt,
+        ".csv": load_csv,
+    }
+    return loaders[extension](filepath)
+
+
+def normalize_document_text(document: Any) -> str:
+    if isinstance(document, str):
+        return document
+    if not isinstance(document, dict):
+        return ""
+
+    document_type = str(document.get("type", "text") or "text").lower()
+    if document_type == "pdf":
+        return "\n\n".join(str(page.get("text", "")) for page in document.get("pages", []) if isinstance(page, dict))
+    if document_type == "docx":
+        return "\n\n".join(
+            str(paragraph.get("text", ""))
+            for paragraph in document.get("paragraphs", [])
+            if isinstance(paragraph, dict)
+        )
+    if document_type == "csv":
+        return "\n".join(str(row.get("text", "")) for row in document.get("rows", []) if isinstance(row, dict))
+    return str(document.get("content", ""))
+
+
+def load_document(filepath: str):
+    extension = _extension(filepath)
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported file type: {extension or 'unknown'}")
+    return _extract(filepath, extension)
+
+
+def _metadata(document: dict[str, Any], *, sha256: str) -> dict[str, Any]:
+    metadata = document.get("metadata") if isinstance(document, dict) else {}
+    if not isinstance(metadata, dict):
+        metadata = {}
+    metadata = dict(metadata)
+    metadata["sha256"] = sha256
+    return metadata
+
+
+def _page_count(document: dict[str, Any]) -> int | None:
+    if document.get("type") == "pdf":
+        return int(document.get("page_count") or 0)
+    if document.get("type") == "docx":
+        return int(document.get("paragraph_count") or 0)
+    if document.get("type") == "csv":
+        metadata = document.get("metadata") or {}
+        return int(metadata.get("row_count") or 0)
+    return None
+
+
+def upload_document_file(
+    *,
+    db: Session,
+    username: str,
+    file: UploadFile,
+    project_id: str | None = None,
+    folder: str = "",
+) -> DocumentFile:
+    folder = normalize_folder(folder)
+    if project_id and not (db.query(Project).filter(Project.id == project_id, Project.username == username).first()):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    extension = validate_upload(file)
+    document_id = uuid.uuid4().hex
+    original = Path(file.filename or f"upload{extension}").name
+    stored_filename = f"{document_id}{extension}"
+    storage_prefix = f"{username}/{document_id}"
+    storage = get_storage()
+
+    record = DocumentFile(
+        id=document_id,
+        username=username,
+        project_id=project_id,
+        folder=folder,
+        original_filename=original,
+        stored_filename=stored_filename,
+        storage_key=f"{storage_prefix}/{stored_filename}",
+        content_type=file.content_type,
+        extension=extension,
+        size_bytes=0,
+        status="processing",
+        metadata_json={},
+    )
+    db.add(record)
+    db.commit()
+
+    try:
+        stored = storage.save_upload(
+            upload=file,
+            key=storage_prefix,
+            filename=stored_filename,
+        )
+        extracted = _extract(stored.path, extension)
+        text = normalize_document_text(extracted)
+
+        if not text.strip():
+            raise ValueError("Document contains no extractable text.")
+
+        index_result = add_document(
+            username=username,
+            document_id=document_id,
+            document=extracted,
+            session=db,
+        )
+        if not index_result.get("success"):
+            raise ValueError(str(index_result.get("error") or "Document indexing failed."))
+
+        record.storage_key = stored.key
+        record.size_bytes = stored.size_bytes
+        record.text_content = text
+        record.extracted_characters = len(text)
+        record.page_count = _page_count(extracted)
+        record.metadata_json = _metadata(extracted, sha256=stored.sha256)
+        record.status = "processed"
+        record.indexed_at = datetime.now(timezone.utc)
+        record.error = None
+        db.commit()
+        db.refresh(record)
+        return record
+
+    except HTTPException:
+        record.status = "failed"
+        record.error = "Upload failed."
+        db.commit()
+        raise
+    except Exception as exc:
+        record.status = "failed"
+        record.error = str(exc)
+        db.commit()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def list_user_documents(db: Session, username: str) -> list[DocumentFile]:
+    return (
+        db.query(DocumentFile).filter(DocumentFile.username == username).order_by(DocumentFile.created_at.desc()).all()
+    )
+
+
+def get_user_document(db: Session, username: str, document_id: str) -> DocumentFile:
+    document = (
+        db.query(DocumentFile)
+        .filter(
+            DocumentFile.id == document_id,
+            DocumentFile.username == username,
+        )
+        .first()
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return document
+
+
+def delete_user_document(db: Session, username: str, document_id: str) -> None:
+    document = get_user_document(db, username, document_id)
+    db.query(ChatDocumentAttachment).filter(
+        ChatDocumentAttachment.username == username,
+        ChatDocumentAttachment.document_id == document_id,
+    ).delete()
+    delete_document_index(username, document_id, session=db)
+    db.add(
+        AuditLogRecord(
+            username=username,
+            event="knowledge.document.deleted",
+            details={"document_id": document_id},
+        )
+    )
+    db.delete(document)
+    db.commit()
+    try:
+        get_storage().delete(document.storage_key)
+    except Exception:
+        pass
+
+
+def normalize_folder(folder: str | None) -> str:
+    value = str(folder or "").strip().replace("\\", "/").strip("/")
+    if len(value) > 200 or any(part in {"", ".", ".."} for part in value.split("/") if value):
+        raise HTTPException(status_code=422, detail="Folder must be a safe relative path.")
+    if any(ord(character) < 32 for character in value):
+        raise HTTPException(status_code=422, detail="Folder contains invalid characters.")
+    return value
+
+
+def update_document_scope(
+    db: Session,
+    username: str,
+    document_id: str,
+    *,
+    project_id: str | None,
+    folder: str,
+) -> DocumentFile:
+    document = get_user_document(db, username, document_id)
+    if project_id and not (db.query(Project).filter(Project.id == project_id, Project.username == username).first()):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    document.project_id = project_id
+    document.folder = normalize_folder(folder)
+    document.updated_at = datetime.now(timezone.utc)
+    db.add(
+        AuditLogRecord(
+            username=username,
+            event="knowledge.document.scope_updated",
+            details={"document_id": document.id, "project_id": project_id, "folder": document.folder},
+        )
+    )
+    db.commit()
+    db.refresh(document)
+    return document
+
+
+def reindex_user_document(db: Session, username: str, document_id: str) -> DocumentFile:
+    document = get_user_document(db, username, document_id)
+    if not document.text_content or document.status != "processed":
+        raise HTTPException(status_code=409, detail="Document has no processed text to index.")
+    delete_document_index(username, document.id, session=db)
+    result = add_document(
+        username,
+        document.id,
+        {
+            "type": "text",
+            "content": document.text_content,
+            "metadata": {"title": document.original_filename},
+        },
+        session=db,
+    )
+    if not result.get("success"):
+        raise HTTPException(status_code=422, detail="Document re-indexing failed.")
+    document.index_revision = int(document.index_revision or 0) + 1
+    document.indexed_at = datetime.now(timezone.utc)
+    document.updated_at = document.indexed_at
+    db.add(
+        AuditLogRecord(
+            username=username,
+            event="knowledge.document.reindexed",
+            details={"document_id": document.id, "index_revision": document.index_revision},
+        )
+    )
+    db.commit()
+    db.refresh(document)
+    return document
+
+
+def attach_document_to_chat(
+    *,
+    db: Session,
+    username: str,
+    chat_id: int,
+    document_id: str,
+) -> ChatDocumentAttachment:
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.username == username).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+
+    document = get_user_document(db, username, document_id)
+    if document.status != "processed":
+        raise HTTPException(status_code=409, detail="Document is not processed yet.")
+
+    existing = (
+        db.query(ChatDocumentAttachment)
+        .filter(
+            ChatDocumentAttachment.username == username,
+            ChatDocumentAttachment.chat_id == chat_id,
+            ChatDocumentAttachment.document_id == document_id,
+        )
+        .first()
+    )
+    if existing:
+        return existing
+
+    attachment = ChatDocumentAttachment(
+        username=username,
+        chat_id=chat_id,
+        document_id=document_id,
+    )
+    db.add(attachment)
+    db.commit()
+    db.refresh(attachment)
+    return attachment
+
+
+def list_chat_documents(db: Session, username: str, chat_id: int) -> list[DocumentFile]:
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.username == username).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+
+    return (
+        db.query(DocumentFile)
+        .join(ChatDocumentAttachment, ChatDocumentAttachment.document_id == DocumentFile.id)
+        .filter(
+            ChatDocumentAttachment.username == username,
+            ChatDocumentAttachment.chat_id == chat_id,
+            DocumentFile.username == username,
+        )
+        .order_by(ChatDocumentAttachment.created_at.desc())
+        .all()
+    )
+
+
+def attached_document_context(db: Session, username: str, chat_id: int) -> list[dict[str, Any]]:
+    documents = list_chat_documents(db, username, chat_id)
+    context: list[dict[str, Any]] = []
+
+    for document in documents:
+        if document.status != "processed" or not document.text_content:
+            continue
+        context.append(
+            {
+                "document_id": document.id,
+                "filename": document.original_filename,
+                "text": document.text_content[:12000],
+                "characters": document.extracted_characters,
+            }
+        )
+
+    return context

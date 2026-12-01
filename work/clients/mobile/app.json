@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Falcon",
+    "slug": "falcon-mobile",
+    "scheme": "falcon",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}

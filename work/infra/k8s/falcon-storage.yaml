@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: falcon-data}
+spec:
+  # API and worker pods need the same artifact bytes. Replace this template
+  # class with a managed ReadWriteMany filesystem in the target cluster.
+  accessModes: ["ReadWriteMany"]
+  storageClassName: falcon-rwx
+  resources:
+    requests: {storage: 100Gi}

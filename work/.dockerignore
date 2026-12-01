@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+frontend/dist
+data
+.test-tmp
+dist
+backups
+private

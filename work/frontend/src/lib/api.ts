@@ -1,0 +1,230 @@
+// Saker Work core API client: authentication and the shared request helper.
+// Product calls live next to their screens (see src/work/api.ts).
+import { expireCurrentSession } from "./authExpiration";
+
+const BASE = (import.meta as any).env?.VITE_API_URL || "/api/v1";
+const TOKEN_KEY = "falcon_token";
+
+export class ApiError extends Error {
+  status: number;
+  retryAfterSeconds: number | null;
+
+  constructor(message: string, status: number, retryAfterSeconds: number | null = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function logout(): void {
+  setToken(null);
+}
+
+export function getUsernameFromToken(): string | null {
+  const token = getToken();
+
+  if (!token) {
+    return null;
+  }
+
+  try {
+    const parts = token.split(".");
+
+    if (parts.length < 2) {
+      return null;
+    }
+
+    const base64 = parts[1]
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const payload = JSON.parse(atob(base64));
+
+    return typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+async function request(
+  path: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const token = getToken();
+
+  const headers = new Headers(init.headers || {});
+
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  if (
+    init.body &&
+    !(init.body instanceof FormData) &&
+    !(init.body instanceof URLSearchParams) &&
+    !headers.has("Content-Type")
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (res.status === 401) {
+    expireCurrentSession(token, getToken(), () => {
+      setToken(null);
+      window.dispatchEvent(new Event("falcon:auth-expired"));
+    });
+  }
+
+  if (!res.ok) {
+    let detail =
+      res.statusText ||
+      `Request failed with status ${res.status}`;
+
+    try {
+      const data = await res.json();
+
+      if (typeof data?.detail === "string") {
+        detail = data.detail;
+      } else if (typeof data?.detail?.message === "string") {
+        detail = data.detail.message;
+      } else if (typeof data?.error === "string") {
+        detail = data.error;
+      } else if (typeof data?.message === "string") {
+        detail = data.message;
+      }
+    } catch {
+      // Ignore non-JSON error responses.
+    }
+
+    const retryAfterRaw = res.status === 429 ? res.headers.get("Retry-After") : null;
+    const retryAfterNumber = retryAfterRaw && /^\d+$/.test(retryAfterRaw) ? Number(retryAfterRaw) : null;
+    const retryAfterSeconds = retryAfterNumber !== null && Number.isSafeInteger(retryAfterNumber)
+      ? Math.min(Math.max(retryAfterNumber, 1), 86_400) : null;
+    throw new ApiError(detail, res.status, retryAfterSeconds);
+  }
+
+  return res;
+}
+
+export async function register(
+  username: string,
+  email: string,
+  password: string
+): Promise<any> {
+  const res = await request("/register", {
+    method: "POST",
+    body: JSON.stringify({
+      username,
+      email,
+      password,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (data?.error) {
+    throw new ApiError(data.error, 400);
+  }
+
+  return data;
+}
+
+export async function login(
+  username: string,
+  password: string
+): Promise<{access_token?:string;token_type?:string;mfa_required?:boolean;mfa_challenge?:string}> {
+  const form = new URLSearchParams();
+
+  form.set("username", username);
+  form.set("password", password);
+
+  const res = await request("/login", {
+    method: "POST",
+    body: form,
+  });
+
+  const data = await res.json();
+
+  if (data?.error) {
+    throw new ApiError(data.error, 401);
+  }
+
+  if (data?.mfa_required && data?.mfa_challenge) {
+    return data;
+  }
+
+  if (!data?.access_token) {
+    throw new ApiError(
+      "Login succeeded but no access token was returned.",
+      500
+    );
+  }
+
+  setToken(data.access_token);
+
+  return data;
+}
+
+export async function completeMfaLogin(
+  challengeToken: string,
+  code: string,
+): Promise<{access_token:string;token_type:string}> {
+  const response = await request("/account/mfa/login", {
+    method: "POST",
+    body: JSON.stringify({ challenge_token: challengeToken, code }),
+  });
+  const data = await response.json();
+  if (!data?.access_token) {
+    throw new ApiError("MFA verification did not return an access token.", 500);
+  }
+  setToken(data.access_token);
+  return data;
+}
+
+export async function getSocialProviders(): Promise<Record<"google" | "github", boolean>> {
+  return (await request("/account/oauth/providers")).json();
+}
+
+export async function getSocialAuthorizationUrl(provider: "google" | "github"): Promise<string> {
+  const data = await (await request(`/account/oauth/${provider}/start?return_to=%2F`, {credentials:"include"})).json();
+  return data.authorization_url;
+}
+
+export async function exchangeSocialTicket(ticket: string): Promise<{access_token?:string;mfa_required?:boolean;mfa_challenge?:string}> {
+  const data = await (await request("/account/oauth/exchange", {method:"POST", body:JSON.stringify({ticket})})).json();
+  if (data.access_token) setToken(data.access_token);
+  return data;
+}
+
+export async function verifyEmail(token:string):Promise<{message:string}> {
+  return (await request("/account/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  })).json();
+}
+
+export async function resendVerification(username:string):Promise<{message:string;verification_token?:string}> {
+  return (await request("/account/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ username }),
+  })).json();
+}
+
+export const workRequest = request;

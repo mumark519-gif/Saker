@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: falcon-worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: falcon-worker}}
+  strategy: {type: Recreate}
+  template:
+    metadata: {labels: {app: falcon-worker}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: falcon-worker
+        image: falcon-ai:latest
+        command: ["python", "-m", "scripts.worker"]
+        env:
+        - {name: FALCON_RUNTIME_CONTAINER_IDENTITY, value: "true"}
+        envFrom:
+        - secretRef: {name: falcon-api-env}
+        startupProbe:
+          exec: {command: ["python", "-m", "scripts.check_runtime_health", "--role", "worker", "--local-container"]}
+          periodSeconds: 10
+          timeoutSeconds: 8
+          failureThreshold: 12
+        livenessProbe:
+          exec: {command: ["python", "-m", "scripts.check_runtime_health", "--role", "worker", "--local-container"]}
+          periodSeconds: 20
+          timeoutSeconds: 8
+          failureThreshold: 3
+        resources:
+          requests: {cpu: 500m, memory: 1Gi}
+          limits: {cpu: "4", memory: 4Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: ["ALL"]}
+        volumeMounts:
+        - {name: falcon-data, mountPath: /app/data}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: falcon-data
+        persistentVolumeClaim: {claimName: falcon-data}
+      - name: tmp
+        emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: falcon-scheduler}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: falcon-scheduler}}
+  strategy: {type: Recreate}
+  template:
+    metadata: {labels: {app: falcon-scheduler}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: falcon-scheduler
+        image: falcon-ai:latest
+        command: ["python", "-m", "scripts.scheduler"]
+        env:
+        - {name: FALCON_RUNTIME_CONTAINER_IDENTITY, value: "true"}
+        envFrom:
+        - secretRef: {name: falcon-api-env}
+        startupProbe:
+          exec: {command: ["python", "-m", "scripts.check_runtime_health", "--role", "scheduler", "--local-container"]}
+          periodSeconds: 10
+          timeoutSeconds: 8
+          failureThreshold: 12
+        livenessProbe:
+          exec: {command: ["python", "-m", "scripts.check_runtime_health", "--role", "scheduler", "--local-container"]}
+          periodSeconds: 30
+          timeoutSeconds: 8
+          failureThreshold: 3
+        resources:
+          requests: {cpu: 250m, memory: 512Mi}
+          limits: {cpu: "2", memory: 2Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: ["ALL"]}
+        volumeMounts:
+        - {name: falcon-data, mountPath: /app/data}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: falcon-data
+        persistentVolumeClaim: {claimName: falcon-data}
+      - name: tmp
+        emptyDir: {sizeLimit: 2Gi}

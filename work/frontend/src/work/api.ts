@@ -1,0 +1,182 @@
+// Saker Work API client. Every call goes through the shared authenticated
+// request helper so sign-in, expiry and error messages behave the same way.
+import { workRequest } from "../lib/api";
+
+export type WorkMode = "autonomous" | "together";
+
+export interface Project { id: string; name: string; description: string }
+export interface Step {
+  id: string; position: number; title: string; kind: string; capability?: string | null;
+  risk_level: number; approval_required: boolean; status: string; depends_on: string[];
+  success_criteria: string[]; input?: Record<string, unknown>; result?: unknown; verification?: Record<string, unknown> | null;
+  error?: string | null; attempts: number; max_attempts: number;
+}
+export interface Approval {
+  id: string; step_id: string; scope_hash: string; risk_level: number; status: string;
+  requested_at?: string; expires_at?: string | null; requires_second_confirmation?: boolean;
+}
+export interface JobEvent { id: number; type: string; message: string; payload?: Record<string, unknown>; created_at?: string }
+export interface Artifact { id: string; title: string; kind: string; url: string; version?: number }
+export interface Guidance { text: string; at: string; step_id?: string | null }
+export interface Job {
+  id: string; project_id: string; goal: string; title?: string; status: string; lifecycle?: string;
+  mode: WorkMode; guidance: Guidance[]; current_step_id?: string | null; proof_available?: boolean;
+  worker_active?: boolean; artifacts: Artifact[]; verification?: Record<string, unknown> | null;
+  error?: string | null; version: number; created_at?: string; updated_at?: string;
+  started_at?: string | null; completed_at?: string | null; budget?: Record<string, number>;
+  consumed?: Record<string, unknown>; steps?: Step[]; approvals?: Approval[]; events?: JobEvent[];
+}
+export interface Decision {
+  job_id: string; project_id: string; job_title: string; step_title: string; capability?: string | null;
+  decision: { id: string; step_id: string; scope_hash: string; status: string; risk_level: number;
+    requested_at?: string; expires_at?: string | null; requires_second_confirmation: boolean };
+}
+export interface Proof {
+  job_id: string; project_id: string; status: string; verified_at: string;
+  verification?: Record<string, unknown> | null;
+  steps: { step_id: string; status: string; observation_ids: string[] }[];
+  deliverables: { id: string; kind: string; version?: number | null; sha256?: string | null }[];
+}
+export interface PublicReceipt {
+  receipt_id: string; title: string; verified_at: string | null; steps: { title: string; evidence: number }[];
+  evidence_records: number; deliverables: number; checks_passed: boolean; digest: string; issuer: string;
+}
+export const receiptUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/receipt/${token}`;
+export interface ProofReceiptRow { job_id: string; project_id: string; title: string; kind: string; completed_at?: string }
+export interface Metrics {
+  window: number; finished: number; completed_with_proof: number; completed_without_proof: number;
+  failed_or_blocked: number; cancelled: number; proven_success_rate: number | null; definition: string;
+}
+export interface Routine {
+  id: string; project_id: string; title: string; objective: string; status: "active" | "paused" | "cancelled";
+  schedule_cron?: string | null; next_run_at?: string | null; last_run_at?: string | null; run_count?: number;
+}
+export interface PlanInfo { monthly_price: number; monthly_requests: number; members: number }
+export interface BillingStatus { organization_id: string; plan: string; status: string }
+
+export interface GoogleStatus {
+  connector: string; name: string; configured: boolean; connected: boolean;
+  account: string | null; capabilities: string[]; connected_at: string | null;
+}
+
+export interface Account { username: string; email: string | null; email_verified: boolean; mfa_enabled: boolean; plan: string }
+export interface AuthSessionRow {
+  id: string; user_agent: string | null; ip_address: string | null; created_at: string; expires_at: string;
+  revoked: boolean; active: boolean; current: boolean; last_seen_at: string | null; new_environment: boolean;
+}
+export interface Identity { id: string; provider: string; email: string | null; created_at: string }
+export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
+
+export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
+
+const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
+const post = <T>(path: string, body?: unknown) =>
+  json<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const id = encodeURIComponent;
+
+export const workApi = {
+  projects: () => json<Project[]>("/projects"),
+  createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
+  jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
+  job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
+  create: (projectId: string, goal: string, mode: WorkMode) =>
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode }),
+  run: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/run`),
+  resume: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/resume`),
+  pause: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/pause`),
+  cancel: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/cancel`),
+  setMode: (jobId: string, mode: WorkMode) =>
+    post<{ change: { previous: WorkMode; mode: WorkMode; resume: boolean }; job: Job }>(`/work/jobs/${id(jobId)}/mode`, { mode }),
+  steer: (jobId: string, text: string) =>
+    post<{ guidance: Guidance[]; job: Job }>(`/work/jobs/${id(jobId)}/guidance`, { text }),
+  approve: (jobId: string, stepId: string, scopeHash: string, confirmation?: string) =>
+    post<unknown>(`/work/jobs/${id(jobId)}/steps/${id(stepId)}/approve`,
+      { scope_hash: scopeHash, ...(confirmation ? { confirmation_scope_hash: confirmation } : {}) }),
+  reject: (jobId: string, stepId: string, scopeHash: string) =>
+    post<unknown>(`/work/jobs/${id(jobId)}/steps/${id(stepId)}/reject`, { scope_hash: scopeHash }),
+  proof: (jobId: string) => json<Proof>(`/work/jobs/${id(jobId)}/proof`),
+  shareState: (jobId: string) => json<{ token: string | null }>(`/work/jobs/${id(jobId)}/proof/share`),
+  share: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/proof/share`),
+  unshare: (jobId: string) => json<{ token: null }>(`/work/jobs/${id(jobId)}/proof/share`, { method: "DELETE" }),
+  publicReceipt: (token: string) => json<PublicReceipt>(`/work/receipts/${encodeURIComponent(token)}`),
+  proofLibrary: () => json<{ proof: ProofReceiptRow[] }>("/work/proof?limit=50").then(r => r.proof),
+  decisions: () => json<{ decisions: Decision[] }>("/work/decisions").then(r => r.decisions),
+  metrics: () => json<Metrics>("/work/metrics"),
+  routines: () => json<{ missions: Routine[] }>("/work/missions").then(r => r.missions),
+  createRoutine: (projectId: string, title: string, objective: string, cron: string | null) =>
+    post<Routine>("/work/missions", {
+      project_id: projectId, title, objective, success_criteria: ["A verified run with Proof"],
+      ...(cron ? { schedule_cron: cron, max_scheduled_runs: 100 } : {}),
+    }),
+  setRoutineState: (routineId: string, state: "active" | "paused" | "cancelled") =>
+    post<Routine>(`/work/missions/${id(routineId)}/state`, { status: state }),
+  runRoutine: (routineId: string) =>
+    post<unknown>(`/work/missions/${id(routineId)}/runs`, { trigger_key: `manual:${Date.now()}` }),
+  google: () => json<GoogleStatus>("/connectors/google"),
+  connectGoogle: () => post<{ authorize_url: string }>("/connectors/google/connect"),
+  disconnectGoogle: () => workRequest("/connectors/google", { method: "DELETE" }),
+  me: () => json<Account>("/account/me"),
+  preferences: () => json<{ custom_instructions: string }>("/preferences"),
+  savePreferences: (custom_instructions: string) =>
+    json<{ custom_instructions: string }>("/preferences", { method: "PUT", body: JSON.stringify({ custom_instructions }) }),
+  notifications: () => json<{ notifications: Notice[]; work_enabled: boolean; unread_count: number }>("/notifications?limit=20"),
+  markRead: (noticeId: string) => post<unknown>(`/notifications/${id(noticeId)}/read`),
+  setNotifications: (work_enabled: boolean) =>
+    json<{ work_enabled: boolean }>("/notifications/preferences", { method: "PUT", body: JSON.stringify({ work_enabled }) }),
+  changePassword: (current_password: string, new_password: string) =>
+    post<{ message: string }>("/account/change-password", { current_password, new_password }),
+  mfaStatus: () => json<{ enabled: boolean; recovery_codes_remaining: number }>("/account/mfa/status"),
+  mfaSetup: () => post<{ secret: string; otpauth: string }>("/account/mfa/setup"),
+  mfaEnable: (code: string) => post<{ enabled: boolean; recovery_codes: string[] }>("/account/mfa/enable", { code }),
+  mfaDisable: (code: string) => post<{ enabled: boolean }>("/account/mfa/disable", { code }),
+  sessions: () => json<AuthSessionRow[]>("/account/sessions"),
+  revokeSession: (sessionId: string) => workRequest(`/account/sessions/${id(sessionId)}`, { method: "DELETE" }),
+  revokeOtherSessions: () => post<{ revoked_count: number }>("/account/sessions/revoke-others"),
+  identities: () => json<Identity[]>("/account/oauth/identities"),
+  exportData: () => workRequest("/account/data-export").then(r => r.blob()),
+  deleteAccount: (current_password: string, confirmation: string) =>
+    json<{ message: string }>("/account", { method: "DELETE", body: JSON.stringify({ current_password, confirmation }) }),
+  billing: () => json<BillingStatus>("/billing/status"),
+  plans: () => json<{ plans: Record<string, PlanInfo> }>("/commercial/plans").then(r => r.plans),
+  checkout: (plan: string) =>
+    json<{ checkout_url: string }>(`/billing/checkout?plan=${id(plan)}`, { method: "POST" }),
+  portal: () => post<{ portal_url: string }>("/billing/portal"),
+  files: (projectId: string) =>
+    json<{ entries: FileEntry[] }>(`/work/projects/${id(projectId)}/files`).then(r => r.entries),
+  writeFile: (projectId: string, path: string, content: string) =>
+    json<{ path: string; revision: number }>(`/work/projects/${id(projectId)}/files`,
+      { method: "PUT", body: JSON.stringify({ path, content }) }),
+};
+
+export const TERMINAL = new Set(["completed", "cancelled", "failed", "needs_attention"]);
+
+export function statusLabel(status: string): string {
+  return ({
+    pending: "Ready to start", queued: "Queued", running: "Working", waiting_approval: "Needs you",
+    paused: "Paused", blocked: "Blocked", failed: "Could not finish", cancelled: "Stopped",
+    completed: "Done and proven", needs_attention: "Done, not proven",
+  } as Record<string, string>)[status] ?? status.replace(/_/g, " ");
+}
+
+export function tone(status: string): "live" | "needs" | "proven" | "stopped" | "idle" {
+  if (status === "completed") return "proven";
+  if (status === "waiting_approval" || status === "blocked" || status === "needs_attention") return "needs";
+  if (status === "running" || status === "queued") return "live";
+  if (status === "failed" || status === "cancelled") return "stopped";
+  return "idle";
+}
+
+export function parseTime(value: string): Date {
+  // The API sends UTC; older rows may omit the zone designator.
+  return new Date(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : value + "Z");
+}
+
+export function when(value?: string | null): string {
+  if (!value) return "";
+  const date = parseTime(value);
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}

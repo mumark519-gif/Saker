@@ -1,0 +1,395 @@
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  login, register, completeMfaLogin, verifyEmail, resendVerification, ApiError,
+  getSocialProviders, getSocialAuthorizationUrl, exchangeSocialTicket,
+} from "../lib/api";
+
+function GoogleMark() {
+  return (
+    <svg className="auth-provider-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.2 2.8-2.5 3.6v3h4c2.3-2.2 3.5-5.3 3.5-8.7z" />
+      <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-4-3c-1.1.8-2.5 1.2-3.9 1.2-3 0-5.6-2-6.5-4.8H1.4v3.1C3.4 21.3 7.4 24 12 24z" />
+      <path fill="#FBBC05" d="M5.5 14.5c-.2-.7-.4-1.4-.4-2.1s.1-1.4.4-2.1V7.2H1.4C.5 8.9 0 10.4 0 12.4s.5 3.5 1.4 5.2l4.1-3.1z" />
+      <path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.8l4.1 3.1C6.4 6.8 9 4.8 12 4.8z" />
+    </svg>
+  );
+}
+
+function GitHubMark() {
+  return (
+    <svg className="auth-provider-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 .1.7 1.6 2.8 1.1.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1.8.9 1.2 2 1.2 3.3 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 24 12.5C24 5.9 18.6.5 12 .5z" />
+    </svg>
+  );
+}
+
+export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [socialBusy, setSocialBusy] = useState<"google" | "github" | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationToken, setVerificationToken] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const verificationStarted = useRef(false);
+  const [socialProviders, setSocialProviders] = useState<Record<string, boolean>>({});
+  const titleId = useId();
+
+  useEffect(() => {
+    void getSocialProviders().then(setSocialProviders).catch(() => setSocialProviders({}));
+    const token = new URLSearchParams(window.location.search).get("token");
+    const oauthTicket = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("oauth_ticket");
+    if (oauthTicket && !verificationStarted.current) {
+      verificationStarted.current = true;
+      window.history.replaceState({}, "", window.location.pathname);
+      setBusy(true);
+      exchangeSocialTicket(oauthTicket).then((result) => {
+        if (result.mfa_required && result.mfa_challenge) setMfaChallenge(result.mfa_challenge);
+        else onAuthed();
+      }).catch((err) => setError(err instanceof ApiError ? err.message : "Social sign-in failed."))
+        .finally(() => setBusy(false));
+      return;
+    }
+    if (!token || verificationStarted.current) return;
+    verificationStarted.current = true;
+    setBusy(true);
+    verifyEmail(token)
+      .then(() => {
+        setNotice("Email verified. You can sign in.");
+        window.history.replaceState({}, "", window.location.pathname);
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : "Email verification failed.");
+      })
+      .finally(() => setBusy(false));
+  }, [onAuthed]);
+
+  const startSocial = async (provider: "google" | "github") => {
+    setError(null);
+    setNotice(null);
+    if (!socialProviders[provider]) {
+      setError(
+        provider === "google"
+          ? "Google sign-in is not connected yet. Ask an operator to configure Google OAuth, or continue with email."
+          : "GitHub sign-in is not connected yet. Continue with email, or ask an operator to configure GitHub OAuth.",
+      );
+      return;
+    }
+    setSocialBusy(provider);
+    try {
+      window.location.assign(await getSocialAuthorizationUrl(provider));
+    } catch (err) {
+      setSocialBusy(null);
+      setError(err instanceof ApiError ? err.message : "Social sign-in is unavailable.");
+    }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    if (!username.trim() || !password || (mode === "register" && !email.trim())) {
+      setError(mode === "register" ? "Enter a username, email, and password." : "Enter a username and password.");
+      return;
+    }
+    if (mode === "register" && password.length < 12) {
+      setError("Use at least 12 characters and avoid common passwords or account details.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (mode === "register") {
+        const registration = await register(username.trim(), email.trim(), password);
+        if (registration.email_verification_required) {
+          setVerificationPending(true);
+          setVerificationToken(registration.verification_token || "");
+          setNotice(
+            registration.delivery === "email"
+              ? "Check your email for a verification link."
+              : "Account created. Email delivery is not configured here — use the development verify action below.",
+          );
+          return;
+        }
+      } else {
+        const result = await login(username.trim(), password);
+        if (result.mfa_required && result.mfa_challenge) {
+          setMfaChallenge(result.mfa_challenge);
+          return;
+        }
+      }
+      onAuthed();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!mfaCode.trim()) {
+      setError("Enter your authenticator or recovery code.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await completeMfaLogin(mfaChallenge, mfaCode.trim());
+      onAuthed();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "MFA verification failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const heading = mfaChallenge
+    ? "Verify it’s you"
+    : verificationPending
+      ? "Confirm your email"
+      : mode === "login"
+        ? "Welcome back"
+        : "Create your account";
+
+  const supporting = mfaChallenge
+    ? "Enter a current authenticator code or one unused recovery code."
+    : verificationPending
+      ? `Verify ${email || "your email"} before signing in.`
+      : mode === "login"
+        ? "Sign in to pick up your tasks where Saker left off."
+        : "One Saker account for Work, Cowork and Code.";
+
+  return (
+    <div className="auth-premium" data-mode={mode}>
+      <div className="auth-premium-atmosphere" aria-hidden="true" />
+      <main className="auth-premium-stage" aria-labelledby={titleId}>
+        <header className="auth-premium-brand">
+          <div className="auth-premium-mark" aria-hidden="true">S</div>
+          <div>
+            <strong>Saker</strong>
+            <span>by Falcon</span>
+          </div>
+        </header>
+
+        <section className="auth-premium-panel">
+          {!verificationPending && !mfaChallenge && (
+            <div className="auth-premium-tabs" role="tablist" aria-label="Account mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "login"}
+                className={mode === "login" ? "active" : ""}
+                onClick={() => { setMode("login"); setError(null); setNotice(null); }}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "register"}
+                className={mode === "register" ? "active" : ""}
+                onClick={() => { setMode("register"); setError(null); setNotice(null); }}
+              >
+                Create account
+              </button>
+            </div>
+          )}
+
+          <div className="auth-premium-copy">
+            <h1 id={titleId}>{heading}</h1>
+            <p>{supporting}</p>
+          </div>
+
+          {error && <div className="auth-premium-alert error" role="alert">{error}</div>}
+          {notice && <div className="auth-premium-alert success" role="status">{notice}</div>}
+
+          {!verificationPending && !mfaChallenge && (
+            <div className="auth-premium-social">
+              <button
+                type="button"
+                className="auth-social-primary"
+                disabled={busy || socialBusy !== null}
+                onClick={() => void startSocial("google")}
+              >
+                <GoogleMark />
+                <span>{socialBusy === "google" ? "Redirecting to Google…" : mode === "login" ? "Continue with Google" : "Sign up with Google"}</span>
+              </button>
+              <button
+                type="button"
+                className="auth-social-secondary"
+                disabled={busy || socialBusy !== null}
+                onClick={() => void startSocial("github")}
+              >
+                <GitHubMark />
+                <span>{socialBusy === "github" ? "Redirecting to GitHub…" : "Continue with GitHub"}</span>
+              </button>
+              {!socialProviders.google && (
+                <p className="auth-premium-hint">Google OAuth can be enabled with operator credentials. Email sign-in always works.</p>
+              )}
+            </div>
+          )}
+
+          {!verificationPending && !mfaChallenge && (
+            <div className="auth-premium-divider" role="separator" aria-label="Or continue with email">
+              <span>or continue with email</span>
+            </div>
+          )}
+
+          {verificationPending ? (
+            <div className="auth-premium-stack">
+              {verificationToken && (
+                <button
+                  className="auth-premium-submit"
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      await verifyEmail(verificationToken);
+                      setVerificationPending(false);
+                      setVerificationToken("");
+                      setMode("login");
+                      setNotice("Email verified. Sign in to continue.");
+                    } catch (err) {
+                      setError(err instanceof ApiError ? err.message : "Email verification failed.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {busy ? "Verifying…" : "Verify development account"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="auth-premium-ghost"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    const result = await resendVerification(username.trim());
+                    setVerificationToken(result.verification_token || "");
+                    setNotice(result.message);
+                  } catch (err) {
+                    setError(err instanceof ApiError ? err.message : "Could not resend verification.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Resend verification email
+              </button>
+              <button
+                type="button"
+                className="auth-premium-link"
+                onClick={() => {
+                  setVerificationPending(false);
+                  setVerificationToken("");
+                  setMode("login");
+                  setError(null);
+                }}
+              >
+                Back to sign in
+              </button>
+            </div>
+          ) : mfaChallenge ? (
+            <form className="auth-premium-form" onSubmit={submitMfa}>
+              <label>
+                <span>Security code</span>
+                <input
+                  type="text"
+                  placeholder="Authenticator or recovery code"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  autoComplete="one-time-code"
+                  autoFocus
+                />
+              </label>
+              <button className="auth-premium-submit" type="submit" disabled={busy}>
+                {busy ? "Verifying…" : "Verify and continue"}
+              </button>
+              <button
+                type="button"
+                className="auth-premium-link"
+                onClick={() => { setMfaChallenge(""); setMfaCode(""); setError(null); }}
+              >
+                Use a different account
+              </button>
+            </form>
+          ) : (
+            <form className="auth-premium-form" onSubmit={submit}>
+              <label>
+                <span>Username</span>
+                <input
+                  type="text"
+                  placeholder="your username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                />
+              </label>
+              {mode === "register" && (
+                <label>
+                  <span>Email</span>
+                  <input
+                    type="email"
+                    placeholder="you@company.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                  />
+                </label>
+              )}
+              <label>
+                <span>Password</span>
+                <div className="auth-password-field">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    minLength={mode === "register" ? 12 : undefined}
+                    placeholder={mode === "register" ? "At least 12 characters" : "Your password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  />
+                  <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((value) => !value)}>
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                {mode === "register" && <small>12+ characters. Avoid common passwords and your username or email.</small>}
+              </label>
+              <button className="auth-premium-submit" type="submit" disabled={busy || socialBusy !== null}>
+                {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+              </button>
+            </form>
+          )}
+        </section>
+
+        <footer className="auth-premium-footer">
+          <p>Private by default. Every finished task comes with proof.</p>
+        </footer>
+      </main>
+
+      <aside className="auth-premium-showcase" aria-hidden="true">
+        <div className="auth-showcase-card">
+                    <h2>Hand Saker a task. Get it back done, with proof.</h2>
+          <p>Let Saker do the work, or cowork with it step by step. You can switch in the middle of a task, and jump to Code when the task is software.</p>
+          <ul>
+            <li>Work: Saker plans and finishes on its own</li>
+            <li>Cowork: approve or steer each step</li>
+            <li>A verified receipt for every finished task</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  );
+}

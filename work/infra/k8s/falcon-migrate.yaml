@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {generateName: falcon-migrate-}
+spec:
+  ttlSecondsAfterFinished: 86400
+  backoffLimit: 3
+  template:
+    metadata: {labels: {app: falcon-migrate}}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: migrate
+        image: falcon-ai:latest
+        command: ["alembic", "upgrade", "head"]
+        envFrom:
+        - secretRef: {name: falcon-api-env}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: "1", memory: 1Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: ["ALL"]}

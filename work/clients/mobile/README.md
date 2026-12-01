@@ -1,0 +1,5 @@
+# Falcon mobile Work monitor
+
+The Expo client signs into the canonical Falcon account, including MFA, and monitors the same Hub/Work Runs as web and desktop. It can inspect steps, review exact scoped Decisions, cancel a Run, and load verified Proof. The short-lived, revocable access token is stored with Expo SecureStore where available, validated against Falcon when restored, deleted when expired/revoked, and revoked server-side on sign-out when connected. If secure storage fails, the session is memory-only and the UI warns the user. iOS Keychain data may survive uninstall; backend expiry and revocation remain authoritative.
+
+Set `EXPO_PUBLIC_FALCON_API_URL` to a device-reachable HTTPS backend origin, then run `npm install` and `npm start`. The URL is public client configuration, never a secret. Push notifications, camera/voice, app-store builds and device acceptance are not yet implemented. `npm audit --omit=dev` currently reports a moderate `uuid` advisory through Expo's `xcode` build-tool dependency; the reported automatic fix would force a breaking Expo downgrade, so it has not been applied pending an upstream-compatible update and native build assessment.
