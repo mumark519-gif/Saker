@@ -1,8 +1,14 @@
-// One place for product naming, so a trademark change is a one-line edit.
+// One place for product naming. The AI is Saker; the company is Falcon.
+const env = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {});
+
 export const BRAND = {
-  family: "Falcon",
-  name: "Falcon Build",
-  sibling: "Falcon Work",
-  // Falcon Work is deployed separately; set VITE_FALCON_WORK_URL per environment.
-  siblingUrl: ((import.meta as { env?: Record<string, string> }).env?.VITE_FALCON_WORK_URL) || "https://work.falcon.ai",
+  ai: "Saker",
+  company: "Falcon",
+  name: "Saker Code",
+  workName: "Saker Work",
+  // Saker Work is deployed separately; set VITE_SAKER_WORK_URL per environment.
+  workUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.ai",
+  // Backward-compatible aliases used by older components.
+  sibling: "Saker Work",
+  siblingUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.ai",
 } as const;

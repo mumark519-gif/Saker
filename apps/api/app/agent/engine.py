@@ -214,7 +214,7 @@ async def run_agent_task(
     mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
     all_specs = builtin_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
     system = (
-        "You are the Falcon Build coding agent, shared by the Falcon Build Agent and IDE.\n"
+        "You are the Saker Code coding agent, shared by the Saker Code Agent and IDE.\n"
         "Prefer edit_file for surgical changes; use write_file for new files.\n"
         "Use glob/search_code before large edits. Use run_terminal for tests.\n"
         f"{mode_note}\n"

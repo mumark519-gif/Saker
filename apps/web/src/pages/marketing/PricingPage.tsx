@@ -1,6 +1,28 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { BRAND } from "../../brand";
 import { api } from "../../lib/api";
+
+// Saker Work plans live in Saker Work's own billing catalog. The site reads them
+// from the Work API when VITE_SAKER_WORK_API_URL is set; otherwise it shows this
+// mirror of app/enterprise/commercial.py PLANS in the Work repository.
+type WorkPlan = { monthly_price: number; monthly_requests: number; members: number };
+const WORK_PLANS_FALLBACK: Record<string, WorkPlan> = {
+  free: { monthly_price: 0, monthly_requests: 100, members: 1 },
+  pro: { monthly_price: 20, monthly_requests: 5000, members: 5 },
+  max: { monthly_price: 100, monthly_requests: 25000, members: 1 },
+  business: { monthly_price: 99, monthly_requests: 50000, members: 50 },
+  enterprise: { monthly_price: 0, monthly_requests: 1000000, members: 1000 },
+};
+const WORK_COPY: Record<string, { name: string; line: string; points: string[] }> = {
+  free: { name: "Free", line: "Create your account and explore Saker.", points: ["Browse the app and examples", "Upgrade any time to run tasks"] },
+  pro: { name: "Pro", line: "For people who hand Saker real work every week.", points: ["Work and Cowork modes", "Proof receipt on every finished task", "Routines on a schedule", "Project files"] },
+  max: { name: "Max", line: "For heavy daily use.", points: ["Everything in Pro", "Five times the monthly capacity"] },
+  business: { name: "Business", line: "For teams working in one shared workspace.", points: ["Up to 50 people", "Admin controls and audit log", "Shared routines and proof"] },
+  enterprise: { name: "Enterprise", line: "For organizations with custom needs.", points: ["Custom limits", "Security review", "Dedicated contact"] },
+};
+const WORK_ORDER = ["free", "pro", "max", "business", "enterprise"];
+const workApiUrl = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {}).VITE_SAKER_WORK_API_URL;
 
 type Plan = {
   code: string;
@@ -20,6 +42,16 @@ type MatrixRow = { group: string; feature: string; free: string; pro: string; ma
 type Faq = { q: string; a: string };
 
 export default function PricingPage() {
+  const [params, setParams] = useSearchParams();
+  const product = params.get("product") === "work" ? "work" : "code";
+  const [workPlans, setWorkPlans] = useState<Record<string, WorkPlan>>(WORK_PLANS_FALLBACK);
+  useEffect(() => {
+    if (!workApiUrl) return;
+    fetch(`${workApiUrl.replace(/\/$/, "")}/commercial/plans`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: { plans?: Record<string, WorkPlan> }) => { if (d.plans) setWorkPlans(d.plans); })
+      .catch(() => undefined);
+  }, []);
   const [tab, setTab] = useState<"individual" | "business">("individual");
   const [yearly, setYearly] = useState(false);
   const [individuals, setIndividuals] = useState<Plan[]>([]);
@@ -57,9 +89,40 @@ export default function PricingPage() {
     <div className="page marketing-page pricing-page">
       <h1>Pricing</h1>
       <p className="lead muted">
-        Individual plans for solo developers. Business plans for teams and enterprises.
-        Every price and feature cell is served from Falcon Build’s billing catalog — not hard-coded marketing fiction.
+        Two products, one {BRAND.ai} account. {BRAND.workName} does everyday tasks with proof.
+        {" "}{BRAND.name} builds and fixes software with proof.
       </p>
+      <div className="product-tabs" role="tablist" aria-label="Product">
+        <button type="button" role="tab" aria-selected={product === "work"} onClick={() => setParams({ product: "work" })}>{BRAND.workName}</button>
+        <button type="button" role="tab" aria-selected={product === "code"} onClick={() => setParams({})}>{BRAND.name}</button>
+      </div>
+
+      {product === "work" ? (
+        <div className="plan-grid">
+          {WORK_ORDER.filter((code) => workPlans[code]).map((code) => {
+            const plan = workPlans[code];
+            const copy = WORK_COPY[code];
+            return (
+              <div key={code} className={`plan-card ${code === "pro" ? "recommended" : ""}`}>
+                {code === "pro" && <div className="badge">Most popular</div>}
+                <h3>{copy.name}</h3>
+                <p className="muted">{copy.line}</p>
+                <div className="plan-price">
+                  {code === "enterprise" ? "Custom" : plan.monthly_price === 0 ? "$0" : `$${plan.monthly_price}/mo`}
+                </div>
+                <p className="muted">{plan.monthly_requests.toLocaleString()} requests / month</p>
+                <ul>{copy.points.map((h) => <li key={h}>{h}</li>)}</ul>
+                {code === "enterprise" ? (
+                  <Link to="/contact"><button type="button">Contact sales</button></Link>
+                ) : (
+                  <a href={`${BRAND.workUrl}/#/plan`}><button className={code === "pro" ? "primary" : ""} type="button">
+                    {code === "free" ? "Create free account" : `Choose ${copy.name}`}</button></a>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (<>
 
       <div className="cta-row">
         <button type="button" className={tab === "individual" ? "primary" : ""} onClick={() => setTab("individual")}>Individual</button>
@@ -70,7 +133,7 @@ export default function PricingPage() {
       </div>
 
       {!configured && (
-        <p className="banner-warn">Checkout is fail-closed until a payment provider is configured for Falcon Build. You can still review plans and create a free account.</p>
+        <p className="banner-warn">Checkout is fail-closed until a payment provider is configured for Saker Code. You can still review plans and create a free account.</p>
       )}
       {error && <p className="error">{error}</p>}
 
@@ -88,7 +151,7 @@ export default function PricingPage() {
             {p.contact_sales ? (
               <Link to="/contact"><button type="button">Contact sales</button></Link>
             ) : (
-              <Link to="/signup"><button className="primary" type="button">Start {p.name}</button></Link>
+              <Link to="/signup"><button className={p.recommended ? "primary" : ""} type="button">Start {p.name}</button></Link>
             )}
           </div>
         ))}
@@ -139,7 +202,9 @@ export default function PricingPage() {
         ))}
       </div>
 
-      {notes.length > 0 && (
+      </>)}
+
+      {product === "code" && notes.length > 0 && (
         <ul className="muted notes-list">
           {notes.map((n) => <li key={n}>{n}</li>)}
         </ul>

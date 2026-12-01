@@ -1,4 +1,4 @@
-"""Falcon Build proof of done: an independent final check decides 'proven'."""
+"""Saker Code proof of done: an independent final check decides 'proven'."""
 from __future__ import annotations
 
 import asyncio

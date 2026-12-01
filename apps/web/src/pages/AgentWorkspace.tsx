@@ -201,6 +201,9 @@ export default function AgentWorkspace() {
           </span>
         </div>
         <div className="agents-window-actions">
+          {projects.length === 0 ? (
+            <a className="agents-new-project" href="/app/projects">Create a project</a>
+          ) : (
           <select
             className="agents-project-select"
             value={selectedProject}
@@ -213,6 +216,7 @@ export default function AgentWorkspace() {
               </option>
             ))}
           </select>
+          )}
           {selectedProject ? (
             <Link className="ghost-link" to={`/app/ide/${selectedProject}`}>
               IDE

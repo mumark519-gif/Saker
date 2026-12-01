@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         protected_namespaces=("settings_",),
     )
 
-    app_name: str = "Falcon Build"
+    app_name: str = "Saker Code"
     app_env: str = "development"
     app_secret_key: str = "dev-only-change-me"
     app_base_url: str = "http://127.0.0.1:5173"

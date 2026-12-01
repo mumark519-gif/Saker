@@ -1,7 +1,7 @@
-"""Proof of done for Falcon Build agent tasks.
+"""Proof of done for Saker Code agent tasks.
 
-Ported from Falcon Work's coding proof. When the agent says it is finished
-and it changed files, Falcon Build does not take its word for it:
+Ported from Saker Work's coding proof. When the agent says it is finished
+and it changed files, Saker Code does not take its word for it:
 
 1. It picks the project's verification command (explicit ``verify_command``
    in the task context, else detected from the project: npm test, pytest,
@@ -138,7 +138,7 @@ def verify_completion(project_id: uuid.UUID, context: dict[str, Any] | None,
 
 def repair_prompt(proof: dict[str, Any], cycle: int) -> str:
     return (
-        f"Falcon Build ran an independent final check and it FAILED (repair cycle {cycle} of {MAX_REPAIR_CYCLES}).\n"
+        f"Saker Code ran an independent final check and it FAILED (repair cycle {cycle} of {MAX_REPAIR_CYCLES}).\n"
         f"Reason: {proof.get('reason')}\n"
         f"Command: {proof.get('command')}\n"
         f"stdout (tail):\n{proof.get('stdout_tail', '')[-3000:]}\n"

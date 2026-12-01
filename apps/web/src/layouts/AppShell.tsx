@@ -24,7 +24,7 @@ import { IconButton } from "../components/ui/IconButton";
 import AppCommandPalette from "../components/AppCommandPalette";
 import ProjectPicker from "../components/ProjectPicker";
 import type { Project } from "../lib/api";
-import { BRAND } from "../brand";
+import FamilySwitch from "../components/FamilySwitch";
 
 type Conv = { id: string; title: string; snippet: string; updated_at: string | null };
 
@@ -76,10 +76,10 @@ export default function AppShell() {
         <div className="rail-top">
           {!collapsed ? (
             <Link className="brand" to="/app">
-              Falcon Build
+              Saker Code
             </Link>
           ) : (
-            <Link className="brand compact" to="/app" title="Falcon Build">
+            <Link className="brand compact" to="/app" title="Saker Code">
               K
             </Link>
           )}
@@ -160,12 +160,6 @@ export default function AppShell() {
         </div>
 
         <div className="rail-foot">
-          {!collapsed && (
-            <a className="rail-sibling" href={BRAND.siblingUrl} title={`Research, documents and other work live in ${BRAND.sibling}`}>
-              <span>Not writing code?</span>
-              <strong>Open {BRAND.sibling}</strong>
-            </a>
-          )}
           {!collapsed && credits != null && (
             <button type="button" className="usage-foot" title="Usage" onClick={() => nav("/app/settings/usage")}>
               <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden>
@@ -237,13 +231,16 @@ export default function AppShell() {
       </aside>
       {!collapsed && <div className="app-rail-splitter" onMouseDown={rail.beginDrag("x")} />}
       <main className="app-main">
-        <Outlet />
+        <FamilySwitch />
+        <div className="app-main-body">
+          <Outlet />
+        </div>
       </main>
       <AppCommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ProjectPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        title="Open in Falcon Build IDE"
+        title="Open in Saker Code IDE"
         onSelect={(p: Project) => nav(`/app/ide/${p.id}`)}
       />
     </div>

@@ -327,7 +327,8 @@ input, textarea, select {
   display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.6rem; font-size: 0.82rem;
 }
 .account-dropdown button:hover { background: var(--bg-hover); }
-.app-main { min-width: 0; background: var(--bg); min-height: 100vh; height: 100vh; overflow: auto; }
+.app-main { min-width: 0; background: var(--bg); min-height: 100vh; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+.app-main-body { flex: 1; min-height: 0; overflow: auto; }
 .app-main:has(.agents-window) { overflow: hidden; }
 .chat-surface.agents-window { height: 100%; min-height: 100%; }
 .k-icon-btn, .icon-btn {
@@ -489,18 +490,27 @@ input, textarea, select {
 .empty-state { padding: 1rem 0; }
 .marketing-page { max-width: 1100px; margin: 0 auto; }
 .lead { font-size: 1.1rem; max-width: 46rem; }
-.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; margin: 1.5rem 0 2.5rem; align-items: stretch; }
 .plan-card {
+  position: relative;
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  padding: 1rem;
+  border-radius: 16px;
+  padding: 1.5rem 1.35rem 1.35rem;
   background: var(--bg-elev);
   display: grid;
-  gap: 0.5rem;
+  grid-template-rows: auto 3.2em auto auto 1fr auto;
+  gap: 0.6rem;
 }
-.plan-card.recommended { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.plan-price { font-size: 1.6rem; font-weight: 700; }
-.badge { font-size: 0.72rem; color: var(--accent); }
+.plan-card h3 { margin: 0; font-size: 1.05rem; }
+.plan-card > p { margin: 0; }
+.plan-card ul { margin: 0.4rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; color: var(--text-secondary); font-size: 0.9rem; align-content: start; }
+.plan-card a > button, .plan-card > button { width: 100%; }
+.plan-card.recommended { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-md); }
+.plan-price { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; color: var(--text); }
+.badge { position: absolute; top: -0.7rem; left: 1.2rem; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: #f0b323; color: #13212e; }
+.product-tabs { display: inline-flex; padding: 4px; gap: 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-elev); margin: 0.5rem 0 1.25rem; }
+.product-tabs button { border: 0; border-radius: 999px; padding: 0.5rem 1.1rem; background: none; color: var(--text-secondary); font-weight: 600; }
+.product-tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); }
 .site-footer {
   margin-top: auto;
   border-top: 1px solid var(--line);
@@ -900,7 +910,7 @@ button.linkish {
   .continue-grid { grid-template-columns: 1fr; }
 }
 
-/* ---------- Falcon Build landing ---------- */
+/* ---------- Saker website ---------- */
 .fb-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3rem; align-items: center; max-width: 1140px; margin: 0 auto; padding: 5rem 1.25rem 3rem; }
 .fb-hero h1 { font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1; letter-spacing: -0.04em; font-weight: 700; margin: 0 0 1.25rem; color: var(--text); }
 .fb-lead { font-size: 1.15rem; line-height: 1.55; color: var(--text-secondary); max-width: 34rem; margin: 0 0 1.75rem; }
@@ -926,9 +936,6 @@ button.linkish {
 .k-proof[data-status="unavailable"] { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .k-proof code { font-family: var(--font-mono); }
 .k-proof p { margin: 0.2rem 0 0; color: var(--text-secondary); }
-.rail-sibling { display: grid; margin: 0 0.25rem 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; font-size: var(--text-sm); color: var(--muted); }
-.rail-sibling strong { color: var(--text); font-weight: 600; }
-.rail-sibling:hover { border-color: var(--line-strong); }
 @media (max-width: 720px) {
   .marketing-shell .topnav { flex-wrap: nowrap; gap: 0.5rem; }
   .marketing-shell .topnav .brand { white-space: nowrap; }
@@ -936,3 +943,57 @@ button.linkish {
   .marketing-shell .navlinks { margin-left: auto; }
   .marketing-shell .topnav > button.ghost { display: none; }
 }
+
+/* ---------- Top bar with the Saker family switcher ---------- */
+.app-topbar { position: relative; display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, transparent); flex: none; }
+.family-switch { position: relative; display: grid; grid-template-columns: repeat(3, minmax(96px, 1fr)); padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-elev); }
+.family-switch a, .family-switch .family-current { position: relative; z-index: 1; padding: 6px 18px; border-radius: 999px; text-align: center; font-weight: 600; font-size: 0.875rem; color: var(--text-secondary); text-decoration: none; }
+.family-switch a:hover { color: var(--text); }
+.family-switch .family-current { color: var(--bg); }
+.family-thumb { position: absolute; top: 3px; bottom: 3px; right: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--text); }
+.topbar-theme { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--text-secondary); }
+.topbar-theme:hover { color: var(--text); border-color: var(--line-strong); }
+.agents-new-project { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); font-weight: 600; font-size: 0.85rem; color: var(--text); text-decoration: none; }
+.agents-new-project:hover { border-color: var(--accent); }
+@media (max-width: 720px) {
+  .family-switch { grid-template-columns: repeat(3, minmax(64px, 1fr)); }
+  .family-switch a, .family-switch .family-current { padding: 6px 10px; }
+}
+
+.saker-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.saker-mark { color: var(--text); }
+.marketing-shell .navlinks a.active { color: var(--text); }
+.sk-hero { max-width: 1140px; margin: 0 auto; padding: 5.5rem 1.25rem 3rem; }
+.sk-hero h1 { font-size: clamp(2.6rem, 6vw, 4.6rem); line-height: 0.98; letter-spacing: -0.045em; font-weight: 700; margin: 0 0 1.4rem; color: var(--text); max-width: 15ch; }
+.sk-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 2.2rem 0 1.8rem; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--bg-elev); }
+.sk-mode { display: grid; gap: 0.4rem; padding: 1.4rem 1.5rem; text-decoration: none; color: var(--text-secondary); border-right: 1px solid var(--line); transition: background .15s; }
+.sk-mode:last-child { border-right: 0; }
+.sk-mode strong { font-size: 1.35rem; color: var(--text); letter-spacing: -0.02em; }
+.sk-mode:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.sk-mode:hover strong { color: var(--accent); }
+.sk-products { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 1140px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+.sk-product { display: grid; grid-template-rows: auto auto 1fr auto; gap: 0.9rem; padding: 1.75rem; border-radius: 20px; border: 1px solid var(--line); background: var(--bg-elev); }
+.sk-product h2 { margin: 0; font-size: 1.6rem; letter-spacing: -0.03em; }
+.sk-product > p { margin: 0; color: var(--text-secondary); }
+.sk-product .fb-run, .sk-receipt { box-shadow: none; }
+.sk-receipt { margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); overflow: hidden; }
+.sk-receipt figcaption { padding: 0.8rem 1.1rem; border-bottom: 1px solid var(--line); font-weight: 600; color: var(--text); }
+.sk-receipt ul { list-style: none; margin: 0; padding: 0.6rem 0; font-size: 0.88rem; }
+.sk-receipt li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.42rem 1.1rem; color: var(--text-secondary); }
+.sk-receipt li em { font-style: normal; color: var(--muted); white-space: nowrap; }
+.sk-receipt-foot { margin: 0; padding: 0.9rem 1.1rem; border-top: 1px dashed var(--line-strong); background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--text-secondary); font-size: 0.85rem; }
+.sk-receipt-foot strong { color: var(--success); margin-right: 0.4rem; }
+.sk-why { max-width: 1140px; }
+.sk-page h1 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); letter-spacing: -0.04em; line-height: 1.02; margin: 3rem 0 1rem; }
+.sk-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 2rem 0 3rem; counter-reset: step; }
+.sk-steps > div { padding: 1.4rem; border-radius: 16px; border: 1px solid var(--line); background: var(--bg-elev); }
+.sk-steps h3 { margin: 0 0 0.5rem; }
+.sk-steps h3::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-right: 0.6rem; border-radius: 50%; background: #f0b323; color: #13212e; font-size: 0.85rem; }
+.sk-steps p { margin: 0; color: var(--text-secondary); }
+@media (max-width: 900px) {
+  .sk-modes, .sk-products, .sk-steps { grid-template-columns: 1fr; }
+  .sk-mode { border-right: 0; border-bottom: 1px solid var(--line); }
+  .sk-mode:last-child { border-bottom: 0; }
+  .sk-hero { padding-top: 3rem; }
+}
+@media (max-width: 720px) { .marketing-shell .nav-try-work { display: none; } }

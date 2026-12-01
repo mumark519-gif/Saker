@@ -63,9 +63,9 @@ const RELEASES: {
 export default function DownloadPage() {
   return (
     <div className="page marketing-page">
-      <h1>Download Falcon Build</h1>
+      <h1>Download Saker Code</h1>
       <p className="lead muted">
-        Desktop apps provide the full Falcon Build IDE with local folders, Monaco, terminal/PTY, Git, and native project workflows.
+        Desktop apps provide the full Saker Code IDE with local folders, Monaco, terminal/PTY, Git, and native project workflows.
         The web app provides Agents, projects, cloud tasks, models, and customization. We only expose installers that exist.
       </p>
       <div className="banner-warn">
@@ -90,7 +90,7 @@ export default function DownloadPage() {
         ))}
       </div>
       <h2>Also available in the browser</h2>
-      <p className="muted">Falcon Build Agent and Falcon Build IDE run at <Link to="/signup">the web app</Link> with the same account, credits, and cloud workers.</p>
+      <p className="muted">Saker Code Agent and Saker Code IDE run at <Link to="/signup">the web app</Link> with the same account, credits, and cloud workers.</p>
       <h2>Release policy</h2>
       <ul className="muted">
         <li>Checksums published with every artifact</li>

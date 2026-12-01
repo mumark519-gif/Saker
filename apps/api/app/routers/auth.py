@@ -118,8 +118,8 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Se
             verify_url = f"{get_settings().app_base_url}/verify-email?token={verify_raw}"
             send_email(
                 to=email,
-                subject="Verify your Falcon Build account",
-                text=f"Verify your Falcon Build account:\n\n{verify_url}",
+                subject="Verify your Saker Code account",
+                text=f"Verify your Saker Code account:\n\n{verify_url}",
             )
         except Exception as exc:  # noqa: BLE001
             audit(db, action="email.verify_failed", user_id=user.id, meta={"error": str(exc)})
@@ -214,8 +214,8 @@ def password_reset_request(body: PasswordResetRequest, response: Response, db: S
                 reset_url = f"{get_settings().app_base_url}/reset-password?token={raw}"
                 send_email(
                     to=user.email,
-                    subject="Reset your Falcon Build password",
-                    text=f"Reset your Falcon Build password:\n\n{reset_url}",
+                    subject="Reset your Saker Code password",
+                    text=f"Reset your Saker Code password:\n\n{reset_url}",
                 )
             except Exception as exc:  # noqa: BLE001
                 audit(db, action="email.reset_failed", user_id=user.id, meta={"error": str(exc)})

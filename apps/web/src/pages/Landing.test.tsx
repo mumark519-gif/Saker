@@ -4,17 +4,16 @@ import { describe, expect, it } from "vitest";
 import Landing from "./Landing";
 
 describe("Landing", () => {
-  it("shows the Falcon Build promise and both surfaces", () => {
+  it("presents Saker with Work, Cowork and Code, and both products", () => {
     render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>
     );
-    expect(screen.getByRole("heading", { name: "Code changes that come with proof." })).toBeTruthy();
-    expect(screen.getAllByText(/Falcon Build/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "Web — Agents" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Desktop — IDE" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Proof of done" })).toBeTruthy();
-    expect(screen.getByText("Open Falcon Work")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Hand it to Saker.");
+    for (const mode of ["Work", "Cowork", "Code"]) expect(screen.getByText(mode, { selector: "strong" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Saker Work" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Saker Code" })).toBeTruthy();
+    expect(screen.getByText("Open Saker Work")).toBeTruthy();
   });
 });

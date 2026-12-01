@@ -42,7 +42,7 @@ def init_repo(project_id: uuid.UUID) -> dict[str, Any]:
         return {"ok": True, "initialized": False, "note": "already a git repository"}
     _run(project_id, ["init"], check=True)
     _run(project_id, ["config", "user.email", "kernel@local"], check=False)
-    _run(project_id, ["config", "user.name", "Falcon Build"], check=False)
+    _run(project_id, ["config", "user.name", "Saker Code"], check=False)
     return {"ok": True, "initialized": True}
 
 

@@ -2,6 +2,7 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
+import { CodeProduct, WorkProduct } from "./pages/marketing/ProductPages";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Projects from "./pages/Projects";
@@ -42,7 +43,7 @@ function LegacyNav() {
   if (hide) return null;
   return (
     <header className="topnav">
-      <Link className="brand" to="/">Falcon <span>Build</span></Link>
+      <Link className="brand" to="/">Saker <span>Code</span></Link>
       <nav className="navlinks">
         {user ? (
           <>
@@ -73,11 +74,13 @@ export default function App() {
       <Routes>
         <Route element={<MarketingLayout />}>
           <Route path="/" element={<Landing />} />
-          <Route path="/product" element={<StaticPage title="Product" lead="Falcon Build combines autonomous cloud agents with a professional IDE on one shared engine."><p>Use Falcon Build Agent for long-running, browser-independent coding tasks. Use Falcon Build IDE for editor-first workflows with the same tools, models, and project context.</p></StaticPage>} />
-          <Route path="/features" element={<StaticPage title="Features" lead="AI coding, autonomous agents, IDE, multi-model routing, skills, marketplace, GitHub, desktop."><p>Falcon Build covers the same product lanes developers know from Cursor, Claude Code, and Codex: agent loops, IDE assistance, cloud tasks, skills/plugins, usage metering, and solo vs business plans — implemented as original Falcon Build surfaces, not copied UI.</p></StaticPage>} />
+          <Route path="/product" element={<Navigate to="/code" replace />} />
+          <Route path="/work" element={<WorkProduct />} />
+          <Route path="/code" element={<CodeProduct />} />
+          <Route path="/features" element={<StaticPage title="Features" lead="AI coding, autonomous agents, IDE, multi-model routing, skills, marketplace, GitHub, desktop."><p>Saker Code covers the same product lanes developers know from Cursor, Claude Code, and Codex: agent loops, IDE assistance, cloud tasks, skills/plugins, usage metering, and solo vs business plans — implemented as original Saker Code surfaces, not copied UI.</p></StaticPage>} />
           <Route path="/features/ai-coding" element={<StaticPage title="AI coding" lead="Chat, inline edit, multi-file tools, and verified tool results." />} />
           <Route path="/features/autonomous-agents" element={<StaticPage title="Autonomous agents" lead="Cloud workers with leases, pause/resume, approvals, and checkpoints that continue if the browser closes." />} />
-          <Route path="/features/ide" element={<StaticPage title="Falcon Build IDE" lead="Monaco, nested file tree, diffs, Ask/Plan/Agent/Debug, command palette, sidebar agent." />} />
+          <Route path="/features/ide" element={<StaticPage title="Saker Code IDE" lead="Monaco, nested file tree, diffs, Ask/Plan/Agent/Debug, command palette, sidebar agent." />} />
           <Route path="/features/models" element={<StaticPage title="Models" lead="OpenAI, Anthropic, Gemini, xAI through a provider gateway — only when credentials are configured." />} />
           <Route path="/features/marketplace" element={<StaticPage title="Marketplace, skills & MCP" lead="Browse first-party plugins and skill packs. Author project skills as SKILL.md. MCP connectors stay server-side."><p>Open <Link to="/app/settings/marketplace">Settings → Marketplace</Link> after sign-in.</p></StaticPage>} />
           <Route path="/features/github" element={<StaticPage title="GitHub" lead="OAuth connect and import when a GitHub OAuth app is configured." />} />

@@ -36,11 +36,11 @@ def ensure_seed_files(project_id: uuid.UUID, name: str) -> None:
     root = project_root(project_id)
     readme = root / "README.md"
     if not readme.exists():
-        readme.write_text(f"# {name}\n\nFalcon Build project workspace.\n", encoding="utf-8")
+        readme.write_text(f"# {name}\n\nSaker Code project workspace.\n", encoding="utf-8")
     main_py = root / "src" / "main.py"
     if not main_py.exists():
         main_py.parent.mkdir(parents=True, exist_ok=True)
-        main_py.write_text('def main() -> None:\n    print("hello from Falcon Build")\n\n\nif __name__ == "__main__":\n    main()\n', encoding="utf-8")
+        main_py.write_text('def main() -> None:\n    print("hello from Saker Code")\n\n\nif __name__ == "__main__":\n    main()\n', encoding="utf-8")
     rules = root / ".kernel" / "rules.md"
     if not rules.exists():
         rules.parent.mkdir(parents=True, exist_ok=True)

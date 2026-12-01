@@ -18,15 +18,15 @@ export default function Dashboard() {
   return (
     <div className="page">
       <h1>Welcome, {user?.name || user?.email}</h1>
-      <p className="muted">Choose Falcon Build Agent for autonomous tasks, or Falcon Build IDE for editor-first work. Same engine underneath.</p>
+      <p className="muted">Choose Saker Code Agent for autonomous tasks, or Saker Code IDE for editor-first work. Same engine underneath.</p>
       <div className="card-grid" style={{ padding: 0, marginTop: "1.5rem" }}>
         <div className="card">
-          <h3>Falcon Build Agent</h3>
+          <h3>Saker Code Agent</h3>
           <p className="muted">Delegate coding tasks with plans, tools, approvals, and verified results.</p>
           <Link to="/agent"><button className="primary">Open Agent</button></Link>
         </div>
         <div className="card">
-          <h3>Falcon Build IDE</h3>
+          <h3>Saker Code IDE</h3>
           <p className="muted">Full IDE with Monaco, terminal, Git panel, and agent sidebar.</p>
           <Link to="/projects"><button className="primary">Open projects</button></Link>
         </div>

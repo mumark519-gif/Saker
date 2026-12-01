@@ -10,7 +10,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "code": "free",
         "name": "Free",
         "audience": "individual",
-        "tagline": "Try Kernel Agent, IDE, and desktop with limited usage",
+        "tagline": "Try Saker Code Agent, IDE, and desktop with limited usage",
         "price_month_cents": 0,
         "price_year_cents": 0,
         "monthly_credits": 50_000,
@@ -26,7 +26,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "sso": False,
         "highlights": [
             "Limited Agent + Chat usage",
-            "Kernel IDE (browser)",
+            "Saker Code IDE (browser)",
             "Desktop app access (when installer verified)",
             "Personal skills & project rules",
             "Browse marketplace (install limited)",
@@ -175,11 +175,11 @@ FEATURE_MATRIX: list[dict[str, Any]] = [
     {"group": "Usage", "feature": "Monthly credits", "free": "50k", "pro": "500k", "max": "2M", "ultra": "8M", "team": "750k / seat", "enterprise": "Custom / pooled"},
     {"group": "Usage", "feature": "Price (monthly)", "free": "$0", "pro": "$20", "max": "$100", "ultra": "$200", "team": "$40 / seat", "enterprise": "Custom"},
     {"group": "Usage", "feature": "Concurrent cloud agents", "free": "1", "pro": "3", "max": "8", "ultra": "16", "team": "5 / seat pool", "enterprise": "Custom"},
-    {"group": "Agent", "feature": "Kernel Agent (autonomous)", "free": "Limited", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Agent", "feature": "Saker Code Agent (autonomous)", "free": "Limited", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "Agent", "feature": "Browser-independent cloud tasks", "free": "—", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "Agent", "feature": "Pause / resume / cancel / leases", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "Agent", "feature": "Checkpoints & approvals", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "IDE", "feature": "Kernel IDE (Monaco)", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "IDE", "feature": "Saker Code IDE (Monaco)", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "IDE", "feature": "Sidebar agent (shared engine)", "free": "Limited", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "IDE", "feature": "Ask / Plan / Agent / Debug modes", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "Models", "feature": "Frontier models (Grok 4.7 / GPT-6 / Opus / Fable / Gemini 4)", "free": "Limited", "pro": "Yes*", "max": "Yes*", "ultra": "Yes*", "team": "Yes*", "enterprise": "Yes*"},
@@ -215,11 +215,11 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "Which models are included?",
-        "a": "Availability depends on plan and server-side provider credentials. Unconfigured providers stay marked unavailable — Kernel never pretends a model is connected.",
+        "a": "Availability depends on plan and server-side provider credentials. Unconfigured providers stay marked unavailable — Saker never pretends a model is connected.",
     },
     {
         "q": "Is checkout available now?",
-        "a": "Checkout is fail-closed until BILLING_PROVIDER and merchant credentials are configured for Kernel’s operating entity. Plan prices still display from the backend catalog.",
+        "a": "Checkout is fail-closed until BILLING_PROVIDER and merchant credentials are configured for Falcon, the company behind Saker. Plan prices still display from the backend catalog.",
     },
     {
         "q": "Are prices inclusive of taxes?",
@@ -230,7 +230,7 @@ PRICING_FAQ: list[dict[str, str]] = [
         "a": "Yes. Self-serve changes apply when billing is live. Until then, development environments may use the explicit non-production plan switcher only.",
     },
     {
-        "q": "How does Kernel use my code?",
+        "q": "How does Saker use my code?",
         "a": "Enable privacy mode in settings. Secrets and provider keys never ship to the browser or desktop bundle. See Security documentation.",
     },
     {
