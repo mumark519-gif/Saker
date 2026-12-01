@@ -34,14 +34,27 @@ successfully. Do not run migrations separately from each replica. The shared
 back it up with PostgreSQL. Configure provider keys in environment variables
 or a secrets manager before production use.
 
-Finance requires a valid `ALPHA_VANTAGE_API_KEY` for live market/fundamental
-data in the API, worker, and scheduler. The default quote is end-of-day;
-`ALPHA_VANTAGE_QUOTE_ENTITLEMENT` may be set to `delayed` or `realtime` only
-when the provider account is entitled to that feed. SEC filings and XBRL
-company facts require `SEC_EDGAR_USER_AGENT` with a real application identity
-and administrative contact email. Do not deploy the example placeholder as
-the production contact. SEC facts are filing evidence, not automatic DCF
-inputs. Monitor provider quotas and failures before relying on live workflows.
+## Saker Work launch checklist
+
+1. **Model provider.** Set at least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+   `GOOGLE_API_KEY` or `KIMI_API_KEY` on the API, worker and scheduler.
+2. **Public addresses.** `PUBLIC_BASE_URL` is the Saker Work frontend (Stripe and
+   Google return here). `OAUTH_CALLBACK_BASE_URL` must reach the API.
+   `CORS_ORIGINS` is the frontend origin.
+3. **Payments.** Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the
+   `STRIPE_PRO_PRICE_ID`, `STRIPE_MAX_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID`
+   price ids. Point the Stripe webhook at `{API}/billing/webhook`. Without
+   these, checkout fails closed and the Plan page says payment isn't set up.
+4. **Google Workspace connector.** Create an OAuth client in Google Cloud,
+   enable the Gmail, Google Calendar and Google Drive APIs, and add both
+   redirect URIs: `{OAUTH_CALLBACK_BASE_URL}/account/oauth/google/callback`
+   (sign-in) and `{OAUTH_CALLBACK_BASE_URL}/v1/connectors/google/callback`
+   (connector). Set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`.
+   Gmail read/send scopes are restricted: Google requires app verification
+   (and a yearly security assessment) before the app can be used by the
+   public. Until then, add testers to the OAuth consent screen.
+5. **Frontend links.** Build the frontend with `VITE_SAKER_CODE_URL` (Saker
+   Code) and `VITE_SAKER_SITE_URL` (the shared website).
 
 The backend container image includes only runtime source, migrations, and worker
 scripts. The separate frontend image builds the locked Vite source and copies

@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 
 import pytest
-from billing_support import grant_paid_code
 from auth_support import _auth
+from billing_support import grant_paid_code
 
 from app.api import work
 from app.models import Subscription, WorkAction, WorkSession

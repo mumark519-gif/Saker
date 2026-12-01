@@ -1,8 +1,8 @@
 """Legacy HTTP execution must not bypass canonical paid admission policy."""
 
 import pytest
-from billing_support import grant_paid_code
 from auth_support import _auth
+from billing_support import grant_paid_code
 
 from app.api import agents
 from app.models import AgentTask, AgentTaskEvent, ScheduledTask, Subscription, WorkApproval, WorkJob

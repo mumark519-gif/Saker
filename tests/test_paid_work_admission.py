@@ -1,6 +1,6 @@
 import pytest
-from billing_support import grant_paid_code
 from auth_support import _auth
+from billing_support import grant_paid_code
 from test_work_core import _verified_plan
 
 from app.models import (

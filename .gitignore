@@ -164,3 +164,8 @@ frontend/.env
 frontend/.env.*
 !frontend/.env.example
 *.tsbuildinfo
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal

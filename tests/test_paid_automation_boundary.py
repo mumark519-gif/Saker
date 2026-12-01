@@ -3,8 +3,8 @@
 from datetime import datetime, timezone
 
 import pytest
-from billing_support import grant_paid_code
 from auth_support import _auth
+from billing_support import grant_paid_code
 
 from app.models import AgentTask, AuditLogRecord, Automation, ScheduledTask, Subscription
 from scripts import scheduler

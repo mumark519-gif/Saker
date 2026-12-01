@@ -1,8 +1,8 @@
 """Connector execution uses persisted paid access, independently of its UI."""
 
 import pytest
-from billing_support import grant_paid_code
 from auth_support import _auth
+from billing_support import grant_paid_code
 
 from app.models import ConnectorAction, ConnectorInstallation, Subscription
 

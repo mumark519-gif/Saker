@@ -9,8 +9,8 @@ from app.services.booking_provider import (
     BookingGuestRequest,
     BookingProviderError,
     HotelOffer,
-    confirmation_dict,
     configured_booking_provider,
+    confirmation_dict,
     offer_dict,
 )
 

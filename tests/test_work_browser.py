@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from auth_support import _auth as _register_auth
 from billing_support import grant_paid_code
 from fastapi import HTTPException
-from auth_support import _auth as _register_auth
 
 from app.api import work as work_api
 from app.models import WorkAction, WorkSession

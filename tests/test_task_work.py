@@ -3,8 +3,8 @@
 from copy import deepcopy
 
 import pytest
-from billing_support import paid_auth
 from auth_support import _auth
+from billing_support import paid_auth
 
 from app.database import SessionLocal
 from app.models import (

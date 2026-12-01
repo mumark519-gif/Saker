@@ -10,7 +10,6 @@ from app.services import booking_provider, booking_work, work_lifecycle
 from app.services.capability_selection import select_capabilities
 from app.services.chat_work import automatic_work_decision
 
-
 BOOKING_GOAL = (
     "Book a hotel in Istanbul tomorrow for 3 nights for 2 guests under $900"
 )

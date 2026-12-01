@@ -6,10 +6,6 @@ from app.models import AuditLogRecord, WorkJob
 from app.services import chat_work
 
 
-
-
-
-
 def test_chat_auto_repository_work_is_routed_to_falcon_build(client):
     _, headers = _auth(client)
     project = _project(client, headers)

@@ -1,8 +1,8 @@
 """Saved credential verification never exposes or resurrects a connection."""
 
 import pytest
-from billing_support import grant_paid_code
 from auth_support import _auth
+from billing_support import grant_paid_code
 
 from app.database import SessionLocal
 from app.models import ConnectorInstallation

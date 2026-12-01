@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.database import SessionLocal
+from app.main import app
 from app.models import User
-
 
 client = TestClient(app)
 
