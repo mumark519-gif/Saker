@@ -1119,3 +1119,10 @@ button.linkish {
 .legal-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.9rem; }
 .legal-table th, .legal-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .legal-table th { color: var(--muted); font-weight: 600; }
+
+/* ---------- One Saker palette: premium details ---------- */
+body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11"; }
+.app-rail nav a.active, .app-rail .rail-link.active { position: relative; }
+.app-rail nav a.active::before, .app-rail .rail-link.active::before { content: ""; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: #f0b323; }
+.set-title, .set-nav h1 { letter-spacing: -0.035em; font-weight: 720; }
+.set-group-rows, .set-plan, .set-stats > div { box-shadow: 0 1px 2px rgba(12, 22, 32, 0.04); }

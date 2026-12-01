@@ -7,6 +7,7 @@ import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
 import "@fontsource-variable/schibsted-grotesk";
 import "./styles.css";
+import "./styles/marketing.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

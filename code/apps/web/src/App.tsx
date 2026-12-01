@@ -2,7 +2,7 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
-import { CodeProduct, WorkProduct } from "./pages/marketing/ProductPages";
+import { CodeProduct, EnterprisePage, WorkProduct } from "./pages/marketing/ProductPages";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Projects from "./pages/Projects";
@@ -90,7 +90,7 @@ export default function App() {
           <Route path="/download/windows" element={<DownloadPage />} />
           <Route path="/download/macos" element={<DownloadPage />} />
           <Route path="/download/linux" element={<DownloadPage />} />
-          <Route path="/enterprise" element={<StaticPage title="Enterprise" lead="Team workspaces, admin controls, audit logs and custom limits. Talk to us about your security review." />} />
+          <Route path="/enterprise" element={<EnterprisePage />} />
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />

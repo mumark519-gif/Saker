@@ -1,19 +1,28 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Check, Minus } from "lucide-react";
 import { BRAND } from "../../brand";
+import { Faq, FinalCta } from "./parts";
 import { api } from "../../lib/api";
 
 // Saker Work plans live in Saker Work's own billing catalog. The site reads them
 // from the Work API when VITE_SAKER_WORK_API_URL is set; otherwise it shows this
 // mirror of app/enterprise/commercial.py PLANS in the Work repository.
-type WorkPlan = { monthly_price: number; monthly_requests: number; members: number };
+type WorkPlan = { monthly_price: number; monthly_requests: number; members: number; monthly_tasks?: number };
 const WORK_PLANS_FALLBACK: Record<string, WorkPlan> = {
-  free: { monthly_price: 0, monthly_requests: 100, members: 1 },
-  pro: { monthly_price: 20, monthly_requests: 5000, members: 5 },
-  max: { monthly_price: 100, monthly_requests: 25000, members: 1 },
-  business: { monthly_price: 99, monthly_requests: 50000, members: 50 },
-  enterprise: { monthly_price: 0, monthly_requests: 1000000, members: 1000 },
+  free: { monthly_price: 0, monthly_requests: 100, members: 1, monthly_tasks: 0 },
+  pro: { monthly_price: 20, monthly_requests: 5000, members: 5, monthly_tasks: 100 },
+  max: { monthly_price: 100, monthly_requests: 25000, members: 1, monthly_tasks: 600 },
+  business: { monthly_price: 99, monthly_requests: 50000, members: 50, monthly_tasks: 1000 },
+  enterprise: { monthly_price: 0, monthly_requests: 1000000, members: 1000, monthly_tasks: 10000 },
 };
+const WORK_FAQ: [string, string][] = [
+  ["What counts as a verified task?", "A task that finished with evidence for every step and passed an independent check. Tasks that fail verification, fail or are cancelled don't count."],
+  ["What does a single task cost at most?", "Every task has a hard cap on time, model calls and compute (about $3), so one task can't run away with your plan."],
+  ["Can I run tasks on the Free plan?", "Free lets you set up your workspace, connect Google and explore. Upgrade to Pro to run tasks."],
+  ["Is one account enough for both products?", "Yes. The same Saker account signs you in to Saker Work and Saker Code."],
+  ["Can I cancel any time?", "Yes. Cancelling stops the next renewal, and you keep access until the period ends."],
+];
 const WORK_COPY: Record<string, { name: string; line: string; points: string[] }> = {
   free: { name: "Free", line: "Create your account and explore Saker.", points: ["Browse the app and examples", "Upgrade any time to run tasks"] },
   pro: { name: "Pro", line: "For people who hand Saker real work every week.", points: ["Work and Cowork modes", "Proof receipt on every finished task", "Routines on a schedule", "Project files"] },
@@ -86,129 +95,130 @@ export default function PricingPage() {
   }
 
   return (
-    <div className="page marketing-page pricing-page">
-      <h1>Pricing</h1>
-      <p className="lead muted">
-        Two products, one {BRAND.ai} account. {BRAND.workName} does everyday tasks with proof.
-        {" "}{BRAND.name} builds and fixes software with proof.
-      </p>
-      <div className="product-tabs" role="tablist" aria-label="Product">
-        <button type="button" role="tab" aria-selected={product === "work"} onClick={() => setParams({ product: "work" })}>{BRAND.workName}</button>
-        <button type="button" role="tab" aria-selected={product === "code"} onClick={() => setParams({})}>{BRAND.name}</button>
-      </div>
+    <div className="mk-page mk-pricing">
+      <section className="mk-pricing-head">
+        <h1>Pricing that counts proven work.</h1>
+        <p className="mk-lead">One {BRAND.ai} account for both products. Start free and upgrade when {BRAND.ai} is doing real work for you.</p>
+        <div className="mk-seg" role="tablist" aria-label="Product">
+          <button type="button" role="tab" aria-selected={product === "work"} onClick={() => setParams({ product: "work" })}>{BRAND.workName}</button>
+          <button type="button" role="tab" aria-selected={product === "code"} onClick={() => setParams({})}>{BRAND.name}</button>
+        </div>
+      </section>
 
       {product === "work" ? (
-        <div className="plan-grid">
-          {WORK_ORDER.filter((code) => workPlans[code]).map((code) => {
-            const plan = workPlans[code];
-            const copy = WORK_COPY[code];
-            return (
-              <div key={code} className={`plan-card ${code === "pro" ? "recommended" : ""}`}>
-                {code === "pro" && <div className="badge">Most popular</div>}
-                <h3>{copy.name}</h3>
-                <p className="muted">{copy.line}</p>
-                <div className="plan-price">
-                  {code === "enterprise" ? "Custom" : plan.monthly_price === 0 ? "$0" : `$${plan.monthly_price}/mo`}
-                </div>
-                <p className="muted">{plan.monthly_requests.toLocaleString()} requests / month</p>
-                <ul>{copy.points.map((h) => <li key={h}>{h}</li>)}</ul>
-                {code === "enterprise" ? (
-                  <Link to="/contact"><button type="button">Contact sales</button></Link>
-                ) : (
-                  <a href={`${BRAND.workUrl}/#/plan`}><button className={code === "pro" ? "primary" : ""} type="button">
-                    {code === "free" ? "Create free account" : `Choose ${copy.name}`}</button></a>
-                )}
+        <>
+          <section className="mk-section mk-pricing-section">
+            <div className="mk-plans mk-plans-5">
+              {WORK_ORDER.filter((code) => workPlans[code]).map((code) => {
+                const plan = workPlans[code];
+                const copy = WORK_COPY[code];
+                const tasks = plan.monthly_tasks ?? 0;
+                return (
+                  <article key={code} className={`mk-plan ${code === "pro" ? "is-featured" : ""}`}>
+                    {code === "pro" && <span className="mk-plan-badge">Most popular</span>}
+                    <h2>{copy.name}</h2>
+                    <p className="mk-plan-line">{copy.line}</p>
+                    <p className="mk-plan-price">
+                      {code === "enterprise" ? "Custom" : `$${plan.monthly_price}`}
+                      {code !== "enterprise" && plan.monthly_price > 0 && <span>/month</span>}
+                    </p>
+                    <p className="mk-plan-allow">{tasks ? `${tasks.toLocaleString()} verified tasks a month` : "Explore and set up"}</p>
+                    {code === "enterprise" ? (
+                      <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
+                    ) : (
+                      <a href={`${BRAND.workUrl}/#/plan`} className={`mk-btn ${code === "pro" ? "mk-btn-primary" : "mk-btn-secondary"}`}>
+                        {code === "free" ? "Create free account" : `Choose ${copy.name}`}</a>
+                    )}
+                    <ul className="mk-plan-list">
+                      {tasks > 0 && <li><Check size={15} />Tasks that fail verification are free</li>}
+                      {copy.points.map((h) => <li key={h}><Check size={15} />{h}</li>)}
+                      <li><Check size={15} />{plan.members === 1 ? "1 person" : `Up to ${plan.members.toLocaleString()} people`}</li>
+                    </ul>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="mk-pricing-note">Prices in US dollars, excluding tax. Every task has a hard compute cap of about $3.</p>
+          </section>
+          <section className="mk-section mk-section-narrow">
+            <div className="mk-section-head"><h2>Questions about pricing</h2></div>
+            <Faq items={WORK_FAQ} />
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="mk-section mk-pricing-section">
+            <div className="mk-pricing-toggles">
+              <div className="mk-seg mk-seg-small" role="tablist" aria-label="Plan type">
+                <button type="button" role="tab" aria-selected={tab === "individual"} onClick={() => setTab("individual")}>Individual</button>
+                <button type="button" role="tab" aria-selected={tab === "business"} onClick={() => setTab("business")}>Business</button>
               </div>
-            );
-          })}
-        </div>
-      ) : (<>
+              <div className="mk-seg mk-seg-small" role="tablist" aria-label="Billing period">
+                <button type="button" role="tab" aria-selected={!yearly} onClick={() => setYearly(false)}>Monthly</button>
+                <button type="button" role="tab" aria-selected={yearly} onClick={() => setYearly(true)}>Yearly</button>
+              </div>
+            </div>
+            {error && <p className="error">{error}</p>}
+            <div className={`mk-plans ${plans.length > 2 ? "mk-plans-4" : "mk-plans-2"}`}>
+              {plans.map((p) => (
+                <article key={p.code} className={`mk-plan ${p.recommended ? "is-featured" : ""}`}>
+                  {p.recommended && <span className="mk-plan-badge">Recommended</span>}
+                  <h2>{p.name}</h2>
+                  <p className="mk-plan-line">{p.tagline}</p>
+                  <p className="mk-plan-price">{(() => { const [amount, ...rest] = priceLabel(p).split("/"); return <>{amount}{rest.length > 0 && <span>/{rest.join(" / ").replace(/^mo\b/, "month").replace(/^yr\b/, "year")}</span>}</>; })()}</p>
+                  <p className="mk-plan-allow">{p.monthly_credits == null ? "Custom credits" : `${p.monthly_credits.toLocaleString()} credits a month`}</p>
+                  {p.contact_sales ? (
+                    <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
+                  ) : (
+                    <Link to="/signup" className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>Start {p.name}</Link>
+                  )}
+                  <ul className="mk-plan-list">{p.highlights.map((h) => <li key={h}><Check size={15} />{h}</li>)}</ul>
+                </article>
+              ))}
+            </div>
+            {notes.length > 0 && <p className="mk-pricing-note">{notes.join(" ")}</p>}
+          </section>
 
-      <div className="cta-row">
-        <button type="button" className={tab === "individual" ? "primary" : ""} onClick={() => setTab("individual")}>Individual</button>
-        <button type="button" className={tab === "business" ? "primary" : ""} onClick={() => setTab("business")}>Business</button>
-        <span className="sep" />
-        <button type="button" className={!yearly ? "primary" : ""} onClick={() => setYearly(false)}>Monthly</button>
-        <button type="button" className={yearly ? "primary" : ""} onClick={() => setYearly(true)}>Yearly</button>
-      </div>
-
-      {!configured && (
-        <p className="banner-warn">Checkout is fail-closed until a payment provider is configured for Saker Code. You can still review plans and create a free account.</p>
-      )}
-      {error && <p className="error">{error}</p>}
-
-      <div className="plan-grid">
-        {plans.map((p) => (
-          <div key={p.code} className={`plan-card ${p.recommended ? "recommended" : ""}`}>
-            {p.recommended && <div className="badge">Recommended</div>}
-            <h3>{p.name}</h3>
-            <p className="muted">{p.tagline}</p>
-            <div className="plan-price">{priceLabel(p)}</div>
-            <p className="muted">
-              {p.monthly_credits == null ? "Custom credits" : `${p.monthly_credits.toLocaleString()} credits / month`}
-            </p>
-            <ul>{p.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
-            {p.contact_sales ? (
-              <Link to="/contact"><button type="button">Contact sales</button></Link>
-            ) : (
-              <Link to="/signup"><button className={p.recommended ? "primary" : ""} type="button">Start {p.name}</button></Link>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <h2>Compare features</h2>
-      <div className="matrix-wrap">
-        <table className="feature-matrix">
-          <thead>
-            <tr>
-              <th>Feature</th>
-              <th>Free</th>
-              <th>Pro</th>
-              <th>Max</th>
-              <th>Ultra</th>
-              <th>Team</th>
-              <th>Enterprise</th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => (
-              <Fragment key={`g-${g}`}>
-                <tr className="matrix-group"><td colSpan={7}>{g}</td></tr>
-                {matrix.filter((m) => m.group === g).map((m) => (
-                  <tr key={`${g}-${m.feature}`}>
-                    <td>{m.feature}</td>
-                    <td>{m.free}</td>
-                    <td>{m.pro}</td>
-                    <td>{m.max}</td>
-                    <td>{m.ultra ?? "—"}</td>
-                    <td>{m.team}</td>
-                    <td>{m.enterprise}</td>
+          <section className="mk-section">
+            <div className="mk-section-head"><h2>Compare plans</h2></div>
+            <div className="mk-compare-wrap">
+              <table className="mk-compare mk-matrix">
+                <thead>
+                  <tr>
+                    <th scope="col"><span className="mk-sr">Feature</span></th>
+                    {["Free", "Pro", "Max", "Ultra", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
                   </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </thead>
+                <tbody>
+                  {groups.map((g) => (
+                    <Fragment key={`g-${g}`}>
+                      <tr className="mk-matrix-group"><th colSpan={7} scope="colgroup">{g}</th></tr>
+                      {matrix.filter((m) => m.group === g).map((m) => (
+                        <tr key={`${g}-${m.feature}`}>
+                          <th scope="row">{m.feature}</th>
+                          {[m.free, m.pro, m.max, m.ultra ?? "—", m.team, m.enterprise].map((v, i) => <td key={i}><MatrixCell value={v} /></td>)}
+                        </tr>
+                      ))}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-      <h2>Pricing FAQ</h2>
-      <div className="faq-list">
-        {faq.map((item) => (
-          <details key={item.q}>
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
-      </div>
-
-      </>)}
-
-      {product === "code" && notes.length > 0 && (
-        <ul className="muted notes-list">
-          {notes.map((n) => <li key={n}>{n}</li>)}
-        </ul>
+          <section className="mk-section mk-section-narrow">
+            <div className="mk-section-head"><h2>Questions about pricing</h2></div>
+            <Faq items={faq.map((f) => [f.q, f.a] as [string, string])} />
+          </section>
+        </>
       )}
+      <FinalCta />
     </div>
   );
+}
+
+function MatrixCell({ value }: { value: string }) {
+  if (value === "Yes") return <span className="mk-yes"><Check size={16} strokeWidth={2.6} /><span className="mk-sr">Yes</span></span>;
+  if (value === "—" || value === "-") return <span className="mk-no"><Minus size={16} /><span className="mk-sr">No</span></span>;
+  return <span className="mk-partial">{value.replace(/\*$/, "")}</span>;
 }

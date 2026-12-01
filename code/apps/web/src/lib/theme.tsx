@@ -39,3 +39,8 @@ export function useTheme() {
   if (!ctx) throw new Error("ThemeProvider missing");
   return ctx;
 }
+
+// For components that may render outside the provider (tests, embeds).
+export function useThemeOptional(): Theme {
+  return useContext(ThemeContext)?.theme ?? "light";
+}
