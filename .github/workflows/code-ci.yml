@@ -2,22 +2,24 @@ name: Saker Code CI
 
 on:
   pull_request:
+    paths: ["code/**", ".github/workflows/code-ci.yml"]
   push:
     branches: [main]
+    paths: ["code/**", ".github/workflows/code-ci.yml"]
 
 jobs:
   web:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/web
+        working-directory: code/apps/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: code/apps/web/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
@@ -25,13 +27,16 @@ jobs:
 
   api:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: code
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: apps/api/requirements.txt
+          cache-dependency-path: code/apps/api/requirements.txt
       - run: python -m pip install -r apps/api/requirements.txt
       - name: Run focused backend suite
         env:
