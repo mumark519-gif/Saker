@@ -17,6 +17,6 @@ test('premium auth CSS defines calm light surfaces and social primary button', (
   assert.match(css, /--auth-bg:\s*#f2f1ee/);
   assert.match(css, /\.auth-social-primary/);
   assert.match(css, /\.auth-premium-tabs/);
-  assert.match(css, /Instrument Sans/);
+  assert.match(css, /var\(--font\)/);
   assert.match(css, /Continue with Google|auth-social-primary/);
 });

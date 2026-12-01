@@ -10,7 +10,7 @@ const STARTERS = [
   "Draft a slide deck that explains our onboarding process",
 ];
 
-export default function Home({ project, mode, onStarted }: { project: Project; mode: WorkMode; onStarted: () => void }) {
+export default function Home({ project, mode, onStarted, plan }: { project: Project; mode: WorkMode; onStarted: () => void; plan: string | null }) {
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,10 @@ export default function Home({ project, mode, onStarted }: { project: Project; m
       onStarted();
       go(`/run/${job.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Saker could not create this task.");
+      const message = e instanceof Error ? e.message : "";
+      setError(/paid plan/i.test(message)
+        ? "Running tasks needs a paid plan. Open Plan to upgrade, then start this task again."
+        : message || "Saker could not create this task.");
       setBusy(false);
     }
   }
@@ -52,6 +55,12 @@ export default function Home({ project, mode, onStarted }: { project: Project; m
         <p className="fw-ask-mode">
           <strong>{BRAND.modes[mode].label}.</strong> {BRAND.modes[mode].explain}
         </p>
+        {plan === "free" && (
+          <div className="fw-upgrade" role="note">
+            <p><strong>You're on the free plan.</strong> Upgrade to Pro to let {BRAND.ai} run tasks, routines and Cowork sessions.</p>
+            <a className="fw-btn fw-btn-primary" href="#/plan">See plans</a>
+          </div>
+        )}
         <form className="fw-composer" onSubmit={start}>
           <label htmlFor="fw-goal" className="fw-sr">Describe the task</label>
           <textarea id="fw-goal" ref={input} value={goal} rows={3} maxLength={20000}

@@ -309,3 +309,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
 [data-theme="dark"] .auth-premium-mark { background: var(--fill); color: var(--on-fill); }
 [data-theme="dark"] .auth-premium-tabs { background: var(--paper); }
 .auth-premium .auth-premium-showcase { background: radial-gradient(700px 420px at 70% 30%, rgba(240,179,35,.08), transparent 60%), linear-gradient(180deg, #13212e, #0a1117); }
+
+/* ---------- Plan ---------- */
+.fw-upgrade { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin-bottom: 14px; border-radius: var(--radius-m); background: var(--cere-soft); border: 1px solid var(--decision-line); }
+.fw-upgrade p { margin: 0; }
+.fw-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.fw-plan { display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 10px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.fw-plan[data-featured] { border-color: var(--fill); box-shadow: var(--shadow); }
+.fw-plan h2 { margin: 0; font-size: var(--step-1); }
+.fw-plan p { margin: 0; color: var(--ink-2); font-size: var(--step--1); }
+.fw-plan .fw-plan-price { color: var(--ink); font-size: var(--step-3); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.fw-plan-price span { font-size: var(--step-0); font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+.fw-plan ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: var(--step--1); }
+.fw-plan-current { justify-self: start; padding: 6px 12px; border-radius: 999px; background: var(--proof-soft); color: var(--proof); font-weight: 600; font-size: var(--step--1); }
+.fw-plan .fw-btn { justify-self: stretch; }

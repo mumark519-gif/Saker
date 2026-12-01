@@ -46,6 +46,9 @@ export interface Routine {
   id: string; project_id: string; title: string; objective: string; status: "active" | "paused" | "cancelled";
   schedule_cron?: string | null; next_run_at?: string | null; last_run_at?: string | null; run_count?: number;
 }
+export interface PlanInfo { monthly_price: number; monthly_requests: number; members: number }
+export interface BillingStatus { organization_id: string; plan: string; status: string }
+
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -87,6 +90,11 @@ export const workApi = {
     post<Routine>(`/work/missions/${id(routineId)}/state`, { status: state }),
   runRoutine: (routineId: string) =>
     post<unknown>(`/work/missions/${id(routineId)}/runs`, { trigger_key: `manual:${Date.now()}` }),
+  billing: () => json<BillingStatus>("/billing/status"),
+  plans: () => json<{ plans: Record<string, PlanInfo> }>("/commercial/plans").then(r => r.plans),
+  checkout: (plan: string) =>
+    json<{ checkout_url: string }>(`/billing/checkout?plan=${id(plan)}`, { method: "POST" }),
+  portal: () => post<{ portal_url: string }>("/billing/portal"),
   files: (projectId: string) =>
     json<{ entries: FileEntry[] }>(`/work/projects/${id(projectId)}/files`).then(r => r.entries),
   writeFile: (projectId: string, path: string, content: string) =>
