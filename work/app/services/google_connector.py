@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -45,13 +46,31 @@ USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 DRIVE = "https://www.googleapis.com/drive/v3/files"
-SCOPES = (
+# Launch scopes are Google "sensitive" or non-sensitive: OAuth verification only,
+# no paid CASA assessment. Reading the inbox and all of Drive are "restricted"
+# scopes; turn them on with GOOGLE_RESTRICTED_SCOPES=true once the app has passed
+# CASA, or while the OAuth app is in testing mode (up to 100 test users).
+BASE_SCOPES = (
     "openid", "email",
-    "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/drive.file",
+)
+RESTRICTED_SCOPES = (
+    "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/drive.readonly",
 )
+
+
+def restricted_scopes_enabled() -> bool:
+    return os.getenv("GOOGLE_RESTRICTED_SCOPES", "").strip().casefold() in {"1", "true", "yes"}
+
+
+def requested_scopes() -> tuple[str, ...]:
+    return BASE_SCOPES + (RESTRICTED_SCOPES if restricted_scopes_enabled() else ())
+
+
+SCOPES = BASE_SCOPES + RESTRICTED_SCOPES  # every scope Saker may ever hold
 READ_TOOLS = frozenset({"gmail.search", "calendar.list", "drive.search"})
 WRITE_ACTIONS = frozenset({"gmail.send", "calendar.create"})
 MAX_RESULTS = 10
@@ -107,7 +126,7 @@ def begin(db: Session, username: str) -> str:
     db.commit()
     return f"{AUTHORIZE_URL}?" + urlencode({
         "client_id": client_id, "redirect_uri": callback_url(), "response_type": "code",
-        "scope": " ".join(SCOPES), "state": state, "code_challenge": challenge,
+        "scope": " ".join(requested_scopes()), "state": state, "code_challenge": challenge,
         "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent",
         "include_granted_scopes": "true",
     })
@@ -182,13 +201,14 @@ def complete(db: Session, code: str, state: str, *, session=None) -> str:
 
 def capabilities(granted: set[str]) -> list[str]:
     mapping = {
-        "gmail.search": "https://www.googleapis.com/auth/gmail.readonly",
-        "gmail.send": "https://www.googleapis.com/auth/gmail.send",
-        "calendar.list": "https://www.googleapis.com/auth/calendar.events",
-        "calendar.create": "https://www.googleapis.com/auth/calendar.events",
-        "drive.search": "https://www.googleapis.com/auth/drive.readonly",
+        "gmail.search": ("https://www.googleapis.com/auth/gmail.readonly",),
+        "gmail.send": ("https://www.googleapis.com/auth/gmail.send",),
+        "calendar.list": ("https://www.googleapis.com/auth/calendar.events",),
+        "calendar.create": ("https://www.googleapis.com/auth/calendar.events",),
+        # drive.file sees only files Saker created or the user opened with Saker.
+        "drive.search": ("https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file"),
     }
-    return sorted(name for name, scope in mapping.items() if scope in granted)
+    return sorted(name for name, scopes in mapping.items() if granted & set(scopes))
 
 
 def status(db: Session, username: str) -> dict[str, Any]:

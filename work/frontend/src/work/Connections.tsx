@@ -3,11 +3,11 @@ import { BRAND } from "./brand";
 import { when, workApi, type GoogleStatus } from "./api";
 
 const ABILITIES: { id: string; label: string; detail: string }[] = [
-  { id: "gmail.search", label: "Read email summaries", detail: "Sender, subject, date and a short preview. Never full message bodies." },
   { id: "gmail.send", label: "Send email", detail: "Only after you approve the exact recipients, subject and text." },
   { id: "calendar.list", label: "See your calendar", detail: "Upcoming events in the time window a task needs." },
   { id: "calendar.create", label: "Create events", detail: "Only after you approve the exact title, time and guests." },
-  { id: "drive.search", label: "Find Drive files", detail: "File names and links. Read-only." },
+  { id: "drive.search", label: "Find Drive files", detail: "Files Saker created or you opened with Saker. File names and links only." },
+  { id: "gmail.search", label: "Read email summaries", detail: "Sender, subject, date and a short preview. Available once your workspace turns on inbox access." },
 ];
 
 const RESULT: Record<string, string> = {
@@ -64,7 +64,7 @@ export default function Connections() {
               <li key={item.id} data-on={on || undefined}>
                 <span className="fw-ability-dot" aria-hidden />
                 <span><strong>{item.label}</strong><span>{item.detail}</span></span>
-                {google?.connected && <em>{on ? "Allowed" : "Not allowed"}</em>}
+                {google?.connected && <em>{on ? "Allowed" : "Off"}</em>}
               </li>
             );
           })}

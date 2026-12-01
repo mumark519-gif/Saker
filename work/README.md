@@ -74,7 +74,7 @@ This repository is the Falcon Work platform and orchestration layer. It does **n
 
 ## Platform implementation
 
-The current source includes durable projects/tasks, approvals and worker/scheduler processes, versioned `/api/v1`, API-key authentication, account verification/reset/MFA/session controls, billing checkout/webhook contracts, admin endpoints, S3/local file storage, CLI and SDK foundations, and mobile/desktop client surfaces. See `docs/IMPLEMENTATION_STATUS.md` and `docs/API_VERSIONING.md`.
+The current source includes durable projects/tasks, approvals and worker/scheduler processes, versioned `/api/v1`, API-key authentication, account verification/reset/MFA/session controls, billing checkout/webhook contracts, admin endpoints, S3/local file storage, CLI and SDK foundations, and mobile/desktop client surfaces. See `docs/api.md` and `docs/API_VERSIONING.md`.
 
 ### Local verification
 

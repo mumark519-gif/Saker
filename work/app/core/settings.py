@@ -141,3 +141,7 @@ def validate_production_settings(configuration: FalconSettings) -> None:
             raise RuntimeError("CORS_ORIGINS must contain explicit HTTPS origins in production.")
     if not configuration.database_url.casefold().startswith(("postgresql://", "postgresql+psycopg://")):
         raise RuntimeError("Production DATABASE_URL must use PostgreSQL.")
+    model_keys = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "KIMI_API_KEY",
+                  "OPENAI_COMPATIBLE_API_KEY", "FALCON_INFERENCE_URL", "FALCON_OLLAMA_HOST")
+    if not any(os.getenv(key, "").strip() for key in model_keys):
+        raise RuntimeError("Production needs at least one real model provider, for example ANTHROPIC_API_KEY.")

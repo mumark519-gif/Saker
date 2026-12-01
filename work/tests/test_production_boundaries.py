@@ -79,7 +79,32 @@ def test_production_requires_explicit_https_cors_origins(origins):
         validate_production_settings(_production(cors_origins=origins))
 
 
-def test_production_rejects_sqlite_and_accepts_bounded_configuration():
+def test_production_rejects_sqlite_and_accepts_bounded_configuration(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     with pytest.raises(RuntimeError, match="PostgreSQL"):
         validate_production_settings(_production(database_url="sqlite:///falcon.db"))
     validate_production_settings(_production(cors_origins="https://falcon.example.com, https://admin.example.com/"))
+
+
+def test_production_requires_a_real_model_provider(monkeypatch):
+    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "KIMI_API_KEY",
+                "OPENAI_COMPATIBLE_API_KEY", "FALCON_INFERENCE_URL", "FALCON_OLLAMA_HOST"):
+        monkeypatch.delenv(key, raising=False)
+    with pytest.raises(RuntimeError, match="real model provider"):
+        validate_production_settings(_production())
+
+
+def test_core_template_model_never_answers_in_production(monkeypatch):
+    import importlib
+    from types import SimpleNamespace
+    provider_module = importlib.import_module("app.model.provider")
+    runtime_module = importlib.import_module("app.model.runtime")
+    production = SimpleNamespace(env="production", falcon_model_backend="auto", falcon_model_id="falcon-core")
+    monkeypatch.setattr(runtime_module, "settings", production)
+    monkeypatch.setattr(provider_module, "settings", production)
+    monkeypatch.setattr(runtime_module.runtime, "real_backend_available", lambda: False)
+    assert provider_module.FalconProvider().available() is False
+    for name in ("ollama", "compat", "huggingface"):
+        monkeypatch.setattr(getattr(runtime_module.runtime, name), "available", lambda: False)
+    with pytest.raises(RuntimeError, match="Connect a model provider"):
+        runtime_module.runtime.active_backend_name()

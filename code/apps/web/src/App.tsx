@@ -94,7 +94,7 @@ export default function App() {
           <Route path="/privacy" element={<StaticPage title="Privacy" lead="We minimize data collection. Provider keys never ship to browsers or desktop bundles." />} />
           <Route path="/terms" element={<StaticPage title="Terms" lead="Proprietary software. Usage subject to plan entitlements and acceptable use." />} />
           <Route path="/documentation" element={<Docs />} />
-          <Route path="/changelog" element={<StaticPage title="Changelog" lead="See git history and docs/IMPLEMENTATION_TRACKER.md for verified milestones." />} />
+          <Route path="/changelog" element={<StaticPage title="Changelog" lead="Release notes for Saker Code are published with each version." />} />
           <Route path="/status" element={<StatusPage />} />
           <Route path="/contact" element={<StaticPage title="Contact" lead="Sales and support contact channels will be published when configured." />} />
         </Route>

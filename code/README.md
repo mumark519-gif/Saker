@@ -73,13 +73,9 @@ See [apps/cli/README.md](apps/cli/README.md).
 
 ## Docs
 
-- [A–Z completion](docs/A_TO_Z_COMPLETION.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/IMPLEMENTATION_ROADMAP.md)
 - [Security](docs/SECURITY.md)
 - [Deployment](docs/DEPLOYMENT.md)
-- [Acceptance](docs/ACCEPTANCE_CRITERIA.md)
-- [Repository audit](docs/REPOSITORY_AUDIT.md)
 
 ## License
 

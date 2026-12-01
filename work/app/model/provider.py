@@ -10,7 +10,12 @@ from app.services.ai.providers import BaseProvider, ProviderError
 
 
 class FalconProvider(BaseProvider):
-    """Saker's first-party model provider. Core is always available."""
+    """Saker's first-party model provider.
+
+    Outside production the deterministic Core logic keeps development and tests
+    offline. In production this provider is available only when a real model
+    server is connected, so the router moves on to Anthropic, OpenAI and others.
+    """
 
     name = "falcon"
 
@@ -18,6 +23,8 @@ class FalconProvider(BaseProvider):
         self.model = settings.falcon_model_id
 
     def available(self) -> bool:
+        if settings.env == "production":
+            return runtime.real_backend_available()
         return True
 
     def generate(self, prompt: str, **kwargs: Any) -> ProviderResponse:
