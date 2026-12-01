@@ -280,6 +280,14 @@ def classify_task(goal: str) -> TaskAnalysis:
         tools.extend(("files", "terminal", "git"))
     if "github" in text or "pull request" in text:
         tools.append("github")
+    # Google Workspace reads. Execution fails with a clear "connect Google"
+    # message when the account is not connected; it never guesses.
+    if re.search(r"\b(?:inbox|gmail|my e-?mails?|unread|e-?mails? from)\b", text):
+        tools.append("gmail.search")
+    if re.search(r"\b(?:my calendar|google calendar|calendar|my schedule|meetings? (?:this|next|today|tomorrow))\b", text):
+        tools.append("calendar.list")
+    if re.search(r"\b(?:google drive|my drive|in drive|drive files?)\b", text):
+        tools.append("drive.search")
     hotel_booking = bool(
         external_action and re.search(r"\b(?:book|reserve)\b.*\b(?:hotel|room|accommodation)\b", text)
     )

@@ -12,6 +12,8 @@ const CAPABILITY_LABEL: Record<string, string> = {
   web_search: "Search the web", research: "Research sources", document_search: "Read your documents",
   python: "Run a calculation", browser: "Use a website", files: "Read project files", terminal: "Run a command",
   git: "Check project history", github: "Use GitHub", "booking.search": "Search bookings", "booking.confirm": "Confirm a booking",
+  "gmail.search": "Read your email", "gmail.send": "Send an email", "calendar.list": "Check your calendar",
+  "calendar.create": "Create a calendar event", "drive.search": "Search your Drive",
 };
 
 type Registrar = (value: { mode: WorkMode; set: (m: WorkMode) => void; busy: boolean } | null) => void;
@@ -169,6 +171,7 @@ function StepRow({ step, index, current, approval, busy, job, onApprove, onRejec
               : step.risk_level >= 2
                 ? "This step acts outside Saker, for example on a website or with your accounts. Saker needs your approval."
                 : "Saker needs your approval for this step."}</p>
+            <DraftPreview step={step} />
             {second && (
               <label className="fw-check">
                 <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
@@ -250,4 +253,31 @@ function Activity({ job }: { job: Job }) {
       </ul>
     </div>
   );
+}
+
+// Shows exactly what will be sent or created, so approval means approving this text.
+function DraftPreview({ step }: { step: Step }) {
+  const terms = (step.input?.material_terms ?? null) as Record<string, unknown> | null;
+  if (!terms) return null;
+  if (step.capability === "gmail.send") {
+    return (
+      <dl className="fw-draft" aria-label="Email that will be sent">
+        <div><dt>To</dt><dd>{(terms.to as string[]).join(", ")}</dd></div>
+        <div><dt>Subject</dt><dd>{String(terms.subject)}</dd></div>
+        <div className="fw-draft-body"><dt>Message</dt><dd>{String(terms.body)}</dd></div>
+      </dl>
+    );
+  }
+  if (step.capability === "calendar.create") {
+    const fmt = (v: unknown) => new Date(String(v)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    const guests = (terms.attendees as string[]) ?? [];
+    return (
+      <dl className="fw-draft" aria-label="Event that will be created">
+        <div><dt>Event</dt><dd>{String(terms.summary)}</dd></div>
+        <div><dt>When</dt><dd>{fmt(terms.start)} to {fmt(terms.end)}</dd></div>
+        <div><dt>Guests</dt><dd>{guests.length ? guests.join(", ") : "Only you"}</dd></div>
+      </dl>
+    );
+  }
+  return null;
 }

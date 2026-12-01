@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -7,6 +9,16 @@ from typing import Any
 from app.intelligence.classification import classify_task
 from app.intelligence.contracts import Complexity, TaskAnalysis, TaskIntent
 from app.services.booking_work import is_hotel_booking_goal
+
+
+def _google_action(goal: str) -> str | None:
+    """Pick the Google write a goal asks for, or None."""
+    text = goal.lower()
+    if re.search(r"\b(?:send|write|draft and send|reply)\b.{0,40}\b(?:e-?mail|message|reply)\b|\be-?mail (?:him|her|them|the)\b", text):
+        return "gmail.send"
+    if re.search(r"\b(?:schedule|book|set up|add|create|put)\b.{0,40}\b(?:meeting|call|event|calendar|invite)\b", text):
+        return "calendar.create"
+    return None
 
 
 @dataclass
@@ -136,6 +148,18 @@ class Planner:
                 "Inspect the connected GitHub repository and capture provider evidence.",
                 ["repository state is observed through the verified connector"],
             ),
+            "gmail.search": (
+                "Read matching email summaries from the connected Gmail account.",
+                ["only message summaries are read", "the connected account is recorded"],
+            ),
+            "calendar.list": (
+                "Read upcoming events from the connected Google Calendar.",
+                ["the time window is explicit", "events come from the connected account"],
+            ),
+            "drive.search": (
+                "Search the connected Google Drive for relevant files.",
+                ["file links come from Drive", "no file contents are invented"],
+            ),
         }
         github_action = analysis.requires_external_action and "github" in analysis.suggested_tools
         hotel_booking = is_hotel_booking_goal(normalized_goal)
@@ -170,8 +194,15 @@ class Planner:
                 depends_on=evidence_steps,
             )
             evidence_steps.append(compare.id)
+        google_goal = bool(_google_action(normalized_goal)) or any(
+            tool in {"gmail.search", "calendar.list", "drive.search"} for tool in analysis.suggested_tools
+        )
+        wants_web = bool(re.search(r"\b(?:web|online|internet|website|search the)\b", normalized_goal.lower()))
         for tool in analysis.suggested_tools:
             if allowed is not None and tool not in allowed:
+                continue
+            if google_goal and not wants_web and tool in {"browser", "web_search"}:
+                # Mail, calendar and Drive tasks use the connected account, not the open web.
                 continue
             if hotel_booking and tool in {"browser", "web_search", "booking.search"}:
                 # Inventory search is planned once above; skip duplicate browse/search.
@@ -251,6 +282,17 @@ class Planner:
                         "confirmation id is provider-verified",
                         "test adapters are never reported as live bookings",
                     ],
+                    depends_on=evidence_steps or [parallel_parent],
+                )
+            elif google_action := _google_action(normalized_goal):
+                add(
+                    "Send the email after you approve the exact draft."
+                    if google_action == "gmail.send" else
+                    "Create the calendar event after you approve the exact details.",
+                    kind="action",
+                    tool=google_action,
+                    approval=True,
+                    criteria=["the owner approved the exact draft", "Google confirms the result with its own id"],
                     depends_on=evidence_steps or [parallel_parent],
                 )
             else:

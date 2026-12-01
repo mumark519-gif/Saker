@@ -8,7 +8,7 @@ export interface Project { id: string; name: string; description: string }
 export interface Step {
   id: string; position: number; title: string; kind: string; capability?: string | null;
   risk_level: number; approval_required: boolean; status: string; depends_on: string[];
-  success_criteria: string[]; result?: unknown; verification?: Record<string, unknown> | null;
+  success_criteria: string[]; input?: Record<string, unknown>; result?: unknown; verification?: Record<string, unknown> | null;
   error?: string | null; attempts: number; max_attempts: number;
 }
 export interface Approval {
@@ -48,6 +48,11 @@ export interface Routine {
 }
 export interface PlanInfo { monthly_price: number; monthly_requests: number; members: number }
 export interface BillingStatus { organization_id: string; plan: string; status: string }
+
+export interface GoogleStatus {
+  connector: string; name: string; configured: boolean; connected: boolean;
+  account: string | null; capabilities: string[]; connected_at: string | null;
+}
 
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
@@ -90,6 +95,9 @@ export const workApi = {
     post<Routine>(`/work/missions/${id(routineId)}/state`, { status: state }),
   runRoutine: (routineId: string) =>
     post<unknown>(`/work/missions/${id(routineId)}/runs`, { trigger_key: `manual:${Date.now()}` }),
+  google: () => json<GoogleStatus>("/connectors/google"),
+  connectGoogle: () => post<{ authorize_url: string }>("/connectors/google/connect"),
+  disconnectGoogle: () => workRequest("/connectors/google", { method: "DELETE" }),
   billing: () => json<BillingStatus>("/billing/status"),
   plans: () => json<{ plans: Record<string, PlanInfo> }>("/commercial/plans").then(r => r.plans),
   checkout: (plan: string) =>

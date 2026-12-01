@@ -75,7 +75,9 @@ _runner_context: ContextVar[tuple[str, str] | None] = ContextVar("general_work_r
 EXECUTABLE_TOOLS = {
     "web_search", "document_search", "python", "browser",
     "files", "terminal", "git", "github", "research", "booking.search",
+    "gmail.search", "calendar.list", "drive.search",
 }
+GOOGLE_ACTIONS = {"gmail.send", "calendar.create"}
 PARALLEL_READ_TOOLS = {"web_search", "document_search", "python"}
 DECISION_WINDOW = timedelta(minutes=30)
 _SECRET = re.compile(
@@ -449,6 +451,15 @@ def _verify_step_result(step: WorkStep, result: Any) -> dict[str, Any]:
     elif step.kind == "action" and str(step.capability or "").startswith("github."):
         require("connector action recorded", bool(mapping.get("action_id")))
         require("provider result observed", isinstance(mapping.get("provider_result"), Mapping))
+    elif step.kind == "tool" and step.capability in {"gmail.search", "calendar.list", "drive.search"}:
+        require("connected Google account recorded", bool(mapping.get("account")))
+        require("provider results captured", isinstance(mapping.get("items"), list))
+    elif step.kind == "action" and step.capability == "gmail.send":
+        require("Gmail message id recorded", bool(mapping.get("message_id")))
+        require("recipients match the approved draft", mapping.get("to") == ((step.input_json or {}).get("material_terms") or {}).get("to"))
+    elif step.kind == "action" and step.capability == "calendar.create":
+        require("calendar event id recorded", bool(mapping.get("event_id")))
+        require("event matches the approved draft", mapping.get("start") == ((step.input_json or {}).get("material_terms") or {}).get("start"))
     elif step.kind == "tool" and step.capability == "booking.search":
         require("provider readiness recorded", isinstance(mapping.get("provider"), Mapping))
         require("offers retrieved", isinstance(mapping.get("offers"), list) and bool(mapping.get("offers")))
@@ -873,6 +884,29 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             return result, "booking_confirmation", (
                 f"Reservation confirmed via {result['provider']} ({result['source']})."
             )
+        if step.capability in GOOGLE_ACTIONS:
+            from app.services import google_connector
+
+            approval = _approval(db, job, step)
+            if approval is None or approval.status != "granted":
+                raise RuntimeError("Google actions require a granted Decision on the exact draft.")
+            terms = bound.get("material_terms") if isinstance(bound.get("material_terms"), Mapping) else None
+            if not terms:
+                raise NotImplementedError("The approved Google draft is missing; request a fresh review.")
+            _assert_general_runner(db, job)
+            try:
+                result = google_connector.execute_action(db, job.username, step.capability, dict(terms))
+            except google_connector.GoogleConnectorError as exc:
+                raise RuntimeError(str(exc)) from exc
+            if step.capability == "calendar.create" and result.get("html_link"):
+                job.artifacts_json = [*(job.artifacts_json or []), {
+                    "id": result["event_id"], "kind": "calendar_event", "title": result["summary"],
+                    "url": result["html_link"],
+                }]
+            summary = (f"Gmail confirmed the email to {', '.join(result['to'])} was sent."
+                       if step.capability == "gmail.send" else
+                       f"Google Calendar confirmed the event “{result['summary']}”.")
+            return result, "connector_observation", summary
         if step.capability == "github.create_issue":
             parameters = dict(bound.get("parameters") or {})
             if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(parameters.get("repository") or "")):
@@ -1261,6 +1295,20 @@ def _run_tool(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, str]
         except BookingProviderError as exc:
             raise RuntimeError(str(exc)) from exc
         return _clean(result), "booking_inventory", "Retrieved hotel inventory from the configured booking provider."
+    if tool in {"gmail.search", "calendar.list", "drive.search"}:
+        from app.services import google_connector
+
+        params = dict((step.input_json or {}).get("params") or {})
+        if tool == "drive.search" and not params.get("query"):
+            words = [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9'-]{3,}", job.goal)
+                     if w.lower() not in {"drive", "google", "find", "search", "file", "files", "document", "documents", "from", "with", "that", "this", "about", "please"}]
+            params["query"] = " ".join(words[:4])
+        try:
+            result = google_connector.read(db, job.username, tool, params)
+        except google_connector.GoogleConnectorError as exc:
+            raise RuntimeError(str(exc)) from exc
+        labels = {"gmail.search": "emails", "calendar.list": "calendar events", "drive.search": "Drive files"}
+        return _clean(result), "connector_observation", f"Read {len(result['items'])} {labels[tool]} from Google."
     if tool == "research":
         from app.services.research_operation import perform_research
         from app.services.work_search_runtime import search_work_web
@@ -1445,6 +1493,44 @@ def _bind_browser_action(db: Session, job: WorkJob, step: WorkStep) -> None:
     db.commit()
 
 
+def _bind_google_action(db: Session, job: WorkJob, step: WorkStep) -> bool:
+    """Draft the exact email or event the owner will approve, before any approval."""
+    if step.kind != "action" or step.capability not in GOOGLE_ACTIONS:
+        return False
+    if (step.input_json or {}).get("material_terms"):
+        return True
+    from app.services import google_connector
+
+    evidence = [
+        {"step": item.title, "result": _clean(item.result_json)}
+        for item in _steps(db, job) if item.position < step.position and item.status == "completed" and item.result_json
+    ][-4:]
+    if step.capability == "gmail.send":
+        shape = ('{"to": ["name@example.com"], "subject": "...", "body": "..."} '
+                 "Use only recipient addresses that appear in the goal or evidence.")
+    else:
+        shape = ('{"summary": "...", "start": "2026-12-03T10:00:00+05:00", "end": "2026-12-03T10:30:00+05:00", '
+                 '"attendees": ["name@example.com"], "description": "..."} Always include a UTC offset.')
+    prompt = (
+        "Draft the parameters for one Google action that the owner will review before anything is sent. "
+        f"Return JSON only, shaped exactly like: {shape}\nNever invent recipients. "
+        f"Today is {now().date().isoformat()}.\n\nGOAL: {job.goal}\nEVIDENCE: {json.dumps(evidence)[:6000]}"
+    )
+    answer, _route = _budgeted_generate(db, job, prompt)
+    text = str(answer or "")
+    try:
+        draft = json.loads(text[text.index("{"): text.rindex("}") + 1])
+        terms = google_connector.validate_action(step.capability, draft)
+    except (ValueError, json.JSONDecodeError, google_connector.GoogleConnectorError) as exc:
+        detail = str(exc) if isinstance(exc, google_connector.GoogleConnectorError) else "the draft was not valid JSON"
+        raise NotImplementedError(f"Saker couldn't prepare a safe draft ({detail}). Add the details with Steer and resume.") from exc
+    step.input_json = {"goal": job.goal, "connector": google_connector.CONNECTOR_ID, "material_terms": terms}
+    step.risk_level = max(step.risk_level, 3)
+    step.approval_required = 1
+    db.commit()
+    return True
+
+
 def _bind_github_action(db: Session, job: WorkJob, step: WorkStep) -> bool:
     if step.kind != "action" or (step.input_json or {}).get("connector"):
         return False
@@ -1556,7 +1642,8 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
         db.commit()
     if step.kind == "action":
         try:
-            if not _bind_booking_action(db, job, step) and not _bind_github_action(db, job, step):
+            if (not _bind_google_action(db, job, step) and not _bind_booking_action(db, job, step)
+                    and not _bind_github_action(db, job, step)):
                 _bind_browser_action(db, job, step)
         except NotImplementedError as exc:
             step.status = "blocked"

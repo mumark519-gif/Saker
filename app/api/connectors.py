@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,50 @@ from app.services.connector_service import (
 )
 
 router = APIRouter(prefix="/connectors", tags=["connectors"])
+
+
+# ---- Google Workspace (Gmail, Calendar, Drive) -------------------------------
+# Static paths are declared before the generic /{connector_id} routes below.
+
+@router.get("/google")
+def google_status(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import google_connector
+
+    return google_connector.status(db, current_user)
+
+
+@router.post("/google/connect")
+def google_connect(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import google_connector
+
+    try:
+        return {"authorize_url": google_connector.begin(db, current_user)}
+    except google_connector.GoogleConnectorError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.get("/google/callback")
+def google_callback(code: str | None = None, state: str | None = None, error: str | None = None,
+                    db: Session = Depends(get_db)):
+    """Google redirects here. The one-time state, not a cookie, identifies the user."""
+    from app.core.settings import settings
+    from app.services import google_connector
+
+    target = f"{settings.public_base_url.rstrip('/')}/#/connections"
+    if error or not code or not state:
+        return RedirectResponse(f"{target}?google=denied", status_code=303)
+    try:
+        google_connector.complete(db, code, state)
+    except google_connector.GoogleConnectorError:
+        return RedirectResponse(f"{target}?google=failed", status_code=303)
+    return RedirectResponse(f"{target}?google=connected", status_code=303)
+
+
+@router.delete("/google", status_code=204)
+def google_disconnect(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import google_connector
+
+    google_connector.disconnect(db, current_user)
 
 
 class InstallRequest(BaseModel):

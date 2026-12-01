@@ -323,3 +323,24 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .fw-plan ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: var(--step--1); }
 .fw-plan-current { justify-self: start; padding: 6px 12px; border-radius: 999px; background: var(--proof-soft); color: var(--proof); font-weight: 600; font-size: var(--step--1); }
 .fw-plan .fw-btn { justify-self: stretch; }
+
+/* ---------- Connections & drafts ---------- */
+.fw-connection { max-width: 760px; }
+.fw-connection-head { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; }
+.fw-connection-head h2 { margin: 0; }
+.fw-connection-head p { margin: 0; color: var(--ink-3); font-size: var(--step--1); }
+.fw-connection-logo { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; background: var(--paper); border: 1px solid var(--line); }
+.fw-connection-note { margin: 14px 0 0 !important; padding: 10px 12px; border-radius: var(--radius-m); background: var(--cere-soft); color: var(--ink-2); }
+.fw-abilities { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 2px; border-top: 1px solid var(--line-soft); }
+.fw-abilities li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 2px; border-bottom: 1px solid var(--line-soft); }
+.fw-abilities li > span:nth-child(2) { display: grid; }
+.fw-abilities li > span:nth-child(2) span { color: var(--ink-3); font-size: var(--step--1); }
+.fw-abilities em { font-style: normal; font-size: var(--step--1); color: var(--ink-3); }
+.fw-abilities li[data-on] em { color: var(--proof); }
+.fw-ability-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.fw-abilities li[data-on] .fw-ability-dot { background: var(--proof); }
+.fw-draft { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius-m); background: var(--paper); border: 1px solid var(--line); display: grid; gap: 8px; }
+.fw-draft div { display: grid; grid-template-columns: 72px 1fr; gap: 10px; }
+.fw-draft dt { color: var(--ink-3); font-size: var(--step--1); }
+.fw-draft dd { margin: 0; }
+.fw-draft-body dd { white-space: pre-wrap; max-height: 220px; overflow: auto; }

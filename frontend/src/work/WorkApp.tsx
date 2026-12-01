@@ -10,10 +10,11 @@ import ProofLibrary from "./ProofLibrary";
 import Routines from "./Routines";
 import FilesView from "./FilesView";
 import PlanView from "./PlanView";
+import Connections from "./Connections";
 
 type Route =
   | { name: "home" } | { name: "runs" } | { name: "run"; id: string } | { name: "proof" }
-  | { name: "routines" } | { name: "files" } | { name: "plan" };
+  | { name: "routines" } | { name: "files" } | { name: "plan" } | { name: "connections" };
 
 const MODE_KEY = "saker_work_mode";
 const THEME_KEY = "saker_theme";
@@ -35,7 +36,7 @@ function initialTheme(): Theme {
 function parse(hash: string): Route {
   const [, first, second] = hash.replace(/^#/, "").split("?")[0].split("/");
   if (first === "run" && second && /^[a-f0-9]{32}$/.test(second)) return { name: "run", id: second };
-  if (first === "runs" || first === "proof" || first === "routines" || first === "files" || first === "plan") return { name: first };
+  if (first === "runs" || first === "proof" || first === "routines" || first === "files" || first === "plan" || first === "connections") return { name: first };
   if (window.location.pathname.startsWith("/billing/")) return { name: "plan" };
   return { name: "home" };
 }
@@ -48,6 +49,7 @@ const NAV: { route: Route["name"]; path: string; label: string; hint: string }[]
   { route: "proof", path: "#/proof", label: "Proof", hint: "Receipts for verified work" },
   { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule" },
   { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use" },
+  { route: "connections", path: "#/connections", label: "Connections", hint: "Gmail, Calendar and Drive" },
   { route: "plan", path: "#/plan", label: "Plan", hint: "Your plan and billing" },
 ];
 
@@ -177,6 +179,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           {project && route.name === "routines" && <Routines project={project} />}
           {project && route.name === "files" && <FilesView project={project} />}
           {route.name === "plan" && <PlanView />}
+          {route.name === "connections" && <Connections />}
         </main>
       </div>
     </div>
