@@ -17,7 +17,7 @@ from app.models import WorkJob
 
 # Verified tasks per month. Each task also has its own hard compute cap
 # (see work_v1_budget.DEFAULT_BUDGET), so a single task can't run away.
-TASK_ALLOWANCE = {"free": 10, "pro": 100, "max": 600, "business": 1000, "enterprise": 10000}
+TASK_ALLOWANCE = {"free": 0, "pro": 100, "max": 600, "business": 1000, "enterprise": 10000}
 FAIR_USE_MULTIPLIER = 2
 ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "paused"}
 
@@ -68,6 +68,8 @@ def summary(db: Session, username: str) -> dict:
 
 def require_task_available(db: Session, username: str) -> None:
     usage = summary(db, username)
+    if usage["allowance"] == 0:
+        return  # plans without Work access get the paid-plan message from the entitlement check
     if usage["remaining"] <= 0:
         raise PermissionError(
             f"You've used this month's {usage['allowance']} verified tasks on the {usage['plan']} plan. "

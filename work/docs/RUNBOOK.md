@@ -163,6 +163,6 @@ current schema. Prefer a forward fix after a successful, irreversible migration.
 Attach CI run URLs, image digest, migration receipt, readiness output, heartbeat
 status, backup manifests, restore rehearsal, smoke-run ID, artifact integrity
 receipt, monitoring screenshots and approver identity to the release record.
-Update `FALCON_EXTERNAL_ACCEPTANCE_BLOCKERS.md`; only close a gate with observed
+Update the launch checklist in `LAUNCH.md` at the repository root; only close a gate with observed
 evidence from the target environment. A manifest, plan or local test is not a
 production pass.

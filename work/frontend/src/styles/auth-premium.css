@@ -467,3 +467,5 @@
     transform: none;
   }
 }
+.auth-legal { font-size: 0.78rem; opacity: .8; }
+.auth-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

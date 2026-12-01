@@ -89,6 +89,6 @@ Research in ProductView opens its completed Run's report in the existing Artifac
 
 ## Verification and release limits
 
-See `FALCON_FINAL_TEST_REPORT.md` for terminal test evidence. Full session 13094 ended with 750 passed, four Docker environment skips and no failures; it predates the Research changes. Research has separate targeted acceptance evidence and is not covered by that full snapshot. Latest frontend verification is 54 passing tests and a successful TypeScript/Vite build. Tests with injected providers, SQLite and lightweight component harnesses cannot prove live OAuth/provider, PostgreSQL concurrency, browser interaction, Docker isolation, production or cross-device acceptance.
+Tests with injected providers, SQLite and lightweight component harnesses cannot prove live OAuth/provider, PostgreSQL concurrency, browser interaction, Docker isolation, production or cross-device acceptance.
 
 Existing provider and encryption keys are retained without disclosure. Domain/TLS/backup/restore/rollback, licensed live integrations and supported client continuity require separate authoritative evidence. Falcon remains NOT COMPLETE.

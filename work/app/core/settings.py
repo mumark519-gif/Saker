@@ -43,7 +43,7 @@ class FalconSettings:
     openai_api_key: str | None = os.getenv("OPENAI_API_KEY")
     openai_model: str = os.getenv("OPENAI_MODEL", "gpt-5-mini")
     anthropic_api_key: str | None = os.getenv("ANTHROPIC_API_KEY")
-    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
     kimi_api_key: str | None = os.getenv("KIMI_API_KEY")
     kimi_model: str = os.getenv("KIMI_MODEL", "kimi-k2")
     xai_api_key: str | None = os.getenv("XAI_API_KEY")

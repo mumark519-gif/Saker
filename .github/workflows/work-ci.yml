@@ -60,7 +60,7 @@ jobs:
           tests/test_chat_auto_work.py
           --junitxml=.ci/work-acceptance.xml
       - name: Run backend suite
-        run: python -m pytest tests --ignore=tests/e2e --ignore=tests/integration --junitxml=.ci/backend.xml
+        run: python -m pytest tests --ignore=tests/e2e --junitxml=.ci/backend.xml
       - name: Upload backend results
         if: always()
         uses: actions/upload-artifact@v4

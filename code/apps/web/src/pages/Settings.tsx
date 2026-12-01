@@ -39,6 +39,7 @@ const SECTIONS = [
   { id: "teams", label: "Teams", icon: Users, group: "Billing" },
 ] as const;
 const GROUPS = ["You", "Saker Code", "Billing"] as const;
+const PROVIDER_NAMES: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
 
 function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -257,7 +258,7 @@ export default function Settings() {
           <Group title="Available models" note="Models are connected on the server. A model shows as unavailable until its provider key is set; Saker never pretends one is live.">
             {models.length === 0 && <Row label="No models listed" hint="Ask your administrator to connect a model provider." />}
             {models.map((m) => (
-              <Row key={m.id} label={m.name} hint={`${m.provider.replace(/^./, (c) => c.toUpperCase())} · ${(m.roles || []).join(", ") || "general"}`}>
+              <Row key={m.id} label={m.name} hint={`${PROVIDER_NAMES[m.provider] ?? m.provider} · ${(m.roles || []).join(", ") || "general"}`}>
                 <span className={`set-tag ${m.configured ? "set-tag-ok" : ""}`}>{m.configured ? "Available" : "Unavailable"}</span>
               </Row>
             ))}

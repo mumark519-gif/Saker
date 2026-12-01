@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { BRAND } from "../work/brand";
 import {
   login, register, completeMfaLogin, verifyEmail, resendVerification, ApiError,
   getSocialProviders, getSocialAuthorizationUrl, exchangeSocialTicket,
@@ -376,12 +377,18 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
 
         <footer className="auth-premium-footer">
           <p>Private by default. Every finished task comes with proof.</p>
+          <p className="auth-legal">
+            {mode === "register" ? "By creating an account you agree to the " : ""}
+            <a href={`${BRAND.siteUrl}/terms`} target="_blank" rel="noreferrer">Terms</a>
+            {" and "}
+            <a href={`${BRAND.siteUrl}/privacy`} target="_blank" rel="noreferrer">Privacy Policy</a>.
+          </p>
         </footer>
       </main>
 
       <aside className="auth-premium-showcase" aria-hidden="true">
         <div className="auth-showcase-card">
-                    <h2>Hand Saker a task. Get it back done, with proof.</h2>
+          <h2>Hand Saker a task. Get it back done, with proof.</h2>
           <p>Let Saker do the work, or cowork with it step by step. You can switch in the middle of a task, and jump to Code when the task is software.</p>
           <ul>
             <li>Work: Saker plans and finishes on its own</li>

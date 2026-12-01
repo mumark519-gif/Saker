@@ -1,0 +1,269 @@
+import { Link } from "react-router-dom";
+import { BRAND } from "../../brand";
+
+// Public legal and trust pages for Saker Work and Saker Code. They describe what
+// the products actually do. Have counsel review them before launch, and keep
+// the subprocessor list in step with production.
+
+const SUBPROCESSORS: { name: string; purpose: string }[] = [
+  { name: "Anthropic", purpose: "AI model processing for prompts and task steps" },
+  { name: "OpenAI", purpose: "AI model processing for prompts and task steps" },
+  { name: "Google (Gemini API)", purpose: "AI model processing for prompts and task steps" },
+  { name: "xAI", purpose: "AI model processing for prompts and task steps" },
+  { name: "Hosting provider", purpose: "Application servers, databases and backups" },
+  { name: "Code sandbox provider", purpose: "Isolated environments that run tests for Saker Code" },
+  { name: "Payments provider (merchant of record)", purpose: "Checkout, invoices, sales tax and VAT" },
+  { name: "Email delivery provider", purpose: "Account and notification email" },
+];
+
+function LegalLayout({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <article className="page marketing-page legal-page">
+      <h1>{title}</h1>
+      <p className="legal-updated">Last updated {BRAND.legalUpdated}</p>
+      <nav className="legal-nav" aria-label="Legal">
+        <Link to="/terms">Terms</Link>
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/acceptable-use">Acceptable use</Link>
+        <Link to="/subprocessors">Subprocessors</Link>
+        <Link to="/security">Security</Link>
+      </nav>
+      <div className="legal-body">{children}</div>
+    </article>
+  );
+}
+
+export function PrivacyPage() {
+  return (
+    <LegalLayout title="Privacy Policy">
+      <p>
+        This policy explains what {BRAND.legalName} ("we") collects when you use {BRAND.workName} and {BRAND.name}{" "}
+        (together, "Saker"), how we use it, and the choices you have.
+      </p>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li><strong>Account details:</strong> your name, email address, password hash, sign-in methods and two-step verification settings.</li>
+        <li><strong>Your content:</strong> the tasks, prompts, files, code, projects and instructions you give Saker, and the results, receipts and evidence Saker produces for you.</li>
+        <li><strong>Connected accounts:</strong> if you connect Google or GitHub, the access tokens needed to act for you. Tokens are encrypted and never shown in the browser.</li>
+        <li><strong>Usage and billing:</strong> which features you use, task counts, model usage and plan. Card details are handled by our payments provider; we never see full card numbers.</li>
+        <li><strong>Technical data:</strong> IP address, browser and device type, and security logs used to protect your account.</li>
+      </ul>
+
+      <h2>How we use it</h2>
+      <ul>
+        <li>To run the tasks and code changes you ask for, verify them, and show you the results.</li>
+        <li>To keep your account secure, prevent abuse and enforce plan limits.</li>
+        <li>To bill you, provide support and tell you about changes to the service.</li>
+      </ul>
+      <p><strong>We don't sell your data, and we don't use your content to train AI models.</strong></p>
+
+      <h2>AI model providers</h2>
+      <p>
+        To answer a task, Saker sends the relevant part of your content to an AI model provider listed on
+        our <Link to="/subprocessors">subprocessors</Link> page. We use their business APIs, under which providers don't train on
+        API data by default. In {BRAND.name}, if you add your own provider key, those requests go to that provider under
+        your own agreement with them.
+      </p>
+
+      <h2>Google user data</h2>
+      <p>
+        If you connect Google, Saker asks only for the permissions you see on Google's consent screen: sending email you
+        approve, creating and viewing calendar events, and using Drive files that Saker created or that you opened with Saker.
+        Saker uses this data only to carry out the tasks you ask for, and every email or event it sends or creates waits for
+        your approval first.
+      </p>
+      <p>
+        Saker's use and transfer of information received from Google APIs to any other app adheres to
+        the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>,
+        including the Limited Use requirements. We don't use Google user data to train AI models, don't sell it, don't use
+        it for advertising, and don't let people read it except with your consent, for security, or where the law requires.
+        You can disconnect Google at any time in Connections, which deletes the stored tokens.
+      </p>
+
+      <h2>Shared receipts</h2>
+      <p>
+        If you share a proof receipt, anyone with the link can see the task title, the steps checked, evidence counts and the
+        proof fingerprint. Receipts never include your files or results. Turning the link off disables it immediately.
+      </p>
+
+      <h2>How long we keep data</h2>
+      <p>
+        We keep your content while your account is active. When you delete your account, we delete your account data and
+        content within 30 days, except records we must keep for billing, tax or legal reasons. Backups roll off within 35 days.
+      </p>
+
+      <h2>Your choices and rights</h2>
+      <ul>
+        <li>Export your data from Settings, Privacy and data.</li>
+        <li>Delete your account from the same page.</li>
+        <li>Disconnect Google or GitHub at any time.</li>
+        <li>
+          Depending on where you live (for example under the GDPR or the CCPA), you may have rights to access, correct, delete
+          or port your data, and to object to some processing. Email <a href={`mailto:${BRAND.privacyEmail}`}>{BRAND.privacyEmail}</a> and
+          we'll respond within 30 days.
+        </li>
+      </ul>
+
+      <h2>Security</h2>
+      <p>See our <Link to="/security">Security</Link> page for how we protect your data.</p>
+
+      <h2>Children</h2>
+      <p>Saker isn't for anyone under 18, and we don't knowingly collect data from children.</p>
+
+      <h2>Changes</h2>
+      <p>We'll post changes here and email account owners before material changes take effect.</p>
+
+      <h2>Contact</h2>
+      <p>{BRAND.legalName}. Privacy questions: <a href={`mailto:${BRAND.privacyEmail}`}>{BRAND.privacyEmail}</a>.</p>
+    </LegalLayout>
+  );
+}
+
+export function TermsPage() {
+  return (
+    <LegalLayout title="Terms of Service">
+      <p>
+        These terms are an agreement between you and {BRAND.legalName} for your use of {BRAND.workName} and {BRAND.name}.
+        By creating an account you agree to them. If you use Saker for an organization, you accept them for that organization.
+      </p>
+
+      <h2>Your account</h2>
+      <p>You must be 18 or older. Keep your sign-in details safe; you're responsible for activity on your account.</p>
+
+      <h2>Your content</h2>
+      <p>
+        You own what you put into Saker and what Saker produces for you. You give us permission to process it only to provide
+        and secure the service. You're responsible for having the rights to the content and accounts you connect.
+      </p>
+
+      <h2>What Saker does, and its limits</h2>
+      <ul>
+        <li>Saker acts on your instructions, including in connected accounts. Actions that send or create something wait for your approval.</li>
+        <li>
+          "Verified" and "proven" mean every step has evidence and an independent check passed. That shows the work was done as
+          described; it doesn't guarantee the result is correct or fit for your purpose. Review important work before relying on it.
+        </li>
+        <li>AI output can be wrong. Don't use Saker as your only source for legal, medical, financial or safety decisions.</li>
+      </ul>
+
+      <h2>Plans, billing and verified tasks</h2>
+      <ul>
+        <li>Paid plans renew monthly or yearly until you cancel. Cancelling stops the next renewal; you keep access until the period ends.</li>
+        <li>In {BRAND.workName}, your plan includes a monthly number of verified tasks. Tasks that don't pass verification aren't counted. A fair-use limit applies to unverified tasks.</li>
+        <li>In {BRAND.name}, usage is measured in credits. Requests made with your own provider key don't use credits.</li>
+        <li>Our payments provider acts as merchant of record and may charge applicable taxes.</li>
+        <li>Fees are non-refundable except where the law requires or we say otherwise in writing.</li>
+      </ul>
+
+      <h2>Acceptable use</h2>
+      <p>You agree to follow our <Link to="/acceptable-use">Acceptable Use Policy</Link>.</p>
+
+      <h2>Third-party services</h2>
+      <p>Connected services such as Google, GitHub and AI model providers have their own terms, which also apply to your use of them.</p>
+
+      <h2>Suspension and termination</h2>
+      <p>
+        You can delete your account at any time. We may suspend or end access if you break these terms, put others at risk,
+        or if the law requires it. Where reasonable, we'll tell you first and give you a chance to export your data.
+      </p>
+
+      <h2>Disclaimers and liability</h2>
+      <p>
+        Saker is provided "as is" without warranties of any kind, to the extent the law allows. Our total liability for any
+        claim is limited to the amount you paid us in the 12 months before the claim. We aren't liable for indirect or
+        consequential losses. Some places don't allow these limits, so they may not apply to you.
+      </p>
+
+      <h2>Changes</h2>
+      <p>We may update these terms. We'll email account owners about material changes at least 14 days before they take effect.</p>
+
+      <h2>Governing law</h2>
+      <p>These terms are governed by the laws of the State of Delaware, USA, without regard to conflict-of-law rules.</p>
+
+      <h2>Contact</h2>
+      <p><a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></p>
+    </LegalLayout>
+  );
+}
+
+export function AcceptableUsePage() {
+  return (
+    <LegalLayout title="Acceptable Use Policy">
+      <p>Don't use Saker to:</p>
+      <ul>
+        <li>Break the law, or help anyone else break it.</li>
+        <li>Send spam, phishing or bulk unsolicited email, or impersonate someone.</li>
+        <li>Access accounts, systems or data you aren't authorized to use, or test security without permission.</li>
+        <li>Create or spread malware, or attack, overload or disrupt any service, including Saker.</li>
+        <li>Harass, threaten or exploit anyone, or create content that sexualizes minors.</li>
+        <li>Develop weapons capable of mass harm, or other uses prohibited by our AI model providers' usage policies.</li>
+        <li>Get around plan limits, share accounts outside your plan, or resell Saker without permission.</li>
+      </ul>
+      <p>
+        We may remove content or suspend accounts that break this policy. Report abuse
+        to <a href={`mailto:${BRAND.securityEmail}`}>{BRAND.securityEmail}</a>.
+      </p>
+    </LegalLayout>
+  );
+}
+
+export function SubprocessorsPage() {
+  return (
+    <LegalLayout title="Subprocessors">
+      <p>These companies process customer data on our behalf to run Saker.</p>
+      <table className="legal-table">
+        <thead><tr><th scope="col">Subprocessor</th><th scope="col">Purpose</th></tr></thead>
+        <tbody>{SUBPROCESSORS.map((s) => <tr key={s.name}><td>{s.name}</td><td>{s.purpose}</td></tr>)}</tbody>
+      </table>
+      <p>We'll update this page before adding a new subprocessor. Business customers can ask to be notified by email.</p>
+    </LegalLayout>
+  );
+}
+
+export function SecurityPage() {
+  return (
+    <LegalLayout title="Security">
+      <h2>Accounts</h2>
+      <ul>
+        <li>Passwords are hashed and never stored in plain text. Two-step verification with an authenticator app and recovery codes.</li>
+        <li>Session cookies are http-only and secure, with CSRF protection. You can see and sign out every session from Settings.</li>
+      </ul>
+      <h2>Your data</h2>
+      <ul>
+        <li>Data is encrypted in transit with TLS and at rest by our hosting provider.</li>
+        <li>Connected-account tokens and provider keys are additionally encrypted by the application and never sent to the browser.</li>
+        <li>We don't use your content to train models.</li>
+      </ul>
+      <h2>Agents and actions</h2>
+      <ul>
+        <li>Sending email, creating events and other outside actions wait for your approval of the exact content.</li>
+        <li>Saker Code runs tests in isolated sandboxes, never on our application servers.</li>
+        <li>Every task has a hard limit on time, model calls and cost.</li>
+        <li>Proof receipts record what was checked; shared receipts never include your files or results.</li>
+      </ul>
+      <h2>Operations</h2>
+      <ul>
+        <li>Production access is limited to the people who run the service, with audit logging.</li>
+        <li>Rate limits, dependency updates and automated tests on every change.</li>
+      </ul>
+      <h2>Report a vulnerability</h2>
+      <p>
+        Email <a href={`mailto:${BRAND.securityEmail}`}>{BRAND.securityEmail}</a> with steps to reproduce. We'll acknowledge
+        within 3 business days. Please don't access other people's data or disrupt the service while testing.
+      </p>
+    </LegalLayout>
+  );
+}
+
+export function ContactPage() {
+  return (
+    <LegalLayout title="Contact">
+      <ul>
+        <li>Support and sales: <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></li>
+        <li>Privacy requests: <a href={`mailto:${BRAND.privacyEmail}`}>{BRAND.privacyEmail}</a></li>
+        <li>Security reports: <a href={`mailto:${BRAND.securityEmail}`}>{BRAND.securityEmail}</a></li>
+      </ul>
+    </LegalLayout>
+  );
+}

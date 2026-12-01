@@ -23,6 +23,7 @@ import AutomationsPage from "./pages/app/AutomationsPage";
 import ArtifactsPage from "./pages/app/ArtifactsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
+import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";
 import { StaticPage } from "./pages/marketing/StaticPage";
 import StatusPage from "./pages/StatusPage";
 import VerifyEmail from "./pages/VerifyEmail";
@@ -77,26 +78,28 @@ export default function App() {
           <Route path="/product" element={<Navigate to="/code" replace />} />
           <Route path="/work" element={<WorkProduct />} />
           <Route path="/code" element={<CodeProduct />} />
-          <Route path="/features" element={<StaticPage title="Features" lead="AI coding, autonomous agents, IDE, multi-model routing, skills, marketplace, GitHub, desktop."><p>Saker Code covers the same product lanes developers know from Cursor, Claude Code, and Codex: agent loops, IDE assistance, cloud tasks, skills/plugins, usage metering, and solo vs business plans — implemented as original Saker Code surfaces, not copied UI.</p></StaticPage>} />
-          <Route path="/features/ai-coding" element={<StaticPage title="AI coding" lead="Chat, inline edit, multi-file tools, and verified tool results." />} />
-          <Route path="/features/autonomous-agents" element={<StaticPage title="Autonomous agents" lead="Cloud workers with leases, pause/resume, approvals, and checkpoints that continue if the browser closes." />} />
-          <Route path="/features/ide" element={<StaticPage title="Saker Code IDE" lead="Monaco, nested file tree, diffs, Ask/Plan/Agent/Debug, command palette, sidebar agent." />} />
-          <Route path="/features/models" element={<StaticPage title="Models" lead="OpenAI, Anthropic, Gemini, xAI through a provider gateway — only when credentials are configured." />} />
-          <Route path="/features/marketplace" element={<StaticPage title="Marketplace, skills & MCP" lead="Browse first-party plugins and skill packs. Author project skills as SKILL.md. MCP connectors stay server-side."><p>Open <Link to="/app/settings/marketplace">Settings → Marketplace</Link> after sign-in.</p></StaticPage>} />
-          <Route path="/features/github" element={<StaticPage title="GitHub" lead="OAuth connect and import when a GitHub OAuth app is configured." />} />
+          <Route path="/features" element={<StaticPage title="Features" lead="Chat, background agents, an IDE in your browser and on your desktop, your choice of model, and changes that are tested before they reach you."><p>Every agent change runs your tests in an isolated sandbox. If they fail, the agent repairs the change or tells you plainly that it isn't proven.</p></StaticPage>} />
+          <Route path="/features/ai-coding" element={<StaticPage title="AI coding" lead="Ask about your code, edit inline, and make changes across many files, with every result checked." />} />
+          <Route path="/features/autonomous-agents" element={<StaticPage title="Autonomous agents" lead="Hand an agent a task and close the tab. It keeps working in the cloud, asks before risky steps, and proves the change with your tests." />} />
+          <Route path="/features/ide" element={<StaticPage title="Saker Code IDE" lead="A full editor with Saker built in: Ask, Plan, Agent and Debug modes, side-by-side diffs and a command palette." />} />
+          <Route path="/features/models" element={<StaticPage title="Models" lead="Choose models from Anthropic, OpenAI, Google and xAI, or bring your own API key and skip credits entirely." />} />
+          <Route path="/features/marketplace" element={<StaticPage title="Marketplace, skills & MCP" lead="Add reviewed extensions, teach Saker your team's workflows with skills, and connect tools through MCP servers."><p>Find them in <Link to="/app/settings/marketplace">Settings</Link> after you sign in.</p></StaticPage>} />
+          <Route path="/features/github" element={<StaticPage title="GitHub" lead="Connect GitHub to import repositories and open pull requests with the test results attached." />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/download" element={<DownloadPage />} />
           <Route path="/download/windows" element={<DownloadPage />} />
           <Route path="/download/macos" element={<DownloadPage />} />
           <Route path="/download/linux" element={<DownloadPage />} />
-          <Route path="/enterprise" element={<StaticPage title="Enterprise" lead="Team workspaces, admin controls, SSO readiness, and custom limits. Contact sales — no fake compliance badges." />} />
-          <Route path="/security" element={<StaticPage title="Security" lead="Sessions, CSRF, sandbox fail-closed, encrypted GitHub tokens, credit ledger integrity." />} />
-          <Route path="/privacy" element={<StaticPage title="Privacy" lead="We minimize data collection. Provider keys never ship to browsers or desktop bundles." />} />
-          <Route path="/terms" element={<StaticPage title="Terms" lead="Proprietary software. Usage subject to plan entitlements and acceptable use." />} />
+          <Route path="/enterprise" element={<StaticPage title="Enterprise" lead="Team workspaces, admin controls, audit logs and custom limits. Talk to us about your security review." />} />
+          <Route path="/security" element={<SecurityPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/acceptable-use" element={<AcceptableUsePage />} />
+          <Route path="/subprocessors" element={<SubprocessorsPage />} />
           <Route path="/documentation" element={<Docs />} />
           <Route path="/changelog" element={<StaticPage title="Changelog" lead="Release notes for Saker Code are published with each version." />} />
           <Route path="/status" element={<StatusPage />} />
-          <Route path="/contact" element={<StaticPage title="Contact" lead="Sales and support contact channels will be published when configured." />} />
+          <Route path="/contact" element={<ContactPage />} />
         </Route>
 
         <Route path="/login" element={<><LegacyNav /><Login /></>} />

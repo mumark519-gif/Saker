@@ -16,6 +16,8 @@ The two apps share one brand, one account model and one switch: **Saker | Code**
 - **Work and Cowork in one switch.** The same task can run hands-off or step by step, and you can flip it while it runs.
 - **Approval-gated actions.** Anything that sends or creates something (an email, a calendar event) is drafted first and waits for you.
 - **Proven success rate.** The top bar shows the share of finished tasks that passed verification, not the share that claimed success.
+- **Only verified work counts.** Saker Work's monthly allowance counts tasks that finished with proof; tasks that fail verification are free.
+- **Bring your own key.** Saker Code can use your own Anthropic, OpenAI, Google or xAI key, with no credits charged.
 - **Standing instructions.** Tell Saker once how you work; it applies that to every step. Instructions never grant extra permissions.
 
 ## Repository layout
@@ -27,7 +29,7 @@ saker/
 │   ├── frontend/         React app: Work | Cowork, runs, proof, settings
 │   ├── migrations/       Alembic migrations
 │   ├── infra/            Docker, Kubernetes, Terraform, GCP; see infra/DEPLOYMENT.md
-│   └── tests/            pytest suite and Chromium journeys (tests/e2e)
+│   └── tests/            pytest suite and browser journeys (tests/e2e)
 ├── code/                 Saker Code
 │   ├── apps/api/         FastAPI backend, agents, proof of done
 │   ├── apps/worker/      Background agent worker
@@ -67,6 +69,9 @@ cd apps/web && npm ci && npm run dev
 
 ## Deploy
 
+For everything beyond code that's needed to go live (company, banking, payments, Google verification, legal and hosting), see [`LAUNCH.md`](LAUNCH.md).
+
+
 | Service | Source | Guide |
 | --- | --- | --- |
 | Saker Work API and app | `work/infra/docker` | [`work/infra/DEPLOYMENT.md`](work/infra/DEPLOYMENT.md) |
@@ -83,7 +88,7 @@ Never commit `.env` files or databases; `.env.example` in each folder lists ever
 
 ```bash
 # Saker Work
-cd work && python -m pytest tests --ignore=tests/e2e --ignore=tests/integration
+cd work && python -m pytest tests --ignore=tests/e2e
 cd work/frontend && npm test && npm run build
 cd work && E2E_CHROME_PATH=/path/to/chrome python -m pytest tests/e2e
 

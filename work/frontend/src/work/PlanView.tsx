@@ -66,8 +66,10 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
               </p>
               <p>{info.line}</p>
               <ul>
-                <li>{(plan.monthly_tasks ?? 0).toLocaleString()} verified tasks a month</li>
-                <li>Tasks that fail verification are free</li>
+                {plan.monthly_tasks ? <>
+                  <li>{plan.monthly_tasks.toLocaleString()} verified tasks a month</li>
+                  <li>Tasks that fail verification are free</li>
+                </> : <li>Browse and set up; upgrade to run tasks</li>}
                 <li>{plan.members === 1 ? "1 person" : `Up to ${plan.members.toLocaleString()} people`}</li>
               </ul>
               {isCurrent ? <span className="fw-plan-current">Current plan</span>

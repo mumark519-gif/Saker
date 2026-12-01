@@ -12,7 +12,7 @@ from app.ai.registry import bind_user_keys
 from app.services.provider_keys import bind_for_user, user_keys
 from app.ai.registry import list_models, provider_health
 from app.db import SessionLocal, get_db
-from app.deps import get_current_user, owned_project
+from app.deps import get_optional_user, get_current_user, owned_project
 from app.models import Conversation, Message, UsageEvent, User
 from app.schemas import ChatRequest, InlineCompleteRequest, InlineEditRequest
 from app.services import files as file_service
@@ -125,8 +125,13 @@ def delete_conversation(
 
 
 @router.get("/models")
-def models() -> dict:
-    return {"models": list_models()}
+def models(db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)) -> dict:
+    # Signed-in users see models as available when they've added their own key.
+    bind_for_user(db, user.id if user else None)
+    try:
+        return {"models": list_models()}
+    finally:
+        bind_user_keys({})
 
 
 @router.get("/providers/health")

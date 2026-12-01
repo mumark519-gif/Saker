@@ -26,7 +26,7 @@ export default function UsageMeter({ usage, compact = false }: { usage: Usage | 
         <p className="fw-usage-note">
           {usage.in_progress > 0 && <>{usage.in_progress} running. </>}
           {usage.not_charged > 0
-            ? <>{usage.not_charged} {usage.not_charged === 1 ? "task" : "tasks"} didn't pass verification and weren't counted. </>
+            ? <>{usage.not_charged === 1 ? "1 task didn't pass verification and wasn't counted. " : `${usage.not_charged} tasks didn't pass verification and weren't counted. `}</>
             : <>Tasks that don't pass verification aren't counted. </>}
           Each task is capped at ${usage.task_cap.max_total_cost_usd.toFixed(0)} of compute.
         </p>

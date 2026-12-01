@@ -25,6 +25,11 @@ def test_rejects_unknown_providers_and_malformed_keys(auth_client):
     assert auth_client.put("/api/provider-keys/acme", json={"key": KEY}).status_code == 422
     assert auth_client.put("/api/provider-keys/openai", json={"key": "short"}).status_code == 422
     assert auth_client.put("/api/provider-keys/openai", json={"key": "sk-" + "a" * 30 + " b"}).status_code == 422
+    # A saved key makes that provider's models available to this user.
+    auth_client.put("/api/provider-keys/xai", json={"key": "xai-" + "q" * 40})
+    models = auth_client.get("/api/ai/models").json()["models"]
+    xai = [m for m in models if m["provider"] == "xai"]
+    assert xai and all(m["configured"] for m in xai)
 
 
 def test_own_key_is_preferred_and_scoped_to_the_binding():
@@ -47,3 +52,4 @@ def test_requests_on_own_key_cost_no_credits(auth_client):
         debit_usage(db, user, model_id="anthropic:claude-sonnet-4-5-20250929", tokens_in=5000, tokens_out=5000,
                     idempotency_key="byok-2")
         assert ensure_wallet(db, user).balance < before
+
