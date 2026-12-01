@@ -17,7 +17,7 @@ from app.database import get_db
 from app.enterprise.billing.service import require_feature_http
 from app.intelligence.computer_use import Action, computer_use_policy
 from app.models import Project, WorkAction, WorkApproval, WorkJob, WorkJobEvent, WorkMission, WorkSession, WorkStep
-from app.services import code_workspace, interactive_browser, work_missions, work_overview, work_runner
+from app.services import code_workspace, interactive_browser, proof_share, work_missions, work_overview, work_runner
 from app.services.security_service import as_utc, decrypt_secret, encrypt_secret
 from app.services.work_browser import fetch, page_dict, submit, validate_form_fields
 from app.services.work_core import (
@@ -568,6 +568,40 @@ def add_work_job_guidance(job_id: str, body: GuidanceCreate, current_user: str =
     db.commit()
     db.refresh(job)
     return {"guidance": items, "job": serialize_job(db, job)}
+
+
+@router.get("/jobs/{job_id}/proof/share")
+def get_proof_share(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = _job(db, current_user, job_id)
+    return {"token": proof_share.token_for(job)}
+
+
+@router.post("/jobs/{job_id}/proof/share")
+def share_proof(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = _job(db, current_user, job_id)
+    try:
+        token = proof_share.enable(db, job)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return {"token": token}
+
+
+@router.delete("/jobs/{job_id}/proof/share")
+def unshare_proof(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = _job(db, current_user, job_id)
+    proof_share.revoke(job)
+    db.commit()
+    return {"token": None}
+
+
+@router.get("/receipts/{token}")
+def public_proof_receipt(token: str, db: Session = Depends(get_db)):
+    """Public: anyone with the link can check what was done and that it was verified."""
+    job = proof_share.resolve(db, token)
+    if not job:
+        raise HTTPException(404, "This receipt link is not valid or was turned off.")
+    return proof_share.public_receipt(db, job)
 
 
 @router.get("/jobs/{job_id}/proof")

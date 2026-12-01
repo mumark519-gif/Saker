@@ -37,6 +37,11 @@ export interface Proof {
   steps: { step_id: string; status: string; observation_ids: string[] }[];
   deliverables: { id: string; kind: string; version?: number | null; sha256?: string | null }[];
 }
+export interface PublicReceipt {
+  receipt_id: string; title: string; verified_at: string | null; steps: { title: string; evidence: number }[];
+  evidence_records: number; deliverables: number; checks_passed: boolean; digest: string; issuer: string;
+}
+export const receiptUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/receipt/${token}`;
 export interface ProofReceiptRow { job_id: string; project_id: string; title: string; kind: string; completed_at?: string }
 export interface Metrics {
   window: number; finished: number; completed_with_proof: number; completed_without_proof: number;
@@ -90,6 +95,10 @@ export const workApi = {
   reject: (jobId: string, stepId: string, scopeHash: string) =>
     post<unknown>(`/work/jobs/${id(jobId)}/steps/${id(stepId)}/reject`, { scope_hash: scopeHash }),
   proof: (jobId: string) => json<Proof>(`/work/jobs/${id(jobId)}/proof`),
+  shareState: (jobId: string) => json<{ token: string | null }>(`/work/jobs/${id(jobId)}/proof/share`),
+  share: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/proof/share`),
+  unshare: (jobId: string) => json<{ token: null }>(`/work/jobs/${id(jobId)}/proof/share`, { method: "DELETE" }),
+  publicReceipt: (token: string) => json<PublicReceipt>(`/work/receipts/${encodeURIComponent(token)}`),
   proofLibrary: () => json<{ proof: ProofReceiptRow[] }>("/work/proof?limit=50").then(r => r.proof),
   decisions: () => json<{ decisions: Decision[] }>("/work/decisions").then(r => r.decisions),
   metrics: () => json<Metrics>("/work/metrics"),

@@ -78,3 +78,20 @@ test("both themes are defined and the choice is remembered", () => {
   assert.match(css, /\[data-theme="dark"\] \{/);
   assert.match(read("src/work/WorkApp.tsx"), /saker_theme/);
 });
+
+test("verified receipts can be shared publicly and the link can be turned off", () => {
+  const receipt = read("src/work/ProofReceipt.tsx");
+  assert.match(receipt, /Share receipt/);
+  assert.match(receipt, /Turn off link/);
+  const app = read("src/app/App.tsx");
+  // The public receipt renders before the sign-in check.
+  assert.match(app, /if \(receipt\) return <PublicReceipt[\s\S]*if \(!authed\)/);
+  assert.match(read("src/work/api.ts"), /\/work\/receipts\//);
+});
+
+test("Ctrl/Cmd+K opens a command palette over runs, pages and actions", () => {
+  const palette = read("src/work/CommandPalette.tsx");
+  assert.match(palette, /role="listbox"/);
+  assert.match(palette, /ArrowDown/);
+  assert.match(read("src/work/WorkApp.tsx"), /e\.key\.toLowerCase\(\) === "k"/);
+});

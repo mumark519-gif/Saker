@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { workApi, type Account, type Metrics, type Project, type WorkMode } from "./api";
-import { CalendarClock, FolderOpen, Gauge, ListChecks, Plug, Plus, ShieldCheck } from "lucide-react";
+import { CalendarClock, FolderOpen, Gauge, ListChecks, Plug, Plus, Search, ShieldCheck } from "lucide-react";
 import ModeSwitch from "./ModeSwitch";
 import AppSwitch from "./AppSwitch";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
 import NotificationBell from "./NotificationBell";
+import CommandPalette from "./CommandPalette";
 import Settings, { SECTIONS, type SectionId } from "./Settings";
 import Home from "./Home";
 import RunsView from "./RunsView";
@@ -92,6 +93,14 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [needsYou, setNeedsYou] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen(v => !v); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const user = getUsernameFromToken() ?? "you";
 
   useEffect(() => {
@@ -144,6 +153,9 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
     <div className="fw-app">
       <aside className={`fw-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.workName}>
         <AppSwitch />
+        <button type="button" className="fw-nav-search" onClick={() => setPaletteOpen(true)}>
+          <Search size={15} aria-hidden /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
         <nav className="fw-nav-list">
           {NAV.map(item => {
             const Icon = item.icon;
@@ -162,6 +174,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
         </div>
       </aside>
 
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={onSwitch} onTheme={setTheme} />
       <div className="fw-main">
         <header className="fw-top">
           <button type="button" className="fw-menu" aria-label="Open navigation" onClick={() => setNavOpen(v => !v)}>
