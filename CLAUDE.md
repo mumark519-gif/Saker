@@ -1,0 +1,59 @@
+# Saker
+
+Saker is built by Falcon. One account and one plan cover two products:
+
+- **Saker Work** (`work/`): hand off a task (research, email, docs, files) and get it back done, with a proof receipt. Modes: Work (Saker finishes on its own) and Cowork (approve each step).
+- **Saker Code** (`code/`): AI coding with background agents, an IDE (desktop app) and the marketing website.
+
+Read `ARCHITECTURE.md` for the full picture and `LAUNCH.md` / `deploy/README.md` for going live.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `work/app` | Work backend (FastAPI, SQLAlchemy, Alembic in `work/migrations`) |
+| `work/frontend` | Work web app (React + Vite). Hash routes in `src/work/WorkApp.tsx` |
+| `code/apps/api` | Code backend (FastAPI). Billing source of truth for both products |
+| `code/apps/web` | Code web app + marketing site (React + Vite). IDE in `src/pages/IdeWorkspace.tsx` |
+| `code/apps/desktop` | Tauri desktop shell around `code/apps/web` |
+| `code/infra/extensions/catalog` | Reviewed extensions (themes, snippets, language packs) |
+| `deploy/` | Production `docker-compose.yml`, Caddyfile, `.env.example` |
+
+## Run and test
+
+```bash
+# Saker Code
+cd code && PYTHONPATH=apps/api python -m pytest tests -q -p no:warnings
+cd code/apps/web && npm test && npm run build        # build needs ~3.5 GB RAM
+# Saker Work
+cd work && python -m pytest tests --ignore=tests/e2e -q -p no:warnings
+cd work && python -m ruff check --select F,I app scripts tests
+cd work/frontend && npm test && npm run build
+# Whole stack config
+make deploy-check
+```
+
+All of these pass on `main`. Run the relevant ones before every commit.
+
+## How the pieces connect
+
+- **One sign-in.** People sign in on the Saker Work screen (Google, GitHub, email). Code's `/login` and `/signup` send them there; Work hands them back with a one-time link (`/auth/continue`). Signed with `SAKER_INTERNAL_TOKEN`, 2 minutes, single use. Code: `app/services/handoff.py`, `src/pages/AuthHandoff.tsx`. Work: `app/services/handoff.py`, `src/lib/sharedSignIn.ts`. Keep the two `handoff.py` files identical. In local dev it's off unless `VITE_SAKER_SHARED_SIGNIN=true`; the desktop app keeps its own email sign-in.
+- **One plan.** Code's API owns billing. Work reads plans from `GET /api/internal/entitlements` with `X-Saker-Internal-Token`. Plans: Free, Pro $20, Max $100, Team $40/seat, Enterprise (`code/apps/api/app/services/plans.py`). Stripe checkout and customer portal live in `code/apps/api/app/routers/billing.py`.
+- **Design.** Warm dark palette (`#262624` background, `#1f1e1d` sidebar, gold `#f0b323` accent, green `#4fbf8a` for proof), light mode `#faf9f5`. Code app pages use `src/components/ui/Page.tsx` (`pg-*` classes) to match Settings. Both message bars share the `sk-*` composer: one "+" menu, mic, usage dial below the bar. The Work/Cowork switch shows only on New task and on a task.
+- **Writing.** Plain, sentence-case UI text. No jargon, no raw IDs or JSON on screen, no browser `alert`/`confirm`/`prompt` (use the in-app dialogs: `useConfirm` in Work, `useIdeDialog` in Code).
+
+## Rules for changes
+
+- Work on a branch and open a pull request; `main` is what gets deployed.
+- Never commit `.env`, `.db`, keys or tokens.
+- Leave the Dependabot pull requests until after launch. Several are major upgrades (react-router 7, openai 3, stripe 17, vitest 5, lucide-react 1) that need testing one at a time.
+
+## Still to do before launch (not code)
+
+1. Server (4 GB+ RAM) and three domains; fill in `deploy/.env` from `deploy/.env.example`.
+2. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`
+3. At least one model key (Anthropic, OpenAI, Google or xAI).
+4. Google and GitHub sign-in on Saker Work; Google app verification for Gmail, Calendar, Drive.
+5. Stripe: live keys, `STRIPE_PRICE_PRO/MAX/TEAM`, webhook, customer portal.
+6. SMTP for verification and password-reset email.
+7. Legal review of terms and privacy; signed desktop builds; a hosted test sandbox for agents.
