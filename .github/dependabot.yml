@@ -20,5 +20,11 @@ updates:
     directory: /
     schedule: { interval: monthly }
   - package-ecosystem: docker
-    directory: /deploy
+    directories:
+      - /code
+      - /code/apps/web
+      - /code/infra/docker/sandbox
+      - /work/frontend
+      - /work/infra/code-sandbox
+      - /work/infra/docker
     schedule: { interval: monthly }
