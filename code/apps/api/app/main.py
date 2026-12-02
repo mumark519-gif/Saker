@@ -23,9 +23,11 @@ from app.routers import (
     git,
     github,
     health,
+    internal,
     lsp,
     marketplace,
     preferences,
+    provider_keys,
     projects,
     pty,
     uploads,
@@ -35,7 +37,7 @@ from app.routers import (
 
 settings = get_settings()
 setup_logging(settings.log_level)
-logger = logging.getLogger("kernel")
+logger = logging.getLogger("saker")
 
 _MEMORY_RATE_BUCKETS: dict[tuple[str, str], list[float]] = {}
 
@@ -88,8 +90,8 @@ async def security_and_request_id(request: Request, call_next):
     token = request_id_ctx.set(rid)
     client_ip = request.client.host if request.client else "unknown"
     path = request.url.path
-    if path in {"/api/auth/login", "/api/auth/register", "/api/auth/password-reset/request"}:
-        limit_key = f"kernel:rate:auth:{client_ip}:{path}"
+    if path in {"/api/auth/login", "/api/auth/register", "/api/auth/password-reset/request", "/api/auth/handoff"}:
+        limit_key = f"saker:rate:auth:{client_ip}:{path}"
         if not _redis_rate_limit(limit_key, settings.rate_limit_auth_per_minute, 60):
             request_id_ctx.reset(token)
             return Response(
@@ -126,10 +128,12 @@ app.include_router(lsp.router)
 app.include_router(debug.router)
 app.include_router(extensions.router)
 app.include_router(billing.router)
+app.include_router(internal.router)
 app.include_router(github.router)
 app.include_router(marketplace.router)
 app.include_router(automations.router)
 app.include_router(preferences.router)
+app.include_router(provider_keys.router)
 app.include_router(organizations.router)
 app.include_router(scim.router)
 if hasattr(models, "McpServer"):

@@ -1,0 +1,113 @@
+{
+  "id": "saker.theme-forest",
+  "version": "1.0.0",
+  "publisher": "saker",
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "Forest theme",
+  "category": "Themes",
+  "description": "A calm dark theme in deep greens with moss and sand accents.",
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "id": "forest",
+        "label": "Forest",
+        "type": "dark",
+        "cssVariables": {
+          "--bg": "#15201b",
+          "--bg-panel": "#18251f",
+          "--bg-elev": "#1e2d26",
+          "--bg-sidebar": "#111a16",
+          "--ide-bg": "#111a16",
+          "--ide-editor": "#15201b",
+          "--text": "#dfe9e2",
+          "--text-secondary": "#a8bdb0",
+          "--muted": "#6b8475",
+          "--line": "#22332b",
+          "--line-strong": "#2e4238",
+          "--accent": "#6fcf97",
+          "--bg-hover": "#1b2a23",
+          "--bg-active": "#22362c"
+        },
+        "editor": {
+          "base": "vs-dark",
+          "inherit": true,
+          "rules": [
+            {
+              "token": "",
+              "foreground": "dfe9e2"
+            },
+            {
+              "token": "keyword",
+              "foreground": "7ccfb0"
+            },
+            {
+              "token": "string",
+              "foreground": "d6cf86"
+            },
+            {
+              "token": "number",
+              "foreground": "e8b07a"
+            },
+            {
+              "token": "type",
+              "foreground": "8fc6e0"
+            },
+            {
+              "token": "type.identifier",
+              "foreground": "8fc6e0"
+            },
+            {
+              "token": "comment",
+              "foreground": "6b8475",
+              "fontStyle": "italic"
+            },
+            {
+              "token": "tag",
+              "foreground": "ef8f7f"
+            },
+            {
+              "token": "attribute.name",
+              "foreground": "e8c27a"
+            },
+            {
+              "token": "attribute.value",
+              "foreground": "d6cf86"
+            },
+            {
+              "token": "constant",
+              "foreground": "e8b07a"
+            },
+            {
+              "token": "predefined",
+              "foreground": "6fcf97"
+            },
+            {
+              "token": "regexp",
+              "foreground": "e8b07a"
+            }
+          ],
+          "colors": {
+            "editor.background": "#15201b",
+            "editor.foreground": "#dfe9e2",
+            "editorLineNumber.foreground": "#6b8475",
+            "editorLineNumber.activeForeground": "#a8bdb0",
+            "editor.lineHighlightBackground": "#1b2a23",
+            "editor.selectionBackground": "#2c4a3a",
+            "editorCursor.foreground": "#6fcf97",
+            "editorIndentGuide.background1": "#22332b",
+            "editorWidget.background": "#1e2d26",
+            "editorWidget.border": "#2e4238",
+            "editorSuggestWidget.background": "#1e2d26",
+            "editorSuggestWidget.selectedBackground": "#22362c",
+            "minimap.background": "#15201b",
+            "scrollbarSlider.background": "#22332b",
+            "editorGutter.background": "#15201b"
+          }
+        }
+      }
+    ]
+  }
+}

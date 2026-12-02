@@ -1,0 +1,28 @@
+{
+  "id": "saker.lsp-go",
+  "version": "1.0.0",
+  "publisher": "saker",
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "Go language pack",
+  "category": "Languages",
+  "description": "Completion, hover, go to definition and diagnostics for Go, powered by gopls.",
+  "permissions": [
+    "lsp.spawn"
+  ],
+  "contributes": {
+    "lsp": [
+      {
+        "languageId": "go",
+        "command": [
+          "gopls"
+        ],
+        "fileExtensions": [
+          ".go"
+        ]
+      }
+    ]
+  },
+  "requires": "gopls on the Saker Code server"
+}

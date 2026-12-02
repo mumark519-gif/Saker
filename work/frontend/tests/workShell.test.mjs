@@ -28,7 +28,7 @@ test("the mode switch is a keyboard-operable radio group in the top bar", () => 
 
 test("runs send their mode and can be switched or steered mid-run", () => {
   const api = read("src/work/api.ts");
-  assert.match(api, /\{ project_id: projectId, goal, mode \}/);
+  assert.match(api, /\{ project_id: projectId, goal, mode,/);
   assert.match(api, /\/mode`, \{ mode \}/);
   assert.match(api, /\/guidance`, \{ text \}/);
 });
@@ -94,4 +94,15 @@ test("Ctrl/Cmd+K opens a command palette over runs, pages and actions", () => {
   assert.match(palette, /role="listbox"/);
   assert.match(palette, /ArrowDown/);
   assert.match(read("src/work/WorkApp.tsx"), /e\.key\.toLowerCase\(\) === "k"/);
+});
+
+test("the message bar has one + menu, voice input and the usage dial", () => {
+  const composer = read("src/work/Composer.tsx");
+  assert.match(composer, /aria-label="Add files, photos and more"/);
+  assert.match(composer, /Add photos/);
+  assert.match(composer, /useDictation/);
+  assert.match(composer, /<UsageDial/);
+  assert.match(read("src/work/api.ts"), /document_ids: documentIds/);
+  // Plan and usage live in the message bar and account menu, not the sidebar.
+  assert.doesNotMatch(read("src/work/WorkApp.tsx"), /route: "plan"/);
 });

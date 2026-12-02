@@ -1,0 +1,28 @@
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+{$SAKER_SITE_DOMAIN}, www.{$SAKER_SITE_DOMAIN} {
+	import common
+	@www host www.{$SAKER_SITE_DOMAIN}
+	redir @www https://{$SAKER_SITE_DOMAIN}{uri} permanent
+	reverse_proxy code-web:8080
+}
+
+{$SAKER_CODE_DOMAIN} {
+	import common
+	reverse_proxy code-web:8080
+}
+
+{$SAKER_WORK_DOMAIN} {
+	import common
+	reverse_proxy work-web:8080
+}

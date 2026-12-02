@@ -1,21 +1,21 @@
-# Falcon Work
+# Saker Work
 
-Falcon Work is an AI agent that does real tasks for you and proves they're done.
+Saker Work is the part of Saker that does everyday work and proves it's done: research, reports, documents, email and calendar tasks.
 
-- **Work for me**: Falcon plans the task and finishes it on its own. It stops only for decisions that need you (for example, acting on a website or with your accounts).
-- **Work with me**: Falcon shows each step before it runs. Approve it, steer it with guidance, or stop it.
-- **Switch at any time**: the mode switch at the top of the app changes how a run continues from its next step. Switching to *Work for me* releases only the reviews that *Work with me* added. Safety approvals required by policy always stay.
-- **Proof of work**: a task counts as done only when every step has stored evidence and the result passes an independent check. Each verified run gets a receipt, and the Proof page shows your proven success rate.
-- **Steer mid-run**: guidance you add applies to every remaining step.
+- **Work**: Saker plans the task and finishes it on its own, stopping only for decisions that need you.
+- **Cowork**: Saker shows each step before it runs. Approve it, steer it with guidance, or take over.
+- **Switch any time**: the switch at the top of the app changes how a task continues from its next step. Safety approvals required by policy always stay.
+- **Proof of work**: a task counts as done only when every step has stored evidence and the result passes an independent check. Each verified task gets a receipt you can share, and the Proof page shows your proven success rate.
+- **Only verified work counts**: the monthly allowance counts proven tasks; tasks that fail verification are free.
 - **Routines**: run the same task on a schedule, with proof for each run.
 
-Software engineering lives in the sibling product, **Falcon Build** (the Kernel AI repository). Falcon Work routes repository changes there instead of editing code itself.
+Software tasks belong to Saker Code, in `../code`.
 
 ## What's included
 
 - FastAPI backend: durable Work runs, approvals, routines, proof, project files, notifications, billing and security
-- OpenAI, Anthropic, Gemini, Kimi and OpenAI-compatible providers with failover
-- React/Vite frontend (`frontend/`) with the Falcon Work interface
+- Anthropic, OpenAI, Google Gemini, xAI and OpenAI-compatible providers with failover
+- React/Vite frontend (`frontend/`)
 - Alembic migrations, Docker and Kubernetes deployment files, automated tests
 
 ## Local setup
@@ -57,7 +57,7 @@ The test suite uses mocked provider calls where appropriate, so it does not requ
 
 ## Production
 
-See [`infra/DEPLOYMENT.md`](infra/DEPLOYMENT.md). The included Docker stack provisions PostgreSQL, runs Alembic migrations, starts Falcon as a non-root user and exposes health/readiness endpoints.
+See [`infra/DEPLOYMENT.md`](infra/DEPLOYMENT.md). The included Docker stack provisions PostgreSQL, runs Alembic migrations, starts Saker Work as a non-root user and exposes health/readiness endpoints.
 
 Before production:
 
@@ -70,11 +70,11 @@ Before production:
 
 ## Scope boundary
 
-This repository is the Falcon Work platform and orchestration layer. It does **not** contain a trained proprietary Falcon foundation model. Building a frontier model requires separate model architecture, datasets, training infrastructure, evaluation and model-serving work.
+Saker Work is a platform and orchestration layer on top of commercial AI models. It does **not** include a proprietary foundation model. Building a frontier model requires separate model architecture, datasets, training infrastructure, evaluation and model-serving work.
 
 ## Platform implementation
 
-The current source includes durable projects/tasks, approvals and worker/scheduler processes, versioned `/api/v1`, API-key authentication, account verification/reset/MFA/session controls, billing checkout/webhook contracts, admin endpoints, S3/local file storage, CLI and SDK foundations, and mobile/desktop client surfaces. See `docs/IMPLEMENTATION_STATUS.md` and `docs/API_VERSIONING.md`.
+The current source includes durable projects/tasks, approvals and worker/scheduler processes, versioned `/api/v1`, API-key authentication, account verification/reset/MFA/session controls, billing checkout/webhook contracts, admin endpoints and S3 or local file storage. See `docs/api.md` and `docs/API_VERSIONING.md`.
 
 ### Local verification
 

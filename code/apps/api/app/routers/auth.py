@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -147,6 +148,74 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     _set_session_cookie(response, raw)
     response.headers["X-CSRF-Token"] = csrf
     return user
+
+
+class HandoffRequest(BaseModel):
+    token: str
+
+
+@router.post("/handoff", response_model=UserOut)
+def handoff_exchange(body: HandoffRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> User:
+    """Finish a sign-in that started in Saker Work. Creates the Code account on first visit."""
+    from app.services import handoff
+
+    settings = get_settings()
+    try:
+        claims = handoff.verify(settings.saker_internal_token, body.token, audience="saker-code")
+    except handoff.HandoffError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    email = str(claims["email"])
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        user = User(
+            email=email,
+            name=str(claims.get("name") or email.split("@")[0])[:120],
+            password_hash=hash_password(new_token(32)),
+            email_verified=True,
+        )
+        db.add(user)
+        db.flush()
+        db.add(Subscription(user_id=user.id, plan=user.plan, provider="none", status="active"))
+    elif not user.email_verified:
+        user.email_verified = True
+    # Each link works once.
+    nonce = handoff.nonce_hash(claims)
+    if db.query(AuthToken).filter(AuthToken.token_hash == nonce).first():
+        db.rollback()
+        raise HTTPException(status_code=400, detail="This sign-in link was already used. Sign in again.")
+    db.add(
+        AuthToken(
+            user_id=user.id,
+            purpose="handoff",
+            token_hash=nonce,
+            expires_at=datetime.now(timezone.utc) + timedelta(seconds=handoff.TTL_SECONDS),
+            used=True,
+        )
+    )
+    raw = new_token()
+    csrf = new_token(16)
+    db.add(SessionToken(user_id=user.id, token_hash=hash_token(raw), csrf_token=csrf, expires_at=session_expiry()))
+    audit(db, action="auth.handoff_in", user_id=user.id, ip=request.client.host if request.client else None)
+    db.commit()
+    db.refresh(user)
+    from app.services.credits import ensure_wallet
+
+    ensure_wallet(db, user)
+    _set_session_cookie(response, raw)
+    response.headers["X-CSRF-Token"] = csrf
+    return user
+
+
+@router.post("/handoff/work")
+def handoff_to_work(user: User = Depends(get_current_user)) -> dict:
+    """A one-time link that opens Saker Work already signed in as this person."""
+    from app.services import handoff
+
+    settings = get_settings()
+    if not settings.saker_work_url or not settings.saker_internal_token:
+        raise HTTPException(status_code=503, detail="Shared sign-in isn't configured.")
+    token = handoff.issue(settings.saker_internal_token, audience="saker-work", email=user.email, name=user.name)
+    return {"url": f"{settings.saker_work_url.rstrip('/')}/#/handoff?token={token}"}
 
 
 @router.post("/logout")

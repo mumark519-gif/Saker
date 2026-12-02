@@ -1,4 +1,4 @@
-# Falcon AI Kubernetes release templates
+# Saker Work Kubernetes release templates
 
 These manifests define the production frontend, API, one canonical Work worker,
 one scheduler, the per-release migration job, and the shared artifact claim.

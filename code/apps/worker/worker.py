@@ -22,9 +22,9 @@ from app.services.sandbox_fleet import reclaim_idle  # noqa: E402
 from app.services.queue import claim_next_task, heartbeat, recover_stale_leases  # noqa: E402
 
 setup_logging("INFO")
-logger = logging.getLogger("kernel.worker")
+logger = logging.getLogger("saker.worker")
 
-WORKER_ID = os.environ.get("KERNEL_WORKER_ID") or f"worker-{uuid.uuid4().hex[:10]}"
+WORKER_ID = os.environ.get("SAKER_WORKER_ID") or f"worker-{uuid.uuid4().hex[:10]}"
 _shutdown = False
 
 

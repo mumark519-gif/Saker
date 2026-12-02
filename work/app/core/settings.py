@@ -43,7 +43,7 @@ class FalconSettings:
     openai_api_key: str | None = os.getenv("OPENAI_API_KEY")
     openai_model: str = os.getenv("OPENAI_MODEL", "gpt-5-mini")
     anthropic_api_key: str | None = os.getenv("ANTHROPIC_API_KEY")
-    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
     kimi_api_key: str | None = os.getenv("KIMI_API_KEY")
     kimi_model: str = os.getenv("KIMI_MODEL", "kimi-k2")
     xai_api_key: str | None = os.getenv("XAI_API_KEY")
@@ -84,6 +84,12 @@ class FalconSettings:
     github_oauth_client_secret: str | None = os.getenv("GITHUB_OAUTH_CLIENT_SECRET")
     stripe_secret_key: str | None = os.getenv("STRIPE_SECRET_KEY")
     stripe_webhook_secret: str | None = os.getenv("STRIPE_WEBHOOK_SECRET")
+    # One Saker plan covers both products and Saker Code holds the billing.
+    # When both are set, Saker Work reads each person's plan from Saker Code.
+    saker_billing_api_url: str | None = os.getenv("SAKER_BILLING_API_URL")
+    saker_internal_token: str | None = os.getenv("SAKER_INTERNAL_TOKEN")
+    # Public address of Saker Code. One sign-in: people sign in here and are handed to Code.
+    saker_code_public_url: str | None = os.getenv("SAKER_CODE_PUBLIC_URL")
     rate_limit_requests: int = int(os.getenv("RATE_LIMIT_REQUESTS", "120"))
     rate_limit_window_seconds: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
     rate_limit_auth_requests: int = int(os.getenv("RATE_LIMIT_AUTH_REQUESTS", "10"))
@@ -141,3 +147,7 @@ def validate_production_settings(configuration: FalconSettings) -> None:
             raise RuntimeError("CORS_ORIGINS must contain explicit HTTPS origins in production.")
     if not configuration.database_url.casefold().startswith(("postgresql://", "postgresql+psycopg://")):
         raise RuntimeError("Production DATABASE_URL must use PostgreSQL.")
+    model_keys = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "KIMI_API_KEY",
+                  "OPENAI_COMPATIBLE_API_KEY", "FALCON_INFERENCE_URL", "FALCON_OLLAMA_HOST")
+    if not any(os.getenv(key, "").strip() for key in model_keys):
+        raise RuntimeError("Production needs at least one real model provider, for example ANTHROPIC_API_KEY.")

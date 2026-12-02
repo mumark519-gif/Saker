@@ -1,0 +1,20 @@
+name: Deploy stack check
+
+on:
+  pull_request:
+    paths: ["deploy/**", "work/infra/docker/**", "code/Dockerfile", "code/apps/web/Dockerfile", "code/apps/web/nginx.conf.template", ".github/workflows/deploy-check.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/**", ".github/workflows/deploy-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the production stack
+        run: make deploy-check

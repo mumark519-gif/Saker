@@ -16,13 +16,13 @@ def test_tool_read_write_search(tmp_path, monkeypatch):
     listed = execute_tool(pid, "list_files", {})
     assert listed["ok"] is True
 
-    written = execute_tool(pid, "write_file", {"path": "note.txt", "content": "kernel agent"})
+    written = execute_tool(pid, "write_file", {"path": "note.txt", "content": "saker agent"})
     assert written["ok"] is True and written["modified"] is True
 
     read = execute_tool(pid, "read_file", {"path": "note.txt"})
-    assert "kernel agent" in read["content"]
+    assert "saker agent" in read["content"]
 
-    search = execute_tool(pid, "search_code", {"query": "kernel"})
+    search = execute_tool(pid, "search_code", {"query": "saker"})
     assert search["ok"] is True
     assert any(h["path"] == "note.txt" for h in search["hits"])
 

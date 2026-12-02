@@ -140,7 +140,7 @@ def provision(
                 return inst
 
         sid = uuid.uuid4().hex[:12]
-        name = f"kernel-sbx-{sid}"
+        name = f"saker-sbx-{sid}"
         work = str(project_root(project_id))
         Path(work).mkdir(parents=True, exist_ok=True)
 
@@ -160,11 +160,11 @@ def provision(
             "--name",
             name,
             "--label",
-            f"kernel.user={uid}",
+            f"saker.user={uid}",
             "--label",
-            f"kernel.project={pid}",
+            f"saker.project={pid}",
             "--label",
-            f"kernel.sandbox={sid}",
+            f"saker.sandbox={sid}",
             "--memory",
             settings.sandbox_memory,
             "--cpus",

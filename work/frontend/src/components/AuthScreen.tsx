@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { BRAND } from "../work/brand";
 import {
   login, register, completeMfaLogin, verifyEmail, resendVerification, ApiError,
   getSocialProviders, getSocialAuthorizationUrl, exchangeSocialTicket,
+  requestPasswordReset, resetPassword,
 } from "../lib/api";
 
 function GoogleMark() {
@@ -23,16 +25,29 @@ function GitHubMark() {
   );
 }
 
-export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+type AuthProps = {
+  onAuthed: () => void;
+  /** Which product the person is heading to. One sign-in covers both. */
+  product?: "work" | "code";
+  initialMode?: "login" | "register";
+  initialError?: string | null;
+  initialMfaChallenge?: string;
+  onModeChange?: (mode: "login" | "register") => void;
+};
+
+export default function AuthScreen({
+  onAuthed, product = "work", initialMode = "login", initialError = null, initialMfaChallenge = "", onModeChange,
+}: AuthProps) {
+  const [mode, setModeState] = useState<"login" | "register">(initialMode);
+  const setMode = (next: "login" | "register") => { setModeState(next); onModeChange?.(next); };
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
   const [socialBusy, setSocialBusy] = useState<"google" | "github" | null>(null);
-  const [mfaChallenge, setMfaChallenge] = useState("");
+  const [mfaChallenge, setMfaChallenge] = useState(initialMfaChallenge);
   const [mfaCode, setMfaCode] = useState("");
   const [verificationPending, setVerificationPending] = useState(false);
   const [verificationToken, setVerificationToken] = useState("");
@@ -40,6 +55,9 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
   const verificationStarted = useRef(false);
   const [socialProviders, setSocialProviders] = useState<Record<string, boolean>>({});
   const titleId = useId();
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get("reset_token") || "");
+  const [forgot, setForgot] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
 
   useEffect(() => {
     void getSocialProviders().then(setSocialProviders).catch(() => setSocialProviders({}));
@@ -76,8 +94,8 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     if (!socialProviders[provider]) {
       setError(
         provider === "google"
-          ? "Google sign-in is not connected yet. Ask an operator to configure Google OAuth, or continue with email."
-          : "GitHub sign-in is not connected yet. Continue with email, or ask an operator to configure GitHub OAuth.",
+          ? "Google sign-in isn't available right now. Continue with email."
+          : "GitHub sign-in isn't available right now. Continue with email.",
       );
       return;
     }
@@ -96,7 +114,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     setNotice(null);
 
     if (!username.trim() || !password || (mode === "register" && !email.trim())) {
-      setError(mode === "register" ? "Enter a username, email, and password." : "Enter a username and password.");
+      setError(mode === "register" ? "Enter a username, email and password." : "Enter your username or email and your password.");
       return;
     }
     if (mode === "register" && password.length < 12) {
@@ -114,7 +132,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
           setNotice(
             registration.delivery === "email"
               ? "Check your email for a verification link."
-              : "Account created. Email delivery is not configured here — use the development verify action below.",
+              : "Account created. Use the button below to verify your email and continue.",
           );
           return;
         }
@@ -151,8 +169,75 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     }
   };
 
+  const sendReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!username.trim()) { setError("Enter your username or email."); return; }
+    setBusy(true);
+    try {
+      await requestPasswordReset(username.trim());
+      setNotice("If an account matches, we've emailed a link to reset your password. It expires in 2 hours.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't send the reset link. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (password.length < 12) { setError("Use at least 12 characters."); return; }
+    setBusy(true);
+    try {
+      await resetPassword(resetToken, password);
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+      setResetDone(true);
+      setPassword("");
+      setNotice("Password updated. Sign in with your new password.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "This reset link has expired. Request a new one.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (resetToken && !resetDone) {
+    return (
+      <div className="auth-premium" data-mode="login" data-product={product}>
+        <div className="auth-premium-atmosphere" aria-hidden="true" />
+        <main className="auth-premium-stage" aria-labelledby={titleId}>
+          <header className="auth-premium-brand">
+            <div className="auth-premium-mark" aria-hidden="true">S</div>
+            <div><strong>Saker</strong><span>by Falcon</span></div>
+          </header>
+          <section className="auth-premium-panel">
+            <div className="auth-premium-copy">
+              <h1 id={titleId}>Choose a new password</h1>
+              <p>You'll be signed out everywhere else.</p>
+            </div>
+            {error && <div className="auth-premium-alert error" role="alert">{error}</div>}
+            <form className="auth-premium-form" onSubmit={saveNewPassword}>
+              <label>
+                <span>New password</span>
+                <div className="auth-password-field">
+                  <input type={showPassword ? "text" : "password"} minLength={12} placeholder="At least 12 characters"
+                    value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus />
+                  <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((v) => !v)}>{showPassword ? "Hide" : "Show"}</button>
+                </div>
+              </label>
+              <button className="auth-premium-submit" type="submit" disabled={busy}>{busy ? "Saving…" : "Save new password"}</button>
+            </form>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   const heading = mfaChallenge
     ? "Verify it’s you"
+    : forgot
+      ? "Reset your password"
     : verificationPending
       ? "Confirm your email"
       : mode === "login"
@@ -161,14 +246,18 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
 
   const supporting = mfaChallenge
     ? "Enter a current authenticator code or one unused recovery code."
+    : forgot
+      ? "Enter your username or email and we'll send you a link."
     : verificationPending
       ? `Verify ${email || "your email"} before signing in.`
       : mode === "login"
-        ? "Sign in to pick up your tasks where Saker left off."
+        ? product === "code"
+          ? "Sign in to continue to Saker Code. One account for Work and Code."
+          : "Sign in to pick up your tasks where Saker left off."
         : "One Saker account for Work, Cowork and Code.";
 
   return (
-    <div className="auth-premium" data-mode={mode}>
+    <div className="auth-premium" data-mode={mode} data-product={product}>
       <div className="auth-premium-atmosphere" aria-hidden="true" />
       <main className="auth-premium-stage" aria-labelledby={titleId}>
         <header className="auth-premium-brand">
@@ -180,7 +269,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
         </header>
 
         <section className="auth-premium-panel">
-          {!verificationPending && !mfaChallenge && (
+          {!verificationPending && !mfaChallenge && !forgot && (
             <div className="auth-premium-tabs" role="tablist" aria-label="Account mode">
               <button
                 type="button"
@@ -211,7 +300,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
           {error && <div className="auth-premium-alert error" role="alert">{error}</div>}
           {notice && <div className="auth-premium-alert success" role="status">{notice}</div>}
 
-          {!verificationPending && !mfaChallenge && (
+          {!verificationPending && !mfaChallenge && !forgot && (
             <div className="auth-premium-social">
               <button
                 type="button"
@@ -231,19 +320,28 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
                 <GitHubMark />
                 <span>{socialBusy === "github" ? "Redirecting to GitHub…" : "Continue with GitHub"}</span>
               </button>
-              {!socialProviders.google && (
-                <p className="auth-premium-hint">Google OAuth can be enabled with operator credentials. Email sign-in always works.</p>
-              )}
             </div>
           )}
 
-          {!verificationPending && !mfaChallenge && (
+          {!verificationPending && !mfaChallenge && !forgot && (
             <div className="auth-premium-divider" role="separator" aria-label="Or continue with email">
               <span>or continue with email</span>
             </div>
           )}
 
-          {verificationPending ? (
+          {forgot ? (
+            <form className="auth-premium-form" onSubmit={sendReset}>
+              <label>
+                <span>Username or email</span>
+                <input type="text" placeholder="you@company.com" value={username}
+                  onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+              </label>
+              <button className="auth-premium-submit" type="submit" disabled={busy}>{busy ? "Sending…" : "Send reset link"}</button>
+              <button type="button" className="auth-premium-link" onClick={() => { setForgot(false); setError(null); setNotice(null); }}>
+                Back to sign in
+              </button>
+            </form>
+          ) : verificationPending ? (
             <div className="auth-premium-stack">
               {verificationToken && (
                 <button
@@ -329,10 +427,10 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
           ) : (
             <form className="auth-premium-form" onSubmit={submit}>
               <label>
-                <span>Username</span>
+                <span>{mode === "login" ? "Username or email" : "Username"}</span>
                 <input
                   type="text"
-                  placeholder="your username"
+                  placeholder={mode === "login" ? "you@company.com" : "your username"}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
@@ -366,6 +464,11 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
                   </button>
                 </div>
                 {mode === "register" && <small>12+ characters. Avoid common passwords and your username or email.</small>}
+                {mode === "login" && (
+                  <button type="button" className="auth-premium-link auth-forgot" onClick={() => { setForgot(true); setError(null); setNotice(null); }}>
+                    Forgot password?
+                  </button>
+                )}
               </label>
               <button className="auth-premium-submit" type="submit" disabled={busy || socialBusy !== null}>
                 {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
@@ -376,19 +479,37 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
 
         <footer className="auth-premium-footer">
           <p>Private by default. Every finished task comes with proof.</p>
+          <p className="auth-legal">
+            {mode === "register" ? "By creating an account you agree to the " : ""}
+            <a href={`${BRAND.siteUrl}/terms`} target="_blank" rel="noreferrer">Terms</a>
+            {" and "}
+            <a href={`${BRAND.siteUrl}/privacy`} target="_blank" rel="noreferrer">Privacy Policy</a>.
+          </p>
         </footer>
       </main>
 
       <aside className="auth-premium-showcase" aria-hidden="true">
-        <div className="auth-showcase-card">
-                    <h2>Hand Saker a task. Get it back done, with proof.</h2>
-          <p>Let Saker do the work, or cowork with it step by step. You can switch in the middle of a task, and jump to Code when the task is software.</p>
-          <ul>
-            <li>Work: Saker plans and finishes on its own</li>
-            <li>Cowork: approve or steer each step</li>
-            <li>A verified receipt for every finished task</li>
-          </ul>
-        </div>
+        {product === "code" ? (
+          <div className="auth-showcase-card">
+            <h2>Agents that keep working after you leave.</h2>
+            <p>Hand Saker Code a change, close your laptop, and come back to a diff that passed your tests.</p>
+            <ul>
+              <li>Changes proven with your own test suite</li>
+              <li>A full editor, terminal and source control</li>
+              <li>The same account and plan as Saker Work</li>
+            </ul>
+          </div>
+        ) : (
+          <div className="auth-showcase-card">
+            <h2>Hand Saker a task. Get it back done, with proof.</h2>
+            <p>Let Saker do the work, or cowork with it step by step. You can switch in the middle of a task, and jump to Code when the task is software.</p>
+            <ul>
+              <li>Work: Saker plans and finishes on its own</li>
+              <li>Cowork: approve or steer each step</li>
+              <li>A verified receipt for every finished task</li>
+            </ul>
+          </div>
+        )}
       </aside>
     </div>
   );

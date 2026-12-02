@@ -117,7 +117,7 @@ def cancel_subscription(db: Session = Depends(get_db), user: User = Depends(get_
 
 
 class ChangeSubscriptionRequest(BaseModel):
-    plan: Literal["pro", "max", "ultra"]
+    plan: Literal["pro", "max"]
 
 
 @router.post("/subscription/change")
@@ -133,7 +133,6 @@ def change_subscription(
     price_map = {
         "pro": settings.stripe_price_pro,
         "max": settings.stripe_price_max,
-        "ultra": getattr(settings, "stripe_price_ultra", ""),
     }
     price = price_map.get(body.plan)
     if not price:
@@ -164,13 +163,35 @@ def checkout(body: CheckoutRequest, db: Session = Depends(get_db), user: User = 
     if settings.billing_provider in {"", "none"}:
         raise HTTPException(
             status_code=503,
-            detail="Billing provider not configured. Set BILLING_PROVIDER and provider credentials.",
+            detail="Checkout isn't available yet. Contact support to upgrade.",
         )
     provider = get_payment_provider()
     try:
         return provider.create_checkout(db, user, body.plan)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/portal")
+def billing_portal(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Stripe customer portal: change card, download invoices, cancel or switch plan."""
+    settings = get_settings()
+    if settings.billing_provider != "stripe" or not settings.stripe_secret_key:
+        raise HTTPException(status_code=503, detail="Billing isn't set up yet.")
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not sub or not sub.provider_customer_id:
+        raise HTTPException(status_code=404, detail="You don't have a paid plan to manage yet.")
+    import stripe
+
+    stripe.api_key = settings.stripe_secret_key
+    try:
+        session = stripe.billing_portal.Session.create(
+            customer=sub.provider_customer_id,
+            return_url=f"{settings.app_base_url}/app/settings/plans",
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="Couldn't open the billing portal. Try again.") from exc
+    return {"url": session.url}
 
 
 @router.post("/webhook")

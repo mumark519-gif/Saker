@@ -10,20 +10,20 @@ from app.db import get_db
 from app.models import SessionToken, User
 from app.security import constant_time_eq, hash_token
 
-SESSION_COOKIE = "kernel_session"
+SESSION_COOKIE = "saker_session"
 
 
 def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
-    kernel_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    saker_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     x_csrf_token: str | None = Header(default=None),
 ) -> User:
-    if not kernel_session:
+    if not saker_session:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     row = (
         db.query(SessionToken)
-        .filter(SessionToken.token_hash == hash_token(kernel_session), SessionToken.revoked.is_(False))
+        .filter(SessionToken.token_hash == hash_token(saker_session), SessionToken.revoked.is_(False))
         .first()
     )
     if not row or row.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
@@ -40,13 +40,13 @@ def get_current_user(
 
 def get_optional_user(
     db: Session = Depends(get_db),
-    kernel_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    saker_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
 ) -> User | None:
-    if not kernel_session:
+    if not saker_session:
         return None
     row = (
         db.query(SessionToken)
-        .filter(SessionToken.token_hash == hash_token(kernel_session), SessionToken.revoked.is_(False))
+        .filter(SessionToken.token_hash == hash_token(saker_session), SessionToken.revoked.is_(False))
         .first()
     )
     if not row:

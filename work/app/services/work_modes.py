@@ -116,7 +116,7 @@ def add_guidance(db: Session, job: WorkJob, text: str) -> list[dict[str, Any]]:
     items.append(entry)
     job.plan_json = {**(job.plan_json or {}), "guidance": items}
     job.updated_at = _now()
-    _event(db, job, "OWNER_GUIDANCE", "Owner guidance recorded for the remaining steps.",
+    _event(db, job, "OWNER_GUIDANCE", "Your guidance will apply to the remaining steps.",
            {"step_id": job.current_step_id, "length": len(text)})
     return items
 

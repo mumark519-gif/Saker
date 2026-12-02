@@ -1,4 +1,4 @@
-# Falcon AI scripts
+# Saker Work scripts
 
 Run these modules from the repository root with its declared Python dependencies installed. Supply configuration through the environment or protected operator configuration; never put credentials in command arguments or commit a production `.env`.
 
@@ -7,8 +7,6 @@ Run these modules from the repository root with its declared Python dependencies
 The `local_test` Code backend is restricted to the testing environment. Its trusted pytest launcher uses the current interpreter with `-I`, which ignores user-site packages and repository/PYTHONPATH imports until trusted pytest has loaded. A successful `python -m pytest` in the parent environment alone does not establish launcher readiness. Check `python -I -c "import pytest; print(pytest.__version__)"` with the exact interpreter used to launch the backend tests. Install declared dependencies into a writable virtual environment and run tests with that environment's interpreter if the base interpreter only has user-site packages. Do not remove isolated mode or add untrusted project paths to load pytest. Production still requires the configured Docker sandbox and an available daemon; local test success does not establish production sandbox readiness.
 
 ## Interrupted test evidence
-
-The optional `requirements-training.txt` manifest records the installed Torch/Transformers/Datasets/Accelerate versions used by the notebook experiment regression. Install it alongside `requirements.txt` for that test/training environment; it is not a model checkpoint or proof of trained capabilities. The synthetic notebook regression sets offline flags and does not load pretrained weights. CI's backend test environment installs both manifests; production image dependencies remain separate.
 
 The optional `scripts.pytest_progress` plugin supplements canonical pytest/JUnit reporting with a flushed JSONL lifecycle journal:
 
@@ -21,7 +19,7 @@ Use the exact provisioned test interpreter. The output directory must already ex
 ## Durable runtime
 
 - `python -m scripts.worker` runs canonical durable Work dispatch independently of the API/browser. `--once` runs one dispatch cycle and exits nonzero on cycle errors. It can execute admitted jobs: this is not a read-only health check.
-- `python -m scripts.scheduler` runs persisted schedules, Mission triggers, Finance monitoring and news refresh. It is a long-running service, not a process-local user timer. Starting it can admit Work and perform configured provider reads.
+- `python -m scripts.scheduler` runs persisted schedules (Routines) and Mission triggers. It is a long-running service, not a process-local user timer. Starting it can admit Work and perform configured provider reads.
 - `python -m scripts.check_runtime_health --role worker` checks persisted worker heartbeat freshness. Use `--role scheduler` for scheduling, or omit the role to check both. `--instance-id` checks an exact instance; `--local-container` requires configured container identity and cannot be combined with an explicit ID. Exit codes are 0 (fresh), 1 (not fresh), 2 (probe/configuration failure).
 
 Fresh heartbeats do not prove job progress, successful execution, provider health or completion. Inspect persisted Runs, verification and evidence separately. Production API, worker and scheduler must share durable database/object-storage configuration and enforced permissions. The canonical container definitions are in `infra/docker/`; migrations run with `alembic upgrade head` before runtime services.
@@ -42,8 +40,6 @@ PostgreSQL client binaries are not Python dependencies, and the current applicat
 
 `scripts.local_storage_recovery` handles local data-volume backup/restore separately from database recovery. Review its CLI and explicit destination guards before restoring; database backup alone does not preserve files/artifacts stored outside the database.
 
-## Source release and training
+## Source release
 
 `python -m scripts.package_release <new-output.zip>` builds the canonical source-only archive with an allowlist, credential-pattern checks and a SHA-256 manifest. Existing output is not overwritten. Secrets, installed dependencies, runtime data, known audit/UI snapshot directories and model weights are excluded. A passing archive guard is not a historical secret audit, cleanup certificate or production deployment test. Use protected/ignored output outside committed source and verify the archive manifest before distribution.
-
-`python -m scripts.falcon_train train --data <dataset.jsonl> --output <model.json>` creates the deterministic character-ngram baseline, not Falcon foundation-model weights. Exported holdout metrics are character-prediction evidence only. Neural training, safety/tool/execution evaluations, serving provenance, versioning and rollback require separate verified implementation and operator resources.

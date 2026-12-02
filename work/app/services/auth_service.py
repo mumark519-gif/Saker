@@ -138,9 +138,15 @@ def login(
     password = str(form_data.password)
 
     user = db.query(UserModel).filter(UserModel.username == username).first()
+    if user is None and "@" in username:
+        # People can sign in with their email as well as their username.
+        from sqlalchemy import func
+
+        user = db.query(UserModel).filter(func.lower(UserModel.email) == username.strip().lower()).first()
 
     if not user:
         return {"error": "Invalid username or password"}
+    username = str(user.username)
 
     # SQLAlchemy's ORM type stubs can expose mapped columns as
     # Column[str] to static analyzers. At runtime this is the

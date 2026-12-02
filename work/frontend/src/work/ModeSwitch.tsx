@@ -25,10 +25,9 @@ export default function ModeSwitch({ value, onChange, busy, scope }: {
           <button key={mode} ref={el => { refs.current[i] = el; }} type="button" role="radio"
                   aria-checked={value === mode} tabIndex={value === mode ? 0 : -1}
                   disabled={busy} onClick={() => value !== mode && onChange(mode)}
-                  title={BRAND.modes[mode].explain}>{BRAND.modes[mode].label}</button>
+                  title={scope === "run" ? `${BRAND.modes[mode].explain} Applies to this run from the next step.` : BRAND.modes[mode].explain}>{BRAND.modes[mode].label}</button>
         ))}
       </div>
-      <p className="fw-mode-scope">{scope === "run" ? "Applies to this run, from the next step" : BRAND.modes[value].explain.split(".")[0] + "."}</p>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BRAND } from "./brand";
+import Composer, { type Attachment } from "./Composer";
+import { useUsage } from "./UsageMeter";
 import { statusLabel, tone, when, workApi, type Decision, type Job, type Project, type WorkMode } from "./api";
 import { go } from "./WorkApp";
 
@@ -26,25 +28,28 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
     return () => { live = false; };
   }, []);
 
-  async function start(event?: React.FormEvent) {
-    event?.preventDefault();
-    const text = goal.trim();
+  async function start(attachments: Attachment[] = [], model = "auto") {
+    let text = goal.trim();
     if (!text || busy) return;
+    const fromFiles = attachments.filter(a => a.kind === "project").map(a => a.name);
+    if (fromFiles.length) text += `\n\nUse these files from Files: ${fromFiles.join(", ")}.`;
+    const docs = attachments.flatMap(a => a.docId ? [a.docId] : []);
     setBusy(true); setError(null);
     try {
-      const job = await workApi.create(project.id, text, mode);
+      const job = await workApi.create(project.id, text, mode, docs, model);
       await workApi.run(job.id).catch(() => undefined); // the run page shows any start problem
       onStarted();
       go(`/run/${job.id}`);
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
-      setError(/paid plan/i.test(message)
-        ? "Running tasks needs a paid plan. Open Plan to upgrade, then start this task again."
+      setError(/verified tasks|support/i.test(message) ? message : /paid plan/i.test(message)
+        ? "Running tasks needs a paid plan. Open Plan and billing to upgrade, then start this task again."
         : message || "Saker could not create this task.");
       setBusy(false);
     }
   }
 
+  const usage = useUsage(jobs?.length);
   const running = (jobs ?? []).filter(j => ["running", "queued", "pending", "paused"].includes(j.status)).slice(0, 4);
   const proven = (jobs ?? []).filter(j => j.status === "completed").slice(0, 4);
 
@@ -52,28 +57,14 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
     <div className="fw-home">
       <section className="fw-ask">
         <h1>What should Saker get done?</h1>
-        <p className="fw-ask-mode">
-          <strong>{BRAND.modes[mode].label}.</strong> {BRAND.modes[mode].explain}
-        </p>
         {plan === "free" && (
           <div className="fw-upgrade" role="note">
-            <p><strong>You're on the free plan.</strong> Upgrade to Pro to let {BRAND.ai} run tasks, routines and Cowork sessions.</p>
-            <a className="fw-btn fw-btn-primary" href="#/plan">See plans</a>
+            <p><strong>You're on the free plan.</strong> Upgrade to let {BRAND.ai} run tasks, routines and Cowork sessions.</p>
+            <a className="fw-btn fw-btn-primary" href="#/settings/billing">See plans</a>
           </div>
         )}
-        <form className="fw-composer" onSubmit={start}>
-          <label htmlFor="fw-goal" className="fw-sr">Describe the task</label>
-          <textarea id="fw-goal" ref={input} value={goal} rows={3} maxLength={20000}
-                    placeholder="Describe the outcome you want. Saker will plan it, do it, and prove it's done."
-                    onChange={e => setGoal(e.target.value)}
-                    onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void start(); }} />
-          <div className="fw-composer-bar">
-            <span className="fw-hint">Ctrl + Enter to start</span>
-            <button type="submit" className="fw-btn fw-btn-primary" disabled={!goal.trim() || busy}>
-              {busy ? "Starting…" : mode === "together" ? "Plan it with me" : "Start task"}
-            </button>
-          </div>
-        </form>
+        <Composer project={project} value={goal} onChange={setGoal} onSubmit={(a, m) => void start(a, m)} busy={busy}
+                  submitLabel={mode === "together" ? "Plan it with me" : "Start task"} usage={usage} plan={plan} inputRef={input} />
         {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
         <div className="fw-starters" aria-label="Example tasks">
           {STARTERS.map(item => (

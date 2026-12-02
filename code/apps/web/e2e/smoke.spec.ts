@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-const API = process.env.KERNEL_API_URL || "http://127.0.0.1:8000";
+const API = process.env.SAKER_API_URL || "http://127.0.0.1:8000";
 
-test.describe("Kernel critical flows", () => {
+test.describe("Saker critical flows", () => {
   test("API health is live", async ({ request }) => {
     const res = await request.get(`${API}/health`);
     expect(res.ok()).toBeTruthy();
@@ -12,7 +12,7 @@ test.describe("Kernel critical flows", () => {
 
   test("marketing homepage loads", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("body")).toContainText(/Kernel/i);
+    await expect(page.locator("body")).toContainText(/Saker/i);
   });
 
   test("auth screens reachable", async ({ page }) => {

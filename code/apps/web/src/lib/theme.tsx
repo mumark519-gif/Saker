@@ -5,7 +5,7 @@ export type ThemePref = Theme | "system";
 type Ctx = { theme: Theme; pref: ThemePref; setPref: (p: ThemePref) => void; toggle: () => void };
 const ThemeContext = createContext<Ctx | null>(null);
 
-const KEY = "kernel_theme";
+const KEY = "saker_theme";
 const system = (): Theme => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark");
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -38,4 +38,9 @@ export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error("ThemeProvider missing");
   return ctx;
+}
+
+// For components that may render outside the provider (tests, embeds).
+export function useThemeOptional(): Theme {
+  return useContext(ThemeContext)?.theme ?? "light";
 }

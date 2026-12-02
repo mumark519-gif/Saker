@@ -93,7 +93,7 @@ def add_member(
         raise HTTPException(status_code=403, detail="Organization seat limit reached")
     member = db.query(User).filter(User.email == body.email.lower().strip()).first()
     if not member:
-        raise HTTPException(status_code=404, detail="Invite target must have a Kernel account")
+        raise HTTPException(status_code=404, detail="Invite target must have a Saker account")
     existing = (
         db.query(OrganizationMember)
         .filter(OrganizationMember.organization_id == organization_id, OrganizationMember.user_id == member.id)
@@ -186,5 +186,5 @@ def audit_export(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="kernel-audit-{organization_id}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="saker-audit-{organization_id}.csv"'},
     )

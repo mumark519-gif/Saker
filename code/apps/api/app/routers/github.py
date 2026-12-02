@@ -492,7 +492,7 @@ async def create_pr(
     payload = {
         "title": title,
         "body": body,
-        "head": head or f"kernel/{project.id.hex[:8]}",
+        "head": head or f"saker/{project.id.hex[:8]}",
         "base": base or project.github_branch or project.default_branch,
     }
     async with httpx.AsyncClient(timeout=30) as client:

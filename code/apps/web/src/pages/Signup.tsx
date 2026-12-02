@@ -1,9 +1,11 @@
+import { usePageTitle } from "../lib/pageTitle";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export default function Signup() {
+  usePageTitle("/signup");
   const nav = useNavigate();
   const { refresh } = useAuth();
   const [name, setName] = useState("");
@@ -25,7 +27,7 @@ export default function Signup() {
     try {
       await api.register({ name, email, password });
       await refresh();
-      nav(audience === "business" ? "/app/billing" : "/app");
+      nav(audience === "business" ? "/app/settings/plans" : "/app");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signup failed");
     } finally {
@@ -71,10 +73,10 @@ export default function Signup() {
         <h2>{audience === "business" ? "Built for engineering orgs" : "Built for shipping developers"}</h2>
         <p>
           {audience === "business"
-            ? "Team and Enterprise add seats, admin, shared marketplace, SSO readiness, and spend controls."
-            : "Pro and Max expand credits, cloud agents, GitHub, and advanced models when providers are configured."}
+            ? "Team and Enterprise add seats, an admin console, shared skills and spend controls."
+            : "Pro and Max add more credits, cloud agents, GitHub and every model we offer."}
         </p>
-        <Link to="/pricing">Compare Individual vs Business →</Link>
+        <Link to="/pricing">Compare plans</Link>
       </aside>
     </div>
   );

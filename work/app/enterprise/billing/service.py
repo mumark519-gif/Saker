@@ -40,6 +40,17 @@ def effective_plan(db: Session, username: str, organization_id: str | None = Non
     whichever membership is paid. The default matches the existing first
     membership workspace selection, made deterministic by its primary key.
     """
+    local = _local_plan(db, username, organization_id)
+    if local == "free" and organization_id is None:
+        from app.enterprise.billing.shared import shared_plan
+
+        shared = shared_plan(db, username)
+        if shared in PLANS:
+            return shared
+    return local
+
+
+def _local_plan(db: Session, username: str, organization_id: str | None = None) -> str:
     query = db.query(Membership).filter(Membership.username == username)
     if organization_id is not None:
         query = query.filter(Membership.organization_id == organization_id)

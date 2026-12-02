@@ -51,11 +51,20 @@ class FalconRuntime:
             },
         }
 
+    def real_backend_available(self) -> bool:
+        """True when a real model server (not the Core template logic) is reachable."""
+        mode = (settings.falcon_model_backend or "auto").lower()
+        return ((mode in {"ollama", "auto"} and self.ollama.available())
+                or (mode in {"openai_compat", "auto"} and self.compat.available())
+                or (mode in {"huggingface", "hf", "auto"} and self.huggingface.available()))
+
     def active_backend_name(self) -> str:
         if settings.env == "testing":
             return "core"
         mode = (settings.falcon_model_backend or "auto").lower()
         if mode == "core":
+            if settings.env == "production":
+                raise RuntimeError("The Core template model cannot answer users in production. Connect a model provider.")
             return "core"
         if mode in {"ollama", "auto"} and self.ollama.available():
             return "ollama"
@@ -63,6 +72,9 @@ class FalconRuntime:
             return "openai_compat"
         if mode in {"huggingface", "hf", "auto"} and self.huggingface.available():
             return "huggingface"
+        if settings.env == "production":
+            # Never answer real users with template text dressed up as a model.
+            raise RuntimeError("No model server is connected. Connect a model provider.")
         return "core"
 
     def generate(self, prompt: str, *, model: str | None = None) -> tuple[str, str]:

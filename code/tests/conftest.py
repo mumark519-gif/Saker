@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "apps" / "api"
 sys.path.insert(0, str(API))
 
-TEST_DB = ROOT / "data" / "test_kernel.db"
+TEST_DB = ROOT / "data" / "test_saker.db"
 TEST_DB.parent.mkdir(parents=True, exist_ok=True)
 if TEST_DB.exists():
     TEST_DB.unlink()
@@ -56,6 +56,10 @@ def clean_db():
     with db_mod.engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
+    # Each test starts with a fresh sign-in rate limit (the limiter itself is tested separately).
+    from app import main as app_main
+
+    app_main._MEMORY_RATE_BUCKETS.clear()
     yield
 
 

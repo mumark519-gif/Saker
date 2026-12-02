@@ -34,7 +34,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
 
   useEffect(() => {
     void (async () => {
-      for (const path of [".kernel/launch.json", ".vscode/launch.json"]) {
+      for (const path of [".saker/launch.json", ".vscode/launch.json"]) {
         try {
           const file = await api.readFile(projectId, path);
           const parsed = JSON.parse(file.content || "{}") as {
@@ -77,7 +77,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
         onLog(String(ev.data).slice(0, 200));
       }
     };
-    ws.onerror = () => setError("Debug WebSocket error");
+    ws.onerror = () => setError("Lost connection to the debugger.");
     return () => ws.close();
   }, [sessionId, onLog]);
 
@@ -139,92 +139,50 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
 
   return (
     <div className="kide-debug-panel">
-      <p className="muted" style={{ marginTop: 0 }}>
-        DAP debugger (separate from Agent Debug mode). Click gutter to toggle breakpoints. Fail-closed if adapter missing.
+      <p className="kide-debug-note">
+        Click beside a line number to add a breakpoint, then start the debugger.
+        {Object.keys(adapters).length > 0 && (
+          <> Available: {Object.entries(adapters).map(([id, ok]) => `${id === "node" ? "Node.js" : id === "python" ? "Python" : id}${ok ? "" : " (not installed)"}`).join(", ")}.</>
+        )}
       </p>
-      <div className="muted" style={{ marginBottom: 8 }}>
-        Adapters:{" "}
-        {Object.entries(adapters).map(([id, ok]) => (
-          <span key={id} style={{ marginRight: 8 }}>
-            {id}
-            {ok ? " ✓" : " ✗"}
-          </span>
-        ))}
-      </div>
-      {breakpoints.length > 0 && (
-        <p className="muted" style={{ fontSize: 12 }}>
-          Gutter BPs on {activePath}: {breakpoints.join(", ")}
-        </p>
-      )}
-      <form onSubmit={start} className="cta-row" style={{ flexWrap: "wrap", gap: 8 }}>
+      {breakpoints.length > 0 && <p className="kide-debug-note">Breakpoints in {activePath}: line {breakpoints.join(", ")}</p>}
+      <form onSubmit={start} className="kide-debug-row">
         {configs.length > 0 && (
-          <select
-            value={configName}
-            onChange={(e) => {
-              setConfigName(e.target.value);
-              const cfg = configs.find((c) => c.name === e.target.value);
-              if (!cfg) return;
-              if (cfg.program) {
-                setProgram(String(cfg.program).replace("${workspaceFolder}/", "").replace("${workspaceFolder}", ""));
-              }
-              if (cfg.type?.includes("python")) setAdapter("python");
-              if (cfg.type?.includes("node")) setAdapter("node");
-            }}
-          >
-            {configs.map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
-              </option>
-            ))}
+          <select aria-label="Launch configuration" value={configName}
+                  onChange={(e) => {
+                    setConfigName(e.target.value);
+                    const cfg = configs.find((c) => c.name === e.target.value);
+                    if (!cfg) return;
+                    if (cfg.program) setProgram(String(cfg.program).replace("${workspaceFolder}/", "").replace("${workspaceFolder}", ""));
+                    if (cfg.type?.includes("python")) setAdapter("python");
+                    if (cfg.type?.includes("node")) setAdapter("node");
+                  }}>
+            {configs.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
           </select>
         )}
-        <select value={adapter} onChange={(e) => setAdapter(e.target.value)}>
-          <option value="python">python (debugpy)</option>
-          <option value="node">node (NODE_DAP_COMMAND)</option>
+        <select aria-label="Debugger" value={adapter} onChange={(e) => setAdapter(e.target.value)}>
+          <option value="python">Python</option>
+          <option value="node">Node.js</option>
         </select>
-        <input value={program} onChange={(e) => setProgram(e.target.value)} placeholder="program path" style={{ minWidth: 180 }} />
-        <button className="primary" type="submit" disabled={busy}>
-          Start
-        </button>
+        <input aria-label="File to run" value={program} onChange={(e) => setProgram(e.target.value)} placeholder="File to run, for example src/main.py" style={{ minWidth: 220 }} />
+        <button className="kbtn kbtn-primary kbtn-sm" type="submit" disabled={busy}>Start debugging</button>
         {sessionId && (
           <>
-            <button type="button" onClick={() => void cmd("continue")}>
-              Continue
-            </button>
-            <button type="button" onClick={() => void cmd("next")}>
-              Step
-            </button>
-            <button type="button" onClick={() => void stop()}>
-              Stop
-            </button>
+            <button type="button" className="kbtn kbtn-sm" onClick={() => void cmd("continue")}>Continue</button>
+            <button type="button" className="kbtn kbtn-sm" onClick={() => void cmd("next")}>Step over</button>
+            <button type="button" className="kbtn kbtn-sm" onClick={() => void stop()}>Stop</button>
           </>
         )}
       </form>
-      <div className="cta-row" style={{ marginTop: 8, gap: 8 }}>
-        <input
-          type="number"
-          min={1}
-          value={bpLine}
-          onChange={(e) => setBpLine(Number(e.target.value) || 1)}
-          style={{ width: 72 }}
-        />
-        <button type="button" disabled={!sessionId} onClick={() => void setBreakpoint()}>
-          Set breakpoint
-        </button>
-      </div>
-      {error && <p style={{ color: "#f87171" }}>{error}</p>}
-      {stack && (
-        <>
-          <h4 style={{ marginBottom: 4 }}>Stack / stop event</h4>
-          <pre style={{ fontSize: 11, maxHeight: 100, overflow: "auto" }}>{stack}</pre>
-        </>
+      {sessionId && (
+        <div className="kide-debug-row">
+          <input type="number" min={1} aria-label="Line" value={bpLine} onChange={(e) => setBpLine(Number(e.target.value) || 1)} style={{ width: 80 }} />
+          <button type="button" className="kbtn kbtn-sm" onClick={() => void setBreakpoint()}>Add breakpoint at line</button>
+        </div>
       )}
-      {variables && (
-        <>
-          <h4 style={{ marginBottom: 4 }}>Scopes / variables</h4>
-          <pre style={{ fontSize: 11, maxHeight: 100, overflow: "auto" }}>{variables}</pre>
-        </>
-      )}
+      {error && <p className="kide-debug-note" style={{ color: "var(--danger)" }}>{error}</p>}
+      {stack && (<><h4>Call stack</h4><pre>{stack}</pre></>)}
+      {variables && (<><h4>Variables</h4><pre>{variables}</pre></>)}
     </div>
   );
 }

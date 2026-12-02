@@ -8,6 +8,12 @@ export const BRAND = {
   workName: "Saker Work",
   // Saker Work is deployed separately; set VITE_SAKER_WORK_URL per environment.
   workUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.ai",
+  // Legal entity and contact addresses, set per deployment.
+  legalName: env.VITE_SAKER_LEGAL_NAME || "Falcon",
+  supportEmail: env.VITE_SAKER_SUPPORT_EMAIL || "support@saker.ai",
+  privacyEmail: env.VITE_SAKER_PRIVACY_EMAIL || "privacy@saker.ai",
+  securityEmail: env.VITE_SAKER_SECURITY_EMAIL || "security@saker.ai",
+  legalUpdated: env.VITE_SAKER_LEGAL_UPDATED || "December 2, 2026",
   // Backward-compatible aliases used by older components.
   sibling: "Saker Work",
   siblingUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.ai",

@@ -184,3 +184,16 @@ def test_disconnect_revokes_and_deletes_the_secret(client, db_session, google):
     assert db_session.query(ConnectorInstallation).filter_by(username=username, connector_id="google_workspace").count() == 0
     assert db_session.query(User).filter_by(username=username).count() == 1
     assert db_session.query(WorkJob).count() >= 0
+
+
+def test_launch_scopes_avoid_restricted_gmail_and_drive_until_enabled(monkeypatch):
+    monkeypatch.delenv("GOOGLE_RESTRICTED_SCOPES", raising=False)
+    scopes = set(google_connector.requested_scopes())
+    assert "https://www.googleapis.com/auth/gmail.send" in scopes
+    assert "https://www.googleapis.com/auth/drive.file" in scopes
+    assert not scopes & set(google_connector.RESTRICTED_SCOPES)
+    monkeypatch.setenv("GOOGLE_RESTRICTED_SCOPES", "true")
+    assert set(google_connector.RESTRICTED_SCOPES) <= set(google_connector.requested_scopes())
+    # With only launch scopes, Saker can send, schedule and use its own Drive files, but not read the inbox.
+    caps = google_connector.capabilities(set(google_connector.BASE_SCOPES))
+    assert "gmail.search" not in caps and {"gmail.send", "calendar.create", "drive.search"} <= set(caps)

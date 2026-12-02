@@ -1,0 +1,28 @@
+{
+  "id": "saker.lsp-rust",
+  "version": "1.0.0",
+  "publisher": "saker",
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "Rust language pack",
+  "category": "Languages",
+  "description": "Completion, hover, go to definition and diagnostics for Rust, powered by rust-analyzer.",
+  "permissions": [
+    "lsp.spawn"
+  ],
+  "contributes": {
+    "lsp": [
+      {
+        "languageId": "rust",
+        "command": [
+          "rust-analyzer"
+        ],
+        "fileExtensions": [
+          ".rs"
+        ]
+      }
+    ]
+  },
+  "requires": "rust-analyzer on the Saker Code server"
+}

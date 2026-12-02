@@ -9,13 +9,10 @@ def _read(name: str) -> str:
 
 
 def test_required_release_documents_exist_and_deny_false_completion():
-    required = [
-        "FALCON_PRODUCTION_RUNBOOK.md",
-        "FALCON_SECURITY_REVIEW.md",
-        "FALCON_EXTERNAL_ACCEPTANCE_BLOCKERS.md",
-        "FALCON_FINAL_TEST_REPORT.md",
-        "FALCON_RELEASE_CHECKLIST.md",
-    ]
+    assert (ROOT.parent / "LAUNCH.md").exists()
+    # Operational documents that stay with the code. Launch steps that need
+    # accounts and approvals are in LAUNCH.md at the repository root.
+    required = ["RUNBOOK.md", "SECURITY.md"]
     for name in required:
         content = _read(name)
         assert len(content) > 500, name
@@ -23,7 +20,7 @@ def test_required_release_documents_exist_and_deny_false_completion():
 
 
 def test_runbook_has_release_restore_rollback_and_evidence_gates():
-    content = _read("FALCON_PRODUCTION_RUNBOOK.md")
+    content = _read("RUNBOOK.md")
     prose = " ".join(content.split())
     for required in (
         "scripts.postgres_recovery", "scripts.local_storage_recovery",
@@ -36,7 +33,7 @@ def test_runbook_has_release_restore_rollback_and_evidence_gates():
 
 
 def test_security_review_tracks_resolved_and_open_findings():
-    content = _read("FALCON_SECURITY_REVIEW.md")
+    content = _read("SECURITY.md")
     assert "SR-2026-01" in content
     assert "Real sandbox isolation (Critical)" in content
     assert "Unresolved Critical or High findings block production approval" in content

@@ -3,7 +3,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+# Saker Work lives in work/ of the Saker monorepo; its workflow is at the repo root.
+WORKFLOW = ROOT.parent / ".github" / "workflows" / "work-ci.yml"
 
 
 def _workflow() -> dict:
@@ -29,7 +30,7 @@ def test_backend_and_frontend_use_locked_manifests_and_real_gates():
     backend_job = jobs["backend"]
     assert backend_job["env"]["FALCON_BOOKING_PROVIDER"] == "mock"
     backend = _run_steps(backend_job)
-    assert "requirements.txt -r requirements-training.txt" in backend
+    assert "pip install -r requirements.txt" in backend
     assert "pip_audit --local --skip-editable" in backend
     assert "compileall" in backend and "ruff check" in backend
     assert "test_work_v1_1_acceptance.py" in backend

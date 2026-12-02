@@ -43,6 +43,11 @@ export interface PublicReceipt {
 }
 export const receiptUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/receipt/${token}`;
 export interface ProofReceiptRow { job_id: string; project_id: string; title: string; kind: string; completed_at?: string }
+export interface Usage {
+  plan: string; allowance: number; verified: number; in_progress: number; not_charged: number;
+  remaining: number; fair_use_limit: number; started: number; resets_at: string;
+  task_cap: { max_total_cost_usd: number; max_runtime_seconds: number; max_model_calls: number };
+}
 export interface Metrics {
   window: number; finished: number; completed_with_proof: number; completed_without_proof: number;
   failed_or_blocked: number; cancelled: number; proven_success_rate: number | null; definition: string;
@@ -51,8 +56,8 @@ export interface Routine {
   id: string; project_id: string; title: string; objective: string; status: "active" | "paused" | "cancelled";
   schedule_cron?: string | null; next_run_at?: string | null; last_run_at?: string | null; run_count?: number;
 }
-export interface PlanInfo { monthly_price: number; monthly_requests: number; members: number }
-export interface BillingStatus { organization_id: string; plan: string; status: string }
+export interface PlanInfo { monthly_price: number; monthly_requests: number; members: number; monthly_tasks?: number }
+export interface BillingStatus { organization_id: string; plan: string; status: string; managed_by?: "saker" | "work" }
 
 export interface GoogleStatus {
   connector: string; name: string; configured: boolean; connected: boolean;
@@ -67,6 +72,8 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
+export interface ModelChoice { id: string; label: string; description: string; available: boolean }
+export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -79,8 +86,15 @@ export const workApi = {
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
-  create: (projectId: string, goal: string, mode: WorkMode) =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode }),
+  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto") =>
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
+  models: () => json<{ choices: ModelChoice[] }>("/work/models"),
+  /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
+  upload: (projectId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return json<UploadedDoc>(`/files?project_id=${id(projectId)}&folder=attachments`, { method: "POST", body: form });
+  },
   run: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/run`),
   resume: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/resume`),
   pause: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/pause`),
@@ -102,6 +116,7 @@ export const workApi = {
   proofLibrary: () => json<{ proof: ProofReceiptRow[] }>("/work/proof?limit=50").then(r => r.proof),
   decisions: () => json<{ decisions: Decision[] }>("/work/decisions").then(r => r.decisions),
   metrics: () => json<Metrics>("/work/metrics"),
+  usage: () => json<Usage>("/work/usage"),
   routines: () => json<{ missions: Routine[] }>("/work/missions").then(r => r.missions),
   createRoutine: (projectId: string, title: string, objective: string, cron: string | null) =>
     post<Routine>("/work/missions", {

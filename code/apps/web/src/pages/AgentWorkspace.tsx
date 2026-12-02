@@ -1,3 +1,5 @@
+import "../ide/monacoSetup";
+import { FolderPlus } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -32,7 +34,7 @@ export default function AgentWorkspace() {
   const [modelId, setModelId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [cloudNote, setCloudNote] = useState("Tasks run on cloud workers with leases — close the tab anytime.");
+  const [cloudNote, setCloudNote] = useState("Agents keep running in the cloud. Close the tab any time.");
   const [checkpoints, setCheckpoints] = useState<Array<{ task_id: string; files?: string[] }>>([]);
   const [attachNote, setAttachNote] = useState("");
   const [fileChanges, setFileChanges] = useState<
@@ -46,7 +48,6 @@ export default function AgentWorkspace() {
     }>
   >([]);
   const [streamText, setStreamText] = useState("");
-  const [usagePercent, setUsagePercent] = useState(0);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const { theme } = useTheme();
 
@@ -70,9 +71,6 @@ export default function AgentWorkspace() {
         setModels(m.models);
         const preferModel = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured) || m.models[0];
         if (preferModel) setModelId(preferModel.id);
-        const tok = Number(u.tokens_used_today || 0);
-        const lim = Number((u.limits as { tokens_per_day?: number } | undefined)?.tokens_per_day || 0);
-        setUsagePercent(lim > 0 ? Math.min(100, Math.round((tok / lim) * 100)) : 0);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load");
       }
@@ -230,7 +228,7 @@ export default function AgentWorkspace() {
           <div className="agents-rail-section">
             <div className="agents-rail-label">Agents</div>
             {tasks.length === 0 ? (
-              <p className="agents-rail-empty">No tasks yet</p>
+              <p className="agents-rail-empty">Tasks you hand an agent show up here.</p>
             ) : (
               tasks.map((t) => (
                 <button
@@ -251,7 +249,7 @@ export default function AgentWorkspace() {
           <div className="agents-rail-section">
             <div className="agents-rail-label">Checkpoints</div>
             {checkpoints.length === 0 ? (
-              <p className="agents-rail-empty">None</p>
+              <p className="agents-rail-empty">Saved before each change, so you can undo it.</p>
             ) : (
               checkpoints.slice(0, 8).map((c) => (
                 <div key={c.task_id} className="agents-checkpoint">
@@ -291,12 +289,10 @@ export default function AgentWorkspace() {
                 onChange={setGoal}
                 onSubmit={onRun}
                 busy={busy}
-                usagePercent={usagePercent}
-                usageLabel="usage"
-                placeholder={selectedProject ? "Delegate a coding objective…  @file /plan" : "Create a project first…"}
+                placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Create a project to start an agent"}
                 submitLabel={busy ? "Queuing…" : "Queue"}
-                onOpenMcp={() => nav("/app/customize")}
-                onOpenSkills={() => nav("/app/customize")}
+                onOpenMcp={() => nav("/app/customize/tools")}
+                onOpenSkills={() => nav("/app/customize/skills")}
                 mentionFiles={mentionFiles}
                 permissionMode={permissionMode}
                 onPermissionModeChange={setPermissionMode}
@@ -324,8 +320,15 @@ export default function AgentWorkspace() {
             if (empty) {
               return (
                 <div className="agents-center-stage">
-                  <div className="agents-mark">Agents</div>
-                  <p className="muted agents-center-sub">Cloud tasks that keep running after you leave</p>
+                  <h1 className="code-hello">Hand an agent a task.</h1>
+                  <p className="muted agents-center-sub">It works in the cloud after you close the tab, runs your tests, and repairs the change until it's proven.</p>
+                  {projects.length === 0 && (
+                    <div className="code-first">
+                      <FolderPlus size={18} aria-hidden />
+                      <span><strong>Start with a project.</strong> Agents work inside a project, from GitHub or a new workspace.</span>
+                      <a className="code-first-btn" href="/app/projects">Create a project</a>
+                    </div>
+                  )}
                   <div className="agents-composer-inner agents-composer-center">{composer}</div>
                   {attachNote ? <p className="muted micro agents-attach-note">{attachNote}</p> : null}
                   {error ? <div className="error agents-error">{error}</div> : null}

@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { BRAND } from "./brand";
 import { workApi, type BillingStatus, type PlanInfo } from "./api";
 
-// What each plan means in Saker Work. Prices and limits come from the API.
-const DESCRIBE: Record<string, { name: string; line: string }> = {
-  free: { name: "Free", line: "Explore Saker. Running tasks needs a paid plan." },
-  pro: { name: "Pro", line: `Work and Cowork with ${BRAND.ai}, routines, files and proof receipts.` },
-  max: { name: "Max", line: "Everything in Pro with five times the monthly task capacity." },
-  business: { name: "Business", line: "Shared workspace for teams, with admin controls." },
-  enterprise: { name: "Enterprise", line: "Custom limits, security review and a dedicated contact." },
+// One Saker plan covers Saker Work and Saker Code. Prices and limits come from the API.
+const DESCRIBE: Record<string, { name: string; line: string; code: string }> = {
+  free: { name: "Free", line: "Explore both products.", code: "Saker Code chat and agents with monthly credits" },
+  pro: { name: "Pro", line: "For people who hand Saker real work every week.", code: "500k Saker Code credits a month" },
+  max: { name: "Max", line: "For heavy daily use across both products.", code: "2M Saker Code credits a month" },
+  business: { name: "Team", line: "A shared workspace with admin controls.", code: "750k Saker Code credits per seat" },
+  enterprise: { name: "Enterprise", line: "Custom limits, single sign-on and a dedicated contact.", code: "Custom Saker Code credit pools" },
 };
 const ORDER = ["free", "pro", "max", "business", "enterprise"];
 
@@ -18,6 +19,8 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const returned = window.location.pathname.startsWith("/billing/success");
+  const shared = status?.managed_by === "saker";
+  const billingHome = `${BRAND.codeUrl}/app/settings/plans`;
 
   useEffect(() => {
     workApi.billing().then(setStatus).catch(() => undefined);
@@ -25,6 +28,7 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   }, []);
 
   async function upgrade(plan: string) {
+    if (shared) { window.location.assign(billingHome); return; }
     setBusy(plan); setError(null);
     try { window.location.assign((await workApi.checkout(plan)).checkout_url); }
     catch (e) {
@@ -36,6 +40,7 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
     }
   }
   async function manage() {
+    if (shared) { window.location.assign(billingHome); return; }
     setBusy("portal"); setError(null);
     try { window.location.assign((await workApi.portal()).portal_url); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not open billing."); setBusy(null); }
@@ -49,25 +54,29 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
         {current !== "free" && <button className="fw-btn" disabled={busy !== null} onClick={() => void manage()}>Manage billing</button>}
       </header>
       {returned && <p className="fw-banner" role="status">Thanks. Your plan updates as soon as the payment is confirmed.</p>}
-      <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>.
-        The same account works in {BRAND.workName} and {BRAND.codeName}.</p>
+      <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>. One {BRAND.ai} plan
+        covers {BRAND.workName} and {BRAND.codeName}{shared ? ", billed in one place" : ""}.</p>
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
       <div className="fw-plans">
         {plans && ORDER.filter(code => plans[code]).map(code => {
           const plan = plans[code];
           const info = DESCRIBE[code];
           const isCurrent = code === current;
+          const team = code === "business";
           return (
             <article key={code} className="fw-plan" data-current={isCurrent || undefined} data-featured={code === "pro" || undefined}>
               <h2>{info.name}</h2>
               <p className="fw-plan-price">
                 {code === "enterprise" ? "Custom" : plan.monthly_price === 0 ? "$0" : `$${plan.monthly_price}`}
-                {code !== "enterprise" && plan.monthly_price > 0 && <span>/month</span>}
+                {code !== "enterprise" && plan.monthly_price > 0 && <span>{team ? "/seat/month" : "/month"}</span>}
               </p>
               <p>{info.line}</p>
               <ul>
-                <li>{plan.monthly_requests.toLocaleString()} requests a month</li>
-                <li>{plan.members === 1 ? "1 person" : `Up to ${plan.members.toLocaleString()} people`}</li>
+                <li><Check size={14} aria-hidden />{plan.monthly_tasks
+                  ? `${plan.monthly_tasks.toLocaleString()} verified ${BRAND.workName} tasks a month${team ? " per seat" : ""}`
+                  : `Set up ${BRAND.workName}; upgrade to run tasks`}</li>
+                <li><Check size={14} aria-hidden />{info.code}</li>
+                {plan.monthly_tasks ? <li><Check size={14} aria-hidden />Tasks that fail verification are free</li> : null}
               </ul>
               {isCurrent ? <span className="fw-plan-current">Current plan</span>
                 : code === "free" ? null

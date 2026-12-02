@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useConfirm } from "./useConfirm";
 import { workRequest } from "../lib/api";
 import { BRAND } from "./brand";
 import { TERMINAL, statusLabel, tone, when, workApi, type Approval, type Job, type Proof, type Step, type WorkMode } from "./api";
@@ -19,6 +20,7 @@ const CAPABILITY_LABEL: Record<string, string> = {
 type Registrar = (value: { mode: WorkMode; set: (m: WorkMode) => void; busy: boolean } | null) => void;
 
 export default function RunView({ jobId, registerMode, onChange }: { jobId: string; registerMode: Registrar; onChange: () => void }) {
+  const { confirm, element: confirmDialog } = useConfirm();
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -88,6 +90,7 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
 
   return (
     <div className="fw-run">
+      {confirmDialog}
       <header className="fw-run-head">
         <a href="#/runs" className="fw-back">Runs</a>
         <h1>{job.title || job.goal}</h1>
@@ -102,7 +105,7 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
           {canResume && <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => act("Resuming", () => workApi.resume(job.id))}>Resume</button>}
           {canPause && !canStart && <button className="fw-btn" disabled={busy} onClick={() => act("Pausing", () => workApi.pause(job.id))}>Pause</button>}
           {!TERMINAL.has(job.status) && <button className="fw-btn fw-btn-quiet" disabled={busy}
-            onClick={() => window.confirm("Stop this task? Completed steps and their evidence are kept.") && act("Stopping", () => workApi.cancel(job.id))}>Stop task</button>}
+            onClick={async () => { if (await confirm("Stop this task?", { body: "Completed steps and their evidence are kept.", confirmLabel: "Stop task", danger: true })) act("Stopping", () => workApi.cancel(job.id)); }}>Stop task</button>}
         </div>
       </header>
       {notice && <p className="fw-banner" role="status">{notice}</p>}
@@ -119,8 +122,8 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
                          await workApi.approve(job.id, step.id, pending!.scope_hash, confirm ? pending!.scope_hash : undefined);
                          await workApi.resume(job.id);
                        })}
-                       onReject={() => window.confirm("Stop the task here? This step will not run.") &&
-                         act("Stopping", () => workApi.reject(job.id, step.id, pending!.scope_hash))} />
+                       onReject={async () => { if (await confirm("Stop the task here?", { body: "This step won't run.", confirmLabel: "Stop here", danger: true }))
+                         act("Stopping", () => workApi.reject(job.id, step.id, pending!.scope_hash)); }} />
             ))}
           </ol>
         </section>

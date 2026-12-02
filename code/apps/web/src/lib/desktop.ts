@@ -15,7 +15,7 @@ export function isDesktopShell(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as Window & { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown };
   if (w.__TAURI_INTERNALS__ || w.__TAURI__) return true;
-  if (import.meta.env.VITE_KERNEL_SURFACE === "desktop") return true;
+  if (import.meta.env.VITE_SAKER_SURFACE === "desktop") return true;
   return /Tauri/i.test(navigator.userAgent || "");
 }
 

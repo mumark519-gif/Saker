@@ -109,7 +109,7 @@ def run_command(
         )
 
     work = str(project_root(project_id))
-    name = f"kernel-run-{uuid.uuid4().hex[:10]}"
+    name = f"saker-run-{uuid.uuid4().hex[:10]}"
     # Network disabled; bind workspace; drop caps; memory/cpu limits. Named for cancel/kill.
     docker_cmd = [
         "docker",
@@ -131,9 +131,9 @@ def run_command(
         "--security-opt",
         "no-new-privileges",
         "--label",
-        f"kernel.project={project_id}",
+        f"saker.project={project_id}",
         "--label",
-        "kernel.oneshot=1",
+        "saker.oneshot=1",
         "-v",
         f"{work}:/workspace:rw",
         "-w",

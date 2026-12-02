@@ -1,4 +1,4 @@
-# Kernel AI — Credentials & Environment Checklist
+# Saker Code — Credentials & Environment Checklist
 
 Copy `.env.example` → `.env`. Never commit secrets. Live verification is **BLOCKED** until the relevant values are set and tested.
 
@@ -7,7 +7,7 @@ Copy `.env.example` → `.env`. Never commit secrets. Live verification is **BLO
 | Variable | Purpose | Status when empty |
 |---|---|---|
 | `APP_SECRET_KEY` | Sessions, CSRF, token vault | Weak default — change before any shared deploy |
-| `DATABASE_URL` | Postgres (`kernel:kernel@127.0.0.1:5432/kernel` matches compose) | With `ALLOW_SQLITE_DEV=true` (default), API falls back to `data/kernel_dev.db` if Postgres is down — **dev only** |
+| `DATABASE_URL` | Postgres (`saker:saker@127.0.0.1:5432/saker` matches compose) | With `ALLOW_SQLITE_DEV=true` (default), API falls back to `data/saker_dev.db` if Postgres is down — **dev only** |
 | `ALLOW_SQLITE_DEV` | Explicit SQLite fallback | Must be `false` in production |
 | `REDIS_URL` | Optional OAuth state / future cache | Unused for queue (Postgres leases) |
 
@@ -18,12 +18,12 @@ Copy `.env.example` → `.env`. Never commit secrets. Live verification is **BLO
 | Variable | Purpose |
 |---|---|
 | `SANDBOX_ENABLED` | Fail closed when false or Docker missing |
-| `SANDBOX_IMAGE` | Default `kernel-sandbox:local` |
+| `SANDBOX_IMAGE` | Default `saker-sandbox:local` |
 | `SANDBOX_TIMEOUT_SECONDS` | One-shot command timeout |
 | `SANDBOX_MEMORY` / `SANDBOX_CPUS` / `SANDBOX_PIDS_LIMIT` / `SANDBOX_NETWORK` | Fleet resource limits |
 | `FLEET_IDLE_TTL_SECONDS` / `FLEET_MAX_PER_USER` | Persistent sandbox lifecycle |
 
-**Build image:** `pwsh scripts/build_sandbox_image.ps1` (or `docker build -t kernel-sandbox:local -f infra/docker/sandbox/Dockerfile infra/docker/sandbox`)
+**Build image:** `pwsh scripts/build_sandbox_image.ps1` (or `docker build -t saker-sandbox:local -f infra/docker/sandbox/Dockerfile infra/docker/sandbox`)
 
 ## AI providers (live E2E)
 
@@ -53,7 +53,7 @@ Without OAuth: connect/import return 503. Commit/push/branches/issues need a con
 | `BILLING_PROVIDER` | `none` \| `stripe` |
 | `STRIPE_SECRET_KEY` | Server secret |
 | `STRIPE_WEBHOOK_SECRET` | Webhook signing |
-| `STRIPE_PRICE_PRO` / `STRIPE_PRICE_MAX` / `STRIPE_PRICE_ULTRA` | Price IDs |
+| `STRIPE_PRICE_PRO` / `STRIPE_PRICE_MAX` | Price IDs |
 
 `BILLING_PROVIDER=none` → checkout 503 (no fake success). Live webhook verification **BLOCKED** until Stripe CLI/dashboard endpoint is configured.
 
@@ -61,7 +61,7 @@ Without OAuth: connect/import return 503. Commit/push/branches/issues need a con
 
 | Variable | Purpose |
 |---|---|
-| `KERNEL_WORKER_ID` | Optional unique worker id |
+| `SAKER_WORKER_ID` | Optional unique worker id |
 | `WORKER_LEASE_SECONDS` / `WORKER_HEARTBEAT_SECONDS` / `WORKER_MAX_ATTEMPTS` | Lease recovery |
 | `CLOUD_EXECUTION_ENABLED` | Cloud agent enqueue |
 

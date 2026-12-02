@@ -285,6 +285,9 @@ def configured_booking_provider() -> BookingProvider:
     """Resolve the active booking provider from environment. Default: unavailable."""
     mode = (os.getenv("FALCON_BOOKING_PROVIDER") or "").strip().casefold()
     if mode in {"mock", "test", "test_adapter"}:
+        if (os.getenv("APP_ENV") or "development").strip().casefold() == "production":
+            # Invented hotels and confirmation numbers must never reach real users.
+            return UnavailableBookingProvider()
         return MockBookingProvider(
             fail_search=os.getenv("FALCON_BOOKING_FAIL_SEARCH", "").strip() in {"1", "true", "yes"},
             fail_confirm=os.getenv("FALCON_BOOKING_FAIL_CONFIRM", "").strip() in {"1", "true", "yes"},

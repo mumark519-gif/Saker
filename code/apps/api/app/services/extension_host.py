@@ -1,4 +1,4 @@
-"""Kernel Extension Host — real installable packages with manifests (not localStorage toggles)."""
+"""Saker Extension Host — real installable packages with manifests (not localStorage toggles)."""
 
 from __future__ import annotations
 
@@ -31,6 +31,8 @@ class ExtensionManifest:
     permissions: list[str]
     contributes: dict[str, Any]
     signature: str | None = None
+    category: str = "Other"
+    requires: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +45,8 @@ class ExtensionManifest:
             "permissions": self.permissions,
             "contributes": self.contributes,
             "signature": self.signature,
+            "category": self.category,
+            "requires": self.requires,
         }
 
 
@@ -66,12 +70,14 @@ def _parse_manifest(raw: dict[str, Any]) -> ExtensionManifest:
         id=str(raw["id"]),
         name=str(raw.get("name") or raw["id"]),
         version=str(raw.get("version") or "0.0.0"),
-        publisher=str(raw.get("publisher") or "kernel"),
+        publisher=str(raw.get("publisher") or "saker"),
         description=str(raw.get("description") or ""),
-        engines=dict(raw.get("engines") or {"kernel": ">=0.1.0"}),
+        engines=dict(raw.get("engines") or {"saker": ">=0.1.0"}),
         permissions=list(raw.get("permissions") or []),
         contributes=dict(raw.get("contributes") or {}),
         signature=raw.get("signature"),
+        category=str(raw.get("category") or "Other"),
+        requires=raw.get("requires"),
     )
 
 
@@ -96,7 +102,10 @@ def search_catalog(query: str = "") -> list[dict[str, Any]]:
     return [
         i
         for i in items
-        if q in i["id"].lower() or q in i["name"].lower() or q in i.get("description", "").lower()
+        if q in i["id"].lower()
+        or q in i["name"].lower()
+        or q in i.get("description", "").lower()
+        or q in str(i.get("category", "")).lower()
     ]
 
 
@@ -123,7 +132,7 @@ def install_from_catalog(user_id: str, extension_id: str) -> dict[str, Any]:
     man = _parse_manifest(json.loads((src / "extension.json").read_text(encoding="utf-8")))
     if not _verify_signature(man, src):
         raise PermissionError("Extension signature verification failed")
-    # Compatibility: engines.kernel
+    # Compatibility: engines.saker
     dest = EXT_ROOT / "users" / user_id / man.id
     if dest.exists():
         shutil.rmtree(dest)
@@ -168,6 +177,7 @@ def runtime_contributions(user_id: str) -> dict[str, Any]:
     lsp_packs: list[dict[str, Any]] = []
     mcp: list[dict[str, Any]] = []
     commands: list[dict[str, Any]] = []
+    snippets: list[dict[str, Any]] = []
     for rec in list_installed(user_id):
         if not rec.get("enabled"):
             continue
@@ -176,4 +186,5 @@ def runtime_contributions(user_id: str) -> dict[str, Any]:
         lsp_packs.extend(c.get("lsp") or [])
         mcp.extend(c.get("mcp") or [])
         commands.extend(c.get("commands") or [])
-    return {"themes": themes, "lsp": lsp_packs, "mcp": mcp, "commands": commands}
+        snippets.extend(c.get("snippets") or [])
+    return {"themes": themes, "lsp": lsp_packs, "mcp": mcp, "commands": commands, "snippets": snippets}

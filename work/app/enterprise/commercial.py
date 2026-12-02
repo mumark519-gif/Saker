@@ -13,7 +13,7 @@ PLANS = {
     "free": {"monthly_price": 0, "monthly_requests": 100, "members": 1},
     "pro": {"monthly_price": 20, "monthly_requests": 5000, "members": 5},
     "max": {"monthly_price": 100, "monthly_requests": 25000, "members": 1},
-    "business": {"monthly_price": 99, "monthly_requests": 50000, "members": 50},
+    "business": {"monthly_price": 40, "monthly_requests": 50000, "members": 50},
     "enterprise": {"monthly_price": 0, "monthly_requests": 1000000, "members": 1000},
 }
 

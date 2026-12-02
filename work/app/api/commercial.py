@@ -34,7 +34,9 @@ def _membership_or_403(db: Session, username: str, organization_id: str):
 
 @router.get("/plans")
 def plans():
-    return {"plans": PLANS}
+    from app.services.work_usage import TASK_ALLOWANCE
+    return {"plans": {code: {**plan, "monthly_tasks": TASK_ALLOWANCE.get(code, TASK_ALLOWANCE["free"])}
+                      for code, plan in PLANS.items()}}
 
 
 @router.get("/organization")

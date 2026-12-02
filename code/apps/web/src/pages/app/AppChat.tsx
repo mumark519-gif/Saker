@@ -1,3 +1,4 @@
+import { Bug, Compass, ListChecks, ScanSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../../components/AgentComposer";
@@ -8,6 +9,13 @@ import { modeFromSlash, parseSlashInvokes } from "../../lib/slash";
 import { useToast } from "../../lib/toast";
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string };
+
+const CHAT_SUGGESTIONS = [
+  { icon: Compass, title: "Explain this project", prompt: "Explain how this project is structured and where the main logic lives.", mode: "ask" },
+  { icon: Bug, title: "Fix a failing test", prompt: "Find the failing test, fix the cause, and prove the suite passes.", mode: "agent" },
+  { icon: ListChecks, title: "Plan a feature", prompt: "Plan how to add rate limiting to the API, step by step, before changing anything.", mode: "plan" },
+  { icon: ScanSearch, title: "Review my changes", prompt: "Review my latest changes for bugs, security issues and missing tests.", mode: "review" },
+] as const;
 
 export default function AppChat() {
   const [params] = useSearchParams();
@@ -23,7 +31,6 @@ export default function AppChat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conversationId, setConversationId] = useState<string | undefined>();
-  const [usagePercent, setUsagePercent] = useState(8);
   const [attachments, setAttachments] = useState<{ path: string; name: string }[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
@@ -36,13 +43,6 @@ export default function AppChat() {
       if (preferred) setModelId(preferred.id);
     });
     void api.projects().then((p) => setProjects(p)).catch(() => setProjects([]));
-    void api
-      .credits()
-      .then((c) => {
-        const pct = Math.min(100, Math.round(((c.monthly_grant - c.balance) / Math.max(1, c.monthly_grant)) * 100));
-        setUsagePercent(pct || 8);
-      })
-      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -204,11 +204,9 @@ export default function AppChat() {
       onChange={setMessage}
       onSubmit={onSend}
       busy={busy}
-      usagePercent={usagePercent}
-      usageLabel="usage"
-      placeholder="Plan, search, build anything…  Use @file or /plan"
-      onOpenMcp={() => nav("/app/customize")}
-      onOpenSkills={() => nav("/app/customize")}
+      placeholder="Describe what you want…  Use @ to add files, / for commands"
+      onOpenMcp={() => nav("/app/customize/tools")}
+      onOpenSkills={() => nav("/app/customize/skills")}
       mentionFiles={mentionFiles}
       permissionMode={permissionMode}
       onPermissionModeChange={setPermissionMode}
@@ -225,10 +223,18 @@ export default function AppChat() {
     <div className={`agents-window chat-surface ${empty ? "is-empty" : "has-thread"}`}>
       {empty ? (
         <div className="agents-center-stage">
-          <div className="agents-mark">Saker Code</div>
-          <p className="muted agents-center-sub">Plan, search, build anything</p>
+          <h1 className="code-hello">What should we build?</h1>
+          <p className="muted agents-center-sub">Ask about your code, plan a change, or hand it to an agent. Changes are tested before they reach you.</p>
           <div className="agents-composer-inner agents-composer-center">{composer}</div>
           {error ? <div className="error agents-error">{error}</div> : null}
+          <div className="code-suggest" aria-label="Suggestions">
+            {CHAT_SUGGESTIONS.map(({ icon: Icon, title, prompt, mode: m }) => (
+              <button key={title} type="button" onClick={() => { setMode(m); setMessage(prompt); }}>
+                <Icon size={16} aria-hidden />
+                <span><strong>{title}</strong><span>{prompt}</span></span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <>

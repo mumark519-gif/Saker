@@ -1,8 +1,8 @@
 """
-Falcon AI - GitHub Client
+Saker Work - GitHub Client
 =========================
 
-Complete GitHub execution client for Falcon AI.
+Complete GitHub execution client for Saker Work.
 
 Responsibilities
 ----------------

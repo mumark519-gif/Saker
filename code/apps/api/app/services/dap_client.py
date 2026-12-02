@@ -166,7 +166,7 @@ def start_session(
     session.send(
         "initialize",
         {
-            "clientID": "kernel-ai",
+            "clientID": "saker-ai",
             "clientName": "Saker Code",
             "adapterID": adapter,
             "pathFormat": "path",
@@ -178,7 +178,7 @@ def start_session(
     session.send(
         "launch",
         {
-            "name": "Kernel Launch",
+            "name": "Saker Launch",
             "type": adapter,
             "request": "launch",
             "program": str(program_path),

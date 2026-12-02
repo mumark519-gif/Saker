@@ -48,7 +48,7 @@ class StripeProvider(PaymentProvider):
         price_map = {
             "pro": settings.stripe_price_pro,
             "max": settings.stripe_price_max,
-            "ultra": getattr(settings, "stripe_price_ultra", "") or "",
+            "team": settings.stripe_price_team,
         }
         price = price_map.get(plan.lower(), "")
         if not price:
@@ -59,8 +59,8 @@ class StripeProvider(PaymentProvider):
         session = stripe.checkout.Session.create(
             mode="subscription",
             line_items=[{"price": price, "quantity": 1}],
-            success_url=f"{settings.app_base_url}/app/settings?checkout=success",
-            cancel_url=f"{settings.app_base_url}/app/settings?checkout=cancel",
+            success_url=f"{settings.app_base_url}/app/settings/plans?checkout=success",
+            cancel_url=f"{settings.app_base_url}/app/settings/plans?checkout=cancel",
             client_reference_id=str(user.id),
             metadata={"user_id": str(user.id), "plan": plan.lower()},
             customer_email=user.email,

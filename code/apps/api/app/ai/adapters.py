@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.ai.registry import get_model, provider_configured
+from app.ai.registry import get_model, provider_configured, provider_key
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -233,10 +233,10 @@ async def _openai_compatible_stream(
     settings = get_settings()
     if provider == "openai":
         url = "https://api.openai.com/v1/chat/completions"
-        key = settings.openai_api_key
+        key = provider_key("openai")
     else:
         url = "https://api.x.ai/v1/chat/completions"
-        key = settings.xai_api_key
+        key = provider_key("xai")
     body = {"model": name, "messages": messages, "temperature": 0.2, "stream": True}
     async with httpx.AsyncClient(timeout=120) as client:
         async with client.stream(
@@ -285,7 +285,7 @@ async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, s
             "POST",
             "https://api.anthropic.com/v1/messages",
             headers={
-                "x-api-key": settings.anthropic_api_key,
+                "x-api-key": provider_key("anthropic"),
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
                 "accept": "text/event-stream",
@@ -322,7 +322,7 @@ async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]
         async with client.stream(
             "POST",
             url,
-            params={"key": settings.google_api_key, "alt": "sse"},
+            params={"key": provider_key("google"), "alt": "sse"},
             json={"contents": contents, "generationConfig": {"temperature": 0.2}},
         ) as resp:
             if resp.status_code >= 400:
@@ -365,7 +365,7 @@ async def _openai_chat(
     async with httpx.AsyncClient(timeout=90) as client:
         resp = await client.post(
             "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+            headers={"Authorization": f"Bearer {provider_key("openai")}"},
             json=body,
         )
     if resp.status_code >= 400:
@@ -411,7 +411,7 @@ async def _anthropic_chat(
         resp = await client.post(
             "https://api.anthropic.com/v1/messages",
             headers={
-                "x-api-key": settings.anthropic_api_key,
+                "x-api-key": provider_key("anthropic"),
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
@@ -483,7 +483,7 @@ async def _google_chat(
     if gtools:
         body["tools"] = gtools
     async with httpx.AsyncClient(timeout=90) as client:
-        resp = await client.post(url, params={"key": settings.google_api_key}, json=body)
+        resp = await client.post(url, params={"key": provider_key("google")}, json=body)
     if resp.status_code >= 400:
         raise ProviderError(f"Gemini error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
@@ -522,7 +522,7 @@ async def _xai_chat(
     async with httpx.AsyncClient(timeout=90) as client:
         resp = await client.post(
             "https://api.x.ai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {settings.xai_api_key}"},
+            headers={"Authorization": f"Bearer {provider_key("xai")}"},
             json=body,
         )
     if resp.status_code >= 400:

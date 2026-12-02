@@ -1,5 +1,5 @@
 /**
- * Kernel LSP bridge: WebSocket ↔ Monaco providers (completion, hover, definition)
+ * Saker Code LSP bridge: WebSocket ↔ Monaco providers (completion, hover, definition)
  * + diagnostics for the Problems panel. Sends didOpen/didChange/didSave.
  */
 import type { IDisposable, languages } from "monaco-editor";
@@ -140,7 +140,7 @@ export class LspBridge {
         source: d.source || this.languageId,
       }));
       this.onProblems?.(
-        next.length ? next : [{ path: this.activePath, line: 1, severity: "info", message: "No problems" }],
+        next,
       );
     }
   }

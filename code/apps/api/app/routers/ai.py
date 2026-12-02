@@ -8,9 +8,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
+from app.ai.registry import bind_user_keys
+from app.services.provider_keys import bind_for_user, user_keys
 from app.ai.registry import list_models, provider_health
 from app.db import SessionLocal, get_db
-from app.deps import get_current_user, owned_project
+from app.deps import get_optional_user, get_current_user, owned_project
 from app.models import Conversation, Message, UsageEvent, User
 from app.schemas import ChatRequest, InlineCompleteRequest, InlineEditRequest
 from app.services import files as file_service
@@ -123,8 +125,13 @@ def delete_conversation(
 
 
 @router.get("/models")
-def models() -> dict:
-    return {"models": list_models()}
+def models(db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)) -> dict:
+    # Signed-in users see models as available when they've added their own key.
+    bind_for_user(db, user.id if user else None)
+    try:
+        return {"models": list_models()}
+    finally:
+        bind_user_keys({})
 
 
 @router.get("/providers/health")
@@ -209,6 +216,7 @@ async def chat(
         messages.append({"role": m.role, "content": m.content})
 
     try:
+        bind_for_user(db, user.id)
         result = await complete_with_fallback(body.model_id, messages)
     except ProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -341,10 +349,13 @@ async def chat_stream(
 
     user_message = body.message
 
+    own_keys = user_keys(db, user.id)
+
     async def gen():
         assembled: list[str] = []
         try:
             yield f"data: {json.dumps({'type': 'meta', 'conversation_id': str(conversation_id), 'model_id': model_id})}\n\n"
+            bind_user_keys(own_keys)
             async for chunk in stream_complete(model_id, messages):
                 assembled.append(chunk)
                 yield f"data: {json.dumps({'type': 'token', 'text': chunk})}\n\n"
@@ -413,6 +424,7 @@ async def inline_edit(
         f"Code to edit:\n{selected}\n"
     )
     try:
+        bind_for_user(db, user.id)
         result = await complete_with_fallback(
             body.model_id,
             [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
@@ -498,6 +510,7 @@ async def inline_complete(
     )
     user_msg = f"File: {body.path}\n\n<<<PREFIX>>>\n{prefix}\n<<<SUFFIX>>>\n{suffix}\n<<<END>>>"
     try:
+        bind_for_user(db, user.id)
         result = await complete_with_fallback(
             body.model_id,
             [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],

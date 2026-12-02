@@ -94,7 +94,13 @@ def debit_usage(
         return ensure_wallet(db, user)
 
     wallet = ensure_wallet(db, user)
-    amount = -estimate_credits(model_id, tokens_in, tokens_out)
+    from app.services.provider_keys import has_own_key
+
+    own_key = has_own_key(db, user.id, model_id.split(":", 1)[0])
+    # Requests on the user's own provider key cost them nothing in Saker credits.
+    amount = 0 if own_key else -estimate_credits(model_id, tokens_in, tokens_out)
+    if own_key:
+        meta = {**(meta or {}), "own_key": True}
     if wallet.balance + amount < 0:
         raise PermissionError("Insufficient credits")
     wallet.balance += amount

@@ -16,6 +16,8 @@ The two apps share one brand, one account model and one switch: **Saker | Code**
 - **Work and Cowork in one switch.** The same task can run hands-off or step by step, and you can flip it while it runs.
 - **Approval-gated actions.** Anything that sends or creates something (an email, a calendar event) is drafted first and waits for you.
 - **Proven success rate.** The top bar shows the share of finished tasks that passed verification, not the share that claimed success.
+- **Only verified work counts.** Saker Work's monthly allowance counts tasks that finished with proof; tasks that fail verification are free.
+- **Bring your own key.** Saker Code can use your own Anthropic, OpenAI, Google or xAI key, with no credits charged.
 - **Standing instructions.** Tell Saker once how you work; it applies that to every step. Instructions never grant extra permissions.
 
 ## Repository layout
@@ -27,14 +29,19 @@ saker/
 │   ├── frontend/         React app: Work | Cowork, runs, proof, settings
 │   ├── migrations/       Alembic migrations
 │   ├── infra/            Docker, Kubernetes, Terraform, GCP; see infra/DEPLOYMENT.md
-│   └── tests/            pytest suite and Chromium journeys (tests/e2e)
+│   └── tests/            pytest suite and browser journeys (tests/e2e)
 ├── code/                 Saker Code
 │   ├── apps/api/         FastAPI backend, agents, proof of done
 │   ├── apps/worker/      Background agent worker
-│   ├── apps/web/         React app and the shared Saker website (home, products, pricing)
+│   ├── apps/web/         React app and the Saker website (home, products, pricing, legal)
 │   ├── apps/desktop/     Tauri desktop IDE
+│   ├── apps/cli/         Saker Code in the terminal
 │   └── tests/            pytest suite
-└── .github/workflows/    CI for each product, triggered only by changes to its folder
+├── deploy/               One-command production stack for both products
+├── ARCHITECTURE.md       How the products fit together and how proof works
+├── LAUNCH.md             Company, payments, Google verification and launch steps
+├── Makefile              make install, make test, make deploy-check
+└── .github/              CI per product, desktop releases, Dependabot
 ```
 
 ## Run locally
@@ -67,23 +74,22 @@ cd apps/web && npm ci && npm run dev
 
 ## Deploy
 
-| Service | Source | Guide |
-| --- | --- | --- |
-| Saker Work API and app | `work/infra/docker` | [`work/infra/DEPLOYMENT.md`](work/infra/DEPLOYMENT.md) |
-| Saker Code API, worker, web and website | `code/Dockerfile`, `code/apps/web/Dockerfile` | [`code/README.md`](code/README.md#deploy) |
+Everything runs on one host with HTTPS: see [`deploy/README.md`](deploy/README.md).
 
-Link the two apps to each other per environment:
+```bash
+cp deploy/.env.example deploy/.env   # fill in every value
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
 
-- Saker Work: `VITE_SAKER_CODE_URL`, `VITE_SAKER_SITE_URL`
-- Saker Code: `VITE_SAKER_WORK_URL`, `VITE_SAKER_WORK_API_URL`
-
-Never commit `.env` files or databases; `.env.example` in each folder lists every setting.
+For what's needed beyond code (company, banking, payments, Google verification, legal review), see [`LAUNCH.md`](LAUNCH.md). For how it all fits together, see [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Tests
 
 ```bash
+make test          # everything, or run each suite:
+
 # Saker Work
-cd work && python -m pytest tests --ignore=tests/e2e --ignore=tests/integration
+cd work && python -m pytest tests --ignore=tests/e2e
 cd work/frontend && npm test && npm run build
 cd work && E2E_CHROME_PATH=/path/to/chrome python -m pytest tests/e2e
 

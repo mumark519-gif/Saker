@@ -219,7 +219,8 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
                allowed_tools: set[str] | None = None,
                knowledge_document_ids: list[str] | None = None,
                agent_definition_id: str | None = None,
-               mode: str | None = None) -> WorkJob:
+               mode: str | None = None,
+               model_choice: str | None = None) -> WorkJob:
     project = db.query(Project).filter_by(id=project_id, username=username).first()
     if project is None:
         raise LookupError("Project not found")
@@ -290,6 +291,10 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
         version=1, cancel_requested=0, created_at=now(), updated_at=now(),
     )
     job.plan_json = {**job.plan_json, "mode": mode}
+    if model_choice and model_choice != "auto":
+        from app.services.work_models import validate_choice
+
+        job.plan_json = {**job.plan_json, "model_choice": validate_choice(model_choice)}
     if allowed_tools is not None:
         job.plan_json = {**job.plan_json, "allowed_tools": sorted(allowed_tools)}
     if knowledge_document_ids is not None:
@@ -319,10 +324,10 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
             attempts=0, max_attempts=3,
             created_at=now(), updated_at=now(),
         ))
-    _event(db, job, "JOB_CREATED", "Work job created.", {"project_id": project_id})
-    _event(db, job, "PLAN_CREATED", "Execution plan persisted.", {"steps": len(execution_plan.steps)})
+    _event(db, job, "JOB_CREATED", "Task created.", {"project_id": project_id})
+    _event(db, job, "PLAN_CREATED", "Plan ready.", {"steps": len(execution_plan.steps)})
     if context_evidence is not None:
-        _event(db, job, "CONTEXT_ATTACHED", "Source evidence snapshot attached; no additional permissions granted.",
+        _event(db, job, "CONTEXT_ATTACHED", "Source material attached. No new permissions were granted.",
                {"kinds": sorted(context_evidence)})
     if admission_approval:
         db.flush()
@@ -336,7 +341,7 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
         first.status = "waiting_approval"
         job.status = "waiting_approval"
         job.current_step_id = first.id
-        _event(db, job, "APPROVAL_REQUIRED", "Review the initial task step before execution; later actions require their own permissions.",
+        _event(db, job, "APPROVAL_REQUIRED", "Review the first step before Saker starts. Later actions ask for their own approval.",
                {"step_id": first.id, "risk_level": first.risk_level, "scope_hash": decision.scope_hash})
         from app.services.notification_service import decision_requested_notice
         decision_requested_notice(db, job, decision)
@@ -395,7 +400,7 @@ def checkpoint(db: Session, job: WorkJob, *, persist: bool = True) -> WorkCheckp
         sequence=sequence, state_json=state, created_at=now(),
     )
     db.add(item)
-    _event(db, job, "CHECKPOINT_CREATED", "Durable checkpoint saved.", {"sequence": sequence})
+    _event(db, job, "CHECKPOINT_CREATED", "Progress saved.", {"sequence": sequence})
     if persist:
         db.commit()
     else:
@@ -532,7 +537,7 @@ def _expire_decision(db: Session, job: WorkJob, approval: WorkApproval) -> None:
         WorkApproval.status.in_(("pending", "granted")),
     ).values(status="expired").execution_options(synchronize_session="fetch"))
     if changed.rowcount:
-        _event(db, job, "APPROVAL_EXPIRED", "The Decision expired; fresh exact review is required.",
+        _event(db, job, "APPROVAL_EXPIRED", "The approval expired. Review the step again to continue.",
                {"step_id": approval.step_id, "approval_id": approval.id})
 
 
@@ -563,7 +568,7 @@ def _require_or_request_approval(db: Session, job: WorkJob, step: WorkStep) -> b
             scope_hash=expected, risk_level=step.risk_level, status="pending", requested_at=decision_now(),
         )
         db.add(approval)
-        _event(db, job, "APPROVAL_REQUIRED", "This step requires exact approval.", {
+        _event(db, job, "APPROVAL_REQUIRED", "This step needs your approval.", {
             "step_id": step.id, "risk_level": step.risk_level, "scope_hash": expected,
         })
     step.status = "waiting_approval"
@@ -627,7 +632,7 @@ def grant_approval(
     # The version is part of the scope. Keep this granted approval tied to the
     # reviewed version by regenerating the now-current exact scope atomically.
     approval.scope_hash = _scope_hash(job, step)
-    _event(db, job, "APPROVAL_GRANTED", "Step approved by its owner.", {
+    _event(db, job, "APPROVAL_GRANTED", "You approved this step.", {
         "step_id": step.id, "approval_id": approval.id, "scope_hash": approval.scope_hash,
         "second_confirmation": second_confirmation,
     })
@@ -708,10 +713,10 @@ def deny_approval(
     job.error = "The requested action was declined by its owner."
     job.completed_at = now()
     job.updated_at = now()
-    _event(db, job, "APPROVAL_DENIED", "The exact action scope was declined.", {
+    _event(db, job, "APPROVAL_DENIED", "You declined this step.", {
         "step_id": step.id,
     })
-    _event(db, job, "JOB_CANCELLED", "Job cancelled after approval was declined.")
+    _event(db, job, "JOB_CANCELLED", "Task stopped because you declined a step.")
     db.commit()
     db.refresh(approval)
     checkpoint(db, job)
@@ -743,7 +748,7 @@ def _reserve_budget(db: Session, job: WorkJob, *, model_calls: int = 0,
     warned = set(consumed.get("warned_limits") or [])
     for limit in warnings:
         if limit not in warned:
-            _event(db, job, "BUDGET_WARNING", "Work budget is at least 80% consumed.", {"limit": limit})
+            _event(db, job, "BUDGET_WARNING", "This task has used 80% of its budget.", {"limit": limit})
             warned.add(limit)
     consumed["model_calls"] = int(consumed.get("model_calls", 0)) + model_calls
     consumed["tool_calls"] = int(consumed.get("tool_calls", 0)) + tool_calls
@@ -756,7 +761,7 @@ def _reserve_budget(db: Session, job: WorkJob, *, model_calls: int = 0,
         consumed["cost_basis"] = cost_basis
     job.consumed_json = consumed
     if model_calls or tool_calls or retries or repair_cycles:
-        _event(db, job, "BUDGET_RESERVED", "Invocation capacity reserved before the call.", {
+        _event(db, job, "BUDGET_RESERVED", "Budget set aside for the next action.", {
             "model_calls": model_calls, "tool_calls": tool_calls,
             "retries": retries, "repair_cycles": repair_cycles,
             "model_cost_upper_bound_usd": model_cost_usd,
@@ -789,6 +794,14 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
             + json.dumps(discover_enabled_skills(db, job.username), ensure_ascii=False)
         )
     prompt += instructions_prompt(db, job.username) + guidance_prompt(job)
+    # The person's model choice from the message bar (Auto leaves routing to Saker).
+    choice = (job.plan_json or {}).get("model_choice")
+    if choice == "fast":
+        routing["complexity"] = "simple"
+    elif choice == "thorough":
+        routing["complexity"] = "complex"
+    elif isinstance(choice, str) and choice.startswith("provider:"):
+        routing["preferred"] = choice.split(":", 1)[1]
     decision = model_router.choose(job.goal, domain=domain, profile=profile, **routing)
     maximum_output_tokens = 2048
     try:
@@ -837,7 +850,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
             "context_keys": sorted((project.context_json or {}).keys()),
             "source_context": (step.input_json or {}).get("source_context"),
         }
-        return result, "project_context", "Saker loaded the owned project context."
+        return result, "project_context", "Saker read your project files."
     if step.kind == "agent":
         observations = (
             db.query(WorkObservation).filter_by(job_id=job.id, username=job.username)
@@ -1665,7 +1678,7 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
         step.error = str(exc)
         job.status = "blocked"
         job.error = str(exc)
-        _event(db, job, "BUDGET_EXHAUSTED", "Work stopped before another invocation.", {
+        _event(db, job, "BUDGET_EXHAUSTED", "Saker stopped because the task budget ran out.", {
             "step_id": step.id, "limit": exc.limit,
         })
         db.commit()
@@ -1703,13 +1716,13 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
         step.status = "attempted"
         step.result_json = _clean(result)
         step.updated_at = now()
-        _event(db, job, "STEP_ATTEMPTED", "Action returned; verification is pending.", {"step_id": step.id})
+        _event(db, job, "STEP_ATTEMPTED", "Step finished. Checking the result.", {"step_id": step.id})
         if step.kind == "tool":
             _event(db, job, "TOOL_RESULT", summary, {"step_id": step.id, "capability": step.capability})
         if not _commit_active_run(db, job, late_evidence=[{"step_id": step.id, "response": _clean(result)}]):
             return False
         step.status = "verifying"
-        _event(db, job, "STEP_VERIFYING", "Checking the observed result.", {"step_id": step.id})
+        _event(db, job, "STEP_VERIFYING", "Checking the result.", {"step_id": step.id})
         if not _commit_active_run(db, job):
             return False
         observation = _observe(db, job, step, evidence_kind, summary, result)
@@ -1730,7 +1743,7 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
         job.version += 1
         if step.capability:
             job.tools_used_json = list(dict.fromkeys([*(job.tools_used_json or []), step.capability]))
-        _event(db, job, "STEP_VERIFIED", "Step completed after observation.", {"step_id": step.id})
+        _event(db, job, "STEP_VERIFIED", "Step done and checked.", {"step_id": step.id})
         if not _commit_active_run(db, job):
             return False
         checkpoint(db, job)
@@ -1742,7 +1755,7 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
         step.error = str(exc)
         job.status = "blocked"
         job.error = str(exc)
-        _event(db, job, "BUDGET_EXHAUSTED", "Work stopped before another invocation.", {
+        _event(db, job, "BUDGET_EXHAUSTED", "Saker stopped because the task budget ran out.", {
             "step_id": step.id, "limit": exc.limit,
         })
     except Exception as exc:
@@ -1809,7 +1822,7 @@ def _execute_parallel_read_tools(db: Session, job: WorkJob, steps: list[WorkStep
         steps[0].error = str(exc)
         job.status = "blocked"
         job.error = str(exc)
-        _event(db, job, "BUDGET_EXHAUSTED", "Parallel Work tools were not started.", {
+        _event(db, job, "BUDGET_EXHAUSTED", "Saker stopped before starting more work because the task budget ran out.", {
             "step_id": steps[0].id, "limit": exc.limit,
         })
         db.commit()
@@ -1854,7 +1867,7 @@ def _execute_parallel_read_tools(db: Session, job: WorkJob, steps: list[WorkStep
             step.status = "failed"
             step.error = f"{type(outcome).__name__}: {_clean(str(outcome), limit=500)}"
             step.completed_at = now()
-            _event(db, job, "STEP_FAILED", "A parallel Work tool failed.", {
+            _event(db, job, "STEP_FAILED", "One of the parallel actions failed.", {
                 "step_id": step.id, "error_type": type(outcome).__name__,
             })
             all_passed = False
@@ -1862,10 +1875,10 @@ def _execute_parallel_read_tools(db: Session, job: WorkJob, steps: list[WorkStep
         result, evidence_kind, summary = outcome
         step.status = "attempted"
         step.result_json = _clean(result)
-        _event(db, job, "STEP_ATTEMPTED", "Action returned; verification is pending.", {"step_id": step.id})
+        _event(db, job, "STEP_ATTEMPTED", "Step finished. Checking the result.", {"step_id": step.id})
         _event(db, job, "TOOL_RESULT", summary, {"step_id": step.id, "capability": step.capability})
         step.status = "verifying"
-        _event(db, job, "STEP_VERIFYING", "Checking the observed result.", {"step_id": step.id})
+        _event(db, job, "STEP_VERIFYING", "Checking the result.", {"step_id": step.id})
         observation = _observe(db, job, step, evidence_kind, summary, result)
         evidence_verification = _verify_step_result(step, result)
         if not observation.summary or observation.evidence_json is None or not evidence_verification["verified"]:
@@ -1885,7 +1898,7 @@ def _execute_parallel_read_tools(db: Session, job: WorkJob, steps: list[WorkStep
         step.updated_at = now()
         job.version += 1
         job.tools_used_json = list(dict.fromkeys([*(job.tools_used_json or []), str(step.capability)]))
-        _event(db, job, "STEP_VERIFIED", "Parallel step completed after observation.", {"step_id": step.id})
+        _event(db, job, "STEP_VERIFIED", "Step done and checked.", {"step_id": step.id})
     if not all_passed:
         job.status = "failed"
         job.error = "One or more parallel Work tools failed."
@@ -2029,7 +2042,7 @@ def _pause_at_checkpoint(db: Session, job: WorkJob) -> bool:
     if changed.rowcount != 1:
         db.commit()
         return False
-    _event(db, job, "JOB_PAUSED", "Run paused at its persisted checkpoint.")
+    _event(db, job, "JOB_PAUSED", "Task paused. Progress is saved.")
     db.commit()
     checkpoint(db, job)
     return True
@@ -2056,7 +2069,7 @@ def _run_job(db: Session, job: WorkJob) -> WorkJob:
         return job
     db.commit()
     db.refresh(job)
-    _event(db, job, "JOB_STARTED", "Saker Work started the job.")
+    _event(db, job, "JOB_STARTED", "Saker started working.")
     db.commit()
     rows = _steps(db, job)
     index = 0
@@ -2068,7 +2081,7 @@ def _run_job(db: Session, job: WorkJob) -> WorkJob:
             step.status = "cancelled" if step.status not in {"completed", "cancelled"} else step.status
             job.status = "cancelled"
             job.completed_at = now()
-            _event(db, job, "JOB_CANCELLED", "Job cancelled by its owner.")
+            _event(db, job, "JOB_CANCELLED", "You stopped the task.")
             db.commit()
             return job
         if _pause_at_checkpoint(db, job):
@@ -2157,7 +2170,7 @@ def _run_job(db: Session, job: WorkJob) -> WorkJob:
                 "sha256": artifact.get("sha256"),
             } for artifact in (job.artifacts_json or []) if isinstance(artifact, dict)],
         }
-        _event(db, job, "JOB_COMPLETED", "The objective passed independent verification.", {
+        _event(db, job, "JOB_COMPLETED", "Done. The result passed an independent check.", {
             "steps": len(rows), "verification": job.verification_json,
         })
         from app.services.notification_service import completed_run_notice
@@ -2248,7 +2261,7 @@ def _insert_code_repair(db: Session, job: WorkJob, failed: WorkStep) -> bool:
     job.plan_json = plan
     job.version += 1
     job.current_step_id = proposal_id
-    _event(db, job, "PLAN_REVISED", "Inserted a reviewed repair cycle after failed verification.", {
+    _event(db, job, "PLAN_REVISED", "A check failed, so Saker added steps to fix it.", {
         "failed_step_id": failed.id, "repair_proposal_step_id": proposal_id,
         "repair_apply_step_id": apply_id, "attempt": failed.attempts,
     })
@@ -2263,7 +2276,7 @@ def queue_job(db: Session, job: WorkJob) -> WorkJob:
     with _general_runner(db, job, states={expected}):
         context = _runner_context.get()
         work_runner.assert_owned(db, job, context[1], states={expected})
-        _event(db, job, "JOB_QUEUED", "Run queued for the durable worker.")
+        _event(db, job, "JOB_QUEUED", "Task queued.")
         db.commit()
         checkpoint(db, job)
     return job
@@ -2310,7 +2323,7 @@ def _resume_job(db: Session, job: WorkJob, *, execute: bool = True) -> WorkJob:
         except BudgetExceeded as exc:
             job.status = "blocked"
             job.error = str(exc)
-            _event(db, job, "BUDGET_EXHAUSTED", "Recovery stopped before another attempt.", {
+            _event(db, job, "BUDGET_EXHAUSTED", "Saker stopped retrying because the task budget ran out.", {
                 "limit": exc.limit,
             })
             db.commit()
@@ -2343,16 +2356,16 @@ def _resume_job(db: Session, job: WorkJob, *, execute: bool = True) -> WorkJob:
     job.cancel_requested = 0
     job.pause_requested = 0
     job.updated_at = now()
-    _event(db, job, "JOB_RESUMED", "Job restored from durable state.")
+    _event(db, job, "JOB_RESUMED", "Task resumed from saved progress.")
     for step_id in refreshed_approvals:
-        _event(db, job, "APPROVAL_REFRESH_REQUIRED", "A failed side-effect requires fresh exact approval.", {
+        _event(db, job, "APPROVAL_REFRESH_REQUIRED", "The last attempt didn't go through. Approve the step again to retry.", {
             "step_id": step_id,
         })
     _assert_general_runner(db, job)
     db.commit()
     checkpoint(db, job)
     if not execute:
-        _event(db, job, "JOB_QUEUED", "Restored Run queued for the durable worker.")
+        _event(db, job, "JOB_QUEUED", "Task restored and waiting to resume.")
         db.commit()
         return job
     return run_job(db, job)
@@ -2409,7 +2422,7 @@ def cancel_job(db: Session, job: WorkJob) -> WorkJob:
         if step.status not in {"completed", "cancelled"}:
             step.status = "cancelled"
             step.completed_at = now()
-    _event(db, job, "JOB_CANCELLED", "Job cancelled by its owner.")
+    _event(db, job, "JOB_CANCELLED", "You stopped the task.")
     db.commit()
     checkpoint(db, job)
     db.refresh(job)

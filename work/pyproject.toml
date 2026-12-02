@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "falcon-ai"
 version = "1.0.0"
-description = "Falcon AI agentic intelligence platform"
+description = "Saker Work: hand off a task and get it back done, with proof"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

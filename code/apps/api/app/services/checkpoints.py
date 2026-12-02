@@ -9,7 +9,7 @@ from app.services.files import project_root, resolve_safe
 
 
 def _checkpoint_root(project_id: uuid.UUID, task_id: uuid.UUID) -> Path:
-    root = project_root(project_id) / ".kernel" / "checkpoints" / str(task_id)
+    root = project_root(project_id) / ".saker" / "checkpoints" / str(task_id)
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -20,7 +20,7 @@ def save_file_checkpoint(project_id: uuid.UUID, task_id: uuid.UUID, rel_path: st
     target = root / "files" / safe
     target.parent.mkdir(parents=True, exist_ok=True)
     if content is None:
-        target.write_text("__KERNEL_MISSING__", encoding="utf-8")
+        target.write_text("__SAKER_MISSING__", encoding="utf-8")
     else:
         target.write_text(content, encoding="utf-8")
     meta_path = root / "meta.json"
@@ -37,7 +37,7 @@ def save_file_checkpoint(project_id: uuid.UUID, task_id: uuid.UUID, rel_path: st
 
 
 def list_checkpoints(project_id: uuid.UUID) -> list[dict]:
-    base = project_root(project_id) / ".kernel" / "checkpoints"
+    base = project_root(project_id) / ".saker" / "checkpoints"
     if not base.exists():
         return []
     out = []
@@ -61,7 +61,7 @@ def _restore_one(project_id: uuid.UUID, root: Path, rel: str) -> dict | None:
         return None
     raw = snap.read_text(encoding="utf-8")
     target = resolve_safe(project_id, rel)
-    if raw == "__KERNEL_MISSING__":
+    if raw == "__SAKER_MISSING__":
         if target.exists() and target.is_file():
             target.unlink()
         return {"path": rel, "action": "deleted"}

@@ -1,4 +1,4 @@
-# Kernel AI — Desktop Application
+# Saker Code — Desktop Application
 
 ## Stack
 

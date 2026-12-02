@@ -4,4 +4,4 @@ Services: `web` (Vite/static), `api` (uvicorn), `worker` (poll loop), Postgres, 
 
 Health: `GET /health`, `GET /ready`.
 
-Worker env: `KERNEL_WORKER_ID`, same `DATABASE_URL` as API.
+Worker env: `SAKER_WORKER_ID`, same `DATABASE_URL` as API.

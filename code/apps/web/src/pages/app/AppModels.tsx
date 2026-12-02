@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { KeyRound, Search } from "lucide-react";
 import { api } from "../../lib/api";
-import { EmptyState } from "../../components/ui/EmptyState";
+import { Empty, Group, Page, PageHeader, Row, Segmented, Tag } from "../../components/ui/Page";
 
 type Model = {
   id: string;
@@ -10,11 +12,21 @@ type Model = {
   roles: string[];
   popular?: boolean;
   tier?: string;
-  capabilities?: string[];
 };
 
+const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
+const providerName = (p: string) => PROVIDERS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
+const ROLE: Record<string, string> = { agent: "agents", reasoning: "reasoning", coding: "coding", chat: "chat", fast: "quick tasks" };
+
+function bestFor(roles: string[]) {
+  const words = roles.map((r) => ROLE[r] ?? r);
+  if (!words.length) return "";
+  if (words.length === 1) return `Good for ${words[0]}`;
+  return `Good for ${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 export default function AppModels() {
-  const [models, setModels] = useState<Model[]>([]);
+  const [models, setModels] = useState<Model[] | null>(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [provider, setProvider] = useState("all");
@@ -22,54 +34,56 @@ export default function AppModels() {
   useEffect(() => {
     void api.models()
       .then((r) => setModels(r.models as Model[]))
-      .catch((e) => setError(e instanceof Error ? e.message : "Failed"));
+      .catch((e) => { setModels([]); setError(e instanceof Error ? e.message : "Couldn't load models."); });
   }, []);
 
-  const providers = useMemo(() => ["all", ...new Set(models.map((m) => m.provider))], [models]);
-  const filtered = models.filter((m) => {
+  const list = models || [];
+  const providers = useMemo(() => [...new Set(list.map((m) => m.provider))], [list]);
+  const filtered = list.filter((m) => {
     if (provider !== "all" && m.provider !== provider) return false;
     const s = q.trim().toLowerCase();
-    if (!s) return true;
-    return m.name.toLowerCase().includes(s) || m.id.toLowerCase().includes(s);
+    return !s || m.name.toLowerCase().includes(s) || providerName(m.provider).toLowerCase().includes(s);
   });
+  const ready = filtered.filter((m) => m.configured);
+  const needsKey = filtered.filter((m) => !m.configured);
+
+  const row = (m: Model) => (
+    <Row key={m.id}
+      icon={<span>{providerName(m.provider).slice(0, 1)}</span>}
+      title={<span>{m.name}</span>}
+      meta={[providerName(m.provider), bestFor(m.roles || [])].filter(Boolean).join(" · ")}>
+      {m.configured ? <Tag tone="ok">Ready</Tag> : <Link className="set-btn" to="/app/settings/models"><KeyRound size={13} />Add key</Link>}
+    </Row>
+  );
 
   return (
-    <div className="app-page">
-      <header className="app-page-head">
-        <div>
-          <p className="eyebrow">Models</p>
-          <h1>Frontier catalogue</h1>
-          <p className="muted">Availability is live from the server. Unconfigured providers stay unavailable — never pretended live.</p>
-        </div>
-      </header>
-
-      <div className="models-toolbar">
-        <input placeholder="Search models…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="k-tabs">
-          {providers.map((p) => (
-            <button key={p} type="button" className={provider === p ? "active" : ""} onClick={() => setProvider(p)}>{p}</button>
-          ))}
-        </div>
+    <Page>
+      <PageHeader
+        title="Models"
+        description="Every model Saker can use, from Anthropic, OpenAI, Google and xAI. Pick one in the message bar, or let Saker choose."
+        actions={<Link className="set-btn" to="/app/settings/models"><KeyRound size={14} />Your API keys</Link>}
+      />
+      <div className="pg-toolbar">
+        <Segmented label="Provider" value={provider} onChange={setProvider}
+          options={[{ id: "all", label: "All", count: list.length }, ...providers.map((p) => ({ id: p, label: providerName(p), count: list.filter((m) => m.provider === p).length }))]} />
+        <label className="pg-search"><Search size={14} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models" aria-label="Search models" /></label>
       </div>
+      {error && <div className="pg-alert is-error" role="alert">{error}</div>}
 
-      {error && <p className="error">{error}</p>}
-      <div className="model-grid">
-        {filtered.length === 0 && <EmptyState title="No models match" />}
-        {filtered.map((m) => (
-          <div key={m.id} className={`model-card ${m.popular ? "featured" : ""}`}>
-            <div className="model-card-top">
-              {m.popular && <span className="badge">Popular</span>}
-              {m.tier && <span className="status-pill">{m.tier}</span>}
-              <span className={`status-pill ${m.configured ? "ok" : ""}`}>{m.configured ? "configured" : "unavailable"}</span>
-            </div>
-            <h3>{m.name}</h3>
-            <p className="muted">{m.provider}</p>
-            <p className="micro muted">{m.id}</p>
-            <p className="muted">Roles: {(m.roles || []).join(", ") || "—"}</p>
-            {!m.configured && <p className="banner-warn micro">Add a server-side API key for {m.provider} to enable.</p>}
-          </div>
-        ))}
-      </div>
-    </div>
+      {models === null ? (
+        <div className="pg-rows"><div className="pg-empty"><p>Loading models…</p></div></div>
+      ) : filtered.length === 0 ? (
+        <div className="pg-rows"><Empty title="No models match" body="Try another name or provider." /></div>
+      ) : (
+        <>
+          {ready.length > 0 && <Group title="Ready to use">{ready.map(row)}</Group>}
+          {needsKey.length > 0 && (
+            <Group title="Needs an API key" note="Add your own key for a provider to use its models. Requests with your key don't use Saker credits.">
+              {needsKey.map(row)}
+            </Group>
+          )}
+        </>
+      )}
+    </Page>
   );
 }

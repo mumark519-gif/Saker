@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
+import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
 import { when, workApi, type GoogleStatus } from "./api";
 
 const ABILITIES: { id: string; label: string; detail: string }[] = [
-  { id: "gmail.search", label: "Read email summaries", detail: "Sender, subject, date and a short preview. Never full message bodies." },
   { id: "gmail.send", label: "Send email", detail: "Only after you approve the exact recipients, subject and text." },
   { id: "calendar.list", label: "See your calendar", detail: "Upcoming events in the time window a task needs." },
   { id: "calendar.create", label: "Create events", detail: "Only after you approve the exact title, time and guests." },
-  { id: "drive.search", label: "Find Drive files", detail: "File names and links. Read-only." },
+  { id: "drive.search", label: "Find Drive files", detail: "Files Saker created or you opened with Saker. File names and links only." },
+  { id: "gmail.search", label: "Read email summaries", detail: "Sender, subject, date and a short preview. Available once your workspace turns on inbox access." },
 ];
 
 const RESULT: Record<string, string> = {
@@ -17,6 +18,7 @@ const RESULT: Record<string, string> = {
 };
 
 export default function Connections() {
+  const { confirm, element: confirmDialog } = useConfirm();
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,13 +33,14 @@ export default function Connections() {
     catch (e) { setError(e instanceof Error ? e.message : "Could not start Google sign-in."); setBusy(false); }
   }
   async function disconnect() {
-    if (!window.confirm("Disconnect Google? Saker will lose access right away, and running tasks that need it will stop at that step.")) return;
+    if (!(await confirm("Disconnect Google?", { body: "Saker loses access right away. Running tasks that need Google stop at that step.", confirmLabel: "Disconnect", danger: true }))) return;
     setBusy(true);
     try { await workApi.disconnectGoogle(); await load(); } finally { setBusy(false); }
   }
 
   return (
     <div className="fw-page">
+      {confirmDialog}
       <header className="fw-page-head"><h1>Connections</h1></header>
       <p className="fw-lede">Connect the accounts {BRAND.ai} may use in your tasks. Anything that sends or creates something always waits for your approval.</p>
       {outcome && RESULT[outcome] && <p className={`fw-banner ${outcome === "connected" ? "" : "fw-banner-error"}`} role="status">{RESULT[outcome]}</p>}
@@ -55,7 +58,7 @@ export default function Connections() {
                 {busy ? "Opening Google…" : "Connect Google"}</button>}
         </div>
         {google?.configured === false && (
-          <p className="fw-connection-note">Google isn't set up on this server yet. An administrator needs to add a Google OAuth client.</p>
+          <p className="fw-connection-note">Google connections aren't available in this workspace yet. Contact your administrator or Saker support.</p>
         )}
         <ul className="fw-abilities">
           {ABILITIES.map(item => {
@@ -64,7 +67,7 @@ export default function Connections() {
               <li key={item.id} data-on={on || undefined}>
                 <span className="fw-ability-dot" aria-hidden />
                 <span><strong>{item.label}</strong><span>{item.detail}</span></span>
-                {google?.connected && <em>{on ? "Allowed" : "Not allowed"}</em>}
+                {google?.connected && <em>{on ? "Allowed" : "Off"}</em>}
               </li>
             );
           })}

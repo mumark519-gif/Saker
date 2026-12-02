@@ -1,12 +1,12 @@
 # Saker Code
 
-Saker Code (formerly Kernel AI) is a coding agent and IDE that proves its work. When the agent finishes a change, Saker Code runs the project's tests itself as an independent final check. A task counts as **proven** only if that check exits 0 and did not modify source files. If the check fails, the agent gets the failure back and repairs the code (up to two cycles); it is told never to weaken or delete tests.
+Saker Code is a coding agent and IDE that proves its work. When the agent finishes a change, Saker Code runs the project's tests itself as an independent final check. A task counts as **proven** only if that check exits 0 and did not modify source files. If the check fails, the agent gets the failure back and repairs the code (up to two cycles); it is told never to weaken or delete tests.
 
 - Set the check per task with `verify_command` in the task context, or let Saker Code detect it (`npm test`, `pytest`, `go test`, `cargo test`).
 - Without a test command or a sandbox, the result is recorded as "could not run the check", never as passed.
 - Implementation: `apps/api/app/agent/proof.py`; tests: `tests/test_proof_of_done.py`.
 
-Saker Code is part of the Falcon family with **Saker Work** (non-coding tasks). Product names live in `apps/web/src/brand.ts`. Internal identifiers such as the `.kernel/` project folder are unchanged so existing projects keep working.
+Saker Code is one of the two Saker products from Falcon, alongside **Saker Work** for non-coding tasks. Product names live in `apps/web/src/brand.ts`. Internal identifiers such as the `.saker/` project folder are unchanged so existing projects keep working.
 
 ## Deploy
 
@@ -55,7 +55,7 @@ npm run dev
 ```powershell
 # Required for cloud-autonomous tasks (browser-independent)
 $env:PYTHONPATH="apps/api"
-$env:DATABASE_URL="postgresql+psycopg://kernel:kernel@127.0.0.1:5432/kernel"
+$env:DATABASE_URL="postgresql+psycopg://saker:saker@127.0.0.1:5432/saker"
 python apps/worker/worker.py
 ```
 
@@ -65,21 +65,17 @@ Agent/IDE tasks are **queued in Postgres** and executed by the worker. Closing t
 
 ```powershell
 $env:PYTHONPATH="apps/cli;apps/api"
-python -m kernel_cli login
-python -m kernel_cli agent "Your goal" -p <PROJECT_UUID>
+python -m saker_cli login
+python -m saker_cli agent "Your goal" -p <PROJECT_UUID>
 ```
 
 See [apps/cli/README.md](apps/cli/README.md).
 
 ## Docs
 
-- [A–Z completion](docs/A_TO_Z_COMPLETION.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/IMPLEMENTATION_ROADMAP.md)
 - [Security](docs/SECURITY.md)
 - [Deployment](docs/DEPLOYMENT.md)
-- [Acceptance](docs/ACCEPTANCE_CRITERIA.md)
-- [Repository audit](docs/REPOSITORY_AUDIT.md)
 
 ## License
 

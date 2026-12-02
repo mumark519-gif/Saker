@@ -1,7 +1,0 @@
-# Optional notebook training/evaluation environment; install alongside requirements.txt.
-# These are the versions installed for the synthetic notebook/collator verification.
-# No model weights or training dataset are downloaded by installing this manifest.
-torch==2.13.0
-transformers==5.15.1
-datasets==5.0.1
-accelerate==1.14.0

@@ -1,4 +1,4 @@
-# Kernel AI — Deployment
+# Saker Code — Deployment
 
 ## Target
 
@@ -11,7 +11,7 @@
 ## Local development
 
 ```powershell
-cd "d:\KERNEL AI"
+cd "d:\SAKER AI"
 copy .env.example .env
 docker compose -f infra/docker/docker-compose.yml up -d
 python -m venv .venv

@@ -1,10 +1,10 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
-let csrfToken = localStorage.getItem("kernel_csrf") || "";
+let csrfToken = localStorage.getItem("saker_csrf") || "";
 
 export function setCsrf(token: string) {
   csrfToken = token;
-  localStorage.setItem("kernel_csrf", token);
+  localStorage.setItem("saker_csrf", token);
 }
 
 export function getCsrf() {
@@ -78,12 +78,16 @@ export type AgentTask = {
   updated_at: string;
 };
 
+export type ProviderKey = { provider: string; name: string; connected: boolean; last4: string | null; added_at: string | null };
+
 export const api = {
   register: (body: { email: string; password: string; name: string }) =>
     request<User>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>
     request<User>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }),
+  handoff: (token: string) => request<User>("/api/auth/handoff", { method: "POST", body: JSON.stringify({ token }) }),
+  handoffToWork: () => request<{ url: string }>("/api/auth/handoff/work", { method: "POST", body: "{}" }),
   me: () => request<User>("/api/auth/me"),
   csrf: () => request<{ csrf_token: string }>("/api/auth/csrf"),
   verifyEmail: (token: string) =>
@@ -108,6 +112,7 @@ export const api = {
   authSessions: () =>
     request<{ sessions: { id: string; current: boolean; expires_at: string; created_at: string | null; revoked: boolean }[] }>("/api/auth/sessions"),
   projects: () => request<Project[]>("/api/projects"),
+  deleteProject: (id: string) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
   createProject: (body: { name: string; description?: string }) =>
     request<Project>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
   project: (id: string) => request<Project>(`/api/projects/${id}`),
@@ -431,6 +436,7 @@ export const api = {
     }),
   credits: () => request<{ balance: number; monthly_grant: number; plan: string; period_end?: string | null }>("/api/billing/credits"),
   creditTransactions: () => request<{ transactions: Record<string, unknown>[] }>("/api/billing/credits/transactions"),
+  billingPortal: () => request<{ url: string }>("/api/billing/portal", { method: "POST" }),
   checkout: (plan: string) => request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan }) }),
   githubStatus: () => request<Record<string, unknown>>("/api/github/status"),
   githubConnect: () => request<{ authorize_url: string }>("/api/github/connect"),
@@ -539,6 +545,11 @@ export const api = {
   billingHistory: () => request<{ events: Record<string, unknown>[] }>("/api/billing/history"),
   billingSubscription: () => request<Record<string, unknown>>("/api/billing/subscription"),
   getPreferences: () => request<{ data: Record<string, unknown> }>("/api/preferences"),
+  providerKeys: () => request<{ keys: ProviderKey[] }>("/api/provider-keys"),
+  saveProviderKey: (provider: string, key: string) =>
+    request<{ keys: ProviderKey[] }>(`/api/provider-keys/${encodeURIComponent(provider)}`, { method: "PUT", body: JSON.stringify({ key }) }),
+  deleteProviderKey: (provider: string) =>
+    request<{ keys: ProviderKey[] }>(`/api/provider-keys/${encodeURIComponent(provider)}`, { method: "DELETE" }),
   putPreferences: (data: Record<string, unknown>) =>
     request<{ data: Record<string, unknown> }>("/api/preferences", {
       method: "PUT",

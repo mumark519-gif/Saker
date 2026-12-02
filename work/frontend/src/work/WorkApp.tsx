@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { workApi, type Account, type Metrics, type Project, type WorkMode } from "./api";
-import { CalendarClock, FolderOpen, Gauge, ListChecks, Plug, Plus, Search, ShieldCheck } from "lucide-react";
+import { CalendarClock, FolderOpen, ListChecks, Plug, Plus, Search, ShieldCheck } from "lucide-react";
 import ModeSwitch from "./ModeSwitch";
 import AppSwitch from "./AppSwitch";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
@@ -64,7 +64,6 @@ const NAV: { route: Route["name"]; path: string; label: string; hint: string; ic
   { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule", icon: CalendarClock },
   { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use", icon: FolderOpen },
   { route: "connections", path: "#/connections", label: "Connections", hint: "Gmail, Calendar and Drive", icon: Plug },
-  { route: "plan", path: "#/plan", label: "Plan", hint: "Your plan and billing", icon: Gauge },
 ];
 
 export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
@@ -114,6 +113,13 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   }, []);
 
   useEffect(() => { localStorage.setItem(MODE_KEY, defaultMode); }, [defaultMode]);
+  useEffect(() => {
+    const names: Record<string, string> = {
+      home: "New task", runs: "Runs", run: "Task", proof: "Proof", routines: "Routines",
+      files: "Files", plan: "Plan", connections: "Connections", settings: "Settings",
+    };
+    document.title = route.name === "home" ? "Saker Work" : `${names[route.name]} · Saker Work`;
+  }, [route.name]);
 
   // Work always happens inside a Project. New accounts get a personal one.
   useEffect(() => {
@@ -181,8 +187,11 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
             <span /><span /><span />
           </button>
           <div className="fw-top-center">
-            <ModeSwitch value={switchValue} onChange={onSwitch} busy={route.name === "run" && !!runMode?.busy}
-                        scope={route.name === "run" ? "run" : "default"} />
+            {/* Work and Cowork only matter where a task starts or runs. */}
+            {(route.name === "home" || route.name === "run") && (
+              <ModeSwitch value={switchValue} onChange={onSwitch} busy={route.name === "run" && !!runMode?.busy}
+                          scope={route.name === "run" ? "run" : "default"} />
+            )}
           </div>
           <div className="fw-top-right">
             <NotificationBell />

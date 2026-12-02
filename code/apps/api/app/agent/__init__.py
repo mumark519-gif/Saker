@@ -1,1 +1,1 @@
-"""Shared Kernel Agent engine used by Kernel Agent UI and Kernel IDE sidebar."""
+"""Shared Saker Code agent engine used by Saker Code agent UI and Saker Code IDE sidebar."""

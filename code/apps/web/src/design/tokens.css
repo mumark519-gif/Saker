@@ -1,34 +1,34 @@
 :root {
-  /* Saker Code: night-slate ink (Saker Work's ink, inverted) with the falcon-cere accent.
+  /* Saker Code: warm charcoal dark theme with the falcon-cere accent.
      The accent marks the one thing that needs attention; green is reserved for proof. */
-  --bg: #0f1820;
-  --bg-elev: #15212b;
-  --bg-panel: #132029;
-  --bg-sidebar: #111c25;
-  --bg-composer: #1b2a35;
-  --bg-input: #1b2a35;
-  --bg-hover: rgba(255, 255, 255, 0.04);
-  --bg-active: rgba(255, 255, 255, 0.07);
+  --bg: #262624;
+  --bg-elev: #30302e;
+  --bg-panel: #2b2a28;
+  --bg-sidebar: #1f1e1d;
+  --bg-composer: #30302e;
+  --bg-input: #30302e;
+  --bg-hover: rgba(250, 249, 245, 0.05);
+  --bg-active: rgba(250, 249, 245, 0.08);
   --bg-message: transparent;
-  --bg-message-user: #1b2a35;
-  --line: #223240;
-  --line-strong: #314555;
-  --text: #e6ecf0;
-  --text-secondary: #a9b7c1;
-  --muted: #7a8c9b;
+  --bg-message-user: #141413;
+  --line: rgba(222, 220, 209, 0.15);
+  --line-strong: rgba(222, 220, 209, 0.26);
+  --text: #faf9f5;
+  --text-secondary: #c2c0b6;
+  --muted: #9c9a92;
   --accent: #f0b323;
   --accent-strong: #f6c544;
   --accent-muted: rgba(240, 179, 35, 0.13);
-  --accent-2: #3fb67f;
+  --accent-2: #43c28a;
   --danger: #e0734f;
   --warning: #d4a84b;
-  --success: #3fb67f;
-  --ide-bg: #0f1820;
-  --ide-editor: #131e27;
+  --success: #43c28a;
+  --ide-bg: #1f1e1d;
+  --ide-editor: #262624;
   --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 16px 48px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.4), 0 24px 56px -20px rgba(0, 0, 0, 0.7);
   --font-sans: "Schibsted Grotesk Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "Cascadia Code", "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", "Cascadia Code", "JetBrains Mono", "SF Mono", ui-monospace, monospace;
   --s-1: 0.25rem;
   --s-2: 0.5rem;
   --s-3: 0.75rem;
@@ -55,34 +55,36 @@
   --text-lg: 1rem;
   --text-xl: 1.25rem;
   color-scheme: dark;
+  --on-accent: #1f1e1d;
 }
 
 [data-theme="light"] {
-  --bg: #f1f4f6;
+  --on-accent: #ffffff;
+  --bg: #faf9f5;
   --bg-elev: #ffffff;
-  --bg-panel: #e8edf0;
-  --bg-sidebar: #e9eef1;
+  --bg-panel: #f4f3ed;
+  --bg-sidebar: #f4f3ed;
   --bg-composer: #ffffff;
   --bg-input: #ffffff;
   --bg-hover: rgba(0, 0, 0, 0.04);
   --bg-active: rgba(0, 0, 0, 0.07);
   --bg-message: transparent;
-  --bg-message-user: #e8e8e8;
-  --line: #d5dde3;
-  --line-strong: #bccad3;
-  --text: #13212e;
-  --text-secondary: #3c4e5d;
-  --muted: #6c7d8a;
-  --accent: #13212e;
-  --accent-strong: #22384b;
+  --bg-message-user: #f4f3ed;
+  --line: #e6e5df;
+  --line-strong: #cbcac4;
+  --text: #141413;
+  --text-secondary: #4d4c46;
+  --muted: #7b7a74;
+  --accent: #141413;
+  --accent-strong: #3a3933;
   --accent-muted: rgba(240, 179, 35, 0.18);
-  --accent-2: #17845a;
+  --accent-2: #1e8c5a;
   --danger: #b42318;
   --warning: #9a6700;
-  --success: #17845a;
-  --ide-bg: #f1f4f6;
+  --success: #1e8c5a;
+  --ide-bg: #faf9f5;
   --ide-editor: #ffffff;
   --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.12);
+  --shadow-md: 0 1px 2px rgba(20, 20, 19, 0.05), 0 24px 48px -20px rgba(20, 20, 19, 0.28);
   color-scheme: light;
 }

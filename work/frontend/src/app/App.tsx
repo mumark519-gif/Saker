@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AuthScreen from "../components/AuthScreen";
-import { getToken } from "../lib/api";
+import { ApiError, exchangeHandoff, getToken, handoffToCode, logout } from "../lib/api";
+import { clearIncoming, hasPendingCode, readIncoming, savePendingCode, sharedSignIn, takePendingCode } from "../lib/sharedSignIn";
 import WorkApp from "../work/WorkApp";
 import PublicReceipt from "../work/PublicReceipt";
+import { BRAND } from "../work/brand";
 
 // Apply the saved or system theme before first paint of any screen, including sign-in.
 const savedTheme = localStorage.getItem("saker_theme");
@@ -11,6 +13,9 @@ document.documentElement.dataset.theme = savedTheme === "dark" || savedTheme ===
 
 const receiptToken = () => window.location.hash.match(/^#\/receipt\/([\w.-]+)$/)?.[1] ?? null;
 
+// Read once, before anything rewrites the address.
+const incoming = readIncoming();
+
 export default function App() {
   const [receipt, setReceipt] = useState(receiptToken);
   useEffect(() => {
@@ -18,15 +23,84 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const [authed, setAuthed] = useState(Boolean(getToken()));
+  const [authed, setAuthed] = useState(Boolean(getToken()) && incoming?.kind !== "signout");
+  const [busy, setBusy] = useState<string | null>(incoming ? "Signing you in…" : null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">(incoming?.kind === "continue" ? incoming.mode : "login");
+  const [forCode, setForCode] = useState(incoming?.kind === "continue" || hasPendingCode());
+  const started = useRef(false);
+
   useEffect(() => {
     const expired = () => setAuthed(false);
     window.addEventListener("falcon:auth-expired", expired);
     return () => window.removeEventListener("falcon:auth-expired", expired);
   }, []);
+
+  const goToCode = useCallback(async (next: string) => {
+    setBusy("Opening Saker Code…");
+    try {
+      window.location.replace(await handoffToCode(next));
+    } catch (err) {
+      setBusy(null);
+      setForCode(false);
+      setAuthError(err instanceof ApiError ? err.message : "Couldn't open Saker Code. Try again from the app switch.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (started.current || !incoming) return;
+    started.current = true;
+    clearIncoming();
+    if (incoming.kind === "signout") {
+      logout();
+      setAuthed(false);
+      if (incoming.from === "code") { window.location.replace(BRAND.siteUrl); return; }
+      setBusy(null);
+      return;
+    }
+    if (incoming.kind === "continue") {
+      if (getToken()) { void goToCode(incoming.next); return; }
+      savePendingCode(incoming.next);
+      setBusy(null);
+      return;
+    }
+    exchangeHandoff(incoming.token)
+      .then((result) => {
+        if (result.mfa_required && result.mfa_challenge) setMfaChallenge(result.mfa_challenge);
+        else setAuthed(true);
+      })
+      .catch((err) => setAuthError(err instanceof ApiError ? err.message : "Couldn't sign you in. Sign in again."))
+      .finally(() => setBusy(null));
+  }, [goToCode]);
+
+  const onAuthed = useCallback(() => {
+    const next = takePendingCode();
+    if (next) { void goToCode(next); return; }
+    setAuthed(true);
+  }, [goToCode]);
+
+  const onSignOut = useCallback(() => {
+    setAuthed(false);
+    // Signing out here signs you out of Saker Code too.
+    if (sharedSignIn) window.location.assign(`${BRAND.codeUrl}/auth/signout?from=work`);
+  }, []);
+
   useEffect(() => { if (!receipt) document.title = authed ? "Saker Work" : "Sign in to Saker"; }, [authed, receipt]);
   // Shared receipts are public: they open with or without an account.
   if (receipt) return <PublicReceipt token={receipt} />;
-  if (!authed) return <AuthScreen onAuthed={() => setAuthed(true)} />;
-  return <WorkApp onSignOut={() => setAuthed(false)} />;
+  if (busy) return <div className="auth-premium-wait" role="status"><span className="auth-premium-spinner" aria-hidden="true" />{busy}</div>;
+  if (!authed) {
+    return (
+      <AuthScreen
+        onAuthed={onAuthed}
+        product={forCode ? "code" : "work"}
+        initialMode={authMode}
+        initialError={authError}
+        initialMfaChallenge={mfaChallenge}
+        onModeChange={setAuthMode}
+      />
+    );
+  }
+  return <WorkApp onSignOut={onSignOut} />;
 }

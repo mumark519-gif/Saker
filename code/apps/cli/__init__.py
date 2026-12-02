@@ -1,1 +1,1 @@
-"""Kernel AI command-line interface."""
+"""Saker Code command-line interface."""

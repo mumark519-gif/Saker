@@ -32,7 +32,7 @@ def _resolve_database_url() -> tuple[str, bool]:
         probe.dispose()
         return url, False
     except Exception as exc:  # noqa: BLE001
-        sqlite_path = ROOT / "data" / "kernel_dev.db"
+        sqlite_path = ROOT / "data" / "saker_dev.db"
         sqlite_path.parent.mkdir(parents=True, exist_ok=True)
         fallback = f"sqlite:///{sqlite_path.as_posix()}"
         logger.warning(

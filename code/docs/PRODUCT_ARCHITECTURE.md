@@ -1,4 +1,4 @@
-# Kernel AI — Product Architecture
+# Saker Code — Product Architecture
 
 ## Surfaces
 
@@ -6,8 +6,8 @@
 |---|---|---|
 | Public website | Marketing, pricing, download, legal | `/`, `/product`, `/pricing`, … |
 | Web application | Authenticated coding platform | `/app/*` |
-| Kernel Agent | Autonomous cloud tasks | `/app/agents` + legacy `/agent` |
-| Kernel IDE | Desktop-only IDE + sidebar agent | `/app/ide/:projectId` in Tauri; web opens download gate |
+| Saker Code agent | Autonomous cloud tasks | `/app/agents` + legacy `/agent` |
+| Saker Code IDE | Desktop-only IDE + sidebar agent | `/app/ide/:projectId` in Tauri; web opens download gate |
 | Desktop (Tauri) | Native Windows (macOS/Linux planned) | `apps/desktop` |
 
 ## Shared backend

@@ -1,14 +1,28 @@
+import { useState } from "react";
+import { handoffToCode } from "../lib/api";
 import { BRAND } from "./brand";
 
 // Claude-style app switch: Saker (everyday work) and Saker Code.
 export default function AppSwitch() {
+  const [opening, setOpening] = useState(false);
+  // Open Saker Code already signed in. If that isn't set up, the plain link still works.
+  const openCode = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    setOpening(true);
+    try {
+      window.location.assign(await handoffToCode("/app"));
+    } catch {
+      window.location.assign(BRAND.codeUrl);
+    }
+  };
   return (
     <nav className="fw-apps" aria-label="Saker apps">
       <a href="#/" className="fw-apps-item" aria-current="page">
         <SakerMark size={18} />
         <span>{BRAND.ai}</span>
       </a>
-      <a href={BRAND.codeUrl} className="fw-apps-item" title={`Open ${BRAND.codeName}`}>
+      <a href={BRAND.codeUrl} className="fw-apps-item" title={`Open ${BRAND.codeName}`} onClick={(e) => void openCode(e)} aria-busy={opening}>
         <span>Code</span>
       </a>
     </nav>

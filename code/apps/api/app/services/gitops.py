@@ -41,7 +41,7 @@ def init_repo(project_id: uuid.UUID) -> dict[str, Any]:
     if is_repo(project_id):
         return {"ok": True, "initialized": False, "note": "already a git repository"}
     _run(project_id, ["init"], check=True)
-    _run(project_id, ["config", "user.email", "kernel@local"], check=False)
+    _run(project_id, ["config", "user.email", "saker@local"], check=False)
     _run(project_id, ["config", "user.name", "Saker Code"], check=False)
     return {"ok": True, "initialized": True}
 

@@ -1,0 +1,60 @@
+{
+  "id": "saker.snippets-react",
+  "version": "1.0.0",
+  "publisher": "saker",
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "React snippets",
+  "category": "Snippets",
+  "description": "Components, hooks and context for React in TypeScript and JavaScript.",
+  "permissions": [],
+  "contributes": {
+    "snippets": [
+      {
+        "languages": [
+          "typescript",
+          "javascript"
+        ],
+        "items": [
+          {
+            "prefix": "rfc",
+            "label": "React function component",
+            "body": "export default function ${1:Component}({ ${2:props} }: { ${2:props}: ${3:string} }) {\n  return (\n    <div>${0}</div>\n  );\n}",
+            "description": "Function component with typed props"
+          },
+          {
+            "prefix": "us",
+            "label": "useState",
+            "body": "const [${1:value}, set${1/(.*)/${1:/capitalize}/}] = useState(${2:initial});",
+            "description": ""
+          },
+          {
+            "prefix": "ue",
+            "label": "useEffect",
+            "body": "useEffect(() => {\n  ${1}\n  return () => {\n    ${2}\n  };\n}, [${3}]);",
+            "description": ""
+          },
+          {
+            "prefix": "um",
+            "label": "useMemo",
+            "body": "const ${1:value} = useMemo(() => ${2}, [${3}]);",
+            "description": ""
+          },
+          {
+            "prefix": "ucb",
+            "label": "useCallback",
+            "body": "const ${1:handler} = useCallback((${2}) => {\n  ${0}\n}, [${3}]);",
+            "description": ""
+          },
+          {
+            "prefix": "rctx",
+            "label": "React context with provider",
+            "body": "const ${1:Name}Context = createContext<${2:Value} | null>(null);\n\nexport function ${1:Name}Provider({ children }: { children: React.ReactNode }) {\n  const value = ${3:null};\n  return <${1:Name}Context.Provider value={value}>{children}</${1:Name}Context.Provider>;\n}\n\nexport function use${1:Name}() {\n  const ctx = useContext(${1:Name}Context);\n  if (!ctx) throw new Error(\"use${1:Name} must be used inside ${1:Name}Provider\");\n  return ctx;\n}",
+            "description": ""
+          }
+        ]
+      }
+    ]
+  }
+}

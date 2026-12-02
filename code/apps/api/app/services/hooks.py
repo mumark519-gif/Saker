@@ -1,4 +1,4 @@
-"""Project hooks — Claude Code–style pre/post tool hooks (Kernel-native JSON)."""
+"""Project hooks — Claude Code–style pre/post tool hooks (Saker-native JSON)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 def hooks_path(project_id: uuid.UUID) -> Path:
-    return project_root(project_id) / ".kernel" / "hooks.json"
+    return project_root(project_id) / ".saker" / "hooks.json"
 
 
 def load_hooks(project_id: uuid.UUID) -> dict[str, Any]:

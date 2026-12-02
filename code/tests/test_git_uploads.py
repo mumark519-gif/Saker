@@ -64,7 +64,7 @@ def test_upload_to_project():
     body = res.json()
     assert body["ok"] is True
     assert body["name"] == "hello.txt"
-    assert ".kernel/uploads/" in body["path"]
+    assert ".saker/uploads/" in body["path"]
     content = file_service.read_file(uuid.UUID(pid), body["path"])
     assert content == "upload-bytes"
 

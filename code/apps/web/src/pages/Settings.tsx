@@ -1,3 +1,4 @@
+import { openWork } from "../lib/sharedSignIn";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BRAND } from "../brand";
@@ -18,7 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import type React from "react";
-import { api } from "../lib/api";
+import { api, type ProviderKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 
@@ -39,6 +40,7 @@ const SECTIONS = [
   { id: "teams", label: "Teams", icon: Users, group: "Billing" },
 ] as const;
 const GROUPS = ["You", "Saker Code", "Billing"] as const;
+const PROVIDER_NAMES: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
 
 function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -87,6 +89,7 @@ export default function Settings() {
   const [notifyEmail, setNotifyEmail] = useState(false);
   const [notifyDesktop, setNotifyDesktop] = useState(false);
   const [billingHistory, setBillingHistory] = useState<Record<string, unknown>[]>([]);
+  const [ledger, setLedger] = useState<Record<string, unknown>[]>([]);
   const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -115,6 +118,7 @@ export default function Settings() {
       setNotifyDesktop(Boolean(p.data.notify_desktop));
     }).catch(() => undefined);
     void api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined);
+    void api.creditTransactions().then((t) => setLedger(t.transactions || [])).catch(() => undefined);
     void api.mcpServers().then((r) => setMcpServers((r.servers as Record<string, unknown>[]) || [])).catch(() => setMcpServers([]));
   }, []);
 
@@ -150,12 +154,28 @@ export default function Settings() {
       setMessage(
         typeof res.message === "string"
           ? res.message
-          : "Checkout session created but no redirect URL (provider may be misconfigured).",
+          : "Checkout didn't open. Try again, or contact support to upgrade.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
     }
   }
+
+  async function manageBilling() {
+    setError("");
+    try {
+      const res = await api.billingPortal();
+      window.location.assign(res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't open billing.");
+    }
+  }
+
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("checkout");
+    if (result === "success") setMessage("Thanks. Your plan is updated, and it may take a minute to show here.");
+    if (result === "cancel") setMessage("Checkout cancelled. Your plan hasn't changed.");
+  }, []);
 
   async function installPlugin(id: string) {
     setError("");
@@ -233,7 +253,7 @@ export default function Settings() {
               <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
               <Row label="Background agents" hint="Agents that work on a branch and prove the change before you merge."><Link className="set-btn" to="/app/agents">Open</Link></Row>
               <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row>
-              <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><a className="set-btn" href={BRAND.workUrl}>Open</a></Row>
+              <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><button type="button" className="set-btn" onClick={() => void openWork()}>Open</button></Row>
             </Group>
           </>
         )}
@@ -246,16 +266,18 @@ export default function Settings() {
               <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{(user?.plan || "free").replace(/^./, (c) => c.toUpperCase())}</button></Row>
             </Group>
             <Group title="Session">
-              <Row label="Log out" hint="Signs you out of Saker Code on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
+              <Row label="Log out" hint="Signs you out of Saker Code and Saker Work on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
             </Group>
           </>
         )}
+
+        {active === "models" && <OwnKeys onError={setError} onMessage={setMessage} />}
 
         {active === "models" && (
           <Group title="Available models" note="Models are connected on the server. A model shows as unavailable until its provider key is set; Saker never pretends one is live.">
             {models.length === 0 && <Row label="No models listed" hint="Ask your administrator to connect a model provider." />}
             {models.map((m) => (
-              <Row key={m.id} label={m.name} hint={`${m.provider.replace(/^./, (c) => c.toUpperCase())} · ${(m.roles || []).join(", ") || "general"}`}>
+              <Row key={m.id} label={m.name} hint={`${PROVIDER_NAMES[m.provider] ?? m.provider} · ${(m.roles || []).join(", ") || "general"}`}>
                 <span className={`set-tag ${m.configured ? "set-tag-ok" : ""}`}>{m.configured ? "Available" : "Unavailable"}</span>
               </Row>
             ))}
@@ -270,25 +292,53 @@ export default function Settings() {
                 return (
                   <div key={String(p.code)} className={`set-plan ${current ? "is-current" : ""}`}>
                     <strong>{String(p.name)}</strong>
+                    <div className="set-plan-price">{planPrice(p)}</div>
                     <p>{String(p.tagline)}</p>
+                    {Number(p.monthly_credits) > 0 && (
+                      <ul className="set-plan-facts">
+                        <li>{Number(p.monthly_credits).toLocaleString()} Code credits a month{String(p.code) === "team" ? " per seat" : ""}</li>
+                        {Number(p.work_tasks) > 0 && <li>{Number(p.work_tasks)} Work tasks a month{String(p.code) === "team" ? " per seat" : ""}</li>}
+                        <li>{Number(p.concurrent_tasks)} agent{Number(p.concurrent_tasks) === 1 ? "" : "s"} at once</li>
+                      </ul>
+                    )}
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
+                      : String(p.code) === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>
+                      : String(p.code) === "free" ? <span className="set-plan-hint">Cancel from Manage billing</span>
                       : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
                   </div>
                 );
               })}
             </div>
-            <p className="set-note">One account covers {BRAND.name} and {BRAND.workName}. <Link to="/pricing">Compare plans in detail</Link></p>
+            {(user?.plan || "free") !== "free" && (
+              <div className="set-plan-manage">
+                <span>Change your card, download invoices or cancel.</span>
+                <button type="button" className="set-btn" onClick={() => void manageBilling()}>Manage billing</button>
+              </div>
+            )}
+            <p className="set-note">One plan covers {BRAND.name} and {BRAND.workName}. Use the same email in both. <Link to="/pricing">Compare plans in detail</Link></p>
           </>
         )}
 
         {active === "usage" && (
           <>
+            <CreditMeter credits={credits} />
             <div className="set-stats">
-              <div><span>Credits left</span><strong>{String(credits?.balance ?? "—")}</strong><em>of {String(credits?.monthly_grant ?? "—")} this month</em></div>
+              <div><span>Credits left</span><strong>{fmtNum(credits?.balance)}</strong><em>of {fmtNum(credits?.monthly_grant)} this month</em></div>
               <div><span>Tokens in</span><strong>{Number(usage?.tokens_in ?? 0).toLocaleString()}</strong><em>this month</em></div>
               <div><span>Tokens out</span><strong>{Number(usage?.tokens_out ?? 0).toLocaleString()}</strong><em>this month</em></div>
             </div>
-            <Group title="Billing history" note={<Link to="/app/usage">See the full usage ledger</Link>}>
+            <Group title="Credit activity">
+              {ledger.length === 0 && <Row label="No credit activity yet" hint="Credits are used only after an agent finishes work." />}
+              {ledger.slice(0, 20).map((t) => {
+                const amt = Number(t.amount || 0);
+                return (
+                  <Row key={String(t.id)} label={ledgerLabel(String(t.kind))} hint={new Date(String(t.created_at || "")).toLocaleString()}>
+                    <span className={`set-value ${amt < 0 ? "is-neg" : "is-pos"}`}>{amt > 0 ? "+" : ""}{amt.toLocaleString()}</span>
+                  </Row>
+                );
+              })}
+            </Group>
+            <Group title="Billing history">
               {billingHistory.length === 0 && <Row label="No billing events yet" />}
               {billingHistory.slice(0, 12).map((e) => (
                 <Row key={String(e.id)} label={String(e.kind).replace(/_/g, " ")} hint={`${String(e.provider)} · ${new Date(String(e.created_at || "")).toLocaleDateString()}`}>
@@ -302,7 +352,7 @@ export default function Settings() {
         {active === "skills" && (
           <>
             <Group title="Project">
-              <Row label="Skills for" hint={<>Project skills live in <code>.kernel/skills/&lt;name&gt;/SKILL.md</code>.</>}>
+              <Row label="Skills for" hint={<>Project skills live in <code>.saker/skills/&lt;name&gt;/SKILL.md</code>.</>}>
                 <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -344,7 +394,7 @@ export default function Settings() {
 
         {active === "mcp" && (
           <>
-            <Group title="Your MCP servers" note={<>Secrets stay on the server. <Link to="/app/customize">Add or edit servers in Customize</Link></>}>
+            <Group title="Your MCP servers" note={<>Secrets stay on the server. <Link to="/app/customize/tools">Add or edit them in Skills and tools</Link></>}>
               {mcpServers.length === 0 && <Row label="No servers yet" hint="Connect tools like databases, issue trackers or docs so agents can use them." />}
               {mcpServers.map((sv) => (
                 <Row key={String(sv.id)} label={String(sv.name)} hint={`${String(sv.transport)} · ${(sv.tools as unknown[] | undefined)?.length || 0} tools`}>
@@ -452,6 +502,88 @@ export default function Settings() {
           </Group>
         )}
       </section>
+    </div>
+  );
+}
+
+// Bring your own provider key: requests on it use the user's account with that
+// provider and don't use Saker credits. The key never comes back to the browser.
+function OwnKeys({ onError, onMessage }: { onError: (m: string) => void; onMessage: (m: string) => void }) {
+  const [keys, setKeys] = useState<ProviderKey[] | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  useEffect(() => { api.providerKeys().then((r) => setKeys(r.keys)).catch(() => setKeys([])); }, []);
+  const save = async (provider: string) => {
+    try {
+      setKeys((await api.saveProviderKey(provider, value)).keys);
+      setEditing(null); setValue(""); onMessage("Key saved. Requests to this provider now use your key and don't use credits.");
+    } catch (e) { onError(e instanceof Error ? e.message : "Could not save the key."); }
+  };
+  const remove = async (provider: string) => {
+    try { setKeys((await api.deleteProviderKey(provider)).keys); onMessage("Key removed."); }
+    catch (e) { onError(e instanceof Error ? e.message : "Could not remove the key."); }
+  };
+  if (!keys) return null;
+  return (
+    <Group title="Your API keys" note="Add your own provider key to use your account with that provider. Those requests don't use Saker credits. Keys are encrypted and only the last four characters are shown.">
+      {keys.map((k) => (
+        <div key={k.provider}>
+          <Row label={k.name} hint={k.connected ? `Your key ending in ${k.last4}` : "Using Saker's key"}>
+            {k.connected
+              ? <button type="button" className="set-btn" onClick={() => void remove(k.provider)}>Remove</button>
+              : editing !== k.provider && <button type="button" className="set-btn" onClick={() => { setEditing(k.provider); setValue(""); }}>Add key</button>}
+          </Row>
+          {editing === k.provider && (
+            <form className="set-form set-form-inline" onSubmit={(e) => { e.preventDefault(); void save(k.provider); }}>
+              <input className="set-input" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)}
+                     placeholder={`Paste your ${k.name} API key`} aria-label={`${k.name} API key`} required />
+              <button type="button" className="set-btn" onClick={() => setEditing(null)}>Cancel</button>
+              <button type="submit" className="set-btn set-btn-primary">Save key</button>
+            </form>
+          )}
+        </div>
+      ))}
+    </Group>
+  );
+}
+
+function fmtNum(v: unknown) {
+  return v === undefined || v === null ? "—" : Number(v).toLocaleString();
+}
+
+function planPrice(p: Record<string, unknown>) {
+  const code = String(p.code);
+  if (code === "enterprise") return <>Custom</>;
+  const cents = Number(p.price_month_cents || 0);
+  if (!cents) return <>$0</>;
+  return <>${(cents / 100).toFixed(0)}<small>{code === "team" ? "per seat / month" : "/ month"}</small></>;
+}
+
+function ledgerLabel(kind: string) {
+  const map: Record<string, string> = {
+    monthly_grant: "Monthly credits added",
+    usage: "Agent and chat usage",
+    top_up: "Credits purchased",
+    refund: "Credits refunded",
+    adjustment: "Adjustment",
+  };
+  return map[kind] || kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+function CreditMeter({ credits }: { credits: Record<string, unknown> | null }) {
+  const grant = Number(credits?.monthly_grant || 0);
+  const left = Number(credits?.balance || 0);
+  const pct = grant ? Math.max(0, Math.min(100, Math.round(((grant - left) / grant) * 100))) : 0;
+  const end = credits?.period_end ? new Date(String(credits.period_end)) : null;
+  return (
+    <div className="set-meter">
+      <div className="set-meter-head">
+        <span>{pct}% of this month's credits used</span>
+        {end && <span>Resets {end.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>}
+      </div>
+      <div className="set-meter-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="set-meter-fill" style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }
