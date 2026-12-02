@@ -34,7 +34,7 @@ jobs:
       FALCON_BOOKING_PROVIDER: mock
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -122,7 +122,7 @@ jobs:
       SECRET_KEY: ci-only-secret-key-that-is-long-enough-and-never-used-outside-ci-2026
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
