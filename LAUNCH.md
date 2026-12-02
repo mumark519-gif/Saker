@@ -38,7 +38,7 @@ Use a **merchant of record**. It collects sales tax and VAT for you and doesn't 
 - **Paddle**: flat 5% + 50¢, pays out by wire or Payoneer, better for enterprise invoices.
 - Apply to both; approval can take weeks.
 - Avoid Lemon Squeezy (closing to new sign-ups, stops processing March 31, 2027) and Dodo Payments (no Pakistan merchants).
-- Saker's checkout code currently targets Stripe (`work/app/enterprise/billing/stripe_adapter.py`, `code/apps/api/app/services/payments.py`). Wiring in the provider you're approved for is the next engineering task once you have an account.
+- One Saker plan covers both products. Checkout lives in Saker Code (`code/apps/api/app/services/payments.py`, currently Stripe), and Saker Work reads each person's plan from it by verified email. Wiring in the provider you're approved for is the next engineering task once you have an account.
 
 ## 5. Domain and email (week 1)
 
@@ -109,4 +109,4 @@ These need accounts or decisions from you first:
 - Point the Code sandbox at a hosted provider (E2B, Daytona or Modal) for production.
 - Add Sentry and analytics (for example PostHog) once you have accounts.
 - Desktop signing credentials in the release workflow (step 10).
-- Rename the legacy "Falcon" desktop, mobile and browser-extension clients in `work/clients/` if you keep them.
+- Shared sign-in across Saker Work and Saker Code (today each app has its own sign-in; the plan is shared by verified email).

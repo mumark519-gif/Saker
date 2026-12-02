@@ -6,7 +6,7 @@ Saker Code is a coding agent and IDE that proves its work. When the agent finish
 - Without a test command or a sandbox, the result is recorded as "could not run the check", never as passed.
 - Implementation: `apps/api/app/agent/proof.py`; tests: `tests/test_proof_of_done.py`.
 
-Saker Code is one of the two Saker products from Falcon, alongside **Saker Work** for non-coding tasks. Product names live in `apps/web/src/brand.ts`. Internal identifiers such as the `.kernel/` project folder are unchanged so existing projects keep working.
+Saker Code is one of the two Saker products from Falcon, alongside **Saker Work** for non-coding tasks. Product names live in `apps/web/src/brand.ts`. Internal identifiers such as the `.saker/` project folder are unchanged so existing projects keep working.
 
 ## Deploy
 
@@ -55,7 +55,7 @@ npm run dev
 ```powershell
 # Required for cloud-autonomous tasks (browser-independent)
 $env:PYTHONPATH="apps/api"
-$env:DATABASE_URL="postgresql+psycopg://kernel:kernel@127.0.0.1:5432/kernel"
+$env:DATABASE_URL="postgresql+psycopg://saker:saker@127.0.0.1:5432/saker"
 python apps/worker/worker.py
 ```
 

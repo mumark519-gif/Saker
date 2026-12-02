@@ -4,7 +4,7 @@
 
 | Plan | Monthly credits (proposal) | Concurrent agents | Notes |
 |---|---|---|---|
-| Free | 50_000 | 1 | Try Kernel |
+| Free | 50_000 | 1 | Try Saker |
 | Pro | 500_000 | 3 | Individual developers |
 | Max | 2_000_000 | 8 | Intensive agent use |
 | Team | per-seat Pro-class | pooled | Admin + shared projects (roadmap) |

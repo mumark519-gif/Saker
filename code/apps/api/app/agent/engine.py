@@ -334,7 +334,7 @@ async def run_agent_task(
             heartbeat_thread = threading.Thread(
                 target=renew_lease_during_provider_call,
                 daemon=True,
-                name=f"kernel-heartbeat-{task.id}",
+                name=f"saker-heartbeat-{task.id}",
             )
             heartbeat_thread.start()
             if use_token_stream:

@@ -1,4 +1,4 @@
-# Kernel AI — External Configuration Checklist
+# Saker Code — External Configuration Checklist
 
 Never send credentials in chat or commit them to the repository.
 
@@ -27,7 +27,6 @@ Never send credentials in chat or commit them to the repository.
 - [ ] STRIPE_WEBHOOK_SECRET
 - [ ] STRIPE_PRICE_PRO
 - [ ] STRIPE_PRICE_MAX
-- [ ] STRIPE_PRICE_ULTRA
 - [ ] Configure success/cancel/webhook URLs.
 - [ ] Test checkout, renewal, failure, cancellation, downgrade, refund, and invoice paths.
 

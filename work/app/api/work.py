@@ -85,6 +85,8 @@ class JobCreate(BaseModel):
     kind: str = Field(default="general", pattern="^general$")
     mode: str = Field(default="autonomous", pattern="^(autonomous|together)$")
     budget: dict[str, float] | None = None
+    # Files and photos attached in the composer; the task searches only these.
+    document_ids: list[str] | None = Field(default=None, max_length=100)
 
 
 class ModeChange(BaseModel):
@@ -341,9 +343,12 @@ def create_work_job(
         raise HTTPException(402, str(exc)) from exc
     try:
         return serialize_job(db, create_job(db, current_user, body.project_id, body.goal,
-                                           budget=body.budget, mode=body.mode))
+                                           budget=body.budget, mode=body.mode,
+                                           knowledge_document_ids=body.document_ids or None))
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

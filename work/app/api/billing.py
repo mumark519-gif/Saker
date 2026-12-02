@@ -423,10 +423,15 @@ def billing_status(
         .order_by(Subscription.id.desc())
         .first()
     )
+    from app.enterprise.billing import shared
+    from app.enterprise.billing.service import effective_plan
+
     return {
         "organization_id": organization.id,
-        # Organization.plan is the entitlement source used by usage limits.
-        "plan": organization.plan,
+        # The effective plan includes the shared Saker plan when Saker Code holds billing.
+        "plan": effective_plan(db, current_user),
+        # "saker" means one plan for both products, bought and managed in Saker Code.
+        "managed_by": "saker" if shared.enabled() else "work",
         "status": subscription.status if subscription else "active",
         "provider_configured": bool(settings.stripe_secret_key),
         "customer_configured": bool(

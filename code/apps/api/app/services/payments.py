@@ -48,7 +48,6 @@ class StripeProvider(PaymentProvider):
         price_map = {
             "pro": settings.stripe_price_pro,
             "max": settings.stripe_price_max,
-            "ultra": getattr(settings, "stripe_price_ultra", "") or "",
         }
         price = price_map.get(plan.lower(), "")
         if not price:

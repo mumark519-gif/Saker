@@ -31,8 +31,8 @@ def provision(
     user: User = Depends(get_current_user),
 ) -> dict:
     owned_project(db, user, body.project_id)
-    # Never accept provider tokens as secrets from client blindly — allow only KERNEL_* style keys
-    safe_secrets = {k: v for k, v in (body.secrets or {}).items() if k.startswith("KERNEL_") and len(v) < 4000}
+    # Never accept provider tokens as secrets from client blindly — allow only SAKER_* style keys
+    safe_secrets = {k: v for k, v in (body.secrets or {}).items() if k.startswith("SAKER_") and len(v) < 4000}
     try:
         inst = fleet.provision(user_id=user.id, project_id=body.project_id, secrets=safe_secrets)
     except RuntimeError as exc:

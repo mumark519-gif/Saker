@@ -80,7 +80,7 @@ export default function AutomationsPage() {
           <h1>Rules & hooks</h1>
           <p className="muted">
             Manual Run queues a cloud agent. On project open fires once/hour. Schedule fires hourly when the worker is running.
-            Tool hooks live in <code>.kernel/hooks.json</code> (<code>pre_tool</code> / <code>post_tool</code>, optional <code>block</code>).
+            Tool hooks live in <code>.saker/hooks.json</code> (<code>pre_tool</code> / <code>post_tool</code>, optional <code>block</code>).
           </p>
         </div>
       </header>

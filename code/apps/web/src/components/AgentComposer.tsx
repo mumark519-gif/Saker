@@ -1,17 +1,18 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowUp,
+  AtSign,
   ChevronDown,
-  ImagePlus,
+  ChevronRight,
+  Image as ImageIcon,
   Mic,
   Paperclip,
   Plus,
-  SendHorizontal,
   Square,
   Puzzle,
-  FileText,
   Sparkles,
 } from "lucide-react";
-import { IconButton } from "./ui/IconButton";
+import UsageDial from "./UsageDial";
 import { SLASH_HINTS, parseSlashInvokes } from "../lib/slash";
 
 export type AgentMode = "ask" | "plan" | "agent" | "debug" | "review";
@@ -31,8 +32,6 @@ type Props = {
   onSubmit: () => void | Promise<void>;
   busy?: boolean;
   placeholder?: string;
-  usagePercent?: number;
-  usageLabel?: string;
   onAttachFiles?: (files: FileList) => void;
   onVoiceToggle?: () => void;
   listening?: boolean;
@@ -66,8 +65,6 @@ export default function AgentComposer({
   onSubmit,
   busy,
   placeholder = "Plan, search, build anything…",
-  usagePercent = 12,
-  usageLabel = "usage",
   onAttachFiles,
   onVoiceToggle,
   listening,
@@ -82,7 +79,7 @@ export default function AgentComposer({
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const [localListening, setLocalListening] = useState(false);
-  const [plusOpen, setPlusOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState<false | "main" | "skills">(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
@@ -103,9 +100,19 @@ export default function AgentComposer({
   }, [models, modelQuery]);
 
   const selected = models.find((m) => m.id === modelId) || popular[0];
-  const ring = Math.max(0, Math.min(100, usagePercent));
-  const circumference = 2 * Math.PI * 9;
-  const dash = circumference * (1 - ring / 100);
+  const voiceSupported = !!onVoiceToggle || (typeof window !== "undefined"
+    && !!((window as unknown as { webkitSpeechRecognition?: unknown; SpeechRecognition?: unknown }).webkitSpeechRecognition
+      || (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition));
+  const barRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!plusOpen) return;
+    const close = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) setPlusOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setPlusOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [plusOpen]);
 
   useEffect(() => () => { recognitionRef.current?.stop(); }, []);
 
@@ -178,7 +185,7 @@ export default function AgentComposer({
   }
 
   return (
-    <form className="kcomposer" onSubmit={handleSubmit}>
+    <form className="kcomposer sk-composer" onSubmit={handleSubmit} ref={barRef}>
       {contextChips.length > 0 && (
         <div className="kcomposer-chips">
           {contextChips.map((c) => (
@@ -231,7 +238,8 @@ export default function AgentComposer({
         rows={3}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
+        placeholder={isListening ? "Listening…" : placeholder}
+        onPaste={(e) => { if (e.clipboardData.files.length && onAttachFiles) { e.preventDefault(); onAttachFiles(e.clipboardData.files); } }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
@@ -243,40 +251,60 @@ export default function AgentComposer({
           }
         }}
       />
-      <div className="kcomposer-bar">
-        <div className="kcomposer-left">
-          <div className="k-menu-anchor">
-            <IconButton label="Add context" active={plusOpen} onClick={() => { setPlusOpen((v) => !v); setModeOpen(false); setModelOpen(false); }}>
-              <Plus size={16} />
-            </IconButton>
-            {plusOpen && (
-              <div className="k-menu-drop">
-                <button type="button" onClick={() => { fileRef.current?.click(); setPlusOpen(false); }}>
-                  <FileText size={14} /> Files
+      <div className="kcomposer-bar sk-bar">
+        <div className="kcomposer-left sk-bar-left">
+          <div className="sk-menu-anchor">
+            <button type="button" className="sk-icon-btn sk-plus" aria-label="Add files, photos and more" aria-haspopup="menu"
+                    aria-expanded={!!plusOpen} onClick={() => { setPlusOpen((v) => (v ? false : "main")); setModeOpen(false); setModelOpen(false); setPermOpen(false); }}>
+              <Plus size={18} />
+            </button>
+            {plusOpen === "main" && (
+              <div className="sk-menu" role="menu">
+                {onAttachFiles && <button type="button" role="menuitem" onClick={() => { fileRef.current?.click(); setPlusOpen(false); }}>
+                  <Paperclip size={15} /><span>Add files<small>Code, docs, logs or data</small></span>
+                </button>}
+                {onAttachFiles && <button type="button" role="menuitem" onClick={() => { imageRef.current?.click(); setPlusOpen(false); }}>
+                  <ImageIcon size={15} /><span>Add photos<small>Screenshots, designs or errors</small></span>
+                </button>}
+                {mentionFiles.length > 0 && <button type="button" role="menuitem" onClick={() => { onChange(`${value}${value && !value.endsWith(" ") ? " " : ""}@`); setPlusOpen(false); }}>
+                  <AtSign size={15} /><span>Mention a project file</span>
+                </button>}
+                <button type="button" role="menuitem" onClick={() => setPlusOpen("skills")}>
+                  <Sparkles size={15} /><span>Skills and commands</span><ChevronRight size={14} className="sk-trail" />
                 </button>
-                <button type="button" onClick={() => { imageRef.current?.click(); setPlusOpen(false); }}>
-                  <ImagePlus size={14} /> Photos
+                {(onOpenMcp || onOpenSkills) && <hr />}
+                {onOpenMcp && <button type="button" role="menuitem" onClick={() => { onOpenMcp(); setPlusOpen(false); }}>
+                  <Puzzle size={15} /><span>Tools and MCP servers<small>Databases, issue trackers and more</small></span>
+                </button>}
+                {onOpenSkills && <button type="button" role="menuitem" onClick={() => { onOpenSkills(); setPlusOpen(false); }}>
+                  <Sparkles size={15} /><span>Manage skills and rules</span>
+                </button>}
+              </div>
+            )}
+            {plusOpen === "skills" && (
+              <div className="sk-menu" role="menu" aria-label="Skills and commands">
+                <button type="button" role="menuitem" className="sk-menu-back" onClick={() => setPlusOpen("main")}>
+                  <ChevronRight size={14} className="sk-flip" /><span>Skills and commands</span>
                 </button>
-                <button type="button" onClick={() => { onOpenMcp?.(); setPlusOpen(false); }}>
-                  <Puzzle size={14} /> MCP servers
-                </button>
-                <button type="button" onClick={() => { onOpenSkills?.(); setPlusOpen(false); }}>
-                  <Sparkles size={14} /> Skills
-                </button>
+                {SLASH_HINTS.map((h) => (
+                  <button key={h.id} type="button" role="menuitem" onClick={() => {
+                    const rest = value.replace(/^\s*\/[a-z0-9\-_]*/i, "").trimStart();
+                    onChange(`/${h.id}${rest ? ` ${rest}` : " "}`);
+                    if (h.id === "plan" || h.id === "debug" || h.id === "ask") onModeChange(h.id);
+                    if (h.id === "code-review") onModeChange("review");
+                    setPlusOpen(false);
+                  }}>
+                    <span className="sk-slash">/</span><span>{h.label.slice(1)}<small>{h.hint}</small></span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
-          <IconButton label="Attach files" onClick={() => fileRef.current?.click()}>
-            <Paperclip size={15} />
-          </IconButton>
-          <IconButton label={isListening ? "Stop voice" : "Voice"} active={isListening} onClick={toggleVoice}>
-            {isListening ? <Square size={13} /> : <Mic size={15} />}
-          </IconButton>
-          <input ref={fileRef} type="file" multiple hidden onChange={(e) => e.target.files && onAttachFiles?.(e.target.files)} />
-          <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && onAttachFiles?.(e.target.files)} />
+          <input ref={fileRef} type="file" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
+          <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
         </div>
 
-        <div className="kcomposer-right">
+        <div className="kcomposer-right sk-bar-right">
           <div className="k-menu-anchor">
             <button
               type="button"
@@ -387,18 +415,15 @@ export default function AgentComposer({
             )}
           </div>
 
-          <button type="button" className="usage-ring" title={`${usageLabel}: ${ring}%`}>
-            <svg width="22" height="22" viewBox="0 0 22 22">
-              <circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
-              <circle
-                cx="11" cy="11" r="9" fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round"
-                strokeDasharray={`${circumference}`} strokeDashoffset={dash} transform="rotate(-90 11 11)"
-              />
-            </svg>
-          </button>
-
-          <button className="primary send-btn" type="submit" disabled={busy || !value.trim()} title={submitLabel || "Send"}>
-            {busy ? <Square size={14} /> : <SendHorizontal size={15} />}
+          <UsageDial />
+          {voiceSupported && (
+            <button type="button" className="sk-icon-btn sk-mic" data-on={isListening || undefined}
+                    aria-label={isListening ? "Stop voice input" : "Voice input"} aria-pressed={isListening} onClick={toggleVoice}>
+              {isListening ? <Square size={13} /> : <Mic size={17} />}
+            </button>
+          )}
+          <button className="sk-send" type="submit" disabled={busy || !value.trim()} aria-label={submitLabel || "Send"} title={`${submitLabel || "Send"} (Enter)`}>
+            {busy ? <Square size={13} /> : <ArrowUp size={18} />}
           </button>
         </div>
       </div>

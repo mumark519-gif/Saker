@@ -7,11 +7,11 @@ from typing import Any
 
 from app.config import ROOT
 
-# First-party Kernel catalog. Third-party installs require signed packages + review (not silently claimed).
+# First-party Saker catalog. Third-party installs require signed packages + review (not silently claimed).
 PLUGIN_CATALOG: list[dict[str, Any]] = [
     {
-        "id": "kernel.bugbot",
-        "name": "Kernel Bugbot",
+        "id": "saker.bugbot",
+        "name": "Saker Bugbot",
         "kind": "skill",
         "publisher": "Saker Code",
         "description": "Diff-first review skill for bugs, security risks, and missing tests.",
@@ -21,8 +21,8 @@ PLUGIN_CATALOG: list[dict[str, Any]] = [
         "installable": True,
     },
     {
-        "id": "kernel.rules-pack",
-        "name": "Kernel Rules Pack",
+        "id": "saker.rules-pack",
+        "name": "Saker Rules Pack",
         "kind": "plugin",
         "publisher": "Saker Code",
         "description": "Starter project rules templates for Python, TypeScript, and FastAPI services.",
@@ -32,7 +32,7 @@ PLUGIN_CATALOG: list[dict[str, Any]] = [
         "installable": True,
     },
     {
-        "id": "kernel.skills-coding",
+        "id": "saker.skills-coding",
         "name": "Coding Skills Bundle",
         "kind": "skill-pack",
         "publisher": "Saker Code",
@@ -43,7 +43,7 @@ PLUGIN_CATALOG: list[dict[str, Any]] = [
         "installable": True,
     },
     {
-        "id": "kernel.mcp-github",
+        "id": "saker.mcp-github",
         "name": "GitHub MCP Connector",
         "kind": "mcp",
         "publisher": "Saker Code",
@@ -56,7 +56,7 @@ PLUGIN_CATALOG: list[dict[str, Any]] = [
         "note": "Install enabled only after GitHub OAuth credentials are configured.",
     },
     {
-        "id": "kernel.agent-devops",
+        "id": "saker.agent-devops",
         "name": "DevOps Agent Skill",
         "kind": "skill",
         "publisher": "Saker Code",
@@ -116,7 +116,7 @@ def list_catalog(kind: str | None = None) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for raw in items:
         item = dict(raw)
-        if item.get("id") == "kernel.mcp-github":
+        if item.get("id") == "saker.mcp-github":
             item["installable"] = oauth_ok
             item["note"] = (
                 "GitHub OAuth configured — installable."
@@ -132,25 +132,25 @@ def installed_for(user_id: str) -> list[str]:
 
 
 PACK_SKILLS: dict[str, list[tuple[str, str | None]]] = {
-    "kernel.bugbot": [
+    "saker.bugbot": [
         ("bugbot", None),
     ],
-    "kernel.skills-coding": [
+    "saker.skills-coding": [
         ("code-review", None),
         ("test-gen", None),
     ],
-    "kernel.agent-devops": [
+    "saker.agent-devops": [
         (
             "devops",
             "# devops\n\n> CI, Dockerfile, and deploy checklist skill.\n\n## Steps\n1. Inspect CI/Docker/deploy config.\n2. Diagnose failures with tools.\n3. Propose minimal verified fixes.\n",
         ),
     ],
-    "kernel.rules-pack": [],
+    "saker.rules-pack": [],
 }
 
 
 def materialize_to_project(project_id: str, plugin_id: str) -> dict[str, Any]:
-    """Write pack contents into a project's .kernel/ tree. Honest side-effect of install."""
+    """Write pack contents into a project's .saker/ tree. Honest side-effect of install."""
     from uuid import UUID
 
     from app.services.skills import BUNDLED_SKILL_BODIES, write_project_skill
@@ -159,21 +159,21 @@ def materialize_to_project(project_id: str, plugin_id: str) -> dict[str, Any]:
 
     pid = UUID(str(project_id))
     applied: list[str] = []
-    if plugin_id == "kernel.rules-pack":
+    if plugin_id == "saker.rules-pack":
         root = project_root(pid)
-        path = root / ".kernel" / "rules.md"
+        path = root / ".saker" / "rules.md"
         if not path.is_file():
             write_rules_file(
                 pid,
-                "# Kernel rules\n\n- Prefer minimal diffs.\n- Never invent test success.\n- Keep secrets server-side.\n",
+                "# Saker rules\n\n- Prefer minimal diffs.\n- Never invent test success.\n- Keep secrets server-side.\n",
             )
-            applied.append(".kernel/rules.md")
+            applied.append(".saker/rules.md")
         else:
-            applied.append(".kernel/rules.md (already present)")
+            applied.append(".saker/rules.md (already present)")
     for name, body in PACK_SKILLS.get(plugin_id, []):
         content = body or BUNDLED_SKILL_BODIES.get(name) or f"# {name}\n\n> Installed skill.\n"
         write_project_skill(pid, name, content)
-        applied.append(f".kernel/skills/{name}/SKILL.md")
+        applied.append(f".saker/skills/{name}/SKILL.md")
     return {"plugin_id": plugin_id, "applied": applied}
 
 

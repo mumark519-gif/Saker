@@ -27,14 +27,14 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
 
-    database_url: str = "postgresql+psycopg://kernel:kernel@127.0.0.1:5432/kernel"
+    database_url: str = "postgresql+psycopg://saker:saker@127.0.0.1:5432/saker"
     # When true and Postgres is unreachable, development falls back to SQLite (never in production).
     allow_sqlite_dev: bool = True
     redis_url: str = "redis://127.0.0.1:6379/0"
 
     workspace_root: str = "data/workspaces"
     sandbox_enabled: bool = True
-    sandbox_image: str = "kernel-sandbox:local"
+    sandbox_image: str = "saker-sandbox:local"
     sandbox_timeout_seconds: int = 60
     sandbox_memory: str = "512m"
     sandbox_cpus: str = "1"
@@ -64,13 +64,14 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_price_pro: str = ""
     stripe_price_max: str = ""
-    stripe_price_ultra: str = ""
+    # Shared secret that lets Saker Work read a user's Saker plan. Empty disables the endpoint.
+    saker_internal_token: str = ""
 
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "noreply@kernel.local"
+    smtp_from: str = "noreply@saker.local"
 
     log_level: str = "INFO"
     sentry_dsn: str = ""

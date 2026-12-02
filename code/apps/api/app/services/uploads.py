@@ -35,11 +35,11 @@ async def save_upload(
         raise HTTPException(status_code=400, detail="Empty file")
 
     if project_id:
-        dest_dir = project_root(project_id) / ".kernel" / "uploads"
+        dest_dir = project_root(project_id) / ".saker" / "uploads"
         dest_dir.mkdir(parents=True, exist_ok=True)
         # ensure path confinement
-        dest = resolve_safe(project_id, f".kernel/uploads/{raw_name}")
-        rel = f".kernel/uploads/{raw_name}"
+        dest = resolve_safe(project_id, f".saker/uploads/{raw_name}")
+        rel = f".saker/uploads/{raw_name}"
     else:
         dest_dir = _user_upload_root(user_id)
         dest = dest_dir / f"{uuid.uuid4().hex[:8]}_{raw_name}"

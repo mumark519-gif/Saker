@@ -1,3 +1,4 @@
+import "../ide/monacoSetup";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import type { editor as MonacoEditor } from "monaco-editor";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +13,12 @@ import {
   RefreshCw,
   Search,
   Settings as SettingsIcon,
+  Moon,
+  Sun,
+  Bot,
+  FlaskConical,
+  ScanSearch,
+  BookOpenText,
 } from "lucide-react";
 import AgentActivity, { type ActivityEvent } from "../components/AgentActivity";
 import AgentComposer, { type PermissionMode } from "../components/AgentComposer";
@@ -28,7 +35,7 @@ import {
   fetchInstalledExtensions,
   installExtension,
   setExtensionEnabled,
-  type KernelExtension,
+  type SakerExtension,
 } from "../ide/extensions";
 import ProblemsPanel, { type IdeProblem } from "../ide/ProblemsPanel";
 import DebugPanel from "../ide/DebugPanel";
@@ -63,6 +70,9 @@ const MODE_PROMPTS: Record<AgentMode, string> = {
   debug: "DEBUG MODE. Diagnose failures and apply minimal verified fixes via tools.",
   review: "REVIEW MODE (read-only). Inspect changes and risks. Do not modify files.",
 };
+
+const ACTIVITY_LABEL: Record<string, string> = { files: "Files", search: "Search", git: "Source control", repos: "Repositories", extensions: "Extensions", settings: "Settings", diff: "Changes" };
+const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 export default function IdeWorkspace() {
   const { projectId = "" } = useParams();
@@ -109,16 +119,15 @@ export default function IdeWorkspace() {
   const [modelId, setModelId] = useState("xai:grok-4.7");
   const [models, setModels] = useState<{ id: string; configured: boolean; name: string; popular?: boolean; tier?: string }[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [agentLog, setAgentLog] = useState("Shared Saker Code agent · Ask / Plan / Agent / Debug\n");
+  const [agentLog, setAgentLog] = useState("");
   const [selection, setSelection] = useState("");
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [extCatalog, setExtCatalog] = useState<KernelExtension[]>([]);
-  const [extInstalled, setExtInstalled] = useState<KernelExtension[]>([]);
+  const [extCatalog, setExtCatalog] = useState<SakerExtension[]>([]);
+  const [extInstalled, setExtInstalled] = useState<SakerExtension[]>([]);
   const [gh, setGh] = useState<Record<string, unknown> | null>(null);
   const [repos, setRepos] = useState<{ full_name: string; default_branch: string; private: boolean }[]>([]);
-  const [usagePercent, setUsagePercent] = useState(10);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [agentStats, setAgentStats] = useState({ queued: 0, running: 0 });
   const [activityEvents, setActivityEvents] = useState<ActivityEvent[]>([]);
@@ -196,10 +205,6 @@ export default function IdeWorkspace() {
       const preferred = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured);
       if (preferred) setModelId(preferred.id);
     });
-    void api.credits().then((c) => {
-      const pct = Math.min(100, Math.round(((c.monthly_grant - c.balance) / Math.max(1, c.monthly_grant)) * 100));
-      setUsagePercent(pct || 10);
-    }).catch(() => undefined);
     void api.cloudStatus().then((c) => setAgentStats({ queued: 0, running: c.running_tasks })).catch(() => undefined);
     void api.githubStatus().then(setGh).catch(() => setGh(null));
     void refreshCheckpoints();
@@ -303,6 +308,11 @@ export default function IdeWorkspace() {
       if (meta && e.key.toLowerCase() === "j") {
         e.preventDefault();
         setBottomOpen((v) => !v);
+      }
+      if (meta && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        setAgentOpen(true);
+        window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".kide-composer textarea")?.focus(), 0);
       }
       if (e.key === "Escape") {
         setPaletteOpen(false);
@@ -879,8 +889,9 @@ export default function IdeWorkspace() {
           >
             <Plus size={14} />
           </button>
-          <button type="button" className="ghost" onClick={toggle}>
-            {theme === "dark" ? "Light" : "Dark"}
+          <button type="button" className="icon-btn" onClick={toggle} title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+                  aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
+            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
           </button>
         </div>
       </div>
@@ -932,7 +943,7 @@ export default function IdeWorkspace() {
         <>
           <aside className="kide-sidebar">
             <div className="kide-side-head">
-              <span>{activity.toUpperCase()}</span>
+              <span>{ACTIVITY_LABEL[activity] ?? activity}</span>
               {activity === "files" && (
                 <div className="kide-side-actions">
                   <button type="button" title="New file" onClick={() => setCreateKind("file")}><Plus size={14} /></button>
@@ -1449,7 +1460,7 @@ export default function IdeWorkspace() {
                   </div>
                   <div className="kide-card">
                     <h4>Rules</h4>
-                    <p className="muted">Project rules load from `.kernel/rules.md`.</p>
+                    <p className="muted">Project rules load from `.saker/rules.md`.</p>
                   </div>
                   <div className="kide-card">
                     <Link to="/app/settings">Account settings</Link>
@@ -1541,9 +1552,16 @@ export default function IdeWorkspace() {
               }}
             />
           ) : (
-            <div className="kide-editor-empty">
-              <h2>Saker Code IDE</h2>
-              <p className="muted">Open a file from the explorer, or press Ctrl/Cmd+P for the command palette.</p>
+            <div className="kide-editor-empty kide-welcome">
+              <h2>{project?.name || "Your project"}</h2>
+              <p className="muted">Open a file from the explorer, or ask the agent to make a change. It runs your tests before it hands the change back.</p>
+              <dl className="kide-keys">
+                <div><dt>Go to a file or command</dt><dd><kbd>{MOD}</kbd><kbd>P</kbd></dd></div>
+                <div><dt>Edit with AI</dt><dd><kbd>{MOD}</kbd><kbd>K</kbd></dd></div>
+                <div><dt>Ask the agent</dt><dd><kbd>{MOD}</kbd><kbd>L</kbd></dd></div>
+                <div><dt>Terminal and problems</dt><dd><kbd>{MOD}</kbd><kbd>J</kbd></dd></div>
+                <div><dt>Show or hide files</dt><dd><kbd>{MOD}</kbd><kbd>B</kbd></dd></div>
+              </dl>
             </div>
           )}
         </div>
@@ -1653,6 +1671,23 @@ export default function IdeWorkspace() {
                 <div className="kide-agent-log">
                   <ChatMarkdown text={agentLog} />
                 </div>
+              ) : activityEvents.length === 0 ? (
+                <div className="kide-agent-empty">
+                  <span className="kide-agent-empty-icon"><Bot size={18} aria-hidden /></span>
+                  <strong>Ask about this project or hand the agent a change.</strong>
+                  <p className="muted">It plans, edits across files, and runs your tests before it hands the change back.</p>
+                  <div className="kide-agent-starts">
+                    {[
+                      { icon: BookOpenText, label: activePath ? "Explain this file" : "Explain this project", mode: "ask" as const, text: activePath ? `Explain @${activePath}: what it does and how it fits in.` : "Explain how this project is structured and where the main logic lives." },
+                      { icon: FlaskConical, label: "Write tests", mode: "agent" as const, text: activePath ? `Write tests for @${activePath} and make sure they pass.` : "Add tests for the most important untested code and make sure they pass." },
+                      { icon: ScanSearch, label: "Find bugs", mode: "review" as const, text: activePath ? `Review @${activePath} for bugs and security issues.` : "Review this project for bugs, security issues and missing tests." },
+                    ].map((q) => (
+                      <button key={q.label} type="button" onClick={() => { setAgentMode(q.mode); setPrompt(q.text); }}>
+                        <q.icon size={14} aria-hidden />{q.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : null}
               <AgentActivity events={activityEvents} compact />
               {mentions.length > 0 ? <div className="muted micro kide-mentions">@{mentions.join(" @")}</div> : null}
@@ -1669,8 +1704,6 @@ export default function IdeWorkspace() {
                 onChange={setPrompt}
                 onSubmit={runIdeAgent}
                 busy={busy}
-                usagePercent={usagePercent}
-                usageLabel="usage"
                 listening={listening}
                 onVoiceToggle={toggleVoice}
                 placeholder="Ask, plan, or edit… @file /plan"

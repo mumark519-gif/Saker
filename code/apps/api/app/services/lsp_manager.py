@@ -41,7 +41,7 @@ def language_for_path(path: str) -> str | None:
 
 
 def _extension_server_cmds() -> dict[str, list[str]]:
-    """Merge LSP packs contributed by installed Kernel extensions (any user aggregate)."""
+    """Merge LSP packs contributed by installed Saker extensions (any user aggregate)."""
     out: dict[str, list[str]] = {}
     try:
         from app.services import extension_host as host

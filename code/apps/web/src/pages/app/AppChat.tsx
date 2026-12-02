@@ -31,7 +31,6 @@ export default function AppChat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conversationId, setConversationId] = useState<string | undefined>();
-  const [usagePercent, setUsagePercent] = useState(8);
   const [attachments, setAttachments] = useState<{ path: string; name: string }[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
@@ -44,13 +43,6 @@ export default function AppChat() {
       if (preferred) setModelId(preferred.id);
     });
     void api.projects().then((p) => setProjects(p)).catch(() => setProjects([]));
-    void api
-      .credits()
-      .then((c) => {
-        const pct = Math.min(100, Math.round(((c.monthly_grant - c.balance) / Math.max(1, c.monthly_grant)) * 100));
-        setUsagePercent(pct || 8);
-      })
-      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -212,8 +204,6 @@ export default function AppChat() {
       onChange={setMessage}
       onSubmit={onSend}
       busy={busy}
-      usagePercent={usagePercent}
-      usageLabel="usage"
       placeholder="Describe what you want…  Use @ to add files, / for commands"
       onOpenMcp={() => nav("/app/customize")}
       onOpenSkills={() => nav("/app/customize")}

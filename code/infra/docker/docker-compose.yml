@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: kernel
-      POSTGRES_PASSWORD: kernel
-      POSTGRES_DB: kernel
+      POSTGRES_USER: saker
+      POSTGRES_PASSWORD: saker
+      POSTGRES_DB: saker
     ports:
       - "5432:5432"
     volumes:
-      - kernel_pg:/var/lib/postgresql/data
+      - saker_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kernel -d kernel"]
+      test: ["CMD-SHELL", "pg_isready -U saker -d saker"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,4 +21,4 @@ services:
       - "6379:6379"
 
 volumes:
-  kernel_pg:
+  saker_pg:

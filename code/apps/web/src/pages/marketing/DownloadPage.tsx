@@ -47,7 +47,7 @@ export default function DownloadPage() {
       <section className="mk-section mk-split">
         <div className="mk-split-copy">
           <h2>Start in your browser today.</h2>
-          <p>Chat, background agents, projects, skills and MCP servers all run in the browser with the same account and credits as the desktop app.</p>
+          <p>Chat, background agents, projects, skills and MCP servers all run in the browser with the same account and plan as the desktop app.</p>
           <div className="mk-cta-row">
             <Link to="/signup" className="mk-btn mk-btn-primary"><Globe size={16} />Open {BRAND.name} in the browser</Link>
           </div>

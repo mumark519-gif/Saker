@@ -8,9 +8,10 @@ from app.models import PlanTier
 PLAN_CATALOG: dict[str, dict[str, Any]] = {
     "free": {
         "code": "free",
+        "work_tasks": 0,
         "name": "Free",
         "audience": "individual",
-        "tagline": "Try chat and agents with monthly credits",
+        "tagline": "Try Saker Code and explore Saker Work",
         "price_month_cents": 0,
         "price_year_cents": 0,
         "monthly_credits": 50_000,
@@ -25,19 +26,19 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "Chat and agents with monthly credits",
-            "Works in your browser, nothing to install",
-            "Desktop IDE when released",
+            "Saker Code chat and agents with monthly credits",
+            "Set up Saker Work and connect Google",
             "Personal skills and project rules",
-            "Browse extensions",
+            "Works in your browser, nothing to install",
         ],
         "recommended": False,
     },
     "pro": {
         "code": "pro",
+        "work_tasks": 100,
         "name": "Pro",
         "audience": "individual",
-        "tagline": "For developers shipping every week",
+        "tagline": "For people who hand Saker real work every week",
         "price_month_cents": 2000,
         "price_year_cents": 19200,
         "monthly_credits": 500_000,
@@ -52,8 +53,9 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "10 times the Free credits",
-            "Background agents that keep working after you close the tab",
+            "Work and Cowork with a proof receipt on every task",
+            "Routines that run on a schedule",
+            "Background coding agents that keep working after you close the tab",
             "Models from Anthropic, OpenAI, Google and xAI",
             "Import from GitHub and open pull requests",
             "Skills, rules and extensions",
@@ -63,9 +65,10 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
     },
     "max": {
         "code": "max",
+        "work_tasks": 600,
         "name": "Max",
         "audience": "individual",
-        "tagline": "For all-day agent work across projects",
+        "tagline": "For heavy daily use across both products",
         "price_month_cents": 10000,
         "price_year_cents": 96000,
         "monthly_credits": 2_000_000,
@@ -80,7 +83,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "Up to 8 agents at once",
+            "Six times the Pro allowance in both products",
+            "Up to 8 coding agents at once",
             "Every frontier model, including Claude Opus and GPT-6.2",
             "Longer agent runs and priority queue",
             "All extensions, skills and MCP servers",
@@ -89,6 +93,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
     },
     "ultra": {
         "code": "ultra",
+        "work_tasks": 600,
         "name": "Ultra",
         "audience": "individual",
         "tagline": "For power users running many agents at once",
@@ -115,9 +120,10 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
     },
     "team": {
         "code": "team",
+        "work_tasks": 150,
         "name": "Team",
         "audience": "business",
-        "tagline": "Shared workspaces for engineering teams",
+        "tagline": "Shared workspaces for teams",
         "price_month_cents": 4000,
         "price_year_cents": 38400,
         "monthly_credits": 750_000,
@@ -132,9 +138,9 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": True,
         "sso": True,
         "highlights": [
-            "Simple per-seat billing",
-            "Central admin and usage analytics",
-            "Shared projects and team extensions",
+            "Simple per-seat billing for both products",
+            "Central admin, audit log and usage analytics",
+            "Shared projects, routines and proof",
             "Team rules, skills and MCP policies",
             "Single sign-on (SAML or OIDC)",
         ],
@@ -143,6 +149,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
     },
     "enterprise": {
         "code": "enterprise",
+        "work_tasks": None,
         "name": "Enterprise",
         "audience": "business",
         "tagline": "Security, compliance controls, and custom limits",
@@ -172,41 +179,54 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
 }
 
 FEATURE_MATRIX: list[dict[str, Any]] = [
-    {"group": "Usage", "feature": "Monthly credits", "free": "50k", "pro": "500k", "max": "2M", "ultra": "8M", "team": "750k / seat", "enterprise": "Custom / pooled"},
-    {"group": "Usage", "feature": "Price (monthly)", "free": "$0", "pro": "$20", "max": "$100", "ultra": "$200", "team": "$40 / seat", "enterprise": "Custom"},
-    {"group": "Usage", "feature": "Concurrent cloud agents", "free": "1", "pro": "3", "max": "8", "ultra": "16", "team": "5 / seat pool", "enterprise": "Custom"},
-    {"group": "Agent", "feature": "Coding agent", "free": "Limited", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Agent", "feature": "Agents that run after you close the tab", "free": "—", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Agent", "feature": "Pause, resume and cancel agents", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Agent", "feature": "Checkpoints and approvals", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "IDE", "feature": "Inline edits and multi-file changes", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "IDE", "feature": "Sidebar agent (shared engine)", "free": "Limited", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "IDE", "feature": "Ask / Plan / Agent / Debug modes", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Models", "feature": "Frontier models", "free": "Limited", "pro": "Yes*", "max": "Yes*", "ultra": "Yes*", "team": "Yes*", "enterprise": "Yes*"},
-    {"group": "Models", "feature": "Model-aware credit rates", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Customize", "feature": "Project rules", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Customize", "feature": "Skills", "free": "Personal", "pro": "Personal+project", "max": "Full", "ultra": "Full", "team": "Team skills", "enterprise": "Org-managed"},
-    {"group": "Customize", "feature": "Marketplace plugins", "free": "Browse", "pro": "Install", "max": "Install", "ultra": "Install", "team": "Team marketplace", "enterprise": "Allowlists"},
-    {"group": "Customize", "feature": "MCP connectors", "free": "—", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Policy-controlled", "enterprise": "Policy-controlled"},
-    {"group": "GitHub", "feature": "Import and pull requests", "free": "—", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Desktop", "feature": "Windows / macOS / Linux apps", "free": "Coming soon", "pro": "Coming soon", "max": "Coming soon", "ultra": "Coming soon", "team": "Coming soon", "enterprise": "Coming soon"},
-    {"group": "Business", "feature": "Centralized billing & admin", "free": "—", "pro": "—", "max": "—", "ultra": "—", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Business", "feature": "SSO (SAML/OIDC)", "free": "—", "pro": "—", "max": "—", "ultra": "—", "team": "Ready", "enterprise": "Yes"},
-    {"group": "Business", "feature": "SCIM / audit logs / invoice", "free": "—", "pro": "—", "max": "—", "ultra": "—", "team": "—", "enterprise": "Yes"},
-    {"group": "Security", "feature": "Tests run in isolated sandboxes", "free": "Yes", "pro": "Yes", "max": "Yes", "ultra": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Usage", "feature": "Saker Work verified tasks a month", "free": "Explore", "pro": "100", "max": "600", "team": "150 / seat", "enterprise": "Custom"},
+    {"group": "Usage", "feature": "Saker Code credits a month", "free": "50k", "pro": "500k", "max": "2M", "team": "750k / seat", "enterprise": "Custom / pooled"},
+    {"group": "Usage", "feature": "Price (monthly)", "free": "$0", "pro": "$20", "max": "$100", "team": "$40 / seat", "enterprise": "Custom"},
+    {"group": "Usage", "feature": "Concurrent cloud agents", "free": "1", "pro": "3", "max": "8", "team": "5 / seat pool", "enterprise": "Custom"},
+    {"group": "Saker Work", "feature": "Work and Cowork modes", "free": "—", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Work", "feature": "Proof receipts you can share", "free": "—", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Work", "feature": "Gmail, Calendar and Drive with approvals", "free": "Connect", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Work", "feature": "Routines on a schedule", "free": "—", "pro": "Yes", "max": "Yes", "team": "Shared", "enterprise": "Shared"},
+    {"group": "Saker Code", "feature": "Coding agent", "free": "Limited", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Agents that run after you close the tab", "free": "—", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Pause, resume and cancel agents", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Checkpoints and approvals", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Inline edits and multi-file changes", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Agent in the editor", "free": "Limited", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Ask / Plan / Agent / Debug modes", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Models", "feature": "Frontier models", "free": "Limited", "pro": "Yes*", "max": "Yes*", "team": "Yes*", "enterprise": "Yes*"},
+    {"group": "Models", "feature": "Model-aware credit rates", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Customize", "feature": "Project rules", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Customize", "feature": "Skills", "free": "Personal", "pro": "Personal+project", "max": "Full", "team": "Team skills", "enterprise": "Org-managed"},
+    {"group": "Customize", "feature": "Marketplace plugins", "free": "Browse", "pro": "Install", "max": "Install", "team": "Team marketplace", "enterprise": "Allowlists"},
+    {"group": "Customize", "feature": "MCP connectors", "free": "—", "pro": "Yes", "max": "Yes", "team": "Policy-controlled", "enterprise": "Policy-controlled"},
+    {"group": "GitHub", "feature": "Import and pull requests", "free": "—", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Saker Code", "feature": "Desktop app for Windows, macOS and Linux", "free": "Coming soon", "pro": "Coming soon", "max": "Coming soon", "team": "Coming soon", "enterprise": "Coming soon"},
+    {"group": "Business", "feature": "Centralized billing & admin", "free": "—", "pro": "—", "max": "—", "team": "Yes", "enterprise": "Yes"},
+    {"group": "Business", "feature": "SSO (SAML/OIDC)", "free": "—", "pro": "—", "max": "—", "team": "Ready", "enterprise": "Yes"},
+    {"group": "Business", "feature": "SCIM / audit logs / invoice", "free": "—", "pro": "—", "max": "—", "team": "—", "enterprise": "Yes"},
+    {"group": "Security", "feature": "Tests run in isolated sandboxes", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
 ]
 
 PRICING_FAQ: list[dict[str, str]] = [
     {
+        "q": "Does one plan cover both products?",
+        "a": "Yes. Every plan includes Saker Work and Saker Code. You get a monthly number of verified tasks in Saker Work and monthly credits in Saker Code, on one bill.",
+    },
+    {
         "q": "What is the right plan for me?",
-        "a": "Start on Free to try it. Pro suits developers shipping every week, Max is for all-day agent work, Team is for engineering teams, and Enterprise adds single sign-on, invoices and custom limits.",
+        "a": "Start on Free to try it. Pro suits people who hand Saker real work every week, Max is for heavy daily use, Team is for shared workspaces, and Enterprise adds single sign-on, invoices and custom limits.",
+    },
+    {
+        "q": "What counts as a verified task?",
+        "a": "In Saker Work, a task counts only when it finishes with evidence for every step and passes an independent check. Tasks that fail verification, fail or are cancelled are free.",
     },
     {
         "q": "How do Individual and Business plans differ?",
         "a": "Individual plans are for one person. Business plans add seats, admin controls, shared projects and security controls.",
     },
     {
-        "q": "How do usage and credits work?",
+        "q": "How do Saker Code credits work?",
         "a": "Each plan includes monthly credits. Chats and agent runs use credits based on the model and how much work it does, and only after the work happens. Requests on your own API key don't use credits.",
     },
     {
@@ -259,7 +279,7 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
 
 
 def list_plans(audience: str | None = None) -> list[dict[str, Any]]:
-    plans = [dict(PLAN_CATALOG[k]) for k in ("free", "pro", "max", "ultra", "team", "enterprise")]
+    plans = [dict(PLAN_CATALOG[k]) for k in ("free", "pro", "max", "team", "enterprise")]
     if audience in {"individual", "business"}:
         plans = [p for p in plans if p.get("audience") == audience]
     return plans
@@ -274,7 +294,7 @@ def pricing_payload() -> dict[str, Any]:
         "faq": PRICING_FAQ,
         "currency": "usd",
         "notes": [
-            "Prices exclude tax.",
+            "One plan covers Saker Work and Saker Code. Prices exclude tax.",
             "Credits are used only after the work happens.",
             "Bring your own API key and those requests don't use credits.",
         ],

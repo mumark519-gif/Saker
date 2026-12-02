@@ -27,4 +27,4 @@ build: ## Build production images
 	docker compose -f deploy/docker-compose.yml --env-file deploy/.env build
 
 deploy-check: ## Validate the production stack configuration
-	POSTGRES_PASSWORD=check WORK_SECRET_KEY=check CODE_SECRET_KEY=check docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet
+	POSTGRES_PASSWORD=check WORK_SECRET_KEY=check CODE_SECRET_KEY=check SAKER_INTERNAL_TOKEN=check docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet

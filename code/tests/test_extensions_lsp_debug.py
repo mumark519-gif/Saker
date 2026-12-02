@@ -6,7 +6,7 @@ def test_extension_catalog(auth_client):
     assert res.status_code == 200
     items = res.json()["items"]
     assert isinstance(items, list)
-    assert any(i["id"].startswith("kernel.") for i in items)
+    assert any(i["id"].startswith("saker.") for i in items)
 
 
 def test_extension_install_uninstall(auth_client):

@@ -94,7 +94,7 @@ export function FinalCta({ title = "Hand Saker your next task.", lead = "Start f
           <Link to="/signup" className="mk-btn mk-btn-gold mk-btn-lg">Sign up free</Link>
           <Link to="/contact" className="mk-btn mk-btn-ghost-light mk-btn-lg">Talk to us</Link>
         </div>
-        <p className="mk-final-note">One account for {BRAND.workName} and {BRAND.name}.</p>
+        <p className="mk-final-note">One plan for {BRAND.workName} and {BRAND.name}.</p>
       </div>
     </section>
   );

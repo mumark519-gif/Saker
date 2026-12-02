@@ -1,10 +1,10 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
-let csrfToken = localStorage.getItem("kernel_csrf") || "";
+let csrfToken = localStorage.getItem("saker_csrf") || "";
 
 export function setCsrf(token: string) {
   csrfToken = token;
-  localStorage.setItem("kernel_csrf", token);
+  localStorage.setItem("saker_csrf", token);
 }
 
 export function getCsrf() {

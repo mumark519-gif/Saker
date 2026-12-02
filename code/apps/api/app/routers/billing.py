@@ -117,7 +117,7 @@ def cancel_subscription(db: Session = Depends(get_db), user: User = Depends(get_
 
 
 class ChangeSubscriptionRequest(BaseModel):
-    plan: Literal["pro", "max", "ultra"]
+    plan: Literal["pro", "max"]
 
 
 @router.post("/subscription/change")
@@ -133,7 +133,6 @@ def change_subscription(
     price_map = {
         "pro": settings.stripe_price_pro,
         "max": settings.stripe_price_max,
-        "ultra": getattr(settings, "stripe_price_ultra", ""),
     }
     price = price_map.get(body.plan)
     if not price:

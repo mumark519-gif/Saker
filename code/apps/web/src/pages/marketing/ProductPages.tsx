@@ -61,7 +61,7 @@ export function WorkProduct() {
           <p className="mk-lead">Give {BRAND.ai} an outcome. It plans the steps, does them, checks every one, and hands back the result with a receipt you can forward.</p>
           <div className="mk-cta-row">
             <a href={BRAND.workUrl} className="mk-btn mk-btn-primary mk-btn-lg">Open {BRAND.workName}</a>
-            <Link to="/pricing?product=work" className="mk-btn mk-btn-secondary mk-btn-lg">See Work pricing</Link>
+            <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
           </div>
         </div>
       </section>
@@ -154,7 +154,7 @@ export function CodeProduct() {
           <p className="mk-lead">Chat, background agents and an IDE. Every agent change runs your tests in a sandbox, and failing tests get repaired before the change reaches you.</p>
           <div className="mk-cta-row">
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start coding free</Link>
-            <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See Code pricing</Link>
+            <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
           </div>
           <p className="mk-hero-note">Models from Anthropic, OpenAI, Google and xAI, or your own key.</p>
         </div>
@@ -187,11 +187,11 @@ export function CodeProduct() {
         <div className="mk-band-inner">
           <div className="mk-band-copy">
             <h2>Need more than code?</h2>
-            <p>{BRAND.workName} uses the same account for research, reports, email and calendar work, with the same proof on every task.</p>
+            <p>{BRAND.workName} is included in the same plan, for research, reports, email and calendar work, with the same proof on every task.</p>
             <Link to="/work" className="mk-btn mk-btn-gold">Explore {BRAND.workName}</Link>
           </div>
           <dl className="mk-band-facts">
-            <div><dt><Plug size={26} /></dt><dd>One account, both products</dd></div>
+            <div><dt><Plug size={26} /></dt><dd>One plan, both products</dd></div>
             <div><dt><FileText size={26} /></dt><dd>Receipts for every finished task</dd></div>
             <div><dt><ShieldCheck size={26} /></dt><dd>Approval before anything leaves your accounts</dd></div>
           </dl>

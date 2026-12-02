@@ -5,7 +5,7 @@ export type ThemePref = Theme | "system";
 type Ctx = { theme: Theme; pref: ThemePref; setPref: (p: ThemePref) => void; toggle: () => void };
 const ThemeContext = createContext<Ctx | null>(null);
 
-const KEY = "kernel_theme";
+const KEY = "saker_theme";
 const system = (): Theme => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark");
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

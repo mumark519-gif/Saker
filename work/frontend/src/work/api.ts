@@ -57,7 +57,7 @@ export interface Routine {
   schedule_cron?: string | null; next_run_at?: string | null; last_run_at?: string | null; run_count?: number;
 }
 export interface PlanInfo { monthly_price: number; monthly_requests: number; members: number; monthly_tasks?: number }
-export interface BillingStatus { organization_id: string; plan: string; status: string }
+export interface BillingStatus { organization_id: string; plan: string; status: string; managed_by?: "saker" | "work" }
 
 export interface GoogleStatus {
   connector: string; name: string; configured: boolean; connected: boolean;
@@ -72,6 +72,7 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
+export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -84,8 +85,14 @@ export const workApi = {
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
-  create: (projectId: string, goal: string, mode: WorkMode) =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode }),
+  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = []) =>
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, ...(documentIds.length ? { document_ids: documentIds } : {}) }),
+  /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
+  upload: (projectId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return json<UploadedDoc>(`/files?project_id=${id(projectId)}&folder=attachments`, { method: "POST", body: form });
+  },
   run: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/run`),
   resume: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/resume`),
   pause: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/pause`),

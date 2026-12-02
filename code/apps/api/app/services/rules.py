@@ -8,8 +8,8 @@ from app.services.files import project_root
 def load_project_rules(project_id: uuid.UUID) -> str:
     root = project_root(project_id)
     candidates = [
-        root / ".kernel" / "rules.md",
-        root / "KERNEL.md",
+        root / ".saker" / "rules.md",
+        root / "SAKER.md",
         root / "AGENTS.md",
         root / "CLAUDE.md",
         root / ".cursor" / "rules",
@@ -31,18 +31,18 @@ def load_project_rules(project_id: uuid.UUID) -> str:
 
 
 def read_rules_file(project_id: uuid.UUID) -> dict:
-    path = project_root(project_id) / ".kernel" / "rules.md"
+    path = project_root(project_id) / ".saker" / "rules.md"
     if not path.is_file():
-        return {"path": ".kernel/rules.md", "content": "", "exists": False}
+        return {"path": ".saker/rules.md", "content": "", "exists": False}
     return {
-        "path": ".kernel/rules.md",
+        "path": ".saker/rules.md",
         "content": path.read_text(encoding="utf-8", errors="replace"),
         "exists": True,
     }
 
 
 def write_rules_file(project_id: uuid.UUID, content: str) -> dict:
-    path = project_root(project_id) / ".kernel" / "rules.md"
+    path = project_root(project_id) / ".saker" / "rules.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
-    return {"ok": True, "path": ".kernel/rules.md"}
+    return {"ok": True, "path": ".saker/rules.md"}

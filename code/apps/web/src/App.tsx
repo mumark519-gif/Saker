@@ -1,4 +1,5 @@
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
 import { useAuth } from "./lib/auth";
 import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
@@ -6,8 +7,6 @@ import { ChangelogPage, CodeProduct, EnterprisePage, WorkProduct } from "./pages
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Projects from "./pages/Projects";
-import AgentWorkspace from "./pages/AgentWorkspace";
-import IdeDesktopGate from "./pages/IdeDesktopGate";
 import NotFoundPage from "./pages/marketing/NotFoundPage";
 import Settings from "./pages/Settings";
 import Billing from "./pages/Billing";
@@ -27,6 +26,11 @@ import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, Subprocessor
 import StatusPage from "./pages/StatusPage";
 import VerifyEmail from "./pages/VerifyEmail";
 import ResetPassword from "./pages/ResetPassword";
+
+// The editor pages bundle Monaco, so they load on demand.
+const AgentWorkspace = lazy(() => import("./pages/AgentWorkspace"));
+const IdeDesktopGate = lazy(() => import("./pages/IdeDesktopGate"));
+const PageLoading = () => <div className="page-loading" aria-live="polite">Loading…</div>;
 
 function Private({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -115,8 +119,8 @@ export default function App() {
           <Route path="automations" element={<AutomationsPage />} />
           <Route path="customize" element={<CustomizePage />} />
           <Route path="customize/:section" element={<CustomizePage />} />
-          <Route path="agents" element={<AgentWorkspace />} />
-          <Route path="agents/:projectId" element={<AgentWorkspace />} />
+          <Route path="agents" element={<Suspense fallback={<PageLoading />}><AgentWorkspace /></Suspense>} />
+          <Route path="agents/:projectId" element={<Suspense fallback={<PageLoading />}><AgentWorkspace /></Suspense>} />
           <Route path="artifacts" element={<Navigate to="/app/agents" replace />} />
           <Route path="history" element={<Navigate to="/app/agents" replace />} />
           <Route path="projects" element={<Projects />} />
@@ -128,14 +132,14 @@ export default function App() {
           <Route path="ide" element={<Navigate to="/app/projects" replace />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Route>
-        <Route path="/app/ide/:projectId" element={<Private><IdeDesktopGate /></Private>} />
+        <Route path="/app/ide/:projectId" element={<Private><Suspense fallback={<PageLoading />}><IdeDesktopGate /></Suspense></Private>} />
 
         {/* Legacy routes */}
         <Route path="/dashboard" element={<Private><Navigate to="/app" replace /></Private>} />
         <Route path="/projects" element={<Private><Navigate to="/app/projects" replace /></Private>} />
         <Route path="/agent" element={<Private><Navigate to="/app/agents" replace /></Private>} />
         <Route path="/agent/:projectId" element={<Private><Navigate to="/app/agents" replace /></Private>} />
-        <Route path="/ide/:projectId" element={<Private><IdeDesktopGate /></Private>} />
+        <Route path="/ide/:projectId" element={<Private><Suspense fallback={<PageLoading />}><IdeDesktopGate /></Suspense></Private>} />
         <Route path="/settings" element={<Private><Navigate to="/app/settings" replace /></Private>} />
         <Route path="/billing" element={<Private><Navigate to="/app/billing" replace /></Private>} />
         <Route path="/legacy-dashboard" element={<Private><Navigate to="/app" replace /></Private>} />

@@ -1,4 +1,4 @@
-# Kernel Agent Runtime
+# Saker Code agent Runtime
 
 **Updated:** 2026-11-15
 
@@ -23,8 +23,8 @@ Blocked tools emit `tool_result` with `ok: false`, `reason: "blocked by mode"` â
 
 ## Surfaces
 
-- Kernel Agent (`surface=agent`)
-- Kernel IDE sidebar (`surface=ide`)
+- Saker Code agent (`surface=agent`)
+- Saker Code IDE sidebar (`surface=ide`)
 
 Shared engine: `apps/api/app/agent/engine.py`.
 

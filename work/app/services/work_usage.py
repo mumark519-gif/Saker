@@ -17,7 +17,7 @@ from app.models import WorkJob
 
 # Verified tasks per month. Each task also has its own hard compute cap
 # (see work_v1_budget.DEFAULT_BUDGET), so a single task can't run away.
-TASK_ALLOWANCE = {"free": 0, "pro": 100, "max": 600, "business": 1000, "enterprise": 10000}
+TASK_ALLOWANCE = {"free": 0, "pro": 100, "max": 600, "business": 150, "enterprise": 10000}
 FAIR_USE_MULTIPLIER = 2
 ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "paused"}
 

@@ -14,7 +14,7 @@ const GROUPS: Group[] = [
         title: "Create your account",
         body: (
           <>
-            <p>One {BRAND.ai} account signs you in to both {BRAND.workName} and {BRAND.name}. <Link to="/signup">Sign up</Link> with your email, Google or GitHub, then switch between the two apps with the <strong>Saker | Code</strong> switch at the top of the sidebar.</p>
+            <p><Link to="/signup">Sign up</Link> with your email, Google or GitHub. One {BRAND.ai} plan covers {BRAND.workName} and {BRAND.name}; sign in to each with the same email so your plan applies to both. Switch between them with the <strong>Saker | Code</strong> switch at the top of the sidebar.</p>
             <p>Turn on two-step verification in <strong>Settings → Security</strong> before you connect other accounts.</p>
           </>
         ),
@@ -24,7 +24,7 @@ const GROUPS: Group[] = [
         title: "Your first task",
         body: (
           <>
-            <p>In {BRAND.workName}, describe the outcome you want in plain language, for example “Compare three CRM tools for a 10-person sales team and recommend one.” Saker plans the steps, does them and checks the result.</p>
+            <p>In {BRAND.workName}, describe the outcome you want in plain language, for example “Compare three CRM tools for a 10-person sales team and recommend one.” Saker plans the steps, does them and checks the result. Use <strong>+</strong> to add files or photos, or the microphone to speak.</p>
             <p>In {BRAND.name}, create a project, then ask a question in chat or hand a change to a background agent.</p>
           </>
         ),
@@ -74,7 +74,7 @@ const GROUPS: Group[] = [
       {
         id: "allowance",
         title: "Plans and verified tasks",
-        body: <p>Paid plans include a monthly number of verified tasks. Only tasks that finish with proof count; tasks that fail verification, fail or are cancelled are free. Each task also has a hard limit on time and compute. See your usage on Home, in the account menu, or in <strong>Settings → Plan and billing</strong>.</p>,
+        body: <p>One plan covers both products: a monthly number of verified tasks in {BRAND.workName} and monthly credits in {BRAND.name}, on one bill. In {BRAND.workName}, only tasks that finish with proof count; tasks that fail verification, fail or are cancelled are free. Each task also has a hard limit on time and compute. The usage dial in the message bar shows what's left this month; select it for details.</p>,
       },
       {
         id: "instructions",
@@ -91,7 +91,7 @@ const GROUPS: Group[] = [
         title: "Chat and background agents",
         body: (
           <>
-            <p>Use <strong>Chat</strong> to ask about your code, plan changes and review diffs. Choose a mode: Ask, Plan, Agent, Debug or Review. Type <code>@</code> to add files and <code>/</code> for commands.</p>
+            <p>Use <strong>Chat</strong> to ask about your code, plan changes and review diffs. Choose a mode: Ask, Plan, Agent, Debug or Review. Use <strong>+</strong> in the message bar to add files, photos, skills and tools, type <code>@</code> to mention a project file, or select the microphone to speak.</p>
             <p><strong>Background agents</strong> work on a project in the cloud and keep going after you close the tab. They ask before risky steps, and you can pause, resume or cancel them.</p>
           </>
         ),

@@ -1,6 +1,6 @@
 import { api } from "../lib/api";
 
-export type KernelExtension = {
+export type SakerExtension = {
   id: string;
   name: string;
   version?: string;
@@ -14,9 +14,9 @@ export type KernelExtension = {
 };
 
 /** @deprecated local catalog — prefer API catalog from extension host */
-export const EXTENSION_CATALOG: KernelExtension[] = [];
+export const EXTENSION_CATALOG: SakerExtension[] = [];
 
-export async function fetchExtensionCatalog(q = ""): Promise<KernelExtension[]> {
+export async function fetchExtensionCatalog(q = ""): Promise<SakerExtension[]> {
   const res = await api.extensionCatalog(q);
   return (res.items || []).map((i) => ({
     id: String(i.id),
@@ -30,7 +30,7 @@ export async function fetchExtensionCatalog(q = ""): Promise<KernelExtension[]> 
 }
 
 export async function fetchInstalledExtensions(): Promise<{
-  extensions: KernelExtension[];
+  extensions: SakerExtension[];
   runtime: Record<string, unknown>;
 }> {
   const res = await api.extensionsInstalled();
@@ -64,13 +64,13 @@ export function applyThemeContributions(runtime: Record<string, unknown>) {
   for (const theme of themes) {
     const colors = theme.colors || {};
     for (const [k, v] of Object.entries(colors)) {
-      if (typeof v === "string") root.style.setProperty(`--kernel-ext-${k}`, v);
+      if (typeof v === "string") root.style.setProperty(`--saker-ext-${k}`, v);
     }
   }
 }
 
 /** Legacy localStorage helpers kept for migration only — do not use for marketplace. */
-const KEY = "kernel_ide_extensions";
+const KEY = "saker_ide_extensions";
 
 export function loadEnabledExtensions(): Record<string, boolean> {
   try {

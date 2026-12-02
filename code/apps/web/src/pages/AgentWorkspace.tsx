@@ -1,3 +1,4 @@
+import "../ide/monacoSetup";
 import { FolderPlus } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useMemo, useState } from "react";
@@ -47,7 +48,6 @@ export default function AgentWorkspace() {
     }>
   >([]);
   const [streamText, setStreamText] = useState("");
-  const [usagePercent, setUsagePercent] = useState(0);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const { theme } = useTheme();
 
@@ -71,9 +71,6 @@ export default function AgentWorkspace() {
         setModels(m.models);
         const preferModel = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured) || m.models[0];
         if (preferModel) setModelId(preferModel.id);
-        const tok = Number(u.tokens_used_today || 0);
-        const lim = Number((u.limits as { tokens_per_day?: number } | undefined)?.tokens_per_day || 0);
-        setUsagePercent(lim > 0 ? Math.min(100, Math.round((tok / lim) * 100)) : 0);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load");
       }
@@ -292,8 +289,6 @@ export default function AgentWorkspace() {
                 onChange={setGoal}
                 onSubmit={onRun}
                 busy={busy}
-                usagePercent={usagePercent}
-                usageLabel="usage"
                 placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Create a project to start an agent"}
                 submitLabel={busy ? "Queuing…" : "Queue"}
                 onOpenMcp={() => nav("/app/customize")}

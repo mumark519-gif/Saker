@@ -1,13 +1,13 @@
 ---
-description: Kernel AI master engineering constraints — dual surfaces, shared agent, cloud execution, security, honesty
+description: Saker Code master engineering constraints — dual surfaces, shared agent, cloud execution, security, honesty
 alwaysApply: true
 ---
 
-# Kernel AI engineering rule
+# Saker Code engineering rule
 
 ## Product identity
-- Build **Kernel AI** only: professional AI coding platform (website + web app + desktop).
-- Separate experiences: public marketing site, authenticated `/app`, **Kernel Agent**, **Kernel IDE**, desktop shell.
+- Build **Saker Code** only: professional AI coding platform (website + web app + desktop).
+- Separate experiences: public marketing site, authenticated `/app`, **Saker Code agent**, **Saker Code IDE**, desktop shell.
 - Do not merge Agent and IDE into one UI. Do not build unrelated products.
 - Desktop reuses React UI; native I/O only through Tauri adapters with least privilege.
 

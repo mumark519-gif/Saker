@@ -84,6 +84,10 @@ class FalconSettings:
     github_oauth_client_secret: str | None = os.getenv("GITHUB_OAUTH_CLIENT_SECRET")
     stripe_secret_key: str | None = os.getenv("STRIPE_SECRET_KEY")
     stripe_webhook_secret: str | None = os.getenv("STRIPE_WEBHOOK_SECRET")
+    # One Saker plan covers both products and Saker Code holds the billing.
+    # When both are set, Saker Work reads each person's plan from Saker Code.
+    saker_billing_api_url: str | None = os.getenv("SAKER_BILLING_API_URL")
+    saker_internal_token: str | None = os.getenv("SAKER_INTERNAL_TOKEN")
     rate_limit_requests: int = int(os.getenv("RATE_LIMIT_REQUESTS", "120"))
     rate_limit_window_seconds: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
     rate_limit_auth_requests: int = int(os.getenv("RATE_LIMIT_AUTH_REQUESTS", "10"))

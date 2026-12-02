@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { workApi, type Account, type Metrics, type Project, type WorkMode } from "./api";
-import { CalendarClock, FolderOpen, Gauge, ListChecks, Plug, Plus, Search, ShieldCheck } from "lucide-react";
+import { CalendarClock, FolderOpen, ListChecks, Plug, Plus, Search, ShieldCheck } from "lucide-react";
 import ModeSwitch from "./ModeSwitch";
 import AppSwitch from "./AppSwitch";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
@@ -64,7 +64,6 @@ const NAV: { route: Route["name"]; path: string; label: string; hint: string; ic
   { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule", icon: CalendarClock },
   { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use", icon: FolderOpen },
   { route: "connections", path: "#/connections", label: "Connections", hint: "Gmail, Calendar and Drive", icon: Plug },
-  { route: "plan", path: "#/plan", label: "Plan", hint: "Your plan and billing", icon: Gauge },
 ];
 
 export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {

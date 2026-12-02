@@ -130,7 +130,7 @@ BUNDLED_SKILLS: list[dict[str, Any]] = [
 
 
 def _skills_dir(project_id: UUID) -> Path:
-    path = project_root(project_id) / ".kernel" / "skills"
+    path = project_root(project_id) / ".saker" / "skills"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -165,7 +165,7 @@ def write_project_skill(project_id: UUID, name: str, content: str) -> dict[str, 
     if not content.strip().startswith("#"):
         content = f"# {name}\n\n{content}"
     path.write_text(content, encoding="utf-8")
-    return {"ok": True, "name": name, "path": f".kernel/skills/{name}/SKILL.md"}
+    return {"ok": True, "name": name, "path": f".saker/skills/{name}/SKILL.md"}
 
 
 def load_skill_body(project_id: UUID | None, name: str) -> str | None:

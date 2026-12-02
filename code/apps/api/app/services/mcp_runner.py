@@ -17,7 +17,7 @@ import httpx
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = "2024-11-05"
-CLIENT_INFO = {"name": "kernel-ai", "version": "1.0.0"}
+CLIENT_INFO = {"name": "saker-ai", "version": "1.0.0"}
 
 
 @dataclass

@@ -72,7 +72,7 @@ export default function CustomizePage() {
     setError("");
     try {
       await api.saveProjectRules(projectId, rules);
-      setNote("Saved .kernel/rules.md — injected into Agent + IDE prompts.");
+      setNote("Saved .saker/rules.md — injected into Agent + IDE prompts.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     }
@@ -154,7 +154,7 @@ export default function CustomizePage() {
               void api
                 .createProjectSkill(projectId, skillName.trim(), skillBody)
                 .then(() => {
-                  setNote(`Saved .kernel/skills/${skillName.trim()}/SKILL.md — invoke with /${skillName.trim()}`);
+                  setNote(`Saved .saker/skills/${skillName.trim()}/SKILL.md — invoke with /${skillName.trim()}`);
                   setSkillName("");
                   return refresh();
                 })
@@ -227,7 +227,7 @@ export default function CustomizePage() {
       {tab === "rules" && (
         <form className="panel-card form-stack" onSubmit={onSaveRules}>
           <h3>Project rules</h3>
-          <p className="muted">Loads <code>.kernel/rules.md</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, and <code>.cursor/rules</code>.</p>
+          <p className="muted">Loads <code>.saker/rules.md</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, and <code>.cursor/rules</code>.</p>
           <label>Project
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

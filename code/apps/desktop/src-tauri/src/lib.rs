@@ -106,5 +106,5 @@ pub fn run() {
             pty::pty_close
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Kernel AI desktop");
+        .expect("error while running Saker Code desktop");
 }

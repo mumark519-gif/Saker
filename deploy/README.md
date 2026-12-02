@@ -16,7 +16,13 @@ cp deploy/.env.example deploy/.env      # fill in every value
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
+Generate the secrets with `openssl rand -hex 32` (one each for `POSTGRES_PASSWORD`, `WORK_SECRET_KEY`, `CODE_SECRET_KEY` and `SAKER_INTERNAL_TOKEN`).
+
 Caddy requests certificates on first start. Database migrations run automatically: Saker Work through the `work-migrate` service, Saker Code when `code-api` starts.
+
+## Billing
+
+One Saker plan covers both products. Saker Code runs checkout and keeps the subscription (set `CODE_BILLING_PROVIDER=stripe` and the Stripe keys). Saker Work reads each person's plan from Saker Code by verified email over the internal network, using `SAKER_INTERNAL_TOKEN`. People must use the same verified email in both apps.
 
 ## Updating
 

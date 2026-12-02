@@ -11,7 +11,7 @@ def test_hooks_block(tmp_path, monkeypatch):
     root = tmp_path / str(pid)
     root.mkdir()
     monkeypatch.setattr(hooks_mod, "project_root", lambda _pid: root)
-    hooks_dir = root / ".kernel"
+    hooks_dir = root / ".saker"
     hooks_dir.mkdir(parents=True)
     (hooks_dir / "hooks.json").write_text(
         json.dumps({"pre_tool": [{"match": "run_terminal", "block": True, "message": "no"}], "post_tool": []}),
@@ -31,7 +31,7 @@ def test_post_tool_block(tmp_path, monkeypatch):
     root = tmp_path / str(pid)
     root.mkdir()
     monkeypatch.setattr(hooks_mod, "project_root", lambda _pid: root)
-    hooks_dir = root / ".kernel"
+    hooks_dir = root / ".saker"
     hooks_dir.mkdir(parents=True)
     (hooks_dir / "hooks.json").write_text(
         json.dumps(

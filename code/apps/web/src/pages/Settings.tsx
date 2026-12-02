@@ -280,7 +280,7 @@ export default function Settings() {
                 );
               })}
             </div>
-            <p className="set-note">One account covers {BRAND.name} and {BRAND.workName}. <Link to="/pricing">Compare plans in detail</Link></p>
+            <p className="set-note">One plan covers {BRAND.name} and {BRAND.workName}. Use the same email in both. <Link to="/pricing">Compare plans in detail</Link></p>
           </>
         )}
 
@@ -305,7 +305,7 @@ export default function Settings() {
         {active === "skills" && (
           <>
             <Group title="Project">
-              <Row label="Skills for" hint={<>Project skills live in <code>.kernel/skills/&lt;name&gt;/SKILL.md</code>.</>}>
+              <Row label="Skills for" hint={<>Project skills live in <code>.saker/skills/&lt;name&gt;/SKILL.md</code>.</>}>
                 <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>

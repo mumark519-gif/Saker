@@ -1,4 +1,4 @@
-# Kernel IDE Architecture
+# Saker Code IDE Architecture
 
 **Updated:** 2026-11-15
 

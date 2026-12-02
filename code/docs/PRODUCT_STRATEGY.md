@@ -1,6 +1,6 @@
 # Product Strategy
 
-Kernel AI is a professional AI software company platform:
+Saker Code is a professional AI software company platform:
 
 1. Public website for acquisition and downloads
 2. Web app for cloud coding + agents

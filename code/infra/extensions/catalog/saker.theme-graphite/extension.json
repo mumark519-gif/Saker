@@ -1,10 +1,10 @@
 {
-  "id": "kernel.theme-graphite",
+  "id": "saker.theme-graphite",
   "name": "Graphite Theme",
   "version": "1.0.0",
-  "publisher": "kernel",
-  "description": "Official Kernel graphite theme variables for the IDE.",
-  "engines": { "kernel": ">=0.1.0" },
+  "publisher": "saker",
+  "description": "Official Saker graphite theme variables for the IDE.",
+  "engines": { "saker": ">=0.1.0" },
   "permissions": [],
   "contributes": {
     "themes": [

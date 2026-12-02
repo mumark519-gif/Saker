@@ -22,8 +22,8 @@ data/sandbox_fleet/
 data/extensions/installed.json
 data/marketplace_installs.json
 data/automation-stamps/
-data/test_kernel.db
-data/kernel_dev.db
+data/test_saker.db
+data/saker_dev.db
 data/artifacts/
 .env
 .idea/

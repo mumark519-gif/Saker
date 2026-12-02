@@ -22,7 +22,7 @@ def test_agent_and_debug_unrestricted():
 def test_conversations_list(auth_client):
     chat = auth_client.post(
         "/api/ai/chat",
-        json={"message": "hello kernel", "model_id": "openai:gpt-4o", "mode": "ask"},
+        json={"message": "hello saker", "model_id": "openai:gpt-4o", "mode": "ask"},
     )
     # May 503 without keys — still list endpoint must work
     listed = auth_client.get("/api/ai/conversations")

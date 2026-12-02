@@ -34,7 +34,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
 
   useEffect(() => {
     void (async () => {
-      for (const path of [".kernel/launch.json", ".vscode/launch.json"]) {
+      for (const path of [".saker/launch.json", ".vscode/launch.json"]) {
         try {
           const file = await api.readFile(projectId, path);
           const parsed = JSON.parse(file.content || "{}") as {

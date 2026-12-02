@@ -18,7 +18,8 @@ from app.documents.txt_loader import load_txt
 from app.models import AuditLogRecord, Chat, ChatDocumentAttachment, DocumentFile, Project
 from app.services.vector_service import add_document, delete_document_index
 
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".csv"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".csv", ".md"} | IMAGE_EXTENSIONS
 SUPPORTED_CONTENT_TYPES = {
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -26,6 +27,10 @@ SUPPORTED_CONTENT_TYPES = {
     "text/csv",
     "application/csv",
     "application/vnd.ms-excel",
+    "text/markdown",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
 }
 
 
@@ -156,7 +161,7 @@ def validate_upload(file: UploadFile) -> str:
     if extension not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported file type. Upload PDF, DOCX, TXT, or CSV.",
+            detail="Unsupported file type. Upload a PDF, Word, text, CSV or Markdown file, or a PNG, JPEG or WebP photo.",
         )
 
     if file.content_type and file.content_type not in SUPPORTED_CONTENT_TYPES:
@@ -168,7 +173,24 @@ def validate_upload(file: UploadFile) -> str:
     return extension
 
 
-def _extract(filepath: str, extension: str) -> dict[str, Any]:
+def _describe_image(filepath: str) -> str:
+    """Photos become searchable text: a vision model describes them, including any visible text."""
+    from app.capabilities.vision import VisionCapability
+
+    try:
+        return VisionCapability().describe(
+            filepath,
+            prompt="Describe this image in detail for someone who can't see it. Transcribe all visible text exactly.",
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("Saker couldn't read this photo. Photos need a vision-capable model to be configured.") from exc
+
+
+def _extract(filepath: str, extension: str) -> Any:
+    if extension in IMAGE_EXTENSIONS:
+        return _describe_image(filepath)
+    if extension == ".md":
+        return load_txt(filepath)
     loaders = {
         ".pdf": load_pdf,
         ".docx": load_docx,

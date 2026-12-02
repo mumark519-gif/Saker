@@ -1,4 +1,4 @@
-"""Kernel Extension Host — real installable packages with manifests (not localStorage toggles)."""
+"""Saker Extension Host — real installable packages with manifests (not localStorage toggles)."""
 
 from __future__ import annotations
 
@@ -66,9 +66,9 @@ def _parse_manifest(raw: dict[str, Any]) -> ExtensionManifest:
         id=str(raw["id"]),
         name=str(raw.get("name") or raw["id"]),
         version=str(raw.get("version") or "0.0.0"),
-        publisher=str(raw.get("publisher") or "kernel"),
+        publisher=str(raw.get("publisher") or "saker"),
         description=str(raw.get("description") or ""),
-        engines=dict(raw.get("engines") or {"kernel": ">=0.1.0"}),
+        engines=dict(raw.get("engines") or {"saker": ">=0.1.0"}),
         permissions=list(raw.get("permissions") or []),
         contributes=dict(raw.get("contributes") or {}),
         signature=raw.get("signature"),
@@ -123,7 +123,7 @@ def install_from_catalog(user_id: str, extension_id: str) -> dict[str, Any]:
     man = _parse_manifest(json.loads((src / "extension.json").read_text(encoding="utf-8")))
     if not _verify_signature(man, src):
         raise PermissionError("Extension signature verification failed")
-    # Compatibility: engines.kernel
+    # Compatibility: engines.saker
     dest = EXT_ROOT / "users" / user_id / man.id
     if dest.exists():
         shutil.rmtree(dest)

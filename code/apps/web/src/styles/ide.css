@@ -509,3 +509,60 @@
   .kide-sidebar, .kide-agent, .kide-splitter-v { display: none !important; }
   .kide-bottom { height: 30vh; flex-basis: 30vh; }
 }
+
+/* ---------- Saker Code IDE polish ---------- */
+.kide-side-head { text-transform: none; letter-spacing: 0; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
+.kide-tree-item { align-items: center; font-family: var(--font-sans); font-size: 0.84rem; padding-block: 0.26rem; border-radius: 6px; margin: 0 0.3rem; width: calc(100% - 0.6rem); color: var(--text-secondary); }
+.kide-tree-item.active { color: var(--text); }
+.ft-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-chev { flex: none; color: var(--muted); transition: transform .12s; margin-left: -0.15rem; }
+.ft-chev.open { transform: rotate(90deg); }
+.ft-ico { flex: none; color: var(--muted); }
+.ft-folder { color: #d9a441; }
+.ft-ts, .ft-tsx { color: #4f9be0; }
+.ft-js, .ft-jsx, .ft-mjs, .ft-cjs { color: #e5c454; }
+.ft-py { color: #6ba4d8; }
+.ft-go { color: #58c4dc; }
+.ft-rs { color: #df8d5a; }
+.ft-css, .ft-scss { color: #b081e0; }
+.ft-html { color: #e57a52; }
+.ft-json { color: #c9a646; }
+.ft-doc { color: var(--text-secondary); }
+.ft-img { color: #4fbf8a; }
+.ft-menu { position: fixed; z-index: 80; min-width: 160px; padding: 4px; border-radius: 10px; background: var(--bg-elev); border: 1px solid var(--line-strong); box-shadow: var(--shadow-md); }
+.ft-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 0.84rem; cursor: pointer; text-align: left; }
+.ft-menu button:hover { background: var(--bg-hover); }
+.ft-menu button.danger { color: var(--danger); }
+
+.kide-welcome { gap: 0.6rem; }
+.kide-welcome h2 { font-size: 1.6rem; }
+.kide-welcome p { max-width: 30rem; line-height: 1.55; }
+.kide-keys { display: grid; gap: 8px; margin: 18px auto 0; min-width: 300px; text-align: left; }
+.kide-keys div { display: flex; justify-content: space-between; gap: 24px; font-size: 0.86rem; color: var(--text-secondary); }
+.kide-keys dd { margin: 0; display: flex; gap: 4px; }
+.kide-keys kbd { min-width: 22px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-strong); background: var(--bg-elev); color: var(--text); font: 600 0.74rem var(--font-sans); text-align: center; }
+
+.kide-agent-empty { display: grid; justify-items: start; gap: 8px; padding: 18px 16px; }
+.kide-agent-empty-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-muted); color: var(--accent); }
+.kide-agent-empty strong { font-size: 0.95rem; line-height: 1.35; }
+.kide-agent-empty p { margin: 0; font-size: 0.84rem; line-height: 1.5; }
+.kide-agent-starts { display: grid; gap: 6px; width: 100%; margin-top: 6px; }
+.kide-agent-starts button { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer; text-align: left; }
+.kide-agent-starts button:hover { border-color: var(--line-strong); }
+.kide-agent-starts svg { color: var(--accent); }
+
+/* The agent panel is narrow: let the bar wrap instead of clipping the send button. */
+.kide-composer .kcomposer.sk-composer { padding: 8px 8px 6px 10px; border-radius: 16px; }
+.kide-composer { grid-template-columns: minmax(0, 1fr); }
+.kide-composer .sk-bar { flex-wrap: nowrap; min-width: 0; }
+.kide-composer .sk-bar-left { flex: none; }
+.kide-composer .sk-bar-right { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; gap: 2px; min-width: 0; }
+.kide-composer .sk-bar-right > * { flex: none; }
+.kide-composer .sk-bar-right > .k-menu-anchor:has(.model) { flex: 0 1 auto; min-width: 0; }
+.kide-composer .k-pill.model { max-width: 100%; min-width: 0; }
+.kide-composer .k-pill { padding: 0.22rem 0.45rem; font-size: 0.72rem; }
+.kide-composer .k-pill.model span { max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kide-composer .sk-icon-btn { width: 30px; height: 30px; }
+.kide-composer .sk-send { width: 32px; height: 32px; margin-left: 2px; }
+.kide-composer { min-width: 0; overflow: visible; }
+.kide-composer .kcomposer.sk-composer { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; margin: 0; }

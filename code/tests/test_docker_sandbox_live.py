@@ -23,7 +23,7 @@ def _docker_ok() -> bool:
 
 def _image_ok() -> bool:
     r = subprocess.run(
-        ["docker", "image", "inspect", "kernel-sandbox:local"],
+        ["docker", "image", "inspect", "saker-sandbox:local"],
         capture_output=True,
         text=True,
         timeout=20,
@@ -33,7 +33,7 @@ def _image_ok() -> bool:
 
 
 requires_docker = pytest.mark.skipif(not _docker_ok(), reason="Docker engine not running")
-requires_image = pytest.mark.skipif(not _image_ok(), reason="kernel-sandbox:local image missing")
+requires_image = pytest.mark.skipif(not _image_ok(), reason="saker-sandbox:local image missing")
 
 
 @requires_docker
@@ -50,10 +50,10 @@ def test_sandbox_run_command_real(auth_client, tmp_path, monkeypatch):
     proj = auth_client.post("/api/projects", json={"name": f"docker-{uuid.uuid4().hex[:6]}"}).json()
     project_id = uuid.UUID(proj["id"])
 
-    result = sandbox_svc.run_command(project_id, "python -c \"print('kernel-ok')\"", approved=True)
+    result = sandbox_svc.run_command(project_id, "python -c \"print('saker-ok')\"", approved=True)
     assert result.blocked is False, result.reason
     assert result.ok is True
-    assert "kernel-ok" in (result.stdout or "")
+    assert "saker-ok" in (result.stdout or "")
 
 
 @requires_docker

@@ -1,4 +1,4 @@
-//! Native PTY host (ConPTY on Windows, POSIX PTY elsewhere) for Kernel Desktop.
+//! Native PTY host (ConPTY on Windows, POSIX PTY elsewhere) for Saker Code desktop.
 
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;

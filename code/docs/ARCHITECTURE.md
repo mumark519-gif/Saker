@@ -1,11 +1,11 @@
-# Kernel AI — Architecture
+# Saker Code — Architecture
 
 ## Product
 
-Kernel AI is an AI-powered coding platform with **two distinct top-level experiences** sharing one agent engine:
+Saker Code is an AI-powered coding platform with **two distinct top-level experiences** sharing one agent engine:
 
-1. **Kernel Agent** — full-screen autonomous coding agent workspace (delegate substantial tasks without living in the IDE).
-2. **Kernel IDE** — desktop-only professional IDE with explorer, Monaco, terminal, Git, diagnostics, native local filesystem access, and an integrated agent sidebar.
+1. **Saker Code agent** — full-screen autonomous coding agent workspace (delegate substantial tasks without living in the IDE).
+2. **Saker Code IDE** — desktop-only professional IDE with explorer, Monaco, terminal, Git, diagnostics, native local filesystem access, and an integrated agent sidebar.
 
 Both surfaces share the same runtime, tools, permissions, project context, and task history. Users can move between Agent and IDE without losing project context.
 
@@ -13,8 +13,8 @@ Both surfaces share the same runtime, tools, permissions, project context, and t
 
 ```mermaid
 flowchart TB
-  AgentUI[KernelAgent_UI]
-  IdeUI[KernelIDE_UI]
+  AgentUI[SakerAgent_UI]
+  IdeUI[SakerIDE_UI]
   AgentUI --> API[FastAPI]
   IdeUI --> API
   API --> Engine[SharedAgentEngine]
@@ -42,7 +42,7 @@ flowchart TB
 
 ## Two surfaces, one engine
 
-| Concern | Kernel Agent | Kernel IDE | Shared |
+| Concern | Saker Code agent | Saker Code IDE | Shared |
 |---|---|---|---|
 | Primary UX | Task queue, plan, progress, results | Editor-first coding | Agent runtime |
 | Navigation | Agent home / tasks / history | Explorer / tabs / panels | Project selector |

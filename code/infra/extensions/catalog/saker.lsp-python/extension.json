@@ -1,10 +1,10 @@
 {
-  "id": "kernel.lsp-python",
+  "id": "saker.lsp-python",
   "name": "Python Language Pack",
   "version": "1.0.0",
-  "publisher": "kernel",
+  "publisher": "saker",
   "description": "Registers pyright language server for Python workspaces.",
-  "engines": { "kernel": ">=0.1.0" },
+  "engines": { "saker": ">=0.1.0" },
   "permissions": ["lsp.spawn"],
   "contributes": {
     "lsp": [
