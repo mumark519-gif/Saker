@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>/</loc></url>
-  <url><loc>/product</loc></url>
-  <url><loc>/pricing</loc></url>
-  <url><loc>/download</loc></url>
-  <url><loc>/enterprise</loc></url>
-  <url><loc>/documentation</loc></url>
-  <url><loc>/security</loc></url>
-  <url><loc>/privacy</loc></url>
-  <url><loc>/terms</loc></url>
+  <url><loc>https://saker.ai/</loc></url>
+  <url><loc>https://saker.ai/work</loc></url>
+  <url><loc>https://saker.ai/code</loc></url>
+  <url><loc>https://saker.ai/pricing</loc></url>
+  <url><loc>https://saker.ai/download</loc></url>
+  <url><loc>https://saker.ai/enterprise</loc></url>
+  <url><loc>https://saker.ai/security</loc></url>
+  <url><loc>https://saker.ai/documentation</loc></url>
+  <url><loc>https://saker.ai/changelog</loc></url>
+  <url><loc>https://saker.ai/contact</loc></url>
+  <url><loc>https://saker.ai/privacy</loc></url>
+  <url><loc>https://saker.ai/terms</loc></url>
+  <url><loc>https://saker.ai/acceptable-use</loc></url>
+  <url><loc>https://saker.ai/subprocessors</loc></url>
 </urlset>

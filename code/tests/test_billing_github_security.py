@@ -3,6 +3,11 @@ def test_billing_checkout_fails_closed(auth_client):
     assert res.status_code == 503
 
 
+def test_billing_portal_fails_closed(auth_client):
+    res = auth_client.post("/api/billing/portal")
+    assert res.status_code == 503
+
+
 def test_github_connect_fails_without_oauth(auth_client):
     res = auth_client.get("/api/github/connect")
     assert res.status_code == 503

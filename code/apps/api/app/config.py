@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_price_pro: str = ""
     stripe_price_max: str = ""
+    stripe_price_team: str = ""
     # Shared secret that lets Saker Work read a user's Saker plan. Empty disables the endpoint.
     saker_internal_token: str = ""
 

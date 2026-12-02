@@ -24,6 +24,15 @@ Caddy requests certificates on first start. Database migrations run automaticall
 
 One Saker plan covers both products. Saker Code runs checkout and keeps the subscription (set `CODE_BILLING_PROVIDER=stripe` and the Stripe keys). Saker Work reads each person's plan from Saker Code by verified email over the internal network, using `SAKER_INTERNAL_TOKEN`. People must use the same verified email in both apps.
 
+To turn on payments with Stripe:
+
+1. In Stripe, create three monthly recurring prices: Pro ($20), Max ($100) and Team ($40 per seat). Put their IDs in `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` and `STRIPE_PRICE_TEAM`.
+2. Add a webhook endpoint at `https://<SAKER_CODE_DOMAIN>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.payment_failed`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+3. Turn on the Stripe customer portal (Settings → Billing → Customer portal). The "Manage billing" button in Saker opens it so people can change their card, download invoices or cancel.
+4. Set `CODE_BILLING_PROVIDER=stripe` and `STRIPE_SECRET_KEY`, then restart.
+
+Until then, checkout and Manage billing show a clear "not available yet" message instead of failing silently.
+
 ## Updating
 
 ```bash

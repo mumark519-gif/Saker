@@ -153,12 +153,28 @@ export default function Settings() {
       setMessage(
         typeof res.message === "string"
           ? res.message
-          : "Checkout session created but no redirect URL (provider may be misconfigured).",
+          : "Checkout didn't open. Try again, or contact support to upgrade.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
     }
   }
+
+  async function manageBilling() {
+    setError("");
+    try {
+      const res = await api.billingPortal();
+      window.location.assign(res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't open billing.");
+    }
+  }
+
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("checkout");
+    if (result === "success") setMessage("Thanks. Your plan is updated, and it may take a minute to show here.");
+    if (result === "cancel") setMessage("Checkout cancelled. Your plan hasn't changed.");
+  }, []);
 
   async function installPlugin(id: string) {
     setError("");
@@ -285,11 +301,19 @@ export default function Settings() {
                       </ul>
                     )}
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
+                      : String(p.code) === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>
+                      : String(p.code) === "free" ? <span className="set-plan-hint">Cancel from Manage billing</span>
                       : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
                   </div>
                 );
               })}
             </div>
+            {(user?.plan || "free") !== "free" && (
+              <div className="set-plan-manage">
+                <span>Change your card, download invoices or cancel.</span>
+                <button type="button" className="set-btn" onClick={() => void manageBilling()}>Manage billing</button>
+              </div>
+            )}
             <p className="set-note">One plan covers {BRAND.name} and {BRAND.workName}. Use the same email in both. <Link to="/pricing">Compare plans in detail</Link></p>
           </>
         )}

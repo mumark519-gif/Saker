@@ -1322,3 +1322,5 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .auth-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.86rem; }
 .auth-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
 .auth-link:hover { text-decoration: underline; }
+.set-plan-hint { margin-top: auto; font-size: 0.76rem; color: var(--muted); }
+.set-plan-manage { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-elev); font-size: 0.86rem; color: var(--text-secondary); }
