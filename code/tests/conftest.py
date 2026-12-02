@@ -56,6 +56,10 @@ def clean_db():
     with db_mod.engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
+    # Each test starts with a fresh sign-in rate limit (the limiter itself is tested separately).
+    from app import main as app_main
+
+    app_main._MEMORY_RATE_BUCKETS.clear()
     yield
 
 

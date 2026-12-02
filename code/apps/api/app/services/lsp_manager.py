@@ -37,6 +37,7 @@ def language_for_path(path: str) -> str | None:
         ".js": "javascript",
         ".jsx": "javascriptreact",
         ".rs": "rust",
+        ".go": "go",
     }.get(ext)
 
 

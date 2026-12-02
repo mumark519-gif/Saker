@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Plus, SquareTerminal, X } from "lucide-react";
 import { Terminal } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "xterm/css/xterm.css";
@@ -29,11 +30,21 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
 
   useEffect(() => {
     if (!hostRef.current || termRef.current) return;
+    // Match the IDE's colours (including installed colour themes).
+    const css = getComputedStyle(hostRef.current.closest(".kide") || document.documentElement);
+    const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
     const term = new Terminal({
       convertEol: true,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-      fontSize: 13,
-      theme: { background: "#0e0e10", foreground: "#e8e8ea" },
+      cursorBlink: true,
+      fontFamily: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace",
+      fontSize: 12.5,
+      lineHeight: 1.3,
+      theme: {
+        background: v("--bg-sidebar", "#1f1e1d"),
+        foreground: v("--text", "#faf9f5"),
+        cursor: v("--accent", "#f0b323"),
+        selectionBackground: "rgba(240, 179, 35, 0.28)",
+      },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -58,6 +69,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
   useEffect(() => {
     const term = termRef.current;
     if (!term || !activeId) return;
+    window.setTimeout(() => fitRef.current?.fit(), 0);
     // Swap buffer for this tab
     term.reset();
     const buf = buffers.current.get(activeId) || "";
@@ -113,9 +125,8 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     } as unknown as WebSocket;
     sockets.current.set(id, fake);
     buffers.current.set(id, "");
-    setTabs((t) => [...t, { id, mode: "desktop-conpty" }]);
+    setTabs((t) => [...t, { id, mode: "local" }]);
     setActiveId(id);
-    appendBuffer(id, "\r\n[saker] Desktop ConPTY ready\r\n");
     return id;
   }
 
@@ -139,10 +150,8 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         if (typeof ev.data === "string") {
           try {
             const msg = JSON.parse(ev.data);
-            if (msg.type === "error") setError(String(msg.message || "PTY error"));
-            if (msg.type === "ready") {
-              appendBuffer(session.id, `\r\n[saker] PTY ready · mode=${msg.mode}\r\n`);
-            } else if (msg.type !== "error") {
+            if (msg.type === "error") setError(String(msg.message || "The terminal stopped unexpectedly."));
+            if (msg.type !== "ready" && msg.type !== "error") {
               appendBuffer(session.id, ev.data);
             }
           } catch {
@@ -154,8 +163,8 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         const text = new TextDecoder().decode(bytes);
         appendBuffer(session.id, text);
       };
-      ws.onclose = () => appendBuffer(session.id, "\r\n[saker] session closed\r\n");
-      ws.onerror = () => setError("WebSocket error — is the API proxying /api/pty?");
+      ws.onclose = () => appendBuffer(session.id, "\r\n\x1b[2mTerminal closed.\x1b[0m\r\n");
+      ws.onerror = () => setError("Couldn't connect to the terminal. Check that the Saker Code server is running.");
       sockets.current.set(session.id, ws);
       buffers.current.set(session.id, "");
       setTabs((t) => [...t, { id: session.id, mode: session.mode }]);
@@ -164,7 +173,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         ws.send(JSON.stringify({ type: "resize", cols, rows }));
       }, 200);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to open PTY");
+      setError(e instanceof Error ? e.message : "Couldn't open a terminal.");
     }
   }
 
@@ -179,38 +188,26 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
 
   return (
     <div className="kide-pty">
-      <div className="kide-pty-tabs">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={t.id === activeId ? "active" : ""}
-            onClick={() => setActiveId(t.id)}
-          >
-            {t.mode}:{t.id.slice(0, 6)}
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                closeTab(t.id);
-              }}
-              onKeyDown={(e) => e.key === "Enter" && closeTab(t.id)}
-            >
-              ×
-            </span>
-          </button>
-        ))}
-        <button type="button" className="primary" onClick={() => void openTab()}>
-          New Terminal
-        </button>
-      </div>
-      {error ? <div className="error micro">{error}</div> : null}
-      <div ref={hostRef} className="kide-pty-host" style={{ display: active ? "block" : "none" }} />
+      {tabs.length > 0 && (
+        <div className="kide-pty-tabs" role="tablist" aria-label="Terminals">
+          {tabs.map((t, i) => (
+            <button key={t.id} type="button" role="tab" aria-selected={t.id === activeId} className={t.id === activeId ? "active" : ""} onClick={() => setActiveId(t.id)}>
+              <SquareTerminal size={12} />Terminal {i + 1}
+              <span role="button" tabIndex={0} aria-label={`Close terminal ${i + 1}`}
+                    onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}
+                    onKeyDown={(e) => e.key === "Enter" && closeTab(t.id)}><X size={11} /></span>
+            </button>
+          ))}
+          <button type="button" aria-label="New terminal" title="New terminal" onClick={() => void openTab()}><Plus size={12} /></button>
+        </div>
+      )}
+      {error ? <p className="kide-panel-empty" style={{ color: "var(--danger)" }}>{error}</p> : null}
+      <div ref={hostRef} className="kide-pty-host" style={{ display: active && tabs.length > 0 ? "block" : "none" }} />
       {tabs.length === 0 ? (
-        <p className="muted" style={{ padding: "0.5rem" }}>
-          Open a real PTY session (ConPTY / pipe / Docker). Output is never fabricated. Each tab keeps its own buffer.
-        </p>
+        <div className="kide-pty-empty">
+          <span>Run commands in this project. On the desktop app the terminal runs on your computer; in the browser it runs in the project's sandbox.</span>
+          <button type="button" className="kbtn kbtn-sm" onClick={() => void openTab()}><SquareTerminal size={13} />Open a terminal</button>
+        </div>
       ) : null}
     </div>
   );

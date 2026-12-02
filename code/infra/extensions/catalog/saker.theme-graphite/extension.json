@@ -1,21 +1,111 @@
 {
   "id": "saker.theme-graphite",
-  "name": "Graphite Theme",
   "version": "1.0.0",
   "publisher": "saker",
-  "description": "Official Saker graphite theme variables for the IDE.",
-  "engines": { "saker": ">=0.1.0" },
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "Graphite theme",
+  "category": "Themes",
+  "description": "A cool, neutral dark theme with soft contrast for long sessions.",
   "permissions": [],
   "contributes": {
     "themes": [
       {
         "id": "graphite",
         "label": "Graphite",
+        "type": "dark",
         "cssVariables": {
-          "--bg": "#0e0e10",
-          "--bg-panel": "#161618",
-          "--text": "#e8e8ea",
-          "--accent": "#6ea8fe"
+          "--bg": "#1c1d20",
+          "--bg-panel": "#202125",
+          "--bg-elev": "#26272c",
+          "--bg-sidebar": "#17181a",
+          "--ide-bg": "#17181a",
+          "--ide-editor": "#1c1d20",
+          "--text": "#dcdde1",
+          "--text-secondary": "#a9abb2",
+          "--muted": "#6f727b",
+          "--line": "#2c2d33",
+          "--line-strong": "#3a3b42",
+          "--accent": "#8fb4ff",
+          "--bg-hover": "#24252a",
+          "--bg-active": "#2c2e34"
+        },
+        "editor": {
+          "base": "vs-dark",
+          "inherit": true,
+          "rules": [
+            {
+              "token": "",
+              "foreground": "dcdde1"
+            },
+            {
+              "token": "keyword",
+              "foreground": "c49bff"
+            },
+            {
+              "token": "string",
+              "foreground": "9fd39a"
+            },
+            {
+              "token": "number",
+              "foreground": "f2b37a"
+            },
+            {
+              "token": "type",
+              "foreground": "7fc8e8"
+            },
+            {
+              "token": "type.identifier",
+              "foreground": "7fc8e8"
+            },
+            {
+              "token": "comment",
+              "foreground": "6f727b",
+              "fontStyle": "italic"
+            },
+            {
+              "token": "tag",
+              "foreground": "ff8f8f"
+            },
+            {
+              "token": "attribute.name",
+              "foreground": "f2c97a"
+            },
+            {
+              "token": "attribute.value",
+              "foreground": "9fd39a"
+            },
+            {
+              "token": "constant",
+              "foreground": "f2b37a"
+            },
+            {
+              "token": "predefined",
+              "foreground": "8fb4ff"
+            },
+            {
+              "token": "regexp",
+              "foreground": "f2b37a"
+            }
+          ],
+          "colors": {
+            "editor.background": "#1c1d20",
+            "editor.foreground": "#dcdde1",
+            "editorLineNumber.foreground": "#6f727b",
+            "editorLineNumber.activeForeground": "#a9abb2",
+            "editor.lineHighlightBackground": "#24252a",
+            "editor.selectionBackground": "#33405a",
+            "editorCursor.foreground": "#8fb4ff",
+            "editorIndentGuide.background1": "#2c2d33",
+            "editorWidget.background": "#26272c",
+            "editorWidget.border": "#3a3b42",
+            "editorSuggestWidget.background": "#26272c",
+            "editorSuggestWidget.selectedBackground": "#2c2e34",
+            "minimap.background": "#1c1d20",
+            "scrollbarSlider.background": "#2c2d33",
+            "editorGutter.background": "#1c1d20"
+          }
         }
       }
     ]

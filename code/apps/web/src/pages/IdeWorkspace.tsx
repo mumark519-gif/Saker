@@ -1,24 +1,40 @@
 import "../ide/monacoSetup";
-import Editor, { DiffEditor } from "@monaco-editor/react";
+import Editor from "@monaco-editor/react";
 import type { editor as MonacoEditor } from "monaco-editor";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  Bug,
+  Blocks,
+  BookOpenText,
+  Bot,
   ChevronDown,
+  ChevronRight,
+  CircleX,
+  FileDiff,
+  FilePlus2,
   Files,
+  FlaskConical,
+  FolderGit2,
+  FolderPlus,
   GitBranch,
-  Package,
-  Plus,
+  Maximize2,
+  Minimize2,
+  Moon,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
   RefreshCw,
+  ScanSearch,
   Search,
   Settings as SettingsIcon,
-  Moon,
+  SquarePen,
+  Sparkles,
   Sun,
-  Bot,
-  FlaskConical,
-  ScanSearch,
-  BookOpenText,
+  Terminal as TerminalIcon,
+  TriangleAlert,
+  X,
+  ListTree,
+  Bug,
 } from "lucide-react";
 import AgentActivity, { type ActivityEvent } from "../components/AgentActivity";
 import AgentComposer, { type PermissionMode } from "../components/AgentComposer";
@@ -29,14 +45,17 @@ import { parseSlashInvokes } from "../lib/slash";
 import CommandPalette, { type PaletteAction } from "../ide/CommandPalette";
 import FileTreeView from "../ide/FileTreeView";
 import { buildFileTree, parseAtMentions } from "../ide/fileTree";
-import {
-  applyThemeContributions,
-  fetchExtensionCatalog,
-  fetchInstalledExtensions,
-  installExtension,
-  setExtensionEnabled,
-  type SakerExtension,
-} from "../ide/extensions";
+import { fetchInstalledExtensions, type ExtensionRuntime } from "../ide/extensions";
+import { BUILTIN_THEMES, defineSakerThemes, registerExtensionThemes, registerSnippets } from "../ide/monacoThemes";
+import { useIdePrefs } from "../ide/useIdePrefs";
+import { useIdeDialog } from "../ide/useIdeDialog";
+import ChangesView, { type FileChange } from "../ide/views/ChangesView";
+import ExtensionsView from "../ide/views/ExtensionsView";
+import SearchView from "../ide/views/SearchView";
+import SettingsView from "../ide/views/SettingsView";
+import SourceControlView from "../ide/views/SourceControlView";
+import { FileIcon } from "../ide/FileTreeView";
+import { SakerMark } from "../components/AppSwitch";
 import ProblemsPanel, { type IdeProblem } from "../ide/ProblemsPanel";
 import DebugPanel from "../ide/DebugPanel";
 import TerminalPanel from "../ide/TerminalPanel";
@@ -47,21 +66,10 @@ import { useTheme } from "../lib/theme";
 import "../styles/ide.css";
 
 type Tab = { path: string; content: string; dirty?: boolean };
-type Activity = "files" | "search" | "git" | "repos" | "extensions" | "settings" | "diff";
+type Activity = "files" | "search" | "git" | "extensions" | "settings" | "diff";
 type AgentMode = "ask" | "plan" | "agent" | "debug" | "review";
 type BottomTab = "terminal" | "problems" | "output" | "debug";
 type Environment = "this-pc" | "cloud";
-type FileChange = {
-  path: string;
-  diff: string;
-  tool?: string;
-  ok?: boolean;
-  checkpoint_task_id?: string;
-  before?: string;
-  after?: string;
-  hunks?: Array<{ index: number; tag: string; before: string; after: string }>;
-  rejectedHunks?: number[];
-};
 
 const MODE_PROMPTS: Record<AgentMode, string> = {
   ask: "ASK MODE (read-only). Answer using project context. Do not claim files were edited.",
@@ -71,7 +79,14 @@ const MODE_PROMPTS: Record<AgentMode, string> = {
   review: "REVIEW MODE (read-only). Inspect changes and risks. Do not modify files.",
 };
 
-const ACTIVITY_LABEL: Record<string, string> = { files: "Files", search: "Search", git: "Source control", repos: "Repositories", extensions: "Extensions", settings: "Settings", diff: "Changes" };
+const ACTIVITY_LABEL: Record<string, string> = { files: "Files", search: "Search", git: "Source control", extensions: "Extensions", settings: "Settings", diff: "Review changes" };
+const LANGUAGE: Record<string, string> = { ts: "TypeScript", tsx: "TypeScript React", js: "JavaScript", jsx: "JavaScript React", mjs: "JavaScript", py: "Python", go: "Go", rs: "Rust", java: "Java", rb: "Ruby", php: "PHP", cs: "C#", cpp: "C++", c: "C", h: "C", swift: "Swift", kt: "Kotlin", json: "JSON", md: "Markdown", yml: "YAML", yaml: "YAML", toml: "TOML", html: "HTML", css: "CSS", scss: "SCSS", sql: "SQL", sh: "Shell", dockerfile: "Dockerfile" };
+const languageOf = (path: string | null) => {
+  if (!path) return "";
+  const name = path.split("/").pop() || "";
+  if (name.toLowerCase() === "dockerfile") return "Dockerfile";
+  return LANGUAGE[name.split(".").pop()?.toLowerCase() || ""] || "Plain text";
+};
 const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 export default function IdeWorkspace() {
@@ -102,20 +117,16 @@ export default function IdeWorkspace() {
   const [checkpoints, setCheckpoints] = useState<{ task_id: string; files?: string[]; updated_at?: string }[]>([]);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
 
-  const [search, setSearch] = useState("");
-  const [searchHits, setSearchHits] = useState<{ path: string; line: number; snippet: string }[]>([]);
   const [newPath, setNewPath] = useState("");
   const [createKind, setCreateKind] = useState<"file" | "folder" | null>(null);
-  const [terminalOut, setTerminalOut] = useState("One-shot sandbox execute log\n");
+  const [terminalOut, setTerminalOut] = useState("");
   const [fleetSandboxId, setFleetSandboxId] = useState<string | null>(null);
   const [termCmd, setTermCmd] = useState("");
   const [pendingApproveCmd, setPendingApproveCmd] = useState<string | null>(null);
   const [pendingApproveTaskId, setPendingApproveTaskId] = useState<string | null>(null);
-  const [problems, setProblems] = useState<IdeProblem[]>([
-    { path: "", line: 1, severity: "info", message: "No problems detected." },
-  ]);
-  const [outputLog, setOutputLog] = useState("Ready.\n");
-  const [debugLog, setDebugLog] = useState("Debug console ready.\n");
+  const [problems, setProblems] = useState<IdeProblem[]>([]);
+  const [outputLog, setOutputLog] = useState("");
+  const [debugLog, setDebugLog] = useState("");
   const [modelId, setModelId] = useState("xai:grok-4.7");
   const [models, setModels] = useState<{ id: string; configured: boolean; name: string; popular?: boolean; tier?: string }[]>([]);
   const [prompt, setPrompt] = useState("");
@@ -124,10 +135,10 @@ export default function IdeWorkspace() {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [extCatalog, setExtCatalog] = useState<SakerExtension[]>([]);
-  const [extInstalled, setExtInstalled] = useState<SakerExtension[]>([]);
-  const [gh, setGh] = useState<Record<string, unknown> | null>(null);
-  const [repos, setRepos] = useState<{ full_name: string; default_branch: string; private: boolean }[]>([]);
+  const [extRuntime, setExtRuntime] = useState<ExtensionRuntime>({});
+  const [panelMax, setPanelMax] = useState(false);
+  const { prefs, update: updatePrefs, reset: resetPrefs } = useIdePrefs();
+  const dialog = useIdeDialog();
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [agentStats, setAgentStats] = useState({ queued: 0, running: 0 });
   const [activityEvents, setActivityEvents] = useState<ActivityEvent[]>([]);
@@ -139,12 +150,8 @@ export default function IdeWorkspace() {
     untracked: string[];
     clean: boolean;
   } | null>(null);
-  const [gitDiffText, setGitDiffText] = useState("");
-  const [commitMsg, setCommitMsg] = useState("");
   const [gitLog, setGitLog] = useState<{ sha: string; author: string; when: string; subject: string }[]>([]);
-  const [ghBranches, setGhBranches] = useState<{ name: string; sha?: string }[]>([]);
-  const [ghIssues, setGhIssues] = useState<{ number: number; title: string; state: string; url?: string }[]>([]);
-  const [lspStatus, setLspStatus] = useState("LSP idle");
+  const [lspStatus, setLspStatus] = useState("");
   const [monacoReady, setMonacoReady] = useState(0);
   const [breakpoints, setBreakpoints] = useState<Record<string, number[]>>({});
   const [activeCheckpointId, setActiveCheckpointId] = useState<string | null>(null);
@@ -153,23 +160,22 @@ export default function IdeWorkspace() {
   const bpDecorations = useRef<string[]>([]);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const changeTimer = useRef<number | null>(null);
+  const autoSaveTimer = useRef<number | null>(null);
 
   async function refreshGit() {
     try {
       const s = await api.gitStatus(projectId);
       setGitStatus(s);
       if (s.is_repo) {
-        const d = await api.gitDiff(projectId, false);
-        setGitDiffText(d.diff || "");
         const log = await api.gitLog(projectId);
         setGitLog(log.commits || []);
       } else {
-        setGitDiffText("");
         setGitLog([]);
       }
     } catch (e) {
       setGitStatus(null);
-      setError(e instanceof Error ? e.message : "Git status failed");
+      setGitStatus({ is_repo: false, branch: null, staged: [], unstaged: [], untracked: [], clean: true });
+      if (e instanceof Error && !/not a git/i.test(e.message)) setError(e.message);
     }
   }
 
@@ -206,19 +212,9 @@ export default function IdeWorkspace() {
       if (preferred) setModelId(preferred.id);
     });
     void api.cloudStatus().then((c) => setAgentStats({ queued: 0, running: c.running_tasks })).catch(() => undefined);
-    void api.githubStatus().then(setGh).catch(() => setGh(null));
     void refreshCheckpoints();
-    void api.sandbox().then((s) => setTerminalOut((t) => t + `[sandbox] ${String(s.message || "")}\n`));
-    void (async () => {
-      try {
-        const [catalog, installed] = await Promise.all([fetchExtensionCatalog(), fetchInstalledExtensions()]);
-        setExtCatalog(catalog);
-        setExtInstalled(installed.extensions);
-        applyThemeContributions(installed.runtime);
-      } catch {
-        /* extension host optional at boot */
-      }
-    })();
+    void refreshGit();
+    void fetchInstalledExtensions().then((r) => setExtRuntime(r.runtime as ExtensionRuntime)).catch(() => undefined);
     return () => {
       void sharedLspBridge.stop();
     };
@@ -230,13 +226,13 @@ export default function IdeWorkspace() {
     if (!monaco || !tab || !projectId) return;
     void sharedLspBridge
       .start(projectId, tab.path, tab.content, monaco, setProblems)
-      .then((lang) => setLspStatus(`LSP ${lang}`))
-      .catch((err) => setLspStatus(err instanceof Error ? err.message : "LSP unavailable"));
+      .then(() => setLspStatus("ready"))
+      .catch(() => setLspStatus("unavailable"));
   }, [activePath, projectId, monacoReady]);
 
   useEffect(() => {
     const monaco = monacoRef.current;
-    if (!monaco || !projectId || !monacoReady) return;
+    if (!monaco || !projectId || !monacoReady || !prefs.inlineSuggestions) return;
     let timer: number | undefined;
     let lastPrefix = "";
     const disposable = monaco.languages.registerInlineCompletionsProvider({ pattern: "**/*" }, {
@@ -284,7 +280,22 @@ export default function IdeWorkspace() {
       if (timer) window.clearTimeout(timer);
       disposable.dispose();
     };
-  }, [projectId, monacoReady, modelId, activePath]);
+  }, [projectId, monacoReady, modelId, activePath, prefs.inlineSuggestions]);
+
+  // Colour themes: Saker's own plus any installed theme extensions.
+  const extThemes = useMemo(() => registerExtensionThemes(monacoRef.current, extRuntime.themes || []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [extRuntime, monacoReady]);
+  const allThemes = useMemo(() => [...BUILTIN_THEMES, ...extThemes], [extThemes]);
+  const activeTheme = useMemo(() => {
+    const auto = theme === "dark" ? BUILTIN_THEMES[0] : BUILTIN_THEMES[1];
+    return prefs.colorTheme === "auto" ? auto : allThemes.find((t) => t.id === prefs.colorTheme) || auto;
+  }, [prefs.colorTheme, allThemes, theme]);
+  useEffect(() => { registerSnippets(monacoRef.current, extRuntime.snippets || []); }, [extRuntime, monacoReady]);
+  // Monaco only applies a theme when the prop changes, so apply it again once
+  // extension themes are defined.
+  useEffect(() => { monacoRef.current?.editor.setTheme(activeTheme.monaco); }, [activeTheme, extThemes, monacoReady]);
+  useEffect(() => () => registerSnippets(null, []), []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -309,6 +320,11 @@ export default function IdeWorkspace() {
         e.preventDefault();
         setBottomOpen((v) => !v);
       }
+      if (meta && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setActivity("search");
+        setSidebarOpen(true);
+      }
       if (meta && e.key.toLowerCase() === "l") {
         e.preventDefault();
         setAgentOpen(true);
@@ -323,10 +339,21 @@ export default function IdeWorkspace() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  async function openFile(path: string) {
-    const file = await api.readFile(projectId, path);
-    setTabs((prev) => (prev.some((t) => t.path === path) ? prev : [...prev, { path, content: file.content }]));
+  async function openFile(path: string, line?: number) {
+    if (!tabs.some((t) => t.path === path)) {
+      const file = await api.readFile(projectId, path);
+      setTabs((prev) => (prev.some((t) => t.path === path) ? prev : [...prev, { path, content: file.content }]));
+    }
     setActivePath(path);
+    if (line) {
+      window.setTimeout(() => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        ed.revealLineInCenter(line);
+        ed.setPosition({ lineNumber: line, column: 1 });
+        ed.focus();
+      }, 120);
+    }
   }
 
   function closeTab(path: string) {
@@ -339,12 +366,14 @@ export default function IdeWorkspace() {
 
   async function save() {
     if (!activeTab) return;
-    await api.writeFile(projectId, activeTab.path, activeTab.content);
-    setTabs((prev) => prev.map((t) => (t.path === activeTab.path ? { ...t, dirty: false } : t)));
-    sharedLspBridge.didSave(activeTab.path, activeTab.content);
-    setProblems((d) =>
-      [{ path: activeTab.path, line: 1, severity: "info", message: `Saved ${activeTab.path}` }, ...d].slice(0, 40),
-    );
+    let content = activeTab.content;
+    const ed = editorRef.current;
+    if (prefs.formatOnSave && ed) {
+      try { await ed.getAction("editor.action.formatDocument")?.run(); content = ed.getValue(); } catch { /* no formatter for this language */ }
+    }
+    await api.writeFile(projectId, activeTab.path, content);
+    setTabs((prev) => prev.map((t) => (t.path === activeTab.path ? { ...t, content, dirty: false } : t)));
+    sharedLspBridge.didSave(activeTab.path, content);
   }
 
   async function createEntry(e: FormEvent) {
@@ -357,6 +386,40 @@ export default function IdeWorkspace() {
     setNewPath("");
     await loadTree();
     if (createKind === "file") await openFile(path);
+  }
+
+  async function openLocalFolder() {
+    if (!isDesktopShell()) { setError("Opening a folder on your computer needs the Saker Code desktop app."); return; }
+    const v = await dialog.prompt({ title: "Open a folder", description: "Enter the full path of a folder on this computer.", fields: [{ name: "path", label: "Folder", placeholder: "/Users/you/projects/app" }], confirmLabel: "Open" });
+    if (!v) return;
+    try {
+      await desktopSetWorkspaceRoot(v.path);
+      const list = await desktopListWorkspace();
+      setEntries(list.map((e) => ({ path: e.path, type: e.entry_type === "dir" ? "dir" : "file" })));
+      setEnvironment("this-pc");
+      setOutputLog((o) => o + `Opened ${v.path}\n`);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function renamePath(path: string) {
+    const v = await dialog.prompt({ title: "Rename", fields: [{ name: "to", label: "New path", value: path }], confirmLabel: "Rename" });
+    if (!v || v.to === path) return;
+    try {
+      await api.renamePath(projectId, path, v.to);
+      await loadTree();
+      setTabs((prev) => prev.map((t) => (t.path === path ? { ...t, path: v.to } : t)));
+      if (activePath === path) setActivePath(v.to);
+    } catch (e) { setError(e instanceof Error ? e.message : "Rename failed"); }
+  }
+
+  async function deletePath(path: string) {
+    if (!(await dialog.confirm({ title: `Delete ${path.split("/").pop()}?`, description: `${path} will be deleted from this project. Agent checkpoints can't bring back files deleted here.`, confirmLabel: "Delete", danger: true }))) return;
+    try {
+      await api.deletePath(projectId, path);
+      await loadTree();
+      setTabs((prev) => prev.filter((t) => t.path !== path && !t.path.startsWith(`${path}/`)));
+      if (activePath === path) setActivePath(null);
+    } catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
   }
 
   async function runTerminal(command: string, approved = false) {
@@ -683,32 +746,17 @@ export default function IdeWorkspace() {
         void ed.getAction("editor.action.rename")?.run();
       },
     },
-    {
-      id: "open-local-folder",
-      label: "File: Open Local Folder (Desktop)",
-      run: () => {
-        if (!isDesktopShell()) {
-          setError("Open Local Folder requires Saker Code Desktop");
-          return;
-        }
-        const path = window.prompt("Absolute workspace folder path");
-        if (!path) return;
-        void desktopSetWorkspaceRoot(path)
-          .then(() => desktopListWorkspace())
-          .then((entries) => {
-            setEntries(entries.map((e) => ({ path: e.path, type: e.entry_type === "dir" ? "dir" : "file" })));
-            setEnvironment("this-pc");
-            setOutputLog((o) => o + `Opened local folder ${path}\n`);
-          })
-          .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-      },
-    },
+    { id: "open-local-folder", label: "File: Open Folder on This Computer", run: () => void openLocalFolder() },
     { id: "inline", label: "AI: Inline Edit", hint: "Ctrl/Cmd+K", run: () => setInlineOpen(true) },
     { id: "toggle-sidebar", label: "View: Toggle Sidebar", run: () => setSidebarOpen((v) => !v) },
     { id: "toggle-agent", label: "View: Toggle Agent", run: () => setAgentOpen((v) => !v) },
     { id: "toggle-panel", label: "View: Toggle Bottom Panel", run: () => setBottomOpen((v) => !v) },
-    { id: "theme", label: "Preferences: Toggle Theme", run: () => toggle() },
-    { id: "diff", label: "Review: Open Diffs", run: () => { setActivity("diff"); setSidebarOpen(true); } },
+    { id: "theme", label: "Preferences: Toggle Light and Dark", run: () => toggle() },
+    { id: "color-theme", label: "Preferences: Colour Theme", run: () => { setActivity("settings"); setSidebarOpen(true); } },
+    { id: "extensions", label: "View: Extensions", run: () => { setActivity("extensions"); setSidebarOpen(true); } },
+    { id: "git", label: "View: Source Control", run: () => { setActivity("git"); setSidebarOpen(true); void refreshGit(); } },
+    { id: "search", label: "View: Search in Files", hint: "Ctrl/Cmd+Shift+F", run: () => { setActivity("search"); setSidebarOpen(true); } },
+    { id: "diff", label: "Review: Changes from the Agent", run: () => { setActivity("diff"); setSidebarOpen(true); } },
     { id: "agent-mode", label: "Agent: Switch to Agent Mode", run: () => { setAgentMode("agent"); setAgentOpen(true); } },
     { id: "ask-mode", label: "Agent: Switch to Ask Mode", run: () => { setAgentMode("ask"); setAgentOpen(true); } },
     { id: "plan-mode", label: "Agent: Switch to Plan Mode", run: () => { setAgentMode("plan"); setAgentOpen(true); } },
@@ -719,8 +767,8 @@ export default function IdeWorkspace() {
   function filesQuickActions(): PaletteAction[] {
     return entries
       .filter((e) => e.type === "file")
-      .slice(0, 40)
-      .map((f) => ({ id: `open:${f.path}`, label: `Open: ${f.path}`, run: () => void openFile(f.path) }));
+      .slice(0, 5000)
+      .map((f) => ({ id: `open:${f.path}`, label: f.path, run: () => void openFile(f.path) }));
   }
 
   const menuItems: { id: string; label: string; actions: { label: string; run: () => void }[] }[] = [
@@ -728,27 +776,10 @@ export default function IdeWorkspace() {
       id: "file",
       label: "File",
       actions: [
-        { label: "Open Project…", run: () => { setBottomOpen(false); setPickerOpen(true); } },
-        {
-          label: "Open Local Folder…",
-          run: () => {
-            if (!isDesktopShell()) {
-              setError("Requires Saker Code Desktop");
-              return;
-            }
-            const path = window.prompt("Absolute workspace folder path");
-            if (!path) return;
-            void desktopSetWorkspaceRoot(path)
-              .then(() => desktopListWorkspace())
-              .then((entries) => {
-                setEntries(entries.map((e) => ({ path: e.path, type: e.entry_type === "dir" ? "dir" : "file" })));
-                setEnvironment("this-pc");
-              })
-              .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-          },
-        },
-        { label: "New File", run: () => { setBottomOpen(false); setCreateKind("file"); setActivity("files"); setSidebarOpen(true); } },
-        { label: "New Folder", run: () => { setBottomOpen(false); setCreateKind("folder"); setActivity("files"); setSidebarOpen(true); } },
+        { label: "New file", run: () => { setCreateKind("file"); setActivity("files"); setSidebarOpen(true); } },
+        { label: "New folder", run: () => { setCreateKind("folder"); setActivity("files"); setSidebarOpen(true); } },
+        { label: "Open project…", run: () => setPickerOpen(true) },
+        { label: "Open folder on this computer…", run: () => void openLocalFolder() },
         { label: "Save", run: () => void save() },
       ],
     },
@@ -756,998 +787,506 @@ export default function IdeWorkspace() {
       id: "edit",
       label: "Edit",
       actions: [
-        { label: "Inline Edit…", run: () => { setBottomOpen(false); setInlineOpen(true); } },
-        { label: "Format Document", run: () => void editorRef.current?.getAction("editor.action.formatDocument")?.run() },
-        { label: "Rename Symbol", run: () => void editorRef.current?.getAction("editor.action.rename")?.run() },
-        { label: "Toggle Theme", run: () => toggle() },
-      ],
-    },
-    {
-      id: "selection",
-      label: "Selection",
-      actions: [
-        { label: "Add to Agent", run: () => { setPrompt((p) => p + (selection ? `\n\nSelected:\n${selection}` : "")); setAgentOpen(true); } },
+        { label: "Edit with AI…", run: () => setInlineOpen(true) },
+        { label: "Add selection to agent", run: () => { setPrompt((p) => p + (selection ? `\n\nSelected:\n${selection}` : "")); setAgentOpen(true); } },
+        { label: "Format document", run: () => void editorRef.current?.getAction("editor.action.formatDocument")?.run() },
+        { label: "Rename symbol", run: () => void editorRef.current?.getAction("editor.action.rename")?.run() },
+        { label: "Find", run: () => void editorRef.current?.getAction("actions.find")?.run() },
+        { label: "Search in files", run: () => { setActivity("search"); setSidebarOpen(true); } },
       ],
     },
     {
       id: "view",
       label: "View",
       actions: [
-        { label: "Toggle Sidebar", run: () => setSidebarOpen((v) => !v) },
-        { label: "Toggle Agent", run: () => setAgentOpen((v) => !v) },
-        { label: "Toggle Panel", run: () => setBottomOpen((v) => !v) },
+        { label: "Command palette", run: () => setPaletteOpen(true) },
+        { label: "Files", run: () => { setActivity("files"); setSidebarOpen(true); } },
+        { label: "Source control", run: () => { setActivity("git"); setSidebarOpen(true); void refreshGit(); } },
+        { label: "Extensions", run: () => { setActivity("extensions"); setSidebarOpen(true); } },
+        { label: "Toggle side bar", run: () => setSidebarOpen((v) => !v) },
+        { label: "Toggle agent", run: () => setAgentOpen((v) => !v) },
+        { label: "Toggle light and dark", run: () => toggle() },
       ],
     },
     {
       id: "go",
       label: "Go",
       actions: [
-        { label: "Go to File…", run: () => setPaletteOpen(true) },
-        { label: "Agents Window", run: () => nav("/app") },
-      ],
-    },
-    {
-      id: "run",
-      label: "Run",
-      actions: [
-        { label: "Focus Terminal", run: () => { bottomPane.setSize(148); setBottomTab("terminal"); setBottomOpen(true); } },
-        { label: "Queue Agent", run: () => { setAgentMode("agent"); setAgentOpen(true); } },
+        { label: "Go to file…", run: () => setPaletteOpen(true) },
+        { label: "Go to line…", run: () => void editorRef.current?.getAction("editor.action.gotoLine")?.run() },
+        { label: "Background agents", run: () => nav(`/app/agents/${projectId}`) },
+        { label: "Back to Saker Code", run: () => nav("/app") },
       ],
     },
     {
       id: "terminal",
       label: "Terminal",
       actions: [
-        {
-          label: "Toggle Terminal",
-          run: () => {
-            if (bottomOpen && bottomTab === "terminal") setBottomOpen(false);
-            else {
-              bottomPane.setSize(148);
-              setBottomTab("terminal");
-              setBottomOpen(true);
-            }
-          },
-        },
-        {
-          label: "New Terminal",
-          run: () => {
-            bottomPane.setSize(148);
-            setBottomTab("terminal");
-            setBottomOpen(true);
-            setTerminalOut("Saker Code IDE Terminal\n— new session —\n");
-          },
-        },
+        { label: "Show terminal", run: () => { setBottomTab("terminal"); setBottomOpen(true); } },
+        { label: "Problems", run: () => { setBottomTab("problems"); setBottomOpen(true); } },
+        { label: "Debug", run: () => { setBottomTab("debug"); setBottomOpen(true); } },
+        { label: "Run a command in the sandbox", run: () => { setBottomTab("output"); setBottomOpen(true); } },
       ],
     },
     {
       id: "help",
       label: "Help",
       actions: [
-        { label: "Documentation", run: () => { window.location.href = "/documentation"; } },
-        { label: "Command Palette", run: () => setPaletteOpen(true) },
+        { label: "Documentation", run: () => { window.open("/documentation", "_blank", "noopener"); } },
+        { label: "Keyboard shortcuts", run: () => { setActivePath(null); } },
       ],
     },
   ];
 
+  const gitChanges = gitStatus?.is_repo ? gitStatus.staged.length + gitStatus.unstaged.length + gitStatus.untracked.length : 0;
+  const errorCount = problems.filter((x) => x.severity === "error").length;
+  const warningCount = problems.filter((x) => x.severity === "warning").length;
+  const activities: { id: Activity; label: string; icon: typeof Files; badge?: number; keys?: string }[] = [
+    { id: "files", label: "Files", icon: Files, keys: `${MOD}+B` },
+    { id: "search", label: "Search in files", icon: Search, keys: `${MOD}+Shift+F` },
+    { id: "git", label: "Source control", icon: GitBranch, badge: gitChanges },
+    { id: "diff", label: "Review changes", icon: FileDiff, badge: fileChanges.length },
+    { id: "extensions", label: "Extensions", icon: Blocks },
+  ];
+  const openActivity = (id: Activity) => {
+    if (activity === id && sidebarOpen) { setSidebarOpen(false); return; }
+    setActivity(id);
+    setSidebarOpen(true);
+    if (id === "git") void refreshGit();
+  };
+  const crumbs = activePath ? activePath.split("/") : [];
+  const ideStyle = { ...layoutStyle, ...(activeTheme.css || {}) } as React.CSSProperties;
+
   return (
-    <div className="kide" style={layoutStyle}>
-      <div className="kide-titlebar">
-        <Link className="kide-brand" to="/app" title="Agents Window">
-          Saker Code
-        </Link>
-        <button type="button" className="kide-agents-btn" onClick={() => nav("/app")} title="Open Agents Window">
-          Agents
-        </button>
-        <button type="button" className="kide-project-btn" onClick={() => setPickerOpen(true)} title="Switch project / repo">
-          <span>{project?.name || "Select project"}</span>
-          <ChevronDown size={12} />
-        </button>
-        <nav className="kide-menubar" onMouseLeave={() => setMenuOpen(null)}>
-          {menuItems.map((m) => (
-            <div key={m.id} className="kide-menu">
-              <button
-                type="button"
-                className={menuOpen === m.id ? "active" : ""}
-                onClick={() => setMenuOpen(menuOpen === m.id ? null : m.id)}
-                onMouseEnter={() => {
-                  if (menuOpen) setMenuOpen(m.id);
-                }}
-              >
-                {m.label}
-              </button>
-              {menuOpen === m.id && (
-                <div className="kide-menu-drop">
-                  {m.actions.map((a) => (
-                    <button
-                      key={a.label}
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(null);
-                        a.run();
-                      }}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </nav>
-        <div className="kide-env">
-          <button
-            type="button"
-            className="icon-btn"
-            title="New file"
-            onClick={() => {
-              setCreateKind("file");
-              setActivity("files");
-              setSidebarOpen(true);
-              setBottomOpen(false);
-            }}
-          >
-            <Plus size={14} />
+    <div className="kide" style={ideStyle} data-ide-tone={activeTheme.type}>
+      <header className="kide-titlebar">
+        <div className="kt-left">
+          <Link className="kt-brand" to="/app" title="Back to Saker Code" aria-label="Back to Saker Code"><SakerMark size={16} /></Link>
+          <button type="button" className="kt-project" onClick={() => setPickerOpen(true)} title="Switch project">
+            <FolderGit2 size={14} />
+            <span>{project?.name || "Choose a project"}</span>
+            <ChevronDown size={12} />
           </button>
-          <button type="button" className="icon-btn" onClick={toggle} title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-                  aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
+          <nav className="kide-menubar" onMouseLeave={() => setMenuOpen(null)} aria-label="Menu">
+            {menuItems.map((m) => (
+              <div key={m.id} className="kide-menu">
+                <button type="button" className={menuOpen === m.id ? "active" : ""}
+                        onClick={() => setMenuOpen(menuOpen === m.id ? null : m.id)}
+                        onMouseEnter={() => { if (menuOpen) setMenuOpen(m.id); }}>
+                  {m.label}
+                </button>
+                {menuOpen === m.id && (
+                  <div className="kide-menu-drop" role="menu">
+                    {m.actions.map((a) => (
+                      <button key={a.label} type="button" role="menuitem" onClick={() => { setMenuOpen(null); a.run(); }}>{a.label}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </nav>
+        </div>
+        <button type="button" className="kt-command" onClick={() => setPaletteOpen(true)}>
+          <Search size={13} aria-hidden />
+          <span>Search files and commands</span>
+          <kbd>{MOD} P</kbd>
+        </button>
+        <div className="kt-right">
+          <div className="kt-layout" role="group" aria-label="Layout">
+            <button type="button" className={sidebarOpen ? "on" : ""} aria-pressed={sidebarOpen} title={`Files and tools (${MOD}+B)`} aria-label="Toggle side bar" onClick={() => setSidebarOpen((v) => !v)}><PanelLeft size={15} /></button>
+            <button type="button" className={bottomOpen ? "on" : ""} aria-pressed={bottomOpen} title={`Terminal and problems (${MOD}+J)`} aria-label="Toggle panel" onClick={() => setBottomOpen((v) => !v)}><PanelBottom size={15} /></button>
+            <button type="button" className={agentOpen ? "on" : ""} aria-pressed={agentOpen} title={`Agent (${MOD}+L)`} aria-label="Toggle agent" onClick={() => setAgentOpen((v) => !v)}><PanelRight size={15} /></button>
+          </div>
+          <button type="button" className="kicon" onClick={toggle} title={theme === "dark" ? "Switch to light" : "Switch to dark"} aria-label={theme === "dark" ? "Switch to light" : "Switch to dark"}>
             {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
           </button>
+          <button type="button" className="kt-agents" onClick={() => nav(`/app/agents/${projectId}`)} title="Background agents for this project">
+            <Bot size={14} />Agents{agentStats.running > 0 && <span className="kt-dot" aria-label={`${agentStats.running} running`} />}
+          </button>
         </div>
-      </div>
+      </header>
 
-      <ProjectPicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        title="Open project or repo"
-        onSelect={(p) => nav(`/app/ide/${p.id}`)}
-      />
+      <ProjectPicker open={pickerOpen} onClose={() => setPickerOpen(false)} title="Open a project" onSelect={(p) => nav(`/app/ide/${p.id}`)} />
 
       <div className="kide-body">
-      <nav className="kide-activity">
-        {(
-          [
-            ["files", Files],
-            ["search", Search],
-            ["git", GitBranch],
-            ["extensions", Package],
-          ] as [Activity, typeof Files][]
-        ).map(([id, Icon]) => (
-          <button
-            key={id}
-            className={activity === id ? "active" : ""}
-            title={id}
-            onClick={() => {
-              setActivity(id);
-              setSidebarOpen(true);
-              if (id === "git") void refreshGit();
-            }}
-          >
-            <Icon size={16} />
-          </button>
-        ))}
-        <div className="spacer" />
-        <button
-          className={activity === "settings" ? "active" : ""}
-          title="settings"
-          onClick={() => {
-            setActivity("settings");
-            setSidebarOpen(true);
-          }}
-        >
-          <SettingsIcon size={16} />
-        </button>
-      </nav>
-
-      {sidebarOpen && (
-        <>
-          <aside className="kide-sidebar">
-            <div className="kide-side-head">
-              <span>{ACTIVITY_LABEL[activity] ?? activity}</span>
-              {activity === "files" && (
-                <div className="kide-side-actions">
-                  <button type="button" title="New file" onClick={() => setCreateKind("file")}><Plus size={14} /></button>
-                  <button type="button" title="New folder" onClick={() => setCreateKind("folder")}><Files size={14} /></button>
-                  <button onClick={() => void loadTree()}>↻</button>
-                </div>
-              )}
-            </div>
-            {createKind && activity === "files" && (
-              <form className="kide-inline-form" onSubmit={createEntry}>
-                <input autoFocus placeholder={createKind === "folder" ? "folder/path" : "file/path.ts"} value={newPath} onChange={(e) => setNewPath(e.target.value)} />
-                <button className="primary" type="submit">Create {createKind}</button>
-              </form>
-            )}
-            {error && <div className="kide-error">{error}</div>}
-            <div className="kide-side-body">
-              {activity === "files" && (
-                <>
-                  <div className="kide-tree-dir">{project?.name || "Project"}</div>
-                  <FileTreeView
-                    nodes={tree}
-                    activePath={activePath}
-                    onOpen={(p) => void openFile(p)}
-                    onRename={(path) => {
-                      const next = window.prompt("Rename to", path);
-                      if (!next || next === path) return;
-                      void api
-                        .renamePath(projectId, path, next)
-                        .then(async () => {
-                          await loadTree();
-                          setTabs((prev) => prev.map((t) => (t.path === path ? { ...t, path: next } : t)));
-                          if (activePath === path) setActivePath(next);
-                        })
-                        .catch((e) => setError(e.message));
-                    }}
-                    onDelete={(path) => {
-                      if (!window.confirm(`Delete ${path}?`)) return;
-                      void api
-                        .deletePath(projectId, path)
-                        .then(async () => {
-                          await loadTree();
-                          setTabs((prev) => prev.filter((t) => t.path !== path));
-                          if (activePath === path) setActivePath(null);
-                        })
-                        .catch((e) => setError(e.message));
-                    }}
-                  />
-                </>
-              )}
-              {activity === "search" && (
-                <>
-                  <form className="kide-inline-form" onSubmit={(e) => { e.preventDefault(); void api.searchFiles(projectId, search).then((r) => setSearchHits(r.hits)); }}>
-                    <input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
-                    <button className="primary" type="submit">Search</button>
-                  </form>
-                  {searchHits.map((h, i) => (
-                    <button key={`${h.path}-${i}`} className="kide-tree-item" onClick={() => void openFile(h.path)}>{h.path}:{h.line}</button>
-                  ))}
-                </>
-              )}
-              {activity === "git" && (
-                <div className="kide-card-list">
-                  <div className="kide-card">
-                    <div className="cta-row" style={{ marginTop: 0 }}>
-                      <h4 style={{ margin: 0, flex: 1 }}>Source control</h4>
-                      <button type="button" onClick={() => void refreshGit()}>Refresh</button>
-                    </div>
-                    {!gitStatus?.is_repo ? (
-                      <>
-                        <p className="muted">No git repo in this workspace yet.</p>
-                        <button className="primary" type="button" onClick={() => void api.gitInit(projectId).then(refreshGit).catch((e) => setError(e.message))}>Initialize repository</button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="muted">Branch · {gitStatus.branch}{gitStatus.clean ? " · clean" : ""}</p>
-                        <h4>Staged</h4>
-                        {gitStatus.staged.length === 0 && <p className="muted">None</p>}
-                        {gitStatus.staged.map((f) => <div key={`s-${f}`}>{f}</div>)}
-                        <h4>Unstaged</h4>
-                        {gitStatus.unstaged.length === 0 && <p className="muted">None</p>}
-                        {gitStatus.unstaged.map((f) => <div key={`u-${f}`}>{f}</div>)}
-                        <h4>Untracked</h4>
-                        {gitStatus.untracked.length === 0 && <p className="muted">None</p>}
-                        {gitStatus.untracked.map((f) => <div key={`t-${f}`}>{f}</div>)}
-                        <div className="cta-row">
-                          <button className="primary" type="button" onClick={() => void api.gitAdd(projectId).then(refreshGit).catch((e) => setError(e.message))}>Stage all</button>
-                          <button type="button" onClick={() => void api.gitDiff(projectId, true).then((d) => setGitDiffText(d.diff)).catch((e) => setError(e.message))}>Staged diff</button>
-                        </div>
-                        <textarea rows={2} placeholder="Commit message" value={commitMsg} onChange={(e) => setCommitMsg(e.target.value)} />
-                        <button
-                          className="primary"
-                          type="button"
-                          disabled={!commitMsg.trim()}
-                          onClick={() => void api.gitCommit(projectId, commitMsg).then(() => { setCommitMsg(""); return refreshGit(); }).catch((e) => setError(e.message))}
-                        >
-                          Commit
-                        </button>
-                        {gitDiffText && <pre className="kide-diff">{gitDiffText.slice(0, 4000)}</pre>}
-                      </>
-                    )}
-                  </div>
-                  <div className="kide-card">
-                    <h4>GitHub remote</h4>
-                    <p className="muted">{project?.github_repo || "Not linked — import a repo from Repos"}</p>
-                    {project?.github_repo && (
-                      <>
-                        <div className="cta-row">
-                          <button
-                            className="primary"
-                            type="button"
-                            disabled={!commitMsg.trim()}
-                            onClick={() =>
-                              void api
-                                .githubCommit(projectId, commitMsg || "Update from Saker Code IDE")
-                                .then((r) => {
-                                  setOutputLog((o) => o + `pushed ${r.sha.slice(0, 7)} → ${r.branch}\n${r.url}\n`);
-                                  setCommitMsg("");
-                                })
-                                .catch((e) => setError(e.message))
-                            }
-                          >
-                            Commit &amp; push
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void api
-                                .githubBranches(projectId)
-                                .then((r) => setGhBranches(r.branches || []))
-                                .catch((e) => setError(e.message))
-                            }
-                          >
-                            Branches
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void api
-                                .githubIssues(projectId)
-                                .then((r) => setGhIssues(r.issues || []))
-                                .catch((e) => setError(e.message))
-                            }
-                          >
-                            Issues
-                          </button>
-                        </div>
-                        {ghBranches.length > 0 && (
-                          <ul style={{ margin: "0.5rem 0", paddingLeft: "1.1rem", fontSize: 12 }}>
-                            {ghBranches.slice(0, 12).map((b) => (
-                              <li key={b.name}>{b.name}{b.sha ? ` · ${b.sha.slice(0, 7)}` : ""}</li>
-                            ))}
-                          </ul>
-                        )}
-                        {ghIssues.length > 0 && (
-                          <ul style={{ margin: "0.5rem 0", paddingLeft: "1.1rem", fontSize: 12 }}>
-                            {ghIssues.slice(0, 12).map((iss) => (
-                              <li key={iss.number}>
-                                #{iss.number} {iss.title} ({iss.state})
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <div className="cta-row" style={{ marginTop: 8 }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const name = window.prompt("New branch name");
-                              if (!name) return;
-                              void api
-                                .githubCreateBranch(projectId, name)
-                                .then((r) => setOutputLog((o) => o + `branch ${r.name} created\n`))
-                                .catch((e) => setError(e.message));
-                            }}
-                          >
-                            New branch
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const title = window.prompt("Issue title");
-                              if (!title) return;
-                              void api
-                                .githubCreateIssue(projectId, title)
-                                .then((r) => setOutputLog((o) => o + `issue #${r.number} ${r.url || ""}\n`))
-                                .catch((e) => setError(e.message));
-                            }}
-                          >
-                            New issue
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const title = window.prompt("PR title", "Saker Code changes");
-                              if (!title) return;
-                              const head = window.prompt("Head branch", project?.github_branch || "main");
-                              void api
-                                .githubCreatePr(projectId, title, "", head || undefined)
-                                .then((r) => setOutputLog((o) => o + `PR #${r.number} ${r.url || ""}\n`))
-                                .catch((e) => setError(e.message));
-                            }}
-                          >
-                            Create PR
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <div className="kide-card">
-                    <h4>Unsaved editor buffers</h4>
-                    {tabs.filter((t) => t.dirty).map((t) => <div key={t.path}>M {t.path}</div>)}
-                    {!tabs.some((t) => t.dirty) && <p className="muted">No unsaved edits</p>}
-                  </div>
-                  <div className="kide-card">
-                    <h4>History</h4>
-                    {gitLog.slice(0, 8).map((c) => (
-                      <div key={c.sha} className="muted" style={{ marginBottom: "0.35rem" }}>
-                        <strong style={{ color: "var(--text)" }}>{c.subject}</strong>
-                        <div>{c.sha.slice(0, 7)} · {c.author} · {c.when}</div>
-                      </div>
-                    ))}
-                    {gitLog.length === 0 && <p className="muted">No commits yet</p>}
-                  </div>
-                  <div className="kide-card">
-                    <h4>Checkpoints</h4>
-                    {checkpoints.slice(0, 8).map((c) => (
-                      <div key={c.task_id} style={{ marginBottom: "0.4rem" }}>
-                        <div className="muted">{c.task_id.slice(0, 8)} · {(c.files || []).length} files</div>
-                        <button onClick={() => void api.restoreCheckpoint(projectId, c.task_id).then(async () => { await loadTree(); if (activePath) await openFile(activePath); setOutputLog((o) => o + `restored checkpoint ${c.task_id}\n`); })}>Restore</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {activity === "diff" && (
-                <div className="kide-card-list">
-                  {fileChanges.length === 0 && <p className="muted" style={{ padding: "0.75rem" }}>No pending diffs. Run Agent/Debug or Inline Edit.</p>}
-                  {fileChanges.length > 0 && (
-                    <div className="kide-card">
-                      <div className="cta-row">
-                        <button
-                          type="button"
-                          className="primary"
-                          onClick={() =>
-                            void (async () => {
-                              for (const c of fileChanges) {
-                                const taskId = c.checkpoint_task_id || activeCheckpointId;
-                                if (!taskId) continue;
-                                try {
-                                  await api.acceptCheckpoint(projectId, taskId, c.path);
-                                } catch {
-                                  /* continue */
-                                }
-                              }
-                              setFileChanges([]);
-                            })()
-                          }
-                        >
-                          Keep all
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void (async () => {
-                              for (const c of fileChanges) {
-                                const taskId = c.checkpoint_task_id || activeCheckpointId;
-                                if (!taskId) continue;
-                                try {
-                                  await api.restoreCheckpoint(projectId, taskId, c.path);
-                                } catch {
-                                  /* continue */
-                                }
-                              }
-                              setFileChanges([]);
-                              await loadTree();
-                              if (activePath) await openFile(activePath);
-                            })()
-                          }
-                        >
-                          Reject all
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {fileChanges.map((c, i) => {
-                    const taskId = c.checkpoint_task_id || activeCheckpointId;
-                    const original = typeof c.before === "string" ? c.before : "";
-                    const modified =
-                      typeof c.after === "string" ? c.after : tabs.find((t) => t.path === c.path)?.content || "";
-                    return (
-                      <div className="kide-card" key={`${c.path}-${i}`}>
-                        <h4>{c.path}</h4>
-                        {typeof c.before === "string" && typeof c.after === "string" ? (
-                          <div style={{ height: 220, border: "1px solid var(--border, #333)" }}>
-                            <DiffEditor
-                              height="220px"
-                              theme={theme === "dark" ? "vs-dark" : "light"}
-                              original={original}
-                              modified={modified}
-                              options={{ readOnly: true, renderSideBySide: true, minimap: { enabled: false } }}
-                            />
-                          </div>
-                        ) : (
-                          <pre className="kide-diff">{c.diff || "(no diff)"}</pre>
-                        )}
-                        <div className="cta-row">
-                          <button className="primary" onClick={() => void openFile(c.path)}>Open</button>
-                          <button
-                            type="button"
-                            className="primary"
-                            onClick={() => {
-                              if (!taskId) {
-                                setError("No checkpoint for this change — Keep requires a real agent checkpoint.");
-                                return;
-                              }
-                              void api
-                                .acceptCheckpoint(projectId, taskId, c.path)
-                                .then(() => setFileChanges((prev) => prev.filter((_, idx) => idx !== i)))
-                                .catch((e) => setError(e.message));
-                            }}
-                          >
-                            Keep
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!taskId) {
-                                setError("No checkpoint for this change — Reject requires a real agent checkpoint.");
-                                return;
-                              }
-                              void api
-                                .restoreCheckpoint(projectId, taskId, c.path)
-                                .then(async () => {
-                                  await loadTree();
-                                  await openFile(c.path);
-                                  setFileChanges((prev) => prev.filter((_, idx) => idx !== i));
-                                  setOutputLog((o) => o + `rejected ${c.path}\n`);
-                                })
-                                .catch((e) => setError(e.message));
-                            }}
-                          >
-                            Reject
-                          </button>
-                        </div>
-                        {c.hunks && c.hunks.length > 0 && typeof c.before === "string" && typeof c.after === "string" ? (
-                          <div>
-                            {(c.hunks || [])
-                              .filter((h) => !(c.rejectedHunks || []).includes(h.index))
-                              .map((h) => (
-                                <div key={h.index} style={{ marginTop: "0.5rem" }}>
-                                  <div className="muted micro">hunk #{h.index} · {h.tag}</div>
-                                  <pre className="kide-diff">{(h.after || h.before || "").slice(0, 360)}</pre>
-                                  <div className="cta-row">
-                                    <button
-                                      type="button"
-                                      className="primary"
-                                      onClick={() =>
-                                        void api
-                                          .applyHunk(projectId, {
-                                            path: c.path,
-                                            before: c.before!,
-                                            after: c.after!,
-                                            hunk_index: h.index,
-                                            action: "keep",
-                                            checkpoint_task_id: taskId || undefined,
-                                          })
-                                          .then(async (res) => {
-                                            setFileChanges((prev) =>
-                                              prev.map((fc, idx) =>
-                                                idx === i
-                                                  ? {
-                                                      ...fc,
-                                                      before: res.before,
-                                                      after: res.content,
-                                                      diff: res.diff,
-                                                      rejectedHunks: [],
-                                                      hunks: (res.remaining_hunks || []).map((rh) => ({
-                                                        index: rh.index,
-                                                        tag: rh.tag,
-                                                        before: rh.before,
-                                                        after: rh.after,
-                                                      })),
-                                                    }
-                                                  : fc,
-                                              ),
-                                            );
-                                            await openFile(c.path);
-                                          })
-                                          .catch((e) => setError(e.message))
-                                      }
-                                    >
-                                      Keep hunk
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void api
-                                          .applyHunk(projectId, {
-                                            path: c.path,
-                                            before: c.before!,
-                                            after: c.after!,
-                                            hunk_index: h.index,
-                                            action: "reject",
-                                            checkpoint_task_id: taskId || undefined,
-                                          })
-                                          .then(async (res) => {
-                                            setFileChanges((prev) =>
-                                              prev.map((fc, idx) =>
-                                                idx === i
-                                                  ? {
-                                                      ...fc,
-                                                      before: res.before ?? fc.before,
-                                                      after: res.content,
-                                                      diff: res.diff,
-                                                      rejectedHunks: [],
-                                                      hunks: (res.remaining_hunks || []).map((rh) => ({
-                                                        index: rh.index,
-                                                        tag: rh.tag,
-                                                        before: rh.before,
-                                                        after: rh.after,
-                                                      })),
-                                                    }
-                                                  : fc,
-                                              ),
-                                            );
-                                            await openFile(c.path);
-                                          })
-                                          .catch((e) => setError(e.message))
-                                      }
-                                    >
-                                      Reject hunk
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {activity === "repos" && (
-                <div className="kide-card-list">
-                  <div className="kide-card">
-                    <p className="muted">{gh ? JSON.stringify(gh) : "…"}</p>
-                    <button className="primary" onClick={() => void api.githubConnect().then((r) => { window.location.href = r.authorize_url; }).catch((e) => setError(e.message))}>Connect GitHub</button>
-                    <button onClick={() => void api.githubRepos().then((r) => setRepos(r.repos)).catch((e) => setError(e.message))}>List repos</button>
-                  </div>
-                  {repos.map((r) => (
-                    <div className="kide-card" key={r.full_name}>
-                      <h4>{r.full_name}</h4>
-                      <button onClick={() => void api.githubImport(r.full_name, r.default_branch).then((res) => setOutputLog((o) => o + `imported ${res.imported_files}\n`))}>Import</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {activity === "extensions" && (
-                <div className="kide-card-list">
-                  <div className="kide-card">
-                    <h4>Installed</h4>
-                    {extInstalled.length === 0 && <p className="muted">No extensions installed yet.</p>}
-                    {extInstalled.map((ext) => (
-                      <div key={ext.id} style={{ marginBottom: 8 }}>
-                        <strong>{ext.name}</strong>
-                        <p className="muted">{ext.description}</p>
-                        <button
-                          className={ext.enabled !== false ? "primary" : ""}
-                          onClick={() =>
-                            void setExtensionEnabled(ext.id, ext.enabled === false).then(async () => {
-                              const installed = await fetchInstalledExtensions();
-                              setExtInstalled(installed.extensions);
-                              applyThemeContributions(installed.runtime);
-                            })
-                          }
-                        >
-                          {ext.enabled !== false ? "Disable" : "Enable"}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  {extCatalog.map((ext) => {
-                    const installed = extInstalled.some((i) => i.id === ext.id);
-                    return (
-                      <div className="kide-card" key={ext.id}>
-                        <h4>{ext.name}</h4>
-                        <p className="muted">{ext.description}</p>
-                        <button
-                          className={installed ? "" : "primary"}
-                          disabled={installed}
-                          onClick={() =>
-                            void installExtension(ext.id)
-                              .then(async () => {
-                                const installedRes = await fetchInstalledExtensions();
-                                setExtInstalled(installedRes.extensions);
-                                applyThemeContributions(installedRes.runtime);
-                              })
-                              .catch((e) => setError(e.message))
-                          }
-                        >
-                          {installed ? "Installed" : "Install"}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {activity === "settings" && (
-                <div className="kide-card-list">
-                  <div className="kide-card">
-                    <h4>Model</h4>
-                    <select value={modelId} onChange={(e) => setModelId(e.target.value)}>
-                      {models.map((m) => <option key={m.id} value={m.id} disabled={!m.configured}>{m.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="kide-card">
-                    <h4>Rules</h4>
-                    <p className="muted">Project rules load from `.saker/rules.md`.</p>
-                  </div>
-                  <div className="kide-card">
-                    <Link to="/app/settings">Account settings</Link>
-                  </div>
-                </div>
-              )}
-            </div>
-          </aside>
-          <div className="kide-splitter-v" onMouseDown={sidebar.beginDrag("x")} />
-        </>
-      )}
-
-      <div className="kide-maincol">
-      <section className="kide-center">
-        <div className="kide-tabs">
-          {tabs.map((t) => (
-            <div key={t.path} className={`kide-tab ${activePath === t.path ? "active" : ""}`}>
-              <button style={{ border: 0, background: "transparent", padding: 0 }} onClick={() => setActivePath(t.path)}>{t.path}{t.dirty ? "*" : ""}</button>
-              <button className="x" onClick={() => closeTab(t.path)}>×</button>
-            </div>
+        <nav className="kide-activity" aria-label="Views">
+          {activities.map(({ id, label, icon: Icon, badge, keys }) => (
+            <button key={id} type="button" className={activity === id && sidebarOpen ? "active" : ""} title={keys ? `${label} (${keys})` : label} aria-label={label}
+                    aria-pressed={activity === id && sidebarOpen} onClick={() => openActivity(id)}>
+              <Icon size={18} />
+              {!!badge && <span className="kide-badge">{badge > 99 ? "99+" : badge}</span>}
+            </button>
           ))}
-        </div>
-        <div className="kide-editor">
-          {activeTab ? (
-            <Editor
-              height="100%"
-              theme={theme === "dark" ? "vs-dark" : "light"}
-              path={activeTab.path}
-              value={activeTab.content}
-              onChange={(v) => {
-                const text = v || "";
-                setTabs((prev) => prev.map((t) => (t.path === activeTab.path ? { ...t, content: text, dirty: true } : t)));
-                if (changeTimer.current) window.clearTimeout(changeTimer.current);
-                changeTimer.current = window.setTimeout(() => {
-                  sharedLspBridge.didChange(activeTab.path, text);
-                }, 400);
-              }}
-              onMount={(ed, monaco) => {
-                editorRef.current = ed;
-                monacoRef.current = monaco;
-                ed.onDidChangeCursorSelection((sel) => {
-                  const model = ed.getModel();
-                  if (!model) return;
-                  setSelection(model.getValueInRange(sel.selection));
-                  const pos = sel.selection.getStartPosition();
-                  setCursor({ line: pos.lineNumber, col: pos.column });
-                });
-                ed.onMouseDown((e) => {
-                  if (
-                    e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
-                    e.target.type !== monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
-                  ) {
-                    return;
-                  }
-                  const line = e.target.position?.lineNumber;
-                  const path = ed.getModel()?.uri.path.replace(/^\//, "") || activePath;
-                  if (!line || !path) return;
-                  setBreakpoints((prev) => {
-                    const cur = new Set(prev[path] || []);
-                    if (cur.has(line)) cur.delete(line);
-                    else cur.add(line);
-                    const next = { ...prev, [path]: [...cur].sort((a, b) => a - b) };
-                    const deco = (next[path] || []).map((ln) => ({
-                      range: new monaco.Range(ln, 1, ln, 1),
-                      options: {
-                        isWholeLine: true,
-                        glyphMarginClassName: "kide-bp-glyph",
-                        linesDecorationsClassName: "kide-bp-line",
-                      },
-                    }));
-                    bpDecorations.current = ed.deltaDecorations(bpDecorations.current, deco);
-                    return next;
-                  });
-                });
-                setMonacoReady((n) => n + 1);
-              }}
-              options={{
-                fontFamily: "JetBrains Mono, Cascadia Code, ui-monospace, monospace",
-                fontSize: 13,
-                lineHeight: 20,
-                minimap: { enabled: true },
-                automaticLayout: true,
-                smoothScrolling: true,
-                glyphMargin: true,
-                padding: { top: 8 },
-                renderLineHighlight: "line",
-                scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
-                inlineSuggest: { enabled: true },
-              }}
-            />
-          ) : (
-            <div className="kide-editor-empty kide-welcome">
-              <h2>{project?.name || "Your project"}</h2>
-              <p className="muted">Open a file from the explorer, or ask the agent to make a change. It runs your tests before it hands the change back.</p>
-              <dl className="kide-keys">
-                <div><dt>Go to a file or command</dt><dd><kbd>{MOD}</kbd><kbd>P</kbd></dd></div>
-                <div><dt>Edit with AI</dt><dd><kbd>{MOD}</kbd><kbd>K</kbd></dd></div>
-                <div><dt>Ask the agent</dt><dd><kbd>{MOD}</kbd><kbd>L</kbd></dd></div>
-                <div><dt>Terminal and problems</dt><dd><kbd>{MOD}</kbd><kbd>J</kbd></dd></div>
-                <div><dt>Show or hide files</dt><dd><kbd>{MOD}</kbd><kbd>B</kbd></dd></div>
-              </dl>
-            </div>
-          )}
-        </div>
-        {inlineOpen && (
-          <div className="kide-inline-edit">
-            <strong>Inline Edit (Cmd/Ctrl+K)</strong>
-            <textarea rows={3} placeholder="Describe the edit…" value={inlineInstruction} onChange={(e) => setInlineInstruction(e.target.value)} />
-            <div className="cta-row">
-              <button className="primary" disabled={busy} onClick={() => void runInlineEdit(false)}>Preview diff</button>
-              <button disabled={busy} onClick={() => void runInlineEdit(true)}>Apply</button>
-              <button onClick={() => setInlineOpen(false)}>Close</button>
-            </div>
-          </div>
-        )}
-      </section>
+          <div className="spacer" />
+          <button type="button" className={activity === "settings" && sidebarOpen ? "active" : ""} title="IDE settings" aria-label="IDE settings" onClick={() => openActivity("settings")}>
+            <SettingsIcon size={18} />
+          </button>
+        </nav>
 
-      {bottomOpen && (
-        <>
-          <div className="kide-splitter-h" onMouseDown={bottomPane.beginDrag("y", true)} />
-          <div className="kide-bottom">
-            <div className="kide-bottom-tabs">
-              {(["terminal", "problems", "output", "debug"] as BottomTab[]).map((t) => (
-                <button key={t} className={bottomTab === t ? "active" : ""} onClick={() => setBottomTab(t)}>{t}</button>
-              ))}
-              <div className="grow" />
-              <button onClick={() => setBottomOpen(false)}>Minimize</button>
-            </div>
-            <div className="kide-bottom-body">
-              {bottomTab === "terminal" && (
-                <TerminalPanel projectId={projectId} sandboxId={fleetSandboxId} active={bottomTab === "terminal"} />
+        {sidebarOpen && (
+          <>
+            <aside className="kide-sidebar" aria-label={ACTIVITY_LABEL[activity]}>
+              <div className="kide-side-head">
+                <span>{ACTIVITY_LABEL[activity] ?? activity}</span>
+                {activity === "files" && (
+                  <div className="kide-side-actions">
+                    <button type="button" className="kicon" title="New file" aria-label="New file" onClick={() => setCreateKind("file")}><FilePlus2 size={14} /></button>
+                    <button type="button" className="kicon" title="New folder" aria-label="New folder" onClick={() => setCreateKind("folder")}><FolderPlus size={14} /></button>
+                    <button type="button" className="kicon" title="Refresh" aria-label="Refresh" onClick={() => void loadTree()}><RefreshCw size={13} /></button>
+                  </div>
+                )}
+              </div>
+              {createKind && activity === "files" && (
+                <form className="kide-create" onSubmit={createEntry}>
+                  {createKind === "folder" ? <FolderPlus size={14} /> : <FilePlus2 size={14} />}
+                  <input autoFocus placeholder={createKind === "folder" ? "Folder name, for example src/components" : "File name, for example src/app.ts"} value={newPath}
+                         onChange={(e) => setNewPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setCreateKind(null); setNewPath(""); } }} />
+                </form>
               )}
-              {bottomTab === "problems" && (
-                <div>
-                  <div className="muted" style={{ marginBottom: 6 }}>{lspStatus}</div>
-                  <ProblemsPanel
-                    projectId={projectId}
-                    activePath={activePath}
-                    problems={problems}
-                    onProblems={setProblems}
-                    managedExternally
-                  />
-                </div>
-              )}
-              {bottomTab === "output" && <pre>{outputLog}{terminalOut}</pre>}
-              {bottomTab === "debug" && (
-                <>
-                  <DebugPanel
-                    projectId={projectId}
-                    activePath={activePath}
-                    breakpoints={activePath ? breakpoints[activePath] || [] : []}
-                    onLog={(line) => setDebugLog((d) => `${d}${line}\n`)}
-                  />
-                  <pre style={{ marginTop: 8 }}>{debugLog}</pre>
-                </>
-              )}
-            </div>
-            {bottomTab === "terminal" && (
-              <form className="kide-term-input" onSubmit={(e) => { e.preventDefault(); const c = termCmd; setTermCmd(""); void runTerminal(c); }}>
-                <input value={termCmd} onChange={(e) => setTermCmd(e.target.value)} placeholder="One-shot sandbox command (non-PTY)…" />
-                <button className="primary" type="submit">Run</button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void api
-                      .provisionSandbox(projectId)
-                      .then((s) => {
-                        setFleetSandboxId(s.id);
-                        setOutputLog((o) => o + `fleet sandbox ${s.id} (${s.status})\n`);
-                      })
-                      .catch((err) => setError(err.message))
-                  }
-                >
-                  Provision sandbox
-                </button>
-                {(pendingApproveCmd || pendingApproveTaskId) && (
+              <div className="kide-side-body">
+                {activity === "files" && (
                   <>
-                    <button type="button" className="primary" onClick={() => void approvePending()} disabled={busy}>
-                      Approve{pendingApproveCmd ? ` · ${pendingApproveCmd.slice(0, 40)}` : ""}
-                    </button>
-                    {pendingApproveTaskId && (
-                      <button type="button" onClick={() => void rejectPending()} disabled={busy}>
-                        Reject
-                      </button>
+                    <div className="kide-tree-dir"><ChevronDown size={13} />{project?.name || "Project"}</div>
+                    {entries.length === 0 ? (
+                      <div className="ksc-start">
+                        <Files size={20} />
+                        <strong>This project is empty</strong>
+                        <p>Create a file, import a repository, or ask the agent to scaffold one.</p>
+                        <button type="button" className="kbtn kbtn-primary kbtn-sm" onClick={() => setCreateKind("file")}>New file</button>
+                      </div>
+                    ) : (
+                      <FileTreeView nodes={tree} activePath={activePath} onOpen={(p) => void openFile(p)}
+                                    onRename={(path) => void renamePath(path)} onDelete={(path) => void deletePath(path)} />
                     )}
                   </>
                 )}
-              </form>
-            )}
-          </div>
-        </>
-      )}
-      </div>
-
-      {agentOpen && (
-        <>
-          <div className="kide-splitter-v" onMouseDown={agentPane.beginDrag("x", true)} />
-          <aside className="kide-agent">
-            <div className="kide-side-head">
-              <span>Agent</span>
-              <div className="kide-side-actions">
-                <button type="button" title="Debug mode" onClick={() => setAgentMode("debug")}><Bug size={14} /></button>
-                <button type="button" onClick={() => setAgentOpen(false)}>×</button>
+                {activity === "search" && <SearchView projectId={projectId} onOpen={(path, line) => void openFile(path, line)} />}
+                {activity === "git" && (
+                  <SourceControlView projectId={projectId} project={project} status={gitStatus} log={gitLog} checkpoints={checkpoints}
+                                     dirty={tabs.filter((t) => t.dirty).map((t) => t.path)} dialog={dialog} dirs={new Set(entries.filter((e) => e.type !== "file").map((e) => e.path))}
+                                     onRefresh={refreshGit} onOpen={(f) => void openFile(f)} onError={setError}
+                                     onLog={(m) => setOutputLog((o) => o + m + "\n")}
+                                     onRestoreCheckpoint={async (id) => {
+                                       await api.restoreCheckpoint(projectId, id);
+                                       await loadTree();
+                                       if (activePath) await openFile(activePath);
+                                       await refreshCheckpoints();
+                                     }} />
+                )}
+                {activity === "diff" && (
+                  <ChangesView projectId={projectId} changes={fileChanges} setChanges={setFileChanges} activeCheckpointId={activeCheckpointId}
+                               monacoTheme={activeTheme.monaco} openFile={(path) => openFile(path)} reload={loadTree} onError={setError}
+                               onLog={(m) => setOutputLog((o) => o + m + "\n")} />
+                )}
+                {activity === "extensions" && <ExtensionsView onRuntime={setExtRuntime} onError={setError} />}
+                {activity === "settings" && (
+                  <SettingsView prefs={prefs} update={updatePrefs} reset={resetPrefs} themes={allThemes} models={models} modelId={modelId} onModel={setModelId}
+                                onBrowseThemes={() => setActivity("extensions")}
+                                onOpenRules={() => void openFile(".saker/rules.md").catch(async () => { await api.writeFile(projectId, ".saker/rules.md", "# Project rules\n\n"); await loadTree(); await openFile(".saker/rules.md"); })} />
+                )}
               </div>
-            </div>
-            <div className="kide-agent-thread">
-              {agentLog.trim() ? (
-                <div className="kide-agent-log">
-                  <ChatMarkdown text={agentLog} />
-                </div>
-              ) : activityEvents.length === 0 ? (
-                <div className="kide-agent-empty">
-                  <span className="kide-agent-empty-icon"><Bot size={18} aria-hidden /></span>
-                  <strong>Ask about this project or hand the agent a change.</strong>
-                  <p className="muted">It plans, edits across files, and runs your tests before it hands the change back.</p>
-                  <div className="kide-agent-starts">
-                    {[
-                      { icon: BookOpenText, label: activePath ? "Explain this file" : "Explain this project", mode: "ask" as const, text: activePath ? `Explain @${activePath}: what it does and how it fits in.` : "Explain how this project is structured and where the main logic lives." },
-                      { icon: FlaskConical, label: "Write tests", mode: "agent" as const, text: activePath ? `Write tests for @${activePath} and make sure they pass.` : "Add tests for the most important untested code and make sure they pass." },
-                      { icon: ScanSearch, label: "Find bugs", mode: "review" as const, text: activePath ? `Review @${activePath} for bugs and security issues.` : "Review this project for bugs, security issues and missing tests." },
-                    ].map((q) => (
-                      <button key={q.label} type="button" onClick={() => { setAgentMode(q.mode); setPrompt(q.text); }}>
-                        <q.icon size={14} aria-hidden />{q.label}
+            </aside>
+            <div className="kide-splitter-v" onMouseDown={sidebar.beginDrag("x")} />
+          </>
+        )}
+
+        <div className="kide-maincol">
+          <section className="kide-center" hidden={panelMax && bottomOpen}>
+            {tabs.length > 0 && (
+              <div className="kide-tabs" role="tablist">
+                {tabs.map((t) => {
+                  const name = t.path.split("/").pop() || t.path;
+                  const dupe = tabs.some((o) => o !== t && (o.path.split("/").pop() === name));
+                  return (
+                    <div key={t.path} role="tab" aria-selected={activePath === t.path} className={`kide-tab ${activePath === t.path ? "active" : ""} ${t.dirty ? "dirty" : ""}`}
+                         title={t.path} onClick={() => setActivePath(t.path)} onAuxClick={(e) => { if (e.button === 1) closeTab(t.path); }}>
+                      <FileIcon name={name} />
+                      <span className="kide-tab-name">{name}</span>
+                      {dupe && <span className="kide-tab-dir">{t.path.split("/").slice(-2, -1)[0]}</span>}
+                      <button type="button" className="x" aria-label={`Close ${name}`} onClick={(e) => { e.stopPropagation(); closeTab(t.path); }}>
+                        <span className="dot" aria-hidden /><X size={13} />
                       </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              <AgentActivity events={activityEvents} compact />
-              {mentions.length > 0 ? <div className="muted micro kide-mentions">@{mentions.join(" @")}</div> : null}
-            </div>
-            <div className="kide-composer">
-              <AgentComposer
-                mode={agentMode}
-                onModeChange={setAgentMode}
-                modes={["ask", "plan", "agent", "debug", "review"]}
-                modelId={modelId}
-                onModelChange={setModelId}
-                models={models}
-                value={prompt}
-                onChange={setPrompt}
-                onSubmit={runIdeAgent}
-                busy={busy}
-                listening={listening}
-                onVoiceToggle={toggleVoice}
-                placeholder="Ask, plan, or edit… @file /plan"
-                permissionMode={permissionMode}
-                onPermissionModeChange={setPermissionMode}
-                onOpenMcp={() => { window.location.href = "/app/customize"; }}
-                onOpenSkills={() => { window.location.href = "/app/customize"; }}
-                mentionFiles={entries.filter((e) => e.type === "file").map((e) => e.path).slice(0, 400)}
-                contextChips={selection ? [{ id: "sel", label: "Selection", onRemove: () => setSelection("") }] : []}
-                onAttachFiles={(files) => {
-                  void (async () => {
-                    try {
-                      const uploaded: string[] = [];
-                      for (const file of Array.from(files)) {
-                        const res = await api.uploadFile(file, projectId);
-                        uploaded.push(res.path);
-                      }
-                      setPrompt((p) => `${p}${p ? "\n" : ""}Attachments: ${uploaded.join(", ")}`);
-                      setAgentLog((l) => l + `\n[attach] ${uploaded.join(", ")}\n`);
-                    } catch (e) {
-                      setAgentLog((l) => l + `\n[attach error] ${e instanceof Error ? e.message : "upload failed"}\n`);
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {activeTab && (
+              <div className="kide-crumbs">
+                <nav aria-label="Path">
+                  {crumbs.map((c, i) => (
+                    <span key={`${c}-${i}`} className={i === crumbs.length - 1 ? "last" : ""}>
+                      {i === crumbs.length - 1 && <FileIcon name={c} />}{c}{i < crumbs.length - 1 && <ChevronRight size={12} />}
+                    </span>
+                  ))}
+                </nav>
+                <button type="button" className="kide-ai-btn" onClick={() => setInlineOpen(true)} title={`Edit with AI (${MOD}+K)`}>
+                  <Sparkles size={13} />Edit with AI<kbd>{MOD} K</kbd>
+                </button>
+              </div>
+            )}
+            <div className="kide-editor">
+              {activeTab ? (
+                <Editor
+                  height="100%"
+                  theme={activeTheme.monaco}
+                  path={activeTab.path}
+                  value={activeTab.content}
+                  beforeMount={(monaco) => { defineSakerThemes(monaco); registerExtensionThemes(monaco, extRuntime.themes || []); }}
+                  onChange={(v) => {
+                    const text = v || "";
+                    setTabs((prev) => prev.map((t) => (t.path === activeTab.path ? { ...t, content: text, dirty: true } : t)));
+                    if (changeTimer.current) window.clearTimeout(changeTimer.current);
+                    changeTimer.current = window.setTimeout(() => sharedLspBridge.didChange(activeTab.path, text), 400);
+                    if (prefs.autoSave) {
+                      if (autoSaveTimer.current) window.clearTimeout(autoSaveTimer.current);
+                      autoSaveTimer.current = window.setTimeout(() => void api.writeFile(projectId, activeTab.path, text)
+                        .then(() => setTabs((prev) => prev.map((t) => (t.path === activeTab.path && t.content === text ? { ...t, dirty: false } : t)))), 1000);
                     }
-                  })();
-                }}
-              />
+                  }}
+                  onMount={(ed, monaco) => {
+                    editorRef.current = ed;
+                    monacoRef.current = monaco;
+                    ed.onDidChangeCursorSelection((sel) => {
+                      const model = ed.getModel();
+                      if (!model) return;
+                      setSelection(model.getValueInRange(sel.selection));
+                      const pos = sel.selection.getStartPosition();
+                      setCursor({ line: pos.lineNumber, col: pos.column });
+                    });
+                    ed.onMouseDown((e) => {
+                      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && e.target.type !== monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS) return;
+                      const line = e.target.position?.lineNumber;
+                      const path = ed.getModel()?.uri.path.replace(/^\//, "") || activePath;
+                      if (!line || !path) return;
+                      setBreakpoints((prev) => {
+                        const cur = new Set(prev[path] || []);
+                        if (cur.has(line)) cur.delete(line); else cur.add(line);
+                        const next = { ...prev, [path]: [...cur].sort((a, b) => a - b) };
+                        const deco = (next[path] || []).map((ln) => ({ range: new monaco.Range(ln, 1, ln, 1), options: { isWholeLine: true, glyphMarginClassName: "kide-bp-glyph", linesDecorationsClassName: "kide-bp-line" } }));
+                        bpDecorations.current = ed.deltaDecorations(bpDecorations.current, deco);
+                        return next;
+                      });
+                    });
+                    setMonacoReady((n) => n + 1);
+                  }}
+                  options={{
+                    fontFamily: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, monospace",
+                    fontLigatures: prefs.ligatures,
+                    fontSize: prefs.fontSize,
+                    lineHeight: Math.round(prefs.fontSize * 1.6),
+                    tabSize: prefs.tabSize,
+                    wordWrap: prefs.wordWrap ? "on" : "off",
+                    minimap: { enabled: prefs.minimap, renderCharacters: false, scale: 1, side: "right", showSlider: "mouseover" },
+                    automaticLayout: true,
+                    smoothScrolling: true,
+                    cursorBlinking: "smooth",
+                    cursorSmoothCaretAnimation: "on",
+                    glyphMargin: true,
+                    padding: { top: 10, bottom: 10 },
+                    renderLineHighlight: "all",
+                    bracketPairColorization: { enabled: true },
+                    guides: { bracketPairs: "active", indentation: true },
+                    stickyScroll: { enabled: true },
+                    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+                    inlineSuggest: { enabled: prefs.inlineSuggestions },
+                    overviewRulerBorder: false,
+                    hideCursorInOverviewRuler: true,
+                  }}
+                />
+              ) : (
+                <div className="kide-editor-empty kide-welcome">
+                  <span className="kide-welcome-mark"><SakerMark size={28} /></span>
+                  <h2>{project?.name || "Your project"}</h2>
+                  <p className="muted">Open a file, or ask the agent to make a change. It runs your tests before it hands the change back.</p>
+                  <div className="kide-welcome-actions">
+                    <button type="button" className="kbtn" onClick={() => setPaletteOpen(true)}><Search size={14} />Open a file</button>
+                    <button type="button" className="kbtn" onClick={() => { setActivity("files"); setSidebarOpen(true); setCreateKind("file"); }}><FilePlus2 size={14} />New file</button>
+                    <button type="button" className="kbtn" onClick={() => { setAgentOpen(true); window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".kide-composer textarea")?.focus(), 0); }}><Bot size={14} />Ask the agent</button>
+                  </div>
+                  <dl className="kide-keys">
+                    <div><dt>Go to a file or command</dt><dd><kbd>{MOD}</kbd><kbd>P</kbd></dd></div>
+                    <div><dt>Edit with AI</dt><dd><kbd>{MOD}</kbd><kbd>K</kbd></dd></div>
+                    <div><dt>Ask the agent</dt><dd><kbd>{MOD}</kbd><kbd>L</kbd></dd></div>
+                    <div><dt>Terminal and problems</dt><dd><kbd>{MOD}</kbd><kbd>J</kbd></dd></div>
+                    <div><dt>Save</dt><dd><kbd>{MOD}</kbd><kbd>S</kbd></dd></div>
+                  </dl>
+                </div>
+              )}
+              {inlineOpen && activeTab && (
+                <form className="kide-inline-edit" onSubmit={(e) => { e.preventDefault(); void runInlineEdit(false); }}>
+                  <div className="kide-inline-row">
+                    <Sparkles size={15} className="kide-inline-icon" />
+                    <input autoFocus value={inlineInstruction} onChange={(e) => setInlineInstruction(e.target.value)}
+                           onKeyDown={(e) => { if (e.key === "Escape") setInlineOpen(false); }}
+                           placeholder={selection ? "Describe the change to the selected code" : `Describe the change to ${activeTab.path.split("/").pop()}`} />
+                    <button type="button" className="kicon" aria-label="Close" onClick={() => setInlineOpen(false)}><X size={14} /></button>
+                  </div>
+                  <div className="kide-inline-foot">
+                    <span>{selection ? `${selection.split("\n").length} selected line${selection.split("\n").length === 1 ? "" : "s"}` : "Whole file"} · {models.find((m) => m.id === modelId)?.name || "Auto"}</span>
+                    <button type="submit" className="kbtn kbtn-sm" disabled={busy || !inlineInstruction.trim()}>Review first</button>
+                    <button type="button" className="kbtn kbtn-primary kbtn-sm" disabled={busy || !inlineInstruction.trim()} onClick={() => void runInlineEdit(true)}>Apply</button>
+                  </div>
+                </form>
+              )}
             </div>
-          </aside>
-        </>
-      )}
+          </section>
+
+          {bottomOpen && (
+            <>
+              {!panelMax && <div className="kide-splitter-h" onMouseDown={bottomPane.beginDrag("y", true)} />}
+              <div className={`kide-bottom ${panelMax ? "max" : ""}`}>
+                <div className="kide-bottom-tabs" role="tablist">
+                  {([
+                    ["terminal", "Terminal", TerminalIcon, 0],
+                    ["problems", "Problems", CircleX, errorCount + warningCount],
+                    ["output", "Output", ListTree, 0],
+                    ["debug", "Debug", Bug, 0],
+                  ] as [BottomTab, string, typeof Files, number][]).map(([t, label, Icon, count]) => (
+                    <button key={t} type="button" role="tab" aria-selected={bottomTab === t} className={bottomTab === t ? "active" : ""} onClick={() => setBottomTab(t)}>
+                      <Icon size={13} />{label}{count > 0 && <span className="kide-count">{count}</span>}
+                    </button>
+                  ))}
+                  <div className="grow" />
+                  <button type="button" className="kicon" title={panelMax ? "Restore panel" : "Maximise panel"} aria-label={panelMax ? "Restore panel" : "Maximise panel"} onClick={() => setPanelMax((v) => !v)}>
+                    {panelMax ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  </button>
+                  <button type="button" className="kicon" title={`Close panel (${MOD}+J)`} aria-label="Close panel" onClick={() => { setBottomOpen(false); setPanelMax(false); }}><X size={14} /></button>
+                </div>
+                <div className="kide-bottom-body">
+                  {bottomTab === "terminal" && <TerminalPanel projectId={projectId} sandboxId={fleetSandboxId} active={bottomTab === "terminal"} />}
+                  {bottomTab === "problems" && (
+                    <ProblemsPanel projectId={projectId} activePath={activePath} problems={problems} onProblems={setProblems} managedExternally
+                                   onOpen={(path, line) => void openFile(path, line)} />
+                  )}
+                  {bottomTab === "output" && (
+                    outputLog || terminalOut ? <pre className="kide-output">{outputLog}{terminalOut}</pre> : <p className="kide-panel-empty">Messages from Git, extensions and sandbox commands appear here.</p>
+                  )}
+                  {bottomTab === "debug" && (
+                    <>
+                      <DebugPanel projectId={projectId} activePath={activePath} breakpoints={activePath ? breakpoints[activePath] || [] : []} onLog={(line) => setDebugLog((d) => `${d}${line}\n`)} />
+                      {debugLog && <pre className="kide-output">{debugLog}</pre>}
+                    </>
+                  )}
+                </div>
+                {(bottomTab === "output" || pendingApproveCmd || pendingApproveTaskId) && (
+                  <form className="kide-term-input" onSubmit={(e) => { e.preventDefault(); const c = termCmd; setTermCmd(""); if (c.trim()) void runTerminal(c); }}>
+                    <TerminalIcon size={13} aria-hidden />
+                    <input value={termCmd} onChange={(e) => setTermCmd(e.target.value)} placeholder="Run a command in the project sandbox" aria-label="Command" />
+                    {(pendingApproveCmd || pendingApproveTaskId) && (
+                      <span className="kide-approve">
+                        <span>Needs approval{pendingApproveCmd ? `: ${pendingApproveCmd.slice(0, 48)}` : ""}</span>
+                        <button type="button" className="kbtn kbtn-primary kbtn-sm" onClick={() => void approvePending()} disabled={busy}>Approve</button>
+                        {pendingApproveTaskId && <button type="button" className="kbtn kbtn-sm" onClick={() => void rejectPending()} disabled={busy}>Reject</button>}
+                      </span>
+                    )}
+                  </form>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {agentOpen && (
+          <>
+            <div className="kide-splitter-v" onMouseDown={agentPane.beginDrag("x", true)} />
+            <aside className="kide-agent" aria-label="Agent">
+              <div className="kide-side-head">
+                <span>Agent</span>
+                <div className="kide-side-actions">
+                  <button type="button" className="kicon" title="New conversation" aria-label="New conversation" onClick={() => { setAgentLog(""); setActivityEvents([]); setPrompt(""); }}><SquarePen size={14} /></button>
+                  <button type="button" className="kicon" title="Close agent" aria-label="Close agent" onClick={() => setAgentOpen(false)}><X size={14} /></button>
+                </div>
+              </div>
+              <div className="kide-agent-thread">
+                {agentLog.trim() ? (
+                  <div className="kide-agent-log"><ChatMarkdown text={agentLog} /></div>
+                ) : activityEvents.length === 0 ? (
+                  <div className="kide-agent-empty">
+                    <span className="kide-agent-empty-icon"><Bot size={18} aria-hidden /></span>
+                    <strong>Ask about this project or hand the agent a change.</strong>
+                    <p className="muted">It plans, edits across files, and runs your tests before it hands the change back. You review every change before it's kept.</p>
+                    <div className="kide-agent-starts">
+                      {[
+                        { icon: BookOpenText, label: activePath ? "Explain this file" : "Explain this project", mode: "ask" as const, text: activePath ? `Explain @${activePath}: what it does and how it fits in.` : "Explain how this project is structured and where the main logic lives." },
+                        { icon: FlaskConical, label: "Write tests", mode: "agent" as const, text: activePath ? `Write tests for @${activePath} and make sure they pass.` : "Add tests for the most important untested code and make sure they pass." },
+                        { icon: ScanSearch, label: "Find bugs", mode: "review" as const, text: activePath ? `Review @${activePath} for bugs and security issues.` : "Review this project for bugs, security issues and missing tests." },
+                      ].map((q) => (
+                        <button key={q.label} type="button" onClick={() => { setAgentMode(q.mode); setPrompt(q.text); }}>
+                          <q.icon size={14} aria-hidden />{q.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <AgentActivity events={activityEvents} compact />
+                {mentions.length > 0 ? <div className="muted micro kide-mentions">@{mentions.join(" @")}</div> : null}
+              </div>
+              <div className="kide-composer">
+                <AgentComposer
+                  mode={agentMode}
+                  onModeChange={setAgentMode}
+                  modes={["ask", "plan", "agent", "debug", "review"]}
+                  modelId={modelId}
+                  onModelChange={setModelId}
+                  models={models}
+                  value={prompt}
+                  onChange={setPrompt}
+                  onSubmit={runIdeAgent}
+                  busy={busy}
+                  listening={listening}
+                  onVoiceToggle={toggleVoice}
+                  placeholder="Ask, plan or make a change…"
+                  permissionMode={permissionMode}
+                  onPermissionModeChange={setPermissionMode}
+                  onOpenMcp={() => nav("/app/customize")}
+                  onOpenSkills={() => nav("/app/customize")}
+                  mentionFiles={entries.filter((e) => e.type === "file").map((e) => e.path).slice(0, 400)}
+                  contextChips={selection ? [{ id: "sel", label: `${selection.split("\n").length} selected line${selection.split("\n").length === 1 ? "" : "s"}`, onRemove: () => setSelection("") }] : []}
+                  onAttachFiles={(files) => {
+                    void (async () => {
+                      try {
+                        const uploaded: string[] = [];
+                        for (const file of Array.from(files)) uploaded.push((await api.uploadFile(file, projectId)).path);
+                        setPrompt((p) => `${p}${p ? "\n" : ""}Attachments: ${uploaded.join(", ")}`);
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : "Upload failed");
+                      }
+                    })();
+                  }}
+                />
+              </div>
+            </aside>
+          </>
+        )}
       </div>
 
-      <div className="kide-statusbar">
-        <span className="sb-left">{gitStatus?.branch || project?.name || "main"}</span>
-        <span>{activePath || ""}</span>
-        <span>Ln {cursor.line}, Col {cursor.col}</span>
+      {error && (
+        <div className="kide-toast" role="alert">
+          <CircleX size={14} /><span>{error}</span>
+          <button type="button" className="kicon" aria-label="Dismiss" onClick={() => setError("")}><X size={13} /></button>
+        </div>
+      )}
+
+      <footer className="kide-statusbar">
+        <button type="button" className="sb-item sb-branch" onClick={() => openActivity("git")} title="Source control">
+          <GitBranch size={12} />{!gitStatus?.is_repo ? "No repository" : !gitStatus.branch || gitStatus.branch === "HEAD" ? (gitLog.length ? "Detached" : "New repository") : gitStatus.branch}{gitChanges > 0 && <span>·{gitChanges}</span>}
+        </button>
+        <button type="button" className="sb-item" onClick={() => { setBottomTab("problems"); setBottomOpen(true); }} title="Problems">
+          <CircleX size={12} />{errorCount}<TriangleAlert size={12} />{warningCount}
+        </button>
+        {(agentStats.running > 0 || busy) && <span className="sb-item sb-agent"><span className="sb-pulse" />Agent working</span>}
         <span className="sb-grow" />
-        {(agentStats.running > 0 || agentStats.queued > 0) && (
-          <span className="sb-chip">Agent {agentStats.running}·{agentStats.queued}</span>
-        )}
-        <span>{models.find((m) => m.id === modelId)?.name || modelId}</span>
-        <span>{environment === "cloud" ? "Cloud" : "Local"}</span>
-      </div>
+        {activeTab && <span className="sb-item">Ln {cursor.line}, Col {cursor.col}</span>}
+        {activeTab && <span className="sb-item">Spaces: {prefs.tabSize}</span>}
+        {activeTab && <span className="sb-item">{languageOf(activePath)}</span>}
+        {activeTab && lspStatus && <span className="sb-item" title={lspStatus === "ready" ? "Language server connected" : "No language server for this file"}><span className={`sb-led ${lspStatus === "ready" ? "on" : ""}`} />{lspStatus === "ready" ? "Language server" : "No language server"}</span>}
+        <span className="sb-item">{models.find((m) => m.id === modelId)?.name || "Auto"}</span>
+        <span className="sb-item">{environment === "cloud" ? "Cloud" : "This computer"}</span>
+      </footer>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={paletteActions} />
+      {dialog.element}
     </div>
   );
 }

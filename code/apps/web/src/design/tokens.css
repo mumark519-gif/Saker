@@ -55,9 +55,11 @@
   --text-lg: 1rem;
   --text-xl: 1.25rem;
   color-scheme: dark;
+  --on-accent: #1f1e1d;
 }
 
 [data-theme="light"] {
+  --on-accent: #ffffff;
   --bg: #faf9f5;
   --bg-elev: #ffffff;
   --bg-panel: #f4f3ed;

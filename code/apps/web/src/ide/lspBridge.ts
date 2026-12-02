@@ -140,7 +140,7 @@ export class LspBridge {
         source: d.source || this.languageId,
       }));
       this.onProblems?.(
-        next.length ? next : [{ path: this.activePath, line: 1, severity: "info", message: "No problems" }],
+        next,
       );
     }
   }

@@ -1,0 +1,47 @@
+{
+  "id": "saker.snippets-go",
+  "version": "1.0.0",
+  "publisher": "saker",
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "Go snippets",
+  "category": "Snippets",
+  "description": "Idiomatic Go: main, error checks, HTTP handlers and structs.",
+  "permissions": [],
+  "contributes": {
+    "snippets": [
+      {
+        "languages": [
+          "go"
+        ],
+        "items": [
+          {
+            "prefix": "main",
+            "label": "Main package",
+            "body": "package main\n\nfunc main() {\n\t${0}\n}",
+            "description": ""
+          },
+          {
+            "prefix": "iferr",
+            "label": "Check error",
+            "body": "if err != nil {\n\treturn ${1:err}\n}",
+            "description": ""
+          },
+          {
+            "prefix": "hf",
+            "label": "HTTP handler",
+            "body": "func ${1:handler}(w http.ResponseWriter, r *http.Request) {\n\t${0}\n}",
+            "description": ""
+          },
+          {
+            "prefix": "st",
+            "label": "Struct",
+            "body": "type ${1:Name} struct {\n\t${2:Field} ${3:string}\n}",
+            "description": ""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "saker.lsp-typescript",
+  "version": "1.1.0",
+  "publisher": "saker",
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "TypeScript and JavaScript language pack",
+  "category": "Languages",
+  "description": "Completion, hover, go to definition and type errors for TypeScript and JavaScript.",
+  "permissions": [
+    "lsp.spawn"
+  ],
+  "contributes": {
+    "lsp": [
+      {
+        "languageId": "typescript",
+        "command": [
+          "typescript-language-server",
+          "--stdio"
+        ],
+        "fileExtensions": [
+          ".ts",
+          ".tsx",
+          ".js",
+          ".jsx"
+        ]
+      }
+    ]
+  }
+}

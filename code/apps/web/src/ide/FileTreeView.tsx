@@ -14,7 +14,7 @@ type Handlers = {
 const CODE = new Set(["ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "rs", "java", "kt", "rb", "php", "c", "h", "cpp", "cs", "swift", "sh", "sql", "css", "scss", "html", "vue", "svelte"]);
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp", "ico"]);
 
-function FileIcon({ name }: { name: string }) {
+export function FileIcon({ name }: { name: string }) {
   const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
   if (ext === "json" || ext === "lock") return <FileJson size={14} className="ft-ico ft-json" />;
   if (CODE.has(ext)) return <FileCode2 size={14} className={`ft-ico ft-${ext}`} />;

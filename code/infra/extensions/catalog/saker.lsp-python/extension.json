@@ -1,17 +1,27 @@
 {
   "id": "saker.lsp-python",
-  "name": "Python Language Pack",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "saker",
-  "description": "Registers pyright language server for Python workspaces.",
-  "engines": { "saker": ">=0.1.0" },
-  "permissions": ["lsp.spawn"],
+  "engines": {
+    "saker": ">=0.1.0"
+  },
+  "name": "Python language pack",
+  "category": "Languages",
+  "description": "Completion, hover, go to definition and type errors for Python, powered by Pyright.",
+  "permissions": [
+    "lsp.spawn"
+  ],
   "contributes": {
     "lsp": [
       {
         "languageId": "python",
-        "command": ["pyright-langserver", "--stdio"],
-        "fileExtensions": [".py"]
+        "command": [
+          "pyright-langserver",
+          "--stdio"
+        ],
+        "fileExtensions": [
+          ".py"
+        ]
       }
     ]
   }
