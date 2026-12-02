@@ -1,90 +1,151 @@
-import { FormEvent, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Bot, Code2, FolderPlus, Github, Search, Trash2 } from "lucide-react";
 import { api, type Project } from "../lib/api";
-import { EmptyState } from "../components/ui/EmptyState";
 import { useToast } from "../lib/toast";
 import { isDesktopShell } from "../lib/desktop";
+import { useIdeDialog } from "../ide/useIdeDialog";
+import { Empty, Group, Page, PageHeader, Row } from "../components/ui/Page";
+
+function since(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  if (days <= 0) return "Created today";
+  if (days === 1) return "Created yesterday";
+  if (days < 30) return `Created ${days} days ago`;
+  return `Created ${d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
+}
 
 export default function Projects() {
   const { push: toast } = useToast();
+  const navigate = useNavigate();
   const desktop = isDesktopShell();
-  const [projects, setProjects] = useState<Project[]>([]);
+  const { confirm, element: dialog } = useIdeDialog();
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  async function load() {
-    setProjects(await api.projects());
-  }
+  const load = () => api.projects().then(setProjects).catch((e) => { setProjects([]); setError(e.message); });
+  useEffect(() => { void load(); }, []);
 
-  useEffect(() => {
-    void load().catch((e) => setError(e.message));
-  }, []);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (projects || []).filter((p) => !q || p.name.toLowerCase().includes(q) || (p.description || "").toLowerCase().includes(q) || (p.github_repo || "").toLowerCase().includes(q));
+  }, [projects, query]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
+    if (!name.trim()) return;
     setError("");
+    setBusy(true);
     try {
-      await api.createProject({ name });
+      await api.createProject({ name: name.trim(), description: description.trim() });
       setName("");
+      setDescription("");
+      setCreating(false);
       await load();
       toast({ title: "Project created", tone: "success" });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Create failed";
-      setError(msg);
-      toast({ title: "Create failed", body: msg, tone: "error" });
+      setError(err instanceof Error ? err.message : "Couldn't create the project.");
+    } finally {
+      setBusy(false);
     }
   }
 
+  async function onDelete(p: Project) {
+    const ok = await confirm({
+      title: `Delete ${p.name}?`,
+      description: "This removes the project's files, rules and agent history from Saker. Your GitHub repository isn't touched.",
+      confirmLabel: "Delete project",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteProject(p.id);
+      await load();
+      toast({ title: "Project deleted", tone: "success" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't delete the project.");
+    }
+  }
+
+  const openLabel = desktop ? "Open in IDE" : "Open IDE";
+  const openIde = (p: Project) => (desktop ? navigate(`/app/ide/${p.id}`) : navigate("/download"));
+
   return (
-    <div className="app-page">
-      <header className="app-page-head">
-        <div>
-          <h1>Projects</h1>
-          <p className="muted">
-            Each project holds your code, rules and agent history. Import one from GitHub in Settings, or start a new workspace here.
-          </p>
-        </div>
-      </header>
+    <Page>
+      {dialog}
+      <PageHeader
+        title="Projects"
+        description="Each project holds your code, rules and agent history. Agents and the IDE work inside a project."
+        actions={
+          <>
+            <Link className="set-btn" to="/app/settings/github"><Github size={14} />Import from GitHub</Link>
+            <button type="button" className="set-btn set-btn-primary" onClick={() => setCreating(true)}><FolderPlus size={14} />New project</button>
+          </>
+        }
+      />
 
-      <form className="panel-card form-stack projects-create" onSubmit={onCreate}>
-        <h3>New project</h3>
-        <input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <button className="primary" type="submit">
-          Create
-        </button>
-        {error ? <div className="error">{error}</div> : null}
-      </form>
+      {error && <div className="pg-alert is-error" role="alert">{error}</div>}
 
-      {projects.length === 0 ? (
-        <EmptyState title="No projects yet" body="Name your first project above, or connect GitHub in Settings to import a repository." />
-      ) : (
-        <div className="projects-list">
-          {projects.map((p) => (
-            <div className="projects-row" key={p.id}>
-              <div className="projects-row-main">
-                <strong>{p.name}</strong>
-                <span className="muted">{p.github_repo || p.description || "Local workspace"}</span>
-              </div>
-              <div className="cta-row">
-                <Link to={`/app/agents/${p.id}`}>
-                  <button className="primary" type="button">
-                    Agents
-                  </button>
-                </Link>
-                {desktop ? (
-                  <Link to={`/app/ide/${p.id}`}>
-                    <button type="button">Open IDE</button>
-                  </Link>
-                ) : (
-                  <Link to="/download">
-                    <button type="button">IDE on desktop</button>
-                  </Link>
-                )}
-              </div>
+      {creating && (
+        <Group title="New project">
+          <form className="pg-form" onSubmit={onCreate}>
+            <div className="pg-form-row">
+              <label>Name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="checkout-service" required maxLength={120} /></label>
+              <label><span>Description <small>(optional)</small></span><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Payments API" maxLength={300} /></label>
             </div>
-          ))}
+            <div className="pg-form-actions">
+              <button type="button" className="set-btn" onClick={() => setCreating(false)}>Cancel</button>
+              <button type="submit" className="set-btn set-btn-primary" disabled={busy || !name.trim()}>{busy ? "Creating…" : "Create project"}</button>
+            </div>
+          </form>
+        </Group>
+      )}
+
+      {projects && projects.length > 4 && (
+        <div className="pg-toolbar">
+          <label className="pg-search"><Search size={14} aria-hidden /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" /></label>
         </div>
       )}
-    </div>
+
+      {projects === null ? (
+        <div className="pg-rows"><div className="pg-empty"><p>Loading projects…</p></div></div>
+      ) : projects.length === 0 ? (
+        <div className="pg-rows">
+          <Empty
+            icon={<FolderPlus size={18} />}
+            title="No projects yet"
+            body="Create a project for your code, or import a repository from GitHub. Agents and the IDE work inside a project."
+            action={<button type="button" className="set-btn set-btn-primary" onClick={() => setCreating(true)}>New project</button>}
+          />
+        </div>
+      ) : (
+        <Group title={`${projects.length} project${projects.length === 1 ? "" : "s"}`}>
+          {shown.length === 0 && <div className="pg-empty"><p>No projects match "{query}".</p></div>}
+          {shown.map((p) => (
+            <Row
+              key={p.id}
+              icon={<span>{p.name.slice(0, 1).toUpperCase()}</span>}
+              title={<><span>{p.name}</span>{p.github_repo && <span className="pg-tag is-muted"><Github size={11} />&nbsp;{p.github_repo}</span>}</>}
+              meta={[p.description, since(p.created_at)].filter(Boolean).join(" · ")}
+              onClick={() => navigate(`/app/agents/${p.id}`)}
+            >
+              <Link className="set-btn" to={`/app/agents/${p.id}`}><Bot size={14} />Agents</Link>
+              <button type="button" className="set-btn" onClick={() => openIde(p)} title={desktop ? undefined : "The IDE runs in the desktop app"}><Code2 size={14} />{openLabel}</button>
+              <button type="button" className="set-btn set-btn-danger" aria-label={`Delete ${p.name}`} title="Delete project" onClick={() => void onDelete(p)}><Trash2 size={14} /></button>
+            </Row>
+          ))}
+        </Group>
+      )}
+      {!desktop && projects && projects.length > 0 && (
+        <p className="pg-note">The IDE runs in the Saker Code desktop app. <Link to="/download">Download it</Link>.</p>
+      )}
+    </Page>
   );
 }

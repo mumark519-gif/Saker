@@ -205,8 +205,8 @@ export default function AppChat() {
       onSubmit={onSend}
       busy={busy}
       placeholder="Describe what you want…  Use @ to add files, / for commands"
-      onOpenMcp={() => nav("/app/customize")}
-      onOpenSkills={() => nav("/app/customize")}
+      onOpenMcp={() => nav("/app/customize/tools")}
+      onOpenSkills={() => nav("/app/customize/skills")}
       mentionFiles={mentionFiles}
       permissionMode={permissionMode}
       onPermissionModeChange={setPermissionMode}

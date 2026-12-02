@@ -228,7 +228,7 @@ export default function AgentWorkspace() {
           <div className="agents-rail-section">
             <div className="agents-rail-label">Agents</div>
             {tasks.length === 0 ? (
-              <p className="agents-rail-empty">No tasks yet</p>
+              <p className="agents-rail-empty">Tasks you hand an agent show up here.</p>
             ) : (
               tasks.map((t) => (
                 <button
@@ -249,7 +249,7 @@ export default function AgentWorkspace() {
           <div className="agents-rail-section">
             <div className="agents-rail-label">Checkpoints</div>
             {checkpoints.length === 0 ? (
-              <p className="agents-rail-empty">None</p>
+              <p className="agents-rail-empty">Saved before each change, so you can undo it.</p>
             ) : (
               checkpoints.slice(0, 8).map((c) => (
                 <div key={c.task_id} className="agents-checkpoint">
@@ -291,8 +291,8 @@ export default function AgentWorkspace() {
                 busy={busy}
                 placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Create a project to start an agent"}
                 submitLabel={busy ? "Queuing…" : "Queue"}
-                onOpenMcp={() => nav("/app/customize")}
-                onOpenSkills={() => nav("/app/customize")}
+                onOpenMcp={() => nav("/app/customize/tools")}
+                onOpenSkills={() => nav("/app/customize/skills")}
                 mentionFiles={mentionFiles}
                 permissionMode={permissionMode}
                 onPermissionModeChange={setPermissionMode}

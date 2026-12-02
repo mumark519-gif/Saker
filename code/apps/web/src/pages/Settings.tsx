@@ -394,7 +394,7 @@ export default function Settings() {
 
         {active === "mcp" && (
           <>
-            <Group title="Your MCP servers" note={<>Secrets stay on the server. <Link to="/app/customize">Add or edit servers in Customize</Link></>}>
+            <Group title="Your MCP servers" note={<>Secrets stay on the server. <Link to="/app/customize/tools">Add or edit them in Skills and tools</Link></>}>
               {mcpServers.length === 0 && <Row label="No servers yet" hint="Connect tools like databases, issue trackers or docs so agents can use them." />}
               {mcpServers.map((sv) => (
                 <Row key={String(sv.id)} label={String(sv.name)} hint={`${String(sv.transport)} · ${(sv.tools as unknown[] | undefined)?.length || 0} tools`}>

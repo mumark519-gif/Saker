@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { Bot, Trash2, FolderGit2, PanelLeftClose, PanelLeftOpen, Puzzle, Search, Sparkles, Workflow, SquarePen } from "lucide-react";
+import { Menu, X, Bot, Trash2, FolderGit2, PanelLeftClose, PanelLeftOpen, Puzzle, Search, Sparkles, Workflow, SquarePen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { isDesktopShell } from "../lib/desktop";
@@ -33,6 +33,9 @@ export default function AppShell() {
   const [running, setRunning] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  // On phones the sidebar is a drawer; close it whenever the page changes.
+  useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
   const desktop = isDesktopShell();
   const rail = useResizable("app-rail", 220, 180, 300);
 
@@ -76,7 +79,15 @@ export default function AppShell() {
   const width = collapsed ? 48 : rail.size;
 
   return (
-    <div className="app-shell premium-shell" style={{ ["--rail-w" as string]: `${width}px` }}>
+    <div className={`app-shell premium-shell ${mobileOpen ? "is-nav-open" : ""}`} style={{ ["--rail-w" as string]: `${width}px` }}>
+      <header className="app-mobile-bar">
+        <button type="button" className="app-mobile-menu" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}>
+          {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+        </button>
+        <strong>Saker <span>Code</span></strong>
+        <button type="button" className="app-mobile-menu" aria-label="Search" onClick={() => setPaletteOpen(true)}><Search size={17} /></button>
+      </header>
+      {mobileOpen && <div className="app-mobile-scrim" onClick={() => setMobileOpen(false)} />}
       <aside className={`app-rail sk-rail ${collapsed ? "collapsed" : ""}`} style={{ width }}>
         <div className="rail-top">
           <AppSwitch compact={collapsed} />

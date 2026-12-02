@@ -9,6 +9,7 @@ import "@fontsource-variable/schibsted-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 import "./styles/marketing.css";
+import "./styles/dialog.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

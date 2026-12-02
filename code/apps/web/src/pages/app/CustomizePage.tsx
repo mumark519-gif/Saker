@@ -1,25 +1,55 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { BookText, Boxes, Plug, Plus, ScrollText, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { api } from "../../lib/api";
+import { useToast } from "../../lib/toast";
+import { useIdeDialog } from "../../ide/useIdeDialog";
+import { Empty, Group, Page, PageHeader, Row, Segmented, Tag } from "../../components/ui/Page";
 
-type Tab = "plugins" | "skills" | "mcp" | "rules";
+type Section = "extensions" | "skills" | "tools" | "rules";
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: "extensions", label: "Extensions" },
+  { id: "skills", label: "Skills" },
+  { id: "tools", label: "Tools (MCP)" },
+  { id: "rules", label: "Project rules" },
+];
+// Older links used these names.
+const ALIASES: Record<string, Section> = { plugins: "extensions", mcp: "tools", marketplace: "extensions" };
+
+const KIND_LABEL: Record<string, string> = {
+  skill: "Skill", "skill-pack": "Skill pack", plugin: "Rules", mcp: "Tool", theme: "Theme", snippets: "Snippets", language: "Language",
+};
+const KIND_ICON: Record<string, JSX.Element> = {
+  skill: <Wand2 size={16} />, "skill-pack": <Boxes size={16} />, plugin: <ScrollText size={16} />, mcp: <Plug size={16} />,
+};
+
+type Item = Record<string, unknown>;
 
 export default function CustomizePage() {
-  const [tab, setTab] = useState<Tab>("plugins");
-  const [catalog, setCatalog] = useState<Record<string, unknown>[]>([]);
+  const params = useParams();
+  const navigate = useNavigate();
+  const { push: toast } = useToast();
+  const { confirm, element: dialog } = useIdeDialog();
+  const raw = params.section || "extensions";
+  const section: Section = (SECTIONS.find((s) => s.id === raw)?.id) ?? ALIASES[raw] ?? "extensions";
+
+  const [catalog, setCatalog] = useState<Item[]>([]);
   const [installed, setInstalled] = useState<string[]>([]);
-  const [skills, setSkills] = useState<Record<string, unknown>[]>([]);
-  const [servers, setServers] = useState<Record<string, unknown>[]>([]);
+  const [skills, setSkills] = useState<Item[]>([]);
+  const [servers, setServers] = useState<Item[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [projectId, setProjectId] = useState("");
   const [rules, setRules] = useState("");
+  const [rulesLoaded, setRulesLoaded] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [mcpName, setMcpName] = useState("");
-  const [mcpCmd, setMcpCmd] = useState("");
+  const [mcpTarget, setMcpTarget] = useState("");
   const [mcpTransport, setMcpTransport] = useState("stdio");
   const [skillName, setSkillName] = useState("");
-  const [skillBody, setSkillBody] = useState("> Describe the skill.\n\n## Steps\n1. …\n");
+  const [skillBody, setSkillBody] = useState("Describe when to use this skill.\n\n## Steps\n1. \n");
 
   async function refresh() {
     const [c, i, s, m, p] = await Promise.all([
@@ -34,215 +64,192 @@ export default function CustomizePage() {
     setSkills(s.skills || []);
     setServers(m.servers || []);
     setProjects(p);
-    if (!projectId && p[0]) setProjectId(p[0].id);
+    setProjectId((cur) => cur || p[0]?.id || "");
   }
 
+  useEffect(() => { void refresh().catch((e) => setError(e instanceof Error ? e.message : "Couldn't load.")); }, []);
+  useEffect(() => { setAdding(false); setNote(""); setError(""); }, [section]);
   useEffect(() => {
-    void refresh().catch((e) => setError(e instanceof Error ? e.message : "Failed to load"));
-  }, []);
+    if (!projectId || section !== "rules") return;
+    setRulesLoaded(false);
+    void api.projectRules(projectId).then((r) => setRules(r.content || "")).catch(() => setRules("")).finally(() => setRulesLoaded(true));
+  }, [projectId, section]);
 
-  useEffect(() => {
-    if (!projectId || tab !== "rules") return;
-    void api
-      .projectRules(projectId)
-      .then((r) => setRules(r.content || ""))
-      .catch(() => setRules(""));
-  }, [projectId, tab]);
+  const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
+    setBusy(key); setError(""); setNote("");
+    try { await fn(); await refresh(); if (done) toast({ title: done, tone: "success" }); }
+    catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
+    finally { setBusy(null); }
+  };
 
-  async function onCreateMcp(e: FormEvent) {
+  async function onAddServer(e: FormEvent) {
     e.preventDefault();
-    setError("");
-    try {
-      const body: Record<string, unknown> = { name: mcpName, transport: mcpTransport };
-      if (mcpTransport === "stdio") body.command = mcpCmd || undefined;
-      else body.url = mcpCmd || undefined;
-      await api.createMcpServer(body);
-      setMcpName("");
-      setMcpCmd("");
-      setNote("MCP server saved. Use Probe to run a live handshake and list tools.");
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Create failed");
-    }
+    const body: Record<string, unknown> = { name: mcpName.trim(), transport: mcpTransport };
+    if (mcpTransport === "stdio") body.command = mcpTarget.trim(); else body.url = mcpTarget.trim();
+    await run("add-mcp", () => api.createMcpServer(body), "Tool server added");
+    setMcpName(""); setMcpTarget(""); setAdding(false);
   }
 
-  async function onSaveRules(e: FormEvent) {
+  async function onSaveSkill(e: FormEvent) {
     e.preventDefault();
-    if (!projectId) return;
-    setError("");
-    try {
-      await api.saveProjectRules(projectId, rules);
-      setNote("Saved .saker/rules.md — injected into Agent + IDE prompts.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
-    }
+    const slug = skillName.trim();
+    await run("skill", () => api.createProjectSkill(projectId, slug, skillBody), `Saved /${slug}`);
+    setSkillName(""); setAdding(false);
   }
+
+  const projectPicker = (label: string) => (
+    <label className="pg-inline-select">{label}
+      <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </label>
+  );
 
   return (
-    <div className="app-page customize-page">
-      <header className="app-page-head">
-        <div>
-          <p className="eyebrow">Customize</p>
-          <h1>Extend Saker Code</h1>
-          <p className="muted">Plugins, skills, MCP, and rules — Customize hub with real install side-effects.</p>
-        </div>
-        <Link to="/app/settings/general"><button type="button">All settings</button></Link>
-      </header>
-
-      <div className="k-tabs">
-        {(["plugins", "skills", "mcp", "rules"] as Tab[]).map((t) => (
-          <button key={t} type="button" className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>
-        ))}
+    <Page>
+      {dialog}
+      <PageHeader title="Skills and tools" description="Teach Saker how your team works and give agents the tools they need. Everything here applies to chats, agents and the IDE." />
+      <div className="pg-toolbar">
+        <Segmented label="Section" value={section} options={SECTIONS} onChange={(s) => navigate(`/app/customize/${s}`)} />
+        {(section === "extensions" || section === "rules" || (section === "skills" && adding)) && projects.length > 0 && projectPicker(section === "extensions" ? "Add to" : "Project")}
       </div>
+      {error && <div className="pg-alert is-error" role="alert">{error}</div>}
+      {note && <div className="pg-alert is-ok" role="status">{note}</div>}
 
-      {error && <p className="error">{error}</p>}
-      {note && <p className="banner-ok">{note}</p>}
-
-      {tab === "plugins" && (
-        <>
-          <label className="muted micro">Materialize into project
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">Install flag only</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-          <div className="model-grid">
-            {catalog.map((item) => {
-              const id = String(item.id);
-              const on = installed.includes(id);
-              return (
-                <div key={id} className="model-card">
-                  <div className="model-card-top">
-                    <span className="status-pill">{String(item.kind || "plugin")}</span>
-                    <span className={`status-pill ${on ? "ok" : ""}`}>{on ? "installed" : "available"}</span>
-                  </div>
-                  <h3>{String(item.name)}</h3>
-                  <p className="muted">{String(item.description || "")}</p>
-                  <button
-                    type="button"
-                    className={on ? "" : "primary"}
-                    disabled={item.installable === false}
-                    onClick={() =>
-                      void (on ? api.marketplaceUninstall(id) : api.marketplaceInstall(id, projectId || undefined))
-                        .then((r) => {
-                          const mat = r.materialized as { applied?: string[] } | undefined;
-                          if (mat?.applied?.length) setNote(`Applied: ${mat.applied.join(", ")}`);
-                          return refresh();
-                        })
-                        .catch((e) => setError(e.message))
-                    }
-                  >
-                    {item.installable === false ? "Not installable" : on ? "Uninstall" : "Install"}
+      {section === "extensions" && (
+        <Group title="Made by Saker" note="Only reviewed extensions can be installed. Colour themes, snippets and language packs live in the IDE's Extensions view.">
+          {catalog.length === 0 && <Empty title="Nothing to install yet" />}
+          {catalog.map((item) => {
+            const id = String(item.id);
+            const kind = String(item.kind || "plugin");
+            const on = installed.includes(id);
+            const blocked = item.installable === false;
+            return (
+              <Row key={id} icon={KIND_ICON[kind] ?? <Sparkles size={16} />}
+                title={<><span>{String(item.name)}</span><Tag tone="muted">{KIND_LABEL[kind] ?? kind}</Tag>{on && <Tag tone="ok">Installed</Tag>}</>}
+                meta={String(item.description || "")}>
+                {blocked ? (
+                  <span className="pg-tag is-muted" title="Needs GitHub sign-in to be set up on the server">Needs setup</span>
+                ) : on ? (
+                  <button type="button" className="set-btn" disabled={busy === id} onClick={() => void run(id, () => api.marketplaceUninstall(id), "Removed")}>Remove</button>
+                ) : (
+                  <button type="button" className="set-btn set-btn-primary" disabled={busy === id}
+                    onClick={() => void run(id, async () => {
+                      const r = await api.marketplaceInstall(id, projectId || undefined);
+                      const applied = (r.materialized as { applied?: string[] } | undefined)?.applied;
+                      if (applied?.length) setNote(`Added to the project: ${applied.join(", ")}`);
+                    }, "Installed")}>
+                    {busy === id ? "Installing…" : "Install"}
                   </button>
+                )}
+              </Row>
+            );
+          })}
+        </Group>
+      )}
+
+      {section === "skills" && (
+        <>
+          {adding ? (
+            <Group title="New skill">
+              <form className="pg-form" onSubmit={onSaveSkill}>
+                <label><span>Name <small>Lowercase, used as /name in the message bar</small></span>
+                  <input autoFocus value={skillName} onChange={(e) => setSkillName(e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, "-"))}
+                    placeholder="release-checklist" pattern="[a-z0-9][a-z0-9\-_]{1,63}" required />
+                </label>
+                <label>Instructions
+                  <textarea className="is-code" rows={9} value={skillBody} onChange={(e) => setSkillBody(e.target.value)} required />
+                </label>
+                <div className="pg-form-actions">
+                  <button type="button" className="set-btn" onClick={() => setAdding(false)}>Cancel</button>
+                  <button type="submit" className="set-btn set-btn-primary" disabled={!projectId || !skillName.trim() || busy === "skill"}>Save skill</button>
                 </div>
-              );
-            })}
-          </div>
+              </form>
+            </Group>
+          ) : null}
+          <Group title="Built-in skills" action={!adding && <button type="button" className="set-btn" onClick={() => setAdding(true)} disabled={!projects.length}><Plus size={13} />New skill</button>}
+            note="Type / in the message bar to use a skill. Your own skills are saved in the project under .saker/skills.">
+            {skills.length === 0 && <Empty title="No skills yet" />}
+            {skills.map((s) => (
+              <Row key={String(s.id || s.name)} icon={<Wand2 size={16} />}
+                title={<span className="pg-mono">{String(s.invoke || `/${s.name}`)}</span>}
+                meta={String(s.description || "")} />
+            ))}
+          </Group>
         </>
       )}
 
-      {tab === "skills" && (
-        <div className="customize-split">
-          <form
-            className="panel-card form-stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!projectId || !skillName.trim()) {
-                setError("Pick a project and skill name");
-                return;
-              }
-              void api
-                .createProjectSkill(projectId, skillName.trim(), skillBody)
-                .then(() => {
-                  setNote(`Saved .saker/skills/${skillName.trim()}/SKILL.md — invoke with /${skillName.trim()}`);
-                  setSkillName("");
-                  return refresh();
-                })
-                .catch((err) => setError(err instanceof Error ? err.message : "Skill save failed"));
-            }}
-          >
-            <h3>New project skill</h3>
-            <label>Project
-              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-            <label>Name<input value={skillName} onChange={(e) => setSkillName(e.target.value)} placeholder="refactor-api" pattern="[a-z0-9][a-z0-9\-_]{1,63}" required /></label>
-            <label>SKILL.md<textarea rows={8} value={skillBody} onChange={(e) => setSkillBody(e.target.value)} required /></label>
-            <button className="primary" type="submit" disabled={!projects.length}>Save skill</button>
-          </form>
-          <div className="model-grid">
-            {skills.map((s) => (
-              <div key={String(s.id || s.name)} className="model-card">
-                <h3>{String(s.invoke || s.name)}</h3>
-                <p className="muted">{String(s.description || s.path || "SKILL.md")}</p>
-              </div>
-            ))}
-            {skills.length === 0 && <p className="muted">No bundled skills returned.</p>}
-            <p className="muted micro">Type slash skills in the composer — e.g. <code>/plan</code>, <code>/code-review</code>.</p>
-          </div>
-        </div>
-      )}
-
-      {tab === "mcp" && (
-        <div className="customize-split">
-          <form className="panel-card form-stack" onSubmit={onCreateMcp}>
-            <h3>Add MCP server</h3>
-            <label>Name<input value={mcpName} onChange={(e) => setMcpName(e.target.value)} required /></label>
-            <label>Transport
-              <select value={mcpTransport} onChange={(e) => setMcpTransport(e.target.value)}>
-                <option value="stdio">stdio</option>
-                <option value="sse">sse</option>
-                <option value="http">http</option>
-              </select>
-            </label>
-            <label>Command / URL<input value={mcpCmd} onChange={(e) => setMcpCmd(e.target.value)} placeholder="npx -y @modelcontextprotocol/server-…" /></label>
-            <button className="primary" type="submit">Save server</button>
-          </form>
-          <div className="model-grid">
-            {servers.map((s) => (
-              <div key={String(s.id)} className="model-card">
-                <div className="model-card-top">
-                  <span className="status-pill">{String(s.transport)}</span>
-                  <span className="status-pill">{String(s.status)}</span>
+      {section === "tools" && (
+        <>
+          {adding && (
+            <Group title="Add a tool server">
+              <form className="pg-form" onSubmit={onAddServer}>
+                <div className="pg-form-row">
+                  <label>Name<input autoFocus value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="Linear" required /></label>
+                  <label>Connects through
+                    <select value={mcpTransport} onChange={(e) => setMcpTransport(e.target.value)}>
+                      <option value="stdio">A command on the server</option>
+                      <option value="http">A URL (HTTP)</option>
+                      <option value="sse">A URL (server-sent events)</option>
+                    </select>
+                  </label>
                 </div>
-                <h3>{String(s.name)}</h3>
-                <p className="muted">{String(s.command || s.url || "")}</p>
-                {Array.isArray(s.tools) && s.tools.length > 0 ? (
-                  <p className="muted micro">
-                    Tools: {(s.tools as { name?: string }[]).map((t) => t.name).filter(Boolean).join(", ")}
-                  </p>
-                ) : null}
-                <div className="cta-row">
-                  <button type="button" onClick={() => void api.probeMcpServer(String(s.id)).then((r) => setNote(String(r.note || r.status))).then(refresh)}>Probe</button>
-                  <button type="button" className="danger" onClick={() => void api.deleteMcpServer(String(s.id)).then(refresh)}>Delete</button>
+                <label>{mcpTransport === "stdio" ? "Command" : "URL"}
+                  <input className="pg-mono" value={mcpTarget} onChange={(e) => setMcpTarget(e.target.value)} required
+                    placeholder={mcpTransport === "stdio" ? "npx -y @modelcontextprotocol/server-github" : "https://mcp.example.com/mcp"} />
+                </label>
+                <div className="pg-form-actions">
+                  <button type="button" className="set-btn" onClick={() => setAdding(false)}>Cancel</button>
+                  <button type="submit" className="set-btn set-btn-primary" disabled={busy === "add-mcp"}>Add server</button>
                 </div>
-              </div>
-            ))}
-            {servers.length === 0 && <p className="muted">No MCP servers configured.</p>}
-          </div>
-        </div>
-      )}
-
-      {tab === "rules" && (
-        <form className="panel-card form-stack" onSubmit={onSaveRules}>
-          <h3>Project rules</h3>
-          <p className="muted">Loads <code>.saker/rules.md</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, and <code>.cursor/rules</code>.</p>
-          <label>Project
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-          {!projects.length ? (
-            <Link to="/app/projects"><button type="button" className="primary">Create a project</button></Link>
-          ) : (
-            <>
-              <textarea rows={14} value={rules} onChange={(e) => setRules(e.target.value)} placeholder="# Rules…" />
-              <button className="primary" type="submit">Save rules</button>
-            </>
+              </form>
+            </Group>
           )}
-        </form>
+          <Group title="Your tool servers" action={!adding && <button type="button" className="set-btn" onClick={() => setAdding(true)}><Plus size={13} />Add server</button>}
+            note="Tool servers use the Model Context Protocol (MCP) to let agents reach databases, issue trackers and docs. Secrets stay on the server.">
+            {servers.length === 0 && (
+              <Empty icon={<Plug size={18} />} title="No tool servers yet" body="Connect a database, issue tracker or docs site so agents can use it."
+                action={!adding && <button type="button" className="set-btn set-btn-primary" onClick={() => setAdding(true)}>Add server</button>} />
+            )}
+            {servers.map((s) => {
+              const tools = Array.isArray(s.tools) ? (s.tools as { name?: string }[]).map((t) => t.name).filter(Boolean) : [];
+              const ok = String(s.status) === "ok" || String(s.status) === "connected";
+              return (
+                <Row key={String(s.id)} icon={<Plug size={16} />}
+                  title={<><span>{String(s.name)}</span>{ok ? <Tag tone="ok">Connected</Tag> : <Tag tone="muted">Not tested</Tag>}</>}
+                  meta={tools.length ? `${tools.length} tools: ${tools.join(", ")}` : String(s.command || s.url || "")}>
+                  <button type="button" className="set-btn" disabled={busy === String(s.id)}
+                    onClick={() => void run(String(s.id), async () => { const r = await api.probeMcpServer(String(s.id)); setNote(String(r.note || r.status)); })}>
+                    {busy === String(s.id) ? "Testing…" : "Test connection"}
+                  </button>
+                  <button type="button" className="set-btn set-btn-danger" aria-label={`Remove ${String(s.name)}`}
+                    onClick={() => void confirm({ title: `Remove ${String(s.name)}?`, confirmLabel: "Remove", danger: true })
+                      .then((yes) => { if (yes) void run(String(s.id), () => api.deleteMcpServer(String(s.id)), "Removed"); })}>
+                    <Trash2 size={14} />
+                  </button>
+                </Row>
+              );
+            })}
+          </Group>
+        </>
       )}
-    </div>
+
+      {section === "rules" && (
+        projects.length === 0 ? (
+          <div className="pg-rows"><Empty icon={<BookText size={18} />} title="Create a project first" body="Rules belong to a project."
+            action={<Link className="set-btn set-btn-primary" to="/app/projects">Go to Projects</Link>} /></div>
+        ) : (
+          <Group title="Rules for this project" note="Every agent and chat in this project follows these. Saker also reads AGENTS.md and CLAUDE.md if the project has them.">
+            <form className="pg-form" onSubmit={(e) => { e.preventDefault(); void run("rules", () => api.saveProjectRules(projectId, rules), "Rules saved"); }}>
+              <textarea className="is-code" rows={14} value={rules} onChange={(e) => setRules(e.target.value)} disabled={!rulesLoaded}
+                placeholder={"# How we work\n- Use TypeScript strict mode\n- Every change needs a test\n- Never edit generated files in /dist"} />
+              <div className="pg-form-actions">
+                <button type="submit" className="set-btn set-btn-primary" disabled={busy === "rules" || !rulesLoaded}>{busy === "rules" ? "Saving…" : "Save rules"}</button>
+              </div>
+            </form>
+          </Group>
+        )
+      )}
+    </Page>
   );
 }

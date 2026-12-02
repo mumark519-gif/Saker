@@ -14,7 +14,6 @@ import AppChat from "./pages/app/AppChat";
 import AppModels from "./pages/app/AppModels";
 import CustomizePage from "./pages/app/CustomizePage";
 import AutomationsPage from "./pages/app/AutomationsPage";
-import ArtifactsPage from "./pages/app/ArtifactsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
 import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";

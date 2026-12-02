@@ -1319,8 +1319,8 @@ export default function IdeWorkspace() {
                   placeholder="Ask, plan or make a change…"
                   permissionMode={permissionMode}
                   onPermissionModeChange={setPermissionMode}
-                  onOpenMcp={() => nav("/app/customize")}
-                  onOpenSkills={() => nav("/app/customize")}
+                  onOpenMcp={() => nav("/app/customize/tools")}
+                  onOpenSkills={() => nav("/app/customize/skills")}
                   mentionFiles={entries.filter((e) => e.type === "file").map((e) => e.path).slice(0, 400)}
                   contextChips={selection ? [{ id: "sel", label: `${selection.split("\n").length} selected line${selection.split("\n").length === 1 ? "" : "s"}`, onRemove: () => setSelection("") }] : []}
                   onAttachFiles={(files) => {

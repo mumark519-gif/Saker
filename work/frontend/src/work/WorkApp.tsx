@@ -187,8 +187,11 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
             <span /><span /><span />
           </button>
           <div className="fw-top-center">
-            <ModeSwitch value={switchValue} onChange={onSwitch} busy={route.name === "run" && !!runMode?.busy}
-                        scope={route.name === "run" ? "run" : "default"} />
+            {/* Work and Cowork only matter where a task starts or runs. */}
+            {(route.name === "home" || route.name === "run") && (
+              <ModeSwitch value={switchValue} onChange={onSwitch} busy={route.name === "run" && !!runMode?.busy}
+                          scope={route.name === "run" ? "run" : "default"} />
+            )}
           </div>
           <div className="fw-top-right">
             <NotificationBell />

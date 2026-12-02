@@ -112,6 +112,7 @@ export const api = {
   authSessions: () =>
     request<{ sessions: { id: string; current: boolean; expires_at: string; created_at: string | null; revoked: boolean }[] }>("/api/auth/sessions"),
   projects: () => request<Project[]>("/api/projects"),
+  deleteProject: (id: string) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
   createProject: (body: { name: string; description?: string }) =>
     request<Project>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
   project: (id: string) => request<Project>(`/api/projects/${id}`),

@@ -257,13 +257,33 @@ export function SecurityPage() {
 }
 
 export function ContactPage() {
+  const cards = [
+    { title: "Help with your account", body: "Billing, sign-in, or something not working as it should.", email: BRAND.supportEmail, cta: "Email support" },
+    { title: "Sales and Enterprise", body: "Team plans, security reviews, custom limits and invoicing.", email: BRAND.supportEmail, cta: "Talk to sales", subject: "Saker Enterprise" },
+    { title: "Privacy requests", body: "Access, export or delete your data, or ask how we handle it.", email: BRAND.privacyEmail, cta: "Email privacy" },
+    { title: "Report a security issue", body: "Found a vulnerability? Tell us privately and we'll respond quickly.", email: BRAND.securityEmail, cta: "Email security" },
+  ];
   return (
-    <LegalLayout title="Contact">
-      <ul>
-        <li>Support and sales: <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></li>
-        <li>Privacy requests: <a href={`mailto:${BRAND.privacyEmail}`}>{BRAND.privacyEmail}</a></li>
-        <li>Security reports: <a href={`mailto:${BRAND.securityEmail}`}>{BRAND.securityEmail}</a></li>
-      </ul>
-    </LegalLayout>
+    <div className="mk-page">
+      <section className="mk-section mk-section-narrow mk-contact">
+        <header className="mk-changelog-head">
+          <h1>Contact us</h1>
+          <p className="mk-lead">A person reads every message. We usually reply within one business day.</p>
+        </header>
+        <div className="mk-contact-grid">
+          {cards.map((c) => (
+            <article key={c.title} className="mk-contact-card">
+              <h2>{c.title}</h2>
+              <p>{c.body}</p>
+              <a className="mk-btn mk-btn-secondary" href={`mailto:${c.email}${c.subject ? `?subject=${encodeURIComponent(c.subject)}` : ""}`}>{c.cta}</a>
+              <span className="mk-contact-email">{c.email}</span>
+            </article>
+          ))}
+        </div>
+        <p className="mk-contact-foot">
+          Checking whether something is down? See the <Link to="/status">status page</Link>. Looking for how something works? Read the <Link to="/documentation">docs</Link>.
+        </p>
+      </section>
+    </div>
   );
 }

@@ -280,13 +280,11 @@ const CHANGES: { title: string; date: string; items: string[] }[] = [
 export function ChangelogPage() {
   return (
     <div className="mk-page">
-      <section className="mk-hero mk-hero-product">
-        <div className="mk-hero-copy">
+      <section className="mk-section mk-section-narrow mk-changelog">
+        <header className="mk-changelog-head">
           <h1>Changelog</h1>
           <p className="mk-lead">What's new in {BRAND.workName} and {BRAND.name}.</p>
-        </div>
-      </section>
-      <section className="mk-section mk-section-narrow mk-pricing-section">
+        </header>
         {CHANGES.map((c) => (
           <article key={c.title} className="mk-change">
             <p className="mk-change-date">{c.date}</p>
