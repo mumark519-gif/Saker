@@ -33,7 +33,7 @@ jobs:
       FALCON_INLINE_TASK_EXECUTION: "false"
       FALCON_BOOKING_PROVIDER: mock
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -80,7 +80,7 @@ jobs:
         working-directory: work
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -121,7 +121,7 @@ jobs:
       APP_ENV: testing
       SECRET_KEY: ci-only-secret-key-that-is-long-enough-and-never-used-outside-ci-2026
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -183,7 +183,7 @@ jobs:
       SECRET_KEY: ci-only-secret-key-that-is-long-enough-and-never-used-outside-ci-2026
       CORS_ORIGINS: https://ci.invalid
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Validate Compose expansion
         run: docker compose -f infra/docker/docker-compose.yml config --quiet
       - name: Build release image
