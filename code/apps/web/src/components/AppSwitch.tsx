@@ -1,3 +1,4 @@
+import { openWork } from "../lib/sharedSignIn";
 import { Link } from "react-router-dom";
 import { BRAND } from "../brand";
 
@@ -13,7 +14,7 @@ export default function AppSwitch({ compact = false }: { compact?: boolean }) {
   }
   return (
     <nav className="app-switch" aria-label={`${BRAND.ai} apps`}>
-      <a href={BRAND.workUrl} className="app-switch-item" title={`Open ${BRAND.workName}`}>
+      <a href={BRAND.workUrl} className="app-switch-item" title={`Open ${BRAND.workName}`} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); void openWork(); }}>
         <SakerMark size={16} />
         <span>{BRAND.ai}</span>
       </a>

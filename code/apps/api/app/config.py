@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_secret_key: str = "dev-only-change-me"
     app_base_url: str = "http://127.0.0.1:5173"
+    # Public address of Saker Work. People sign in there once and are handed to Code.
+    saker_work_url: str = ""
     api_base_url: str = "http://127.0.0.1:8000"
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
     cookie_secure: bool = False

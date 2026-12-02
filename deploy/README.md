@@ -20,6 +20,12 @@ Generate the secrets with `openssl rand -hex 32` (one each for `POSTGRES_PASSWOR
 
 Caddy requests certificates on first start. Database migrations run automatically: Saker Work through the `work-migrate` service, Saker Code when `code-api` starts.
 
+## One sign-in
+
+People sign in once, on the Saker sign-in screen (served by Saker Work, with Google, GitHub and email). Opening Saker Code sends them there and back, already signed in, and the app switch in either app keeps them signed in. Signing out of one signs out of both. The two apps pass people between them with one-time links signed using `SAKER_INTERNAL_TOKEN`; each link lasts two minutes and works once. The compose file sets `SAKER_CODE_PUBLIC_URL` and `SAKER_WORK_URL` from your domains.
+
+Google and GitHub sign-in are configured once, on Saker Work. The Saker Code desktop app keeps its own email sign-in for now.
+
 ## Billing
 
 One Saker plan covers both products. Saker Code runs checkout and keeps the subscription (set `CODE_BILLING_PROVIDER=stripe` and the Stripe keys). Saker Work reads each person's plan from Saker Code by verified email over the internal network, using `SAKER_INTERNAL_TOKEN`. People must use the same verified email in both apps.

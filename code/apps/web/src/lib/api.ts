@@ -86,6 +86,8 @@ export const api = {
   login: (body: { email: string; password: string }) =>
     request<User>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }),
+  handoff: (token: string) => request<User>("/api/auth/handoff", { method: "POST", body: JSON.stringify({ token }) }),
+  handoffToWork: () => request<{ url: string }>("/api/auth/handoff/work", { method: "POST", body: "{}" }),
   me: () => request<User>("/api/auth/me"),
   csrf: () => request<{ csrf_token: string }>("/api/auth/csrf"),
   verifyEmail: (token: string) =>

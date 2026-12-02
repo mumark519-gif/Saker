@@ -30,6 +30,11 @@ export function setToken(token: string | null): void {
 }
 
 export function logout(): void {
+  // Revoke the session on the server too, then forget it here.
+  const token = getToken();
+  if (token) {
+    void fetch(`${BASE}/account/logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => undefined);
+  }
   setToken(null);
 }
 
@@ -228,3 +233,23 @@ export async function resendVerification(username:string):Promise<{message:strin
 }
 
 export const workRequest = request;
+
+// One Saker sign-in: open Saker Code already signed in, or finish a sign-in that started there.
+export async function handoffToCode(next = "/app"): Promise<string> {
+  const data = await (await request("/account/handoff/code", { method: "POST", body: JSON.stringify({ next }) })).json();
+  return String(data.url);
+}
+
+export async function exchangeHandoff(token: string): Promise<{ access_token?: string; mfa_required?: boolean; mfa_challenge?: string }> {
+  const data = await (await request("/account/handoff/exchange", { method: "POST", body: JSON.stringify({ token }) })).json();
+  if (data.access_token) setToken(data.access_token);
+  return data;
+}
+
+export async function requestPasswordReset(usernameOrEmail: string): Promise<{ message: string }> {
+  return (await request(`/account/request-password-reset?username=${encodeURIComponent(usernameOrEmail)}`, { method: "POST" })).json();
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+  return (await request("/account/reset-password", { method: "POST", body: JSON.stringify({ token, new_password: newPassword }) })).json();
+}

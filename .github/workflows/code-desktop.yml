@@ -43,7 +43,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf
       - name: Build desktop artifacts
         env:
-          VITE_KERNEL_SURFACE: desktop
+          VITE_SAKER_SURFACE: desktop
         run: npm run tauri --prefix apps/desktop -- build --target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:

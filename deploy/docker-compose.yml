@@ -40,12 +40,15 @@ x-work-env: &work-env
   # One plan for both products: Saker Code holds billing, Saker Work reads the plan from it.
   SAKER_BILLING_API_URL: http://code-api:8000
   SAKER_INTERNAL_TOKEN: ${SAKER_INTERNAL_TOKEN:?Set SAKER_INTERNAL_TOKEN}
+  # One sign-in for both products: people sign in on Saker Work and are handed to Code.
+  SAKER_CODE_PUBLIC_URL: https://${SAKER_CODE_DOMAIN}
   FALCON_INLINE_TASK_EXECUTION: "false"
 
 x-code-env: &code-env
   APP_ENV: production
   APP_SECRET_KEY: ${CODE_SECRET_KEY:?Set CODE_SECRET_KEY}
   SAKER_INTERNAL_TOKEN: ${SAKER_INTERNAL_TOKEN:?Set SAKER_INTERNAL_TOKEN}
+  SAKER_WORK_URL: https://${SAKER_WORK_DOMAIN}
   APP_BASE_URL: https://${SAKER_CODE_DOMAIN}
   API_BASE_URL: https://${SAKER_CODE_DOMAIN}
   CORS_ORIGINS: https://${SAKER_CODE_DOMAIN},https://${SAKER_SITE_DOMAIN}

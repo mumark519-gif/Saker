@@ -4,8 +4,6 @@ import { useAuth } from "./lib/auth";
 import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
 import { ChangelogPage, CodeProduct, EnterprisePage, WorkProduct } from "./pages/marketing/ProductPages";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
 import Projects from "./pages/Projects";
 import NotFoundPage from "./pages/marketing/NotFoundPage";
 import Settings from "./pages/Settings";
@@ -22,6 +20,8 @@ import DownloadPage from "./pages/marketing/DownloadPage";
 import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";
 import StatusPage from "./pages/StatusPage";
 import VerifyEmail from "./pages/VerifyEmail";
+import { AuthContinue, AuthSignOut, SakerSignIn } from "./pages/AuthHandoff";
+import { sharedSignIn } from "./lib/sharedSignIn";
 import ResetPassword from "./pages/ResetPassword";
 
 // The editor pages bundle Monaco, so they load on demand.
@@ -31,8 +31,9 @@ const PageLoading = () => <div className="page-loading" aria-live="polite">Loadi
 
 function Private({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <div className="page muted">Loading…</div>;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   return <>{children}</>;
 }
 
@@ -71,10 +72,12 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/verify-email" element={<VerifyEmail />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/login" element={<SakerSignIn mode="login" />} />
+        <Route path="/signup" element={<SakerSignIn mode="register" />} />
+        <Route path="/verify-email" element={sharedSignIn ? <SakerSignIn mode="login" /> : <VerifyEmail />} />
+        <Route path="/reset-password" element={sharedSignIn ? <SakerSignIn mode="login" /> : <ResetPassword />} />
+        <Route path="/auth/continue" element={<AuthContinue />} />
+        <Route path="/auth/signout" element={<AuthSignOut />} />
         <Route path="/docs" element={<Navigate to="/documentation" replace />} />
 
         <Route path="/app" element={<Private><AppShell /></Private>}>

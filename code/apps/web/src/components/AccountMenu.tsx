@@ -1,3 +1,4 @@
+import { openWork } from "../lib/sharedSignIn";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -78,7 +79,7 @@ export default function AccountMenu({ collapsed, desktop, usedPct, onToggleRail,
           </div>
           <button role="menuitem" onClick={() => { setOpen(false); onToggleRail(); }}><PanelLeft size={14} />{collapsed ? "Expand sidebar" : "Collapse sidebar"}</button>
           <div className="acct-sep" />
-          <a role="menuitem" href={BRAND.workUrl}><SakerMark size={14} />Open {BRAND.workName}<ExternalLink size={12} className="acct-trail" /></a>
+          <a role="menuitem" href={BRAND.workUrl} onClick={(e) => { e.preventDefault(); void openWork(); }}><SakerMark size={14} />Open {BRAND.workName}<ExternalLink size={12} className="acct-trail" /></a>
           <button role="menuitem" onClick={() => go("/docs")}><LifeBuoy size={14} />Help and docs</button>
           <div className="acct-sep" />
           <button role="menuitem" onClick={() => void logout()}><LogOut size={14} />Log out</button>

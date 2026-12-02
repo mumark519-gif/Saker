@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { api, setCsrf, type User } from "./api";
+import { sharedSignIn, signOutEverywhereUrl } from "./sharedSignIn";
 
 type AuthState = {
   user: User | null;
@@ -38,9 +39,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     try {
       await api.logout();
+    } catch {
+      /* already signed out here */
     } finally {
       setUser(null);
     }
+    // One sign-in, one sign-out: also sign out of Saker Work.
+    if (sharedSignIn) window.location.assign(signOutEverywhereUrl());
   };
 
   return <AuthContext.Provider value={{ user, loading, refresh, logout }}>{children}</AuthContext.Provider>;

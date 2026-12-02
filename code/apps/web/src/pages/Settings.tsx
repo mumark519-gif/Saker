@@ -1,3 +1,4 @@
+import { openWork } from "../lib/sharedSignIn";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BRAND } from "../brand";
@@ -252,7 +253,7 @@ export default function Settings() {
               <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
               <Row label="Background agents" hint="Agents that work on a branch and prove the change before you merge."><Link className="set-btn" to="/app/agents">Open</Link></Row>
               <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row>
-              <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><a className="set-btn" href={BRAND.workUrl}>Open</a></Row>
+              <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><button type="button" className="set-btn" onClick={() => void openWork()}>Open</button></Row>
             </Group>
           </>
         )}
@@ -265,7 +266,7 @@ export default function Settings() {
               <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{(user?.plan || "free").replace(/^./, (c) => c.toUpperCase())}</button></Row>
             </Group>
             <Group title="Session">
-              <Row label="Log out" hint="Signs you out of Saker Code on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
+              <Row label="Log out" hint="Signs you out of Saker Code and Saker Work on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
             </Group>
           </>
         )}

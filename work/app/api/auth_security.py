@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import auth
@@ -317,10 +318,14 @@ def resend_verification(
 
 @router.post("/request-password-reset")
 def request_reset(username: str, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == username).first()
+    # Accept a username or an email address; the answer is the same either way.
+    ident = username.strip()
+    user = db.query(User).filter(User.username == ident).first()
+    if user is None and "@" in ident:
+        user = db.query(User).filter(func.lower(User.email) == ident.lower()).first()
     if user:
-        raw = token_record(db, username, "password_reset", 2)
-        link = f"{settings.public_base_url}/reset-password?token={raw}"
+        raw = token_record(db, str(user.username), "password_reset", 2)
+        link = f"{settings.public_base_url.rstrip('/')}/?reset_token={raw}"
         sent = False
         if user.email:
             sent = send_email(
@@ -576,6 +581,76 @@ def revoke_other_sessions(
     db.add(AuditLogRecord(username=current_user, event="auth.other_sessions_revoked", details={"count": count}))
     db.commit()
     return {"message": "Other sessions revoked", "revoked_count": count}
+
+
+class HandoffToCodeBody(BaseModel):
+    next: str = Field(default="/app", max_length=500)
+
+
+class HandoffExchangeBody(BaseModel):
+    token: str = Field(min_length=10, max_length=4000)
+
+
+def _safe_next(path: str) -> str:
+    # Only same-site paths, never another host.
+    return path if path.startswith("/") and not path.startswith("//") and "\\" not in path else "/app"
+
+
+@router.post("/handoff/code")
+def handoff_to_code(body: HandoffToCodeBody, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """A one-time link that opens Saker Code already signed in as this person."""
+    from urllib.parse import quote
+
+    from app.services import handoff
+
+    if not (settings.saker_code_public_url and settings.saker_internal_token):
+        raise HTTPException(503, "Shared sign-in isn't configured.")
+    user = db.query(User).filter(User.username == current_user).first()
+    if user is None or not user.email or not bool(user.email_verified):
+        raise HTTPException(403, "Verify your email to use Saker Code.")
+    token = handoff.issue(settings.saker_internal_token, audience="saker-code", email=str(user.email), name=str(user.username))
+    base = settings.saker_code_public_url.rstrip("/")
+    return {"url": f"{base}/auth/continue#token={token}&next={quote(_safe_next(body.next), safe='/')}"}
+
+
+@router.post("/handoff/exchange")
+def handoff_exchange(request: Request, body: HandoffExchangeBody, db: Session = Depends(get_db)):
+    """Finish a sign-in that started in Saker Code."""
+    import secrets
+    from datetime import timedelta
+
+    from app.services import handoff
+
+    try:
+        claims = handoff.verify(settings.saker_internal_token or "", body.token, audience="saker-work")
+    except handoff.HandoffError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == str(claims["email"]), User.email_verified == 1)
+        .first()
+    )
+    if user is None:
+        raise HTTPException(404, "No Saker account uses this email yet. Create one to continue.")
+    digest = handoff.nonce_hash(claims)
+    if db.query(VerificationToken).filter(VerificationToken.token_hash == digest).first():
+        raise HTTPException(400, "This sign-in link was already used. Sign in again.")
+    now_ts = datetime.now(timezone.utc)
+    db.add(VerificationToken(
+        id=secrets.token_hex(16), username=str(user.username), token_hash=digest, purpose="handoff",
+        expires_at=now_ts + timedelta(seconds=handoff.TTL_SECONDS), used=1, created_at=now_ts,
+    ))
+    db.commit()
+    if bool(user.mfa_required):
+        return {"mfa_required": True, "mfa_challenge": token_record(db, str(user.username), "mfa_login", 5 / 60)}
+    from app.services.auth_service import issue_session
+
+    return issue_session(
+        db,
+        str(user.username),
+        user_agent=request.headers.get("user-agent"),
+        ip_address=client_identity(request, settings.trusted_proxy_hops),
+    )
 
 
 @router.post("/logout")

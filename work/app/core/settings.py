@@ -88,6 +88,8 @@ class FalconSettings:
     # When both are set, Saker Work reads each person's plan from Saker Code.
     saker_billing_api_url: str | None = os.getenv("SAKER_BILLING_API_URL")
     saker_internal_token: str | None = os.getenv("SAKER_INTERNAL_TOKEN")
+    # Public address of Saker Code. One sign-in: people sign in here and are handed to Code.
+    saker_code_public_url: str | None = os.getenv("SAKER_CODE_PUBLIC_URL")
     rate_limit_requests: int = int(os.getenv("RATE_LIMIT_REQUESTS", "120"))
     rate_limit_window_seconds: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
     rate_limit_auth_requests: int = int(os.getenv("RATE_LIMIT_AUTH_REQUESTS", "10"))

@@ -90,7 +90,7 @@ async def security_and_request_id(request: Request, call_next):
     token = request_id_ctx.set(rid)
     client_ip = request.client.host if request.client else "unknown"
     path = request.url.path
-    if path in {"/api/auth/login", "/api/auth/register", "/api/auth/password-reset/request"}:
+    if path in {"/api/auth/login", "/api/auth/register", "/api/auth/password-reset/request", "/api/auth/handoff"}:
         limit_key = f"saker:rate:auth:{client_ip}:{path}"
         if not _redis_rate_limit(limit_key, settings.rate_limit_auth_per_minute, 60):
             request_id_ctx.reset(token)

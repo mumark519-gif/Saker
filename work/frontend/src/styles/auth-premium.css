@@ -469,3 +469,17 @@
 }
 .auth-legal { font-size: 0.78rem; opacity: .8; }
 .auth-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Shown while a sign-in passes between Saker Work and Saker Code. */
+.auth-premium-wait {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: var(--bg, #262624); color: var(--ink-2, #c2c0b6); font-size: 0.95rem;
+}
+.auth-premium-spinner {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: #f0b323;
+  animation: auth-spin 0.8s linear infinite;
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .auth-premium-spinner { animation: none; } }
+.auth-forgot { justify-self: end; margin-top: 4px; padding: 0; font-size: 12.5px; }
