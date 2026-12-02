@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { usePageTitle } from "../lib/pageTitle";
 import { Bot, Trash2, FolderGit2, PanelLeftClose, PanelLeftOpen, Puzzle, Search, Sparkles, Workflow, SquarePen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
@@ -25,6 +26,7 @@ const NAV = [
 export default function AppShell() {
   const nav = useNavigate();
   const location = useLocation();
+  usePageTitle(location.pathname);
   const [credits, setCredits] = useState<{ balance: number; monthly_grant: number } | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");
   const [chats, setChats] = useState<Conv[]>([]);

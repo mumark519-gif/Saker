@@ -36,7 +36,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     const term = new Terminal({
       convertEol: true,
       cursorBlink: true,
-      fontFamily: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace",
+      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace",
       fontSize: 12.5,
       lineHeight: 1.3,
       theme: {

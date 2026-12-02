@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import AuthAside from "../components/AuthAside";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
@@ -7,6 +8,8 @@ export default function Login() {
   const nav = useNavigate();
   const { refresh } = useAuth();
   const [email, setEmail] = useState("");
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,7 +34,7 @@ export default function Login() {
       <div className="auth-panel">
         <Link className="brand" to="/">Saker <span>Code</span></Link>
         <h1>Welcome back</h1>
-        <p className="muted">Sign in to Agent, IDE, usage, and cloud tasks on this account.</p>
+        <p className="muted">Sign in to your agents, projects and the IDE.</p>
         <form className="form-stack" onSubmit={onSubmit}>
           <label>
             <span>Work email</span>
@@ -44,26 +47,31 @@ export default function Login() {
           {error && <div className="error">{error}</div>}
           <button className="primary" type="submit" disabled={busy}>{busy ? "Signing in…" : "Continue"}</button>
         </form>
+        {resetOpen && (
+          <form className="form-stack auth-reset" onSubmit={(e) => {
+            e.preventDefault();
+            if (!email.trim()) return;
+            void api.passwordResetRequest(email.trim()).catch(() => undefined).finally(() => setResetSent(true));
+          }}>
+            {resetSent ? (
+              <p className="muted" role="status">If an account exists for {email}, we've sent a link to reset your password. It expires in 2 hours.</p>
+            ) : (
+              <>
+                <p className="muted">Enter your email above and we'll send you a link to reset your password.</p>
+                <button type="submit" className="ghost" disabled={!email.trim()}>Send reset link</button>
+              </>
+            )}
+          </form>
+        )}
         <p className="muted auth-foot">
-          <button type="button" className="ghost" onClick={() => {
-            const email = window.prompt("Enter your account email");
-            if (email) void api.passwordResetRequest(email).catch(() => undefined);
-          }}>Forgot password</button>
+          <button type="button" className="auth-link" onClick={() => { setResetOpen((v) => !v); setResetSent(false); }}>Forgot password?</button>
           {" · "}
           No account? <Link to="/signup">Create one</Link>
           {" · "}
           <Link to="/pricing">View plans</Link>
         </p>
       </div>
-      <aside className="auth-aside">
-        <h2>Agents that keep working after you leave</h2>
-        <p>Hand an agent a task, close your laptop, and come back to a change that passed your tests.</p>
-        <ul>
-          <li>Changes proven with your test suite</li>
-          <li>Models from Anthropic, OpenAI, Google and xAI</li>
-          <li>Skills, extensions and MCP servers</li>
-        </ul>
-      </aside>
+      <AuthAside />
     </div>
   );
 }

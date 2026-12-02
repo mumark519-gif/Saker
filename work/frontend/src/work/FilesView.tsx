@@ -40,9 +40,15 @@ export default function FilesView({ project }: { project: Project }) {
       <div className="fw-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void add(e.dataTransfer.files); }}>
         {files === null ? "Loading files…" : shown.length === 0 ? "Drop text files here, or use Add files." : (
           <ul className="fw-files">{shown.map(f => (
-            <li key={f.path}><span>{f.path}</span><span>{(f.size_bytes / 1024).toFixed(1)} KB</span></li>))}
+            <li key={f.path}><span>{f.path}</span><span>{formatBytes(f.size_bytes)}</span></li>))}
           </ul>)}
       </div>
     </div>
   );
+}
+
+function formatBytes(n: number) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }

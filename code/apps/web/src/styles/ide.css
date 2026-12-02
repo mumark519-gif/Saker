@@ -532,3 +532,13 @@
 .kide-composer .kcomposer.sk-composer { position: relative; }
 .kide-composer .sk-bar-right .k-menu-anchor { position: static; }
 .kide-composer .sk-bar-right .k-menu-drop { left: 0; right: 0; min-width: 0; width: auto; bottom: calc(100% + 6px); }
+
+/* Agent conversation */
+.kide-agent-log { display: grid; gap: 10px; padding: 12px; }
+.kmsg-user { justify-self: end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--bg-active); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.kmsg-assistant { font-size: 13px; line-height: 1.6; }
+.kmsg-note { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.kmsg-working { color: var(--text-secondary); }
+.kide-approval { display: grid; gap: 8px; margin: 0 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel)); font-size: 12.5px; }
+.kide-approval code { padding: 6px 8px; border-radius: 6px; background: var(--bg-sidebar); font: 12px var(--font-mono); white-space: pre-wrap; word-break: break-all; }
+.kide-approval > div { display: flex; justify-content: flex-end; gap: 6px; }

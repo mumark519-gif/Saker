@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
 import { when, workApi, type GoogleStatus } from "./api";
 
@@ -17,6 +18,7 @@ const RESULT: Record<string, string> = {
 };
 
 export default function Connections() {
+  const { confirm, element: confirmDialog } = useConfirm();
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,13 +33,14 @@ export default function Connections() {
     catch (e) { setError(e instanceof Error ? e.message : "Could not start Google sign-in."); setBusy(false); }
   }
   async function disconnect() {
-    if (!window.confirm("Disconnect Google? Saker will lose access right away, and running tasks that need it will stop at that step.")) return;
+    if (!(await confirm("Disconnect Google?", { body: "Saker loses access right away. Running tasks that need Google stop at that step.", confirmLabel: "Disconnect", danger: true }))) return;
     setBusy(true);
     try { await workApi.disconnectGoogle(); await load(); } finally { setBusy(false); }
   }
 
   return (
     <div className="fw-page">
+      {confirmDialog}
       <header className="fw-page-head"><h1>Connections</h1></header>
       <p className="fw-lede">Connect the accounts {BRAND.ai} may use in your tasks. Anything that sends or creates something always waits for your approval.</p>
       {outcome && RESULT[outcome] && <p className={`fw-banner ${outcome === "connected" ? "" : "fw-banner-error"}`} role="status">{RESULT[outcome]}</p>}

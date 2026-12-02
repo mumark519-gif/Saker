@@ -64,6 +64,7 @@ import { sharedLspBridge } from "../ide/lspBridge";
 import { useResizable } from "../ide/useResizable";
 import { desktopListWorkspace, desktopSetWorkspaceRoot, isDesktopShell } from "../lib/desktop";
 import { useTheme } from "../lib/theme";
+import { usePageTitle } from "../lib/pageTitle";
 import "../styles/ide.css";
 
 type Tab = { path: string; content: string; dirty?: boolean };
@@ -131,7 +132,25 @@ export default function IdeWorkspace() {
   const [modelId, setModelId] = useState("xai:grok-4.7");
   const [models, setModels] = useState<{ id: string; configured: boolean; name: string; popular?: boolean; tier?: string }[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [agentLog, setAgentLog] = useState("");
+  type AgentMsg = { role: "user" | "assistant" | "note"; text: string };
+  const [messages, setMessages] = useState<AgentMsg[]>([]);
+  const say = (role: AgentMsg["role"], text: string) => setMessages((m) => [...m, { role, text }]);
+  const appendAssistant = (chunk: string) => setMessages((m) => {
+    const last = m[m.length - 1];
+    if (last?.role === "assistant") return [...m.slice(0, -1), { ...last, text: last.text + chunk }];
+    return [...m, { role: "assistant", text: chunk }];
+  });
+  // When a run ends, show its summary if the agent didn't stream an answer.
+  const finishRun = (latest: AgentTask) => {
+    const result = (latest.result || {}) as { summary?: string; incomplete?: string[] };
+    setMessages((m) => {
+      const streamed = m.length > 0 && m[m.length - 1].role === "assistant";
+      if (latest.status === "failed") return [...m, { role: "note", text: `The agent stopped: ${latest.error || "something went wrong"}.` }];
+      if (latest.status === "cancelled") return [...m, { role: "note", text: "The run was cancelled." }];
+      if (!streamed && result.summary) return [...m, { role: "assistant", text: result.summary }];
+      return m;
+    });
+  };
   const [selection, setSelection] = useState("");
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
@@ -432,19 +451,19 @@ export default function IdeWorkspace() {
       try {
         const s = await api.provisionSandbox(projectId);
         setFleetSandboxId(s.id);
-        setTerminalOut((t) => t + `[fleet] provisioned ${s.id} (${s.status})\n`);
+        setTerminalOut((t) => t + `Started a cloud sandbox for this project.\n`);
       } catch (e) {
         setTerminalOut(
           (t) =>
             t +
-            `[blocked] Cloud sandbox unavailable: ${e instanceof Error ? e.message : String(e)}. Use the Terminal PTY tab or switch to This PC.\n`,
+            `Couldn't start a cloud sandbox (${e instanceof Error ? e.message : String(e)}). Use the terminal instead.\n`,
         );
         return;
       }
     }
     const res = await api.execute(projectId, command, approved);
     if (res.blocked) {
-      setTerminalOut((t) => t + `[blocked] ${res.reason}\n`);
+      setTerminalOut((t) => t + `Not run: ${res.reason}\n`);
       if ((res.reason || "").toLowerCase().includes("approval")) {
         setPendingApproveTaskId(null);
         setPendingApproveCmd(command);
@@ -453,7 +472,7 @@ export default function IdeWorkspace() {
     }
     setPendingApproveCmd(null);
     setPendingApproveTaskId(null);
-    setTerminalOut((t) => t + (res.stdout || "") + (res.stderr || "") + `\n[exit ${res.exit_code}]\n`);
+    setTerminalOut((t) => t + (res.stdout || "") + (res.stderr || "") + `\nExited with code ${res.exit_code}\n`);
   }
 
   function markAwaitingApproval(taskId: string, pendingCommand?: string) {
@@ -471,7 +490,7 @@ export default function IdeWorkspace() {
       setBusy(true);
       try {
         await api.approveTask(tid, true);
-        setAgentLog((l) => l + `[approval] resumed cloud task ${tid}${cmd ? ` (${cmd})` : ""}\n`);
+        say("note", cmd ? `Approved: ${cmd}` : "Approved. The agent is continuing.");
         for (let i = 0; i < 90; i++) {
           await new Promise((r) => setTimeout(r, 1000));
           const latest = await api.agentTask(tid);
@@ -484,7 +503,7 @@ export default function IdeWorkspace() {
             break;
           }
           if (["completed", "failed", "cancelled", "paused"].includes(latest.status)) {
-            setAgentLog((l) => l + JSON.stringify(latest.result || { error: latest.error }, null, 2).slice(0, 2500) + "\n");
+            finishRun(latest);
             break;
           }
         }
@@ -511,7 +530,7 @@ export default function IdeWorkspace() {
     setPendingApproveTaskId(null);
     try {
       await api.approveTask(tid, false, "rejected");
-      setAgentLog((l) => l + `[approval] rejected cloud task ${tid}\n`);
+      say("note", "Rejected. The agent won't run that command.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reject failed");
     }
@@ -539,7 +558,7 @@ export default function IdeWorkspace() {
     setError("");
     const userText = prompt.trim();
     const stamped = `${MODE_PROMPTS[agentMode]}\n\nUser request:\n${userText}`;
-    setAgentLog((l) => l + `\n[${agentMode}] ${userText}\n`);
+    say("user", userText);
     try {
       // Shared agent engine for all IDE modes (no weaker sidebar chatbot).
       const task = await api.createAgentTask({
@@ -559,7 +578,6 @@ export default function IdeWorkspace() {
           skills: parseSlashInvokes(userText),
         },
       });
-      setAgentLog((l) => l + `queued cloud task ${task.id} (status=${task.status}). Continues if you close this tab.\n`);
       setAgentStats((s) => ({ ...s, queued: s.queued + 1 }));
       let usedSse = false;
       try {
@@ -574,7 +592,7 @@ export default function IdeWorkspace() {
               if (data.type === "event" && data.kind) {
                 setActivityEvents((prev) => [...prev, { id: data.id, kind: data.kind!, payload: data.payload || {}, created_at: data.created_at }]);
                 if (data.kind === "assistant_delta" && data.payload?.text) {
-                  setAgentLog((l) => l + String(data.payload?.text || ""));
+                  appendAssistant(String(data.payload?.text || ""));
                 } else if (data.kind === "file_change" && data.payload) {
                   const path = String(data.payload.path || "");
                   const diff = String(data.payload.diff || "");
@@ -594,13 +612,9 @@ export default function IdeWorkspace() {
                 } else if (data.kind === "awaiting_approval") {
                   const cmd = String(data.payload?.command || "");
                   markAwaitingApproval(task.id, cmd || undefined);
-                  setAgentLog((l) => l + `[awaiting_approval] ${cmd || "command"}\n`);
-                } else {
-                  setAgentLog((l) => l + `[event] ${data.kind}\n`);
                 }
               }
               if (data.type === "status" && data.status) {
-                setAgentLog((l) => l + `[status] ${data.status}\n`);
                 if (data.status === "awaiting_approval") markAwaitingApproval(task.id);
               }
               if (data.type === "done") {
@@ -624,7 +638,7 @@ export default function IdeWorkspace() {
           const ev = await api.agentEvents(task.id);
           setActivityEvents(ev);
           const last = ev[ev.length - 1];
-          if (last) setAgentLog((l) => l + `[${latest.status}] ${last.kind}\n`);
+          void last;
           collectChanges(latest);
           if (latest.status === "awaiting_approval") {
             const pending = String((latest.result as { pending_command?: string })?.pending_command || "");
@@ -632,7 +646,7 @@ export default function IdeWorkspace() {
             break;
           }
           if (["completed", "failed", "cancelled", "paused"].includes(latest.status)) {
-            setAgentLog((l) => l + JSON.stringify(latest.result || { error: latest.error }, null, 2).slice(0, 2500) + "\n");
+            finishRun(latest);
             break;
           }
         }
@@ -643,7 +657,7 @@ export default function IdeWorkspace() {
           const pending = String((latest.result as { pending_command?: string })?.pending_command || "");
           markAwaitingApproval(task.id, pending || undefined);
         }
-        setAgentLog((l) => l + JSON.stringify(latest.result || { error: latest.error, status: latest.status }, null, 2).slice(0, 2500) + "\n");
+        if (latest.status !== "awaiting_approval") finishRun(latest);
       }
       await loadTree();
       await refreshCheckpoints();
@@ -684,7 +698,7 @@ export default function IdeWorkspace() {
       if (res.checkpoint_task_id) setActiveCheckpointId(res.checkpoint_task_id);
       setActivity("diff");
       setSidebarOpen(true);
-      setAgentLog((l) => l + `\n[inline] ${apply ? "applied" : "proposed"} ${res.path}\n${res.diff.slice(0, 1200)}\n`);
+      say("note", apply ? `Applied the edit to ${res.path}. You can undo it in Review changes.` : `Proposed an edit to ${res.path}. Review it in Review changes.`);
       if (apply) {
         await openFile(activePath);
         setInlineOpen(false);
@@ -733,7 +747,7 @@ export default function IdeWorkspace() {
     {
       id: "format",
       label: "Edit: Format Document",
-      hint: "LSP",
+      hint: "Shift+Alt+F",
       run: () => {
         const ed = editorRef.current;
         if (!ed) return;
@@ -743,7 +757,7 @@ export default function IdeWorkspace() {
     {
       id: "rename-symbol",
       label: "Edit: Rename Symbol",
-      hint: "F2 / LSP",
+      hint: "F2",
       run: () => {
         const ed = editorRef.current;
         if (!ed) return;
@@ -873,6 +887,7 @@ export default function IdeWorkspace() {
     if (id === "git") void refreshGit();
   };
   const crumbs = activePath ? activePath.split("/") : [];
+  usePageTitle(`/app/ide`, `${activePath ? `${activePath.split("/").pop()} · ` : ""}${project?.name || "IDE"} · Saker Code`);
   const ideStyle = { ...layoutStyle, ...(activeTheme.css || {}) } as React.CSSProperties;
 
   return (
@@ -1117,7 +1132,7 @@ export default function IdeWorkspace() {
                     setMonacoReady((n) => n + 1);
                   }}
                   options={{
-                    fontFamily: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, monospace",
+                    fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, monospace",
                     fontLigatures: prefs.ligatures,
                     fontSize: prefs.fontSize,
                     lineHeight: Math.round(prefs.fontSize * 1.6),
@@ -1240,13 +1255,22 @@ export default function IdeWorkspace() {
               <div className="kide-side-head">
                 <span>Agent</span>
                 <div className="kide-side-actions">
-                  <button type="button" className="kicon" title="New conversation" aria-label="New conversation" onClick={() => { setAgentLog(""); setActivityEvents([]); setPrompt(""); }}><SquarePen size={14} /></button>
+                  <button type="button" className="kicon" title="New conversation" aria-label="New conversation" onClick={() => { setMessages([]); setActivityEvents([]); setPrompt(""); }}><SquarePen size={14} /></button>
                   <button type="button" className="kicon" title="Close agent" aria-label="Close agent" onClick={() => setAgentOpen(false)}><X size={14} /></button>
                 </div>
               </div>
               <div className="kide-agent-thread">
-                {agentLog.trim() ? (
-                  <div className="kide-agent-log"><ChatMarkdown text={agentLog} /></div>
+                {messages.length > 0 ? (
+                  <div className="kide-agent-log">
+                    {messages.map((m, i) => m.role === "user" ? (
+                      <div key={i} className="kmsg-user">{m.text}</div>
+                    ) : m.role === "assistant" ? (
+                      <div key={i} className="kmsg-assistant"><ChatMarkdown text={m.text} /></div>
+                    ) : (
+                      <div key={i} className="kmsg-note">{m.text}</div>
+                    ))}
+                    {busy && <div className="kmsg-note kmsg-working"><span className="sb-pulse" />Working…</div>}
+                  </div>
                 ) : activityEvents.length === 0 ? (
                   <div className="kide-agent-empty">
                     <span className="kide-agent-empty-icon"><Bot size={18} aria-hidden /></span>
@@ -1268,6 +1292,16 @@ export default function IdeWorkspace() {
                 <AgentActivity events={activityEvents} compact />
                 {mentions.length > 0 ? <div className="muted micro kide-mentions">@{mentions.join(" @")}</div> : null}
               </div>
+              {(pendingApproveCmd || pendingApproveTaskId) && (
+                <div className="kide-approval" role="alert">
+                  <strong>The agent wants to run a command</strong>
+                  {pendingApproveCmd && <code>{pendingApproveCmd}</code>}
+                  <div>
+                    {pendingApproveTaskId && <button type="button" className="kbtn kbtn-sm" disabled={busy} onClick={() => void rejectPending()}>Reject</button>}
+                    <button type="button" className="kbtn kbtn-primary kbtn-sm" disabled={busy} onClick={() => void approvePending()}>Approve and run</button>
+                  </div>
+                </div>
+              )}
               <div className="kide-composer">
                 <AgentComposer
                   mode={agentMode}

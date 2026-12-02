@@ -88,6 +88,7 @@ export default function Settings() {
   const [notifyEmail, setNotifyEmail] = useState(false);
   const [notifyDesktop, setNotifyDesktop] = useState(false);
   const [billingHistory, setBillingHistory] = useState<Record<string, unknown>[]>([]);
+  const [ledger, setLedger] = useState<Record<string, unknown>[]>([]);
   const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -116,6 +117,7 @@ export default function Settings() {
       setNotifyDesktop(Boolean(p.data.notify_desktop));
     }).catch(() => undefined);
     void api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined);
+    void api.creditTransactions().then((t) => setLedger(t.transactions || [])).catch(() => undefined);
     void api.mcpServers().then((r) => setMcpServers((r.servers as Record<string, unknown>[]) || [])).catch(() => setMcpServers([]));
   }, []);
 
@@ -273,7 +275,15 @@ export default function Settings() {
                 return (
                   <div key={String(p.code)} className={`set-plan ${current ? "is-current" : ""}`}>
                     <strong>{String(p.name)}</strong>
+                    <div className="set-plan-price">{planPrice(p)}</div>
                     <p>{String(p.tagline)}</p>
+                    {Number(p.monthly_credits) > 0 && (
+                      <ul className="set-plan-facts">
+                        <li>{Number(p.monthly_credits).toLocaleString()} Code credits a month{String(p.code) === "team" ? " per seat" : ""}</li>
+                        {Number(p.work_tasks) > 0 && <li>{Number(p.work_tasks)} Work tasks a month{String(p.code) === "team" ? " per seat" : ""}</li>}
+                        <li>{Number(p.concurrent_tasks)} agent{Number(p.concurrent_tasks) === 1 ? "" : "s"} at once</li>
+                      </ul>
+                    )}
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
                       : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
                   </div>
@@ -286,12 +296,24 @@ export default function Settings() {
 
         {active === "usage" && (
           <>
+            <CreditMeter credits={credits} />
             <div className="set-stats">
-              <div><span>Credits left</span><strong>{String(credits?.balance ?? "—")}</strong><em>of {String(credits?.monthly_grant ?? "—")} this month</em></div>
+              <div><span>Credits left</span><strong>{fmtNum(credits?.balance)}</strong><em>of {fmtNum(credits?.monthly_grant)} this month</em></div>
               <div><span>Tokens in</span><strong>{Number(usage?.tokens_in ?? 0).toLocaleString()}</strong><em>this month</em></div>
               <div><span>Tokens out</span><strong>{Number(usage?.tokens_out ?? 0).toLocaleString()}</strong><em>this month</em></div>
             </div>
-            <Group title="Billing history" note={<Link to="/app/usage">See the full usage ledger</Link>}>
+            <Group title="Credit activity">
+              {ledger.length === 0 && <Row label="No credit activity yet" hint="Credits are used only after an agent finishes work." />}
+              {ledger.slice(0, 20).map((t) => {
+                const amt = Number(t.amount || 0);
+                return (
+                  <Row key={String(t.id)} label={ledgerLabel(String(t.kind))} hint={new Date(String(t.created_at || "")).toLocaleString()}>
+                    <span className={`set-value ${amt < 0 ? "is-neg" : "is-pos"}`}>{amt > 0 ? "+" : ""}{amt.toLocaleString()}</span>
+                  </Row>
+                );
+              })}
+            </Group>
+            <Group title="Billing history">
               {billingHistory.length === 0 && <Row label="No billing events yet" />}
               {billingHistory.slice(0, 12).map((e) => (
                 <Row key={String(e.id)} label={String(e.kind).replace(/_/g, " ")} hint={`${String(e.provider)} · ${new Date(String(e.created_at || "")).toLocaleDateString()}`}>
@@ -497,5 +519,46 @@ function OwnKeys({ onError, onMessage }: { onError: (m: string) => void; onMessa
         </div>
       ))}
     </Group>
+  );
+}
+
+function fmtNum(v: unknown) {
+  return v === undefined || v === null ? "—" : Number(v).toLocaleString();
+}
+
+function planPrice(p: Record<string, unknown>) {
+  const code = String(p.code);
+  if (code === "enterprise") return <>Custom</>;
+  const cents = Number(p.price_month_cents || 0);
+  if (!cents) return <>$0</>;
+  return <>${(cents / 100).toFixed(0)}<small>{code === "team" ? "per seat / month" : "/ month"}</small></>;
+}
+
+function ledgerLabel(kind: string) {
+  const map: Record<string, string> = {
+    monthly_grant: "Monthly credits added",
+    usage: "Agent and chat usage",
+    top_up: "Credits purchased",
+    refund: "Credits refunded",
+    adjustment: "Adjustment",
+  };
+  return map[kind] || kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+function CreditMeter({ credits }: { credits: Record<string, unknown> | null }) {
+  const grant = Number(credits?.monthly_grant || 0);
+  const left = Number(credits?.balance || 0);
+  const pct = grant ? Math.max(0, Math.min(100, Math.round(((grant - left) / grant) * 100))) : 0;
+  const end = credits?.period_end ? new Date(String(credits.period_end)) : null;
+  return (
+    <div className="set-meter">
+      <div className="set-meter-head">
+        <span>{pct}% of this month's credits used</span>
+        {end && <span>Resets {end.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>}
+      </div>
+      <div className="set-meter-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="set-meter-fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
   );
 }

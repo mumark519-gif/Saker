@@ -642,3 +642,10 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-usage-btn { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: 0.78rem; cursor: pointer; }
 .sk-usage-btn:hover, .sk-usage-btn[aria-expanded="true"] { background: var(--line-soft); color: var(--ink); }
 .sk-below .sk-dial-pop { right: 0; top: calc(100% + 8px); bottom: auto; }
+
+/* In-app confirm dialog */
+.fw-dialog-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(20, 20, 19, 0.5); backdrop-filter: blur(2px); }
+.fw-dialog { width: min(420px, 100%); padding: 22px 22px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 40px 100px -24px rgba(20, 20, 19, 0.6); animation: fw-pop .14s cubic-bezier(.2,.8,.2,1); }
+.fw-dialog h2 { margin: 0 0 8px; font-size: var(--step-1); letter-spacing: -0.01em; }
+.fw-dialog p { margin: 0 0 18px; color: var(--ink-2); font-size: var(--step--1); line-height: 1.55; }
+.fw-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }

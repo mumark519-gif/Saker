@@ -33,7 +33,7 @@ export default function ArtifactsPage() {
           <h1>Task outputs</h1>
           <p className="muted">Summaries and files produced by cloud agent tasks — not the usage ledger.</p>
         </div>
-        <Link to="/app/usage"><button type="button">Usage</button></Link>
+        <Link to="/app/settings/usage"><button type="button">Usage</button></Link>
       </header>
       {error && <p className="error">{error}</p>}
       <div className="model-grid">

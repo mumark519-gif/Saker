@@ -113,6 +113,13 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   }, []);
 
   useEffect(() => { localStorage.setItem(MODE_KEY, defaultMode); }, [defaultMode]);
+  useEffect(() => {
+    const names: Record<string, string> = {
+      home: "New task", runs: "Runs", run: "Task", proof: "Proof", routines: "Routines",
+      files: "Files", plan: "Plan", connections: "Connections", settings: "Settings",
+    };
+    document.title = route.name === "home" ? "Saker Work" : `${names[route.name]} · Saker Work`;
+  }, [route.name]);
 
   // Work always happens inside a Project. New accounts get a personal one.
   useEffect(() => {

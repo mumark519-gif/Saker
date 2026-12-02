@@ -132,7 +132,7 @@ function Personalization() {
 function Appearance({ theme, onTheme }: Props) {
   const options: { id: ThemePref; label: string; hint: string }[] = [
     { id: "light", label: "Light", hint: "Paper and ink" },
-    { id: "dark", label: "Dark", hint: "Night slate" },
+    { id: "dark", label: "Dark", hint: "Warm charcoal" },
     { id: "system", label: "System", hint: "Follows your device" },
   ];
   return (
@@ -190,10 +190,11 @@ function PasswordGroup({ onSignOut }: { onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null);
-    try { await workApi.changePassword(current, next); window.alert("Password changed. Sign in again with your new password."); onSignOut(); }
+    try { await workApi.changePassword(current, next); setDone(true); window.setTimeout(onSignOut, 1800); }
     catch (err) { setError(errorText(err, "Could not change the password.")); }
   }
   return (
@@ -207,8 +208,9 @@ function PasswordGroup({ onSignOut }: { onSignOut: () => void }) {
           <label>New password<input className="fw-input" type="password" autoComplete="new-password" minLength={10} value={next} onChange={e => setNext(e.target.value)} required />
             <span className="fw-row-hint">At least 10 characters.</span></label>
           {error && <Notice tone="error">{error}</Notice>}
+          {done && <Notice>Password changed. Signing you out so you can sign in with it…</Notice>}
           <div className="fw-row-actions"><button type="button" className="fw-btn fw-btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="fw-btn fw-btn-primary">Change password</button></div>
+            <button className="fw-btn fw-btn-primary" disabled={done}>Change password</button></div>
         </form>
       )}
     </Group>

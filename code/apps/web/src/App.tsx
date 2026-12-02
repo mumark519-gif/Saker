@@ -9,14 +9,11 @@ import Signup from "./pages/Signup";
 import Projects from "./pages/Projects";
 import NotFoundPage from "./pages/marketing/NotFoundPage";
 import Settings from "./pages/Settings";
-import Billing from "./pages/Billing";
 import Docs from "./pages/Docs";
 import MarketingLayout from "./layouts/MarketingLayout";
 import AppShell from "./layouts/AppShell";
-import AppDashboard from "./pages/app/AppDashboard";
 import AppChat from "./pages/app/AppChat";
 import AppModels from "./pages/app/AppModels";
-import AppUsage from "./pages/app/AppUsage";
 import CustomizePage from "./pages/app/CustomizePage";
 import AutomationsPage from "./pages/app/AutomationsPage";
 import ArtifactsPage from "./pages/app/ArtifactsPage";
@@ -39,38 +36,6 @@ function Private({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function LegacyNav() {
-  const { user, logout } = useAuth();
-  const { theme, toggle } = useTheme();
-  const loc = useLocation();
-  const hide = loc.pathname.startsWith("/ide/") || loc.pathname.startsWith("/agent") || loc.pathname.startsWith("/app");
-  if (hide) return null;
-  return (
-    <header className="topnav">
-      <Link className="brand" to="/">Saker <span>Code</span></Link>
-      <nav className="navlinks">
-        {user ? (
-          <>
-            <Link to="/app">Open app</Link>
-            <Link to="/app/projects">Projects</Link>
-          </>
-        ) : (
-          <>
-            <Link to="/product">Product</Link>
-            <Link to="/pricing">Pricing</Link>
-            <Link to="/login">Log in</Link>
-          </>
-        )}
-      </nav>
-      <button className="ghost" onClick={toggle} type="button">{theme === "dark" ? "Light" : "Dark"}</button>
-      {user ? (
-        <button className="ghost" onClick={() => void logout()} type="button">Log out</button>
-      ) : (
-        <Link to="/signup"><button className="primary" type="button">Get started</button></Link>
-      )}
-    </header>
-  );
-}
 
 export default function App() {
   return (
@@ -106,16 +71,16 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        <Route path="/login" element={<><LegacyNav /><Login /></>} />
-        <Route path="/signup" element={<><LegacyNav /><Signup /></>} />
-        <Route path="/verify-email" element={<><LegacyNav /><VerifyEmail /></>} />
-        <Route path="/reset-password" element={<><LegacyNav /><ResetPassword /></>} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/docs" element={<Navigate to="/documentation" replace />} />
 
         <Route path="/app" element={<Private><AppShell /></Private>}>
           <Route index element={<AppChat />} />
           <Route path="chat" element={<AppChat />} />
-          <Route path="home" element={<AppDashboard />} />
+          <Route path="home" element={<Navigate to="/app" replace />} />
           <Route path="automations" element={<AutomationsPage />} />
           <Route path="customize" element={<CustomizePage />} />
           <Route path="customize/:section" element={<CustomizePage />} />
@@ -125,8 +90,8 @@ export default function App() {
           <Route path="history" element={<Navigate to="/app/agents" replace />} />
           <Route path="projects" element={<Projects />} />
           <Route path="models" element={<AppModels />} />
-          <Route path="usage" element={<AppUsage />} />
-          <Route path="billing" element={<Billing />} />
+          <Route path="usage" element={<Navigate to="/app/settings/usage" replace />} />
+          <Route path="billing" element={<Navigate to="/app/settings/plans" replace />} />
           <Route path="settings" element={<Settings />} />
           <Route path="settings/:section" element={<Settings />} />
           <Route path="ide" element={<Navigate to="/app/projects" replace />} />
@@ -142,7 +107,6 @@ export default function App() {
         <Route path="/ide/:projectId" element={<Private><Suspense fallback={<PageLoading />}><IdeDesktopGate /></Suspense></Private>} />
         <Route path="/settings" element={<Private><Navigate to="/app/settings" replace /></Private>} />
         <Route path="/billing" element={<Private><Navigate to="/app/billing" replace /></Private>} />
-        <Route path="/legacy-dashboard" element={<Private><Navigate to="/app" replace /></Private>} />
       </Routes>
     </div>
   );

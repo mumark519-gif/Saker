@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { usePageTitle } from "../lib/pageTitle";
 import { ChevronDown, Code2, Menu, Moon, Sun, Workflow, X } from "lucide-react";
 import { BRAND } from "../brand";
 import { useAuth } from "../lib/auth";
@@ -12,6 +13,7 @@ export default function MarketingLayout() {
   const [products, setProducts] = useState(false);
   const productsRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  usePageTitle(location.pathname);
 
   useEffect(() => { setMenu(false); setProducts(false); window.scrollTo(0, 0); }, [location.pathname]);
   useEffect(() => {

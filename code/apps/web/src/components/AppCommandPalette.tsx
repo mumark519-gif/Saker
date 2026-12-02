@@ -23,7 +23,7 @@ export default function AppCommandPalette({ open, onClose, extra = [] }: Props) 
       { id: "automations", label: "Automations", run: () => nav("/app/automations") },
       { id: "agents", label: "Background agents", run: () => nav("/app/agents") },
       { id: "settings", label: "Settings", run: () => nav("/app/settings") },
-      { id: "usage", label: "Usage", run: () => nav("/app/usage") },
+      { id: "usage", label: "Usage", run: () => nav("/app/settings/usage") },
       { id: "download", label: "Download desktop IDE", run: () => nav("/download") },
       ...extra,
     ],

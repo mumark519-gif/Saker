@@ -77,7 +77,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
         onLog(String(ev.data).slice(0, 200));
       }
     };
-    ws.onerror = () => setError("Debug WebSocket error");
+    ws.onerror = () => setError("Lost connection to the debugger.");
     return () => ws.close();
   }, [sessionId, onLog]);
 
