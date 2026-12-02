@@ -51,9 +51,10 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
 
   return (
     <div className="sk-dial-wrap" ref={root}>
-      <button type="button" className="sk-icon-btn" aria-label={label} title={label} aria-expanded={open}
+      <button type="button" className="sk-usage-btn" aria-label={label} aria-expanded={open}
               onClick={() => setOpen(v => !v)}>
-        <Dial left={left} />
+        <Dial left={left} size={16} />
+        <span>{free ? "Free plan" : `${pct}% of this month's tasks left`}</span>
       </button>
       {open && (
         <div className="sk-dial-pop" role="dialog" aria-label="Usage">

@@ -35,7 +35,12 @@ class PtySession:
     _readers: list[OutputCb] = field(default_factory=list, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _container: str | None = None
+    # Recent output, replayed to a client that connects (or reconnects) later,
+    # so the first prompt isn't lost.
+    _scrollback: bytearray = field(default_factory=bytearray, repr=False)
 
+
+SCROLLBACK_BYTES = 64 * 1024
 
 _sessions: dict[str, PtySession] = {}
 _sessions_lock = threading.Lock()
@@ -80,7 +85,11 @@ def _start_reader(session: PtySession) -> None:
                 else:
                     break
                 if data:
+                    chunk = data if isinstance(data, bytes) else data.encode("utf-8", errors="replace")
                     with session._lock:
+                        session._scrollback.extend(chunk)
+                        if len(session._scrollback) > SCROLLBACK_BYTES:
+                            del session._scrollback[: len(session._scrollback) - SCROLLBACK_BYTES]
                         cbs = list(session._readers)
                     for cb in cbs:
                         try:
@@ -231,7 +240,9 @@ def write_stdin(session_id: str, data: bytes) -> None:
     if not session or not session.alive:
         raise RuntimeError("session dead")
     if session.mode == "local_conpty" and session._pty is not None:
-        session._pty.write(data.decode("utf-8", errors="replace") if not isinstance(data, str) else data)
+        raw = data if isinstance(data, bytes) else data.encode("utf-8")
+        # POSIX pseudo-terminals take bytes; Windows ConPTY (pywinpty) takes text.
+        session._pty.write(raw if hasattr(session._pty, "fd") else raw.decode("utf-8", errors="replace"))
         return
     if session._proc and session._proc.stdin:
         session._proc.stdin.write(data)
@@ -258,7 +269,10 @@ def subscribe(session_id: str, cb: OutputCb) -> None:
     if not session:
         raise KeyError("session not found")
     with session._lock:
+        backlog = bytes(session._scrollback)
         session._readers.append(cb)
+    if backlog:
+        cb(backlog)
 
 
 def close_session(session_id: str) -> None:

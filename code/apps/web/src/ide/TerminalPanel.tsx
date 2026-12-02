@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, SquareTerminal, X } from "lucide-react";
+import { Eraser, Plus, SquareTerminal, Trash2, X } from "lucide-react";
 import { Terminal } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "xterm/css/xterm.css";
@@ -61,9 +61,16 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     };
   }, []);
 
+  const autoOpened = useRef(false);
   useEffect(() => {
     if (!active) return;
     fitRef.current?.fit();
+    // Like other editors, showing the terminal opens one if none is running.
+    if (tabs.length === 0 && !autoOpened.current) {
+      autoOpened.current = true;
+      void openTab();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   useEffect(() => {
@@ -76,7 +83,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     if (buf) term.write(buf);
     const ws = sockets.current.get(activeId);
     const disposable = term.onData((data) => {
-      ws?.send(JSON.stringify({ type: "input", data }));
+      if (ws && (ws.readyState === undefined || ws.readyState === WebSocket.OPEN)) ws.send(JSON.stringify({ type: "input", data }));
     });
     return () => disposable.dispose();
   }, [activeId]);
@@ -169,9 +176,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       buffers.current.set(session.id, "");
       setTabs((t) => [...t, { id: session.id, mode: session.mode }]);
       setActiveId(session.id);
-      setTimeout(() => {
-        ws.send(JSON.stringify({ type: "resize", cols, rows }));
-      }, 200);
+      ws.onopen = () => ws.send(JSON.stringify({ type: "resize", cols, rows }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't open a terminal.");
     }
@@ -198,7 +203,11 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
                     onKeyDown={(e) => e.key === "Enter" && closeTab(t.id)}><X size={11} /></span>
             </button>
           ))}
-          <button type="button" aria-label="New terminal" title="New terminal" onClick={() => void openTab()}><Plus size={12} /></button>
+          <span className="kpty-actions">
+            <button type="button" aria-label="New terminal" title="New terminal" onClick={() => void openTab()}><Plus size={14} /></button>
+            <button type="button" aria-label="Clear" title="Clear" onClick={() => { if (activeId) buffers.current.set(activeId, ""); termRef.current?.clear(); }}><Eraser size={13} /></button>
+            <button type="button" aria-label="Close terminal" title="Close terminal" onClick={() => activeId && closeTab(activeId)}><Trash2 size={13} /></button>
+          </span>
         </div>
       )}
       {error ? <p className="kide-panel-empty" style={{ color: "var(--danger)" }}>{error}</p> : null}

@@ -46,12 +46,13 @@ type Props = {
 };
 
 const MODE_HINT: Record<AgentMode, string> = {
-  ask: "Read-only Q&A",
-  plan: "Plan before edits",
-  agent: "Autonomous coding",
-  debug: "Diagnose & fix",
-  review: "Review changes",
+  agent: "Makes changes and runs your tests",
+  plan: "Writes a plan before changing anything",
+  ask: "Answers questions without editing",
+  debug: "Finds the cause of a failure and fixes it",
+  review: "Reviews changes for bugs and risks",
 };
+const MODE_LABEL: Record<AgentMode, string> = { agent: "Agent", plan: "Plan", ask: "Ask", debug: "Debug", review: "Review" };
 
 export default function AgentComposer({
   modes = ["ask", "plan", "agent", "debug", "review"],
@@ -82,7 +83,6 @@ export default function AgentComposer({
   const [plusOpen, setPlusOpen] = useState<false | "main" | "skills">(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [permOpen, setPermOpen] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const isListening = listening ?? localListening;
@@ -105,14 +105,19 @@ export default function AgentComposer({
       || (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition));
   const barRef = useRef<HTMLFormElement>(null);
 
+  // Menus open downward when the message bar sits in the top half of the screen.
+  const [dropDown, setDropDown] = useState(false);
+  const anyOpen = !!plusOpen || modeOpen || modelOpen;
   useEffect(() => {
-    if (!plusOpen) return;
-    const close = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) setPlusOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setPlusOpen(false); };
+    if (!anyOpen) return;
+    setDropDown((barRef.current?.getBoundingClientRect().top ?? 1000) < window.innerHeight * 0.45);
+    const closeAll = () => { setPlusOpen(false); setModeOpen(false); setModelOpen(false); };
+    const close = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) closeAll(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") closeAll(); };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [plusOpen]);
+  }, [anyOpen]);
 
   useEffect(() => () => { recognitionRef.current?.stop(); }, []);
 
@@ -185,7 +190,8 @@ export default function AgentComposer({
   }
 
   return (
-    <form className="kcomposer sk-composer" onSubmit={handleSubmit} ref={barRef}>
+    <div className="sk-composer-wrap">
+    <form className={`kcomposer sk-composer ${dropDown ? "drop-down" : ""}`} onSubmit={handleSubmit} ref={barRef}>
       {contextChips.length > 0 && (
         <div className="kcomposer-chips">
           {contextChips.map((c) => (
@@ -255,7 +261,7 @@ export default function AgentComposer({
         <div className="kcomposer-left sk-bar-left">
           <div className="sk-menu-anchor">
             <button type="button" className="sk-icon-btn sk-plus" aria-label="Add files, photos and more" aria-haspopup="menu"
-                    aria-expanded={!!plusOpen} onClick={() => { setPlusOpen((v) => (v ? false : "main")); setModeOpen(false); setModelOpen(false); setPermOpen(false); }}>
+                    aria-expanded={!!plusOpen} onClick={() => { setPlusOpen((v) => (v ? false : "main")); setModeOpen(false); setModelOpen(false); }}>
               <Plus size={18} />
             </button>
             {plusOpen === "main" && (
@@ -305,73 +311,56 @@ export default function AgentComposer({
         </div>
 
         <div className="kcomposer-right sk-bar-right">
+          {/* One control for how the agent works: its mode and whether it asks before running commands. */}
           <div className="k-menu-anchor">
             <button
               type="button"
               className="k-pill"
-              title={`${MODE_HINT[mode]} · Shift+Tab`}
-              onClick={() => { setModeOpen((v) => !v); setPlusOpen(false); setModelOpen(false); setPermOpen(false); }}
+              aria-haspopup="menu"
+              aria-expanded={modeOpen}
+              title={`${MODE_HINT[mode]}${onPermissionModeChange ? (permissionMode === "yolo" ? " · runs commands without asking" : " · asks before running commands") : ""} · Shift+Tab`}
+              onClick={() => { setModeOpen((v) => !v); setPlusOpen(false); setModelOpen(false); }}
             >
-              <span className="cap">{mode}</span>
+              <span>{MODE_LABEL[mode]}</span>
+              {onPermissionModeChange && permissionMode === "yolo" && <span className="k-pill-flag" aria-label="Auto-run on">Auto-run</span>}
               <ChevronDown size={12} />
             </button>
             {modeOpen && (
-              <div className="k-menu-drop right">
+              <div className="k-menu-drop right k-mode-drop" role="menu">
+                <div className="k-menu-label">Mode</div>
                 {modes.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={m === mode ? "active" : ""}
-                    onClick={() => { onModeChange(m); setModeOpen(false); }}
-                  >
-                    <strong className="cap">{m}</strong>
+                  <button key={m} type="button" role="menuitemradio" aria-checked={m === mode} className={m === mode ? "active" : ""}
+                          onClick={() => { onModeChange(m); setModeOpen(false); }}>
+                    <strong>{MODE_LABEL[m]}</strong>
                     <span className="muted">{MODE_HINT[m]}</span>
                   </button>
                 ))}
+                {onPermissionModeChange && (
+                  <>
+                    <div className="k-menu-sep" />
+                    <div className="k-menu-label">Commands</div>
+                    <button type="button" role="menuitemradio" aria-checked={permissionMode === "default"} className={permissionMode === "default" ? "active" : ""}
+                            onClick={() => { onPermissionModeChange("default"); setModeOpen(false); }}>
+                      <strong>Ask before running</strong>
+                      <span className="muted">You approve risky commands</span>
+                    </button>
+                    <button type="button" role="menuitemradio" aria-checked={permissionMode === "yolo"} className={permissionMode === "yolo" ? "active" : ""}
+                            onClick={() => { onPermissionModeChange("yolo"); setModeOpen(false); }}>
+                      <strong>Run automatically</strong>
+                      <span className="muted">The agent runs commands without asking</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
-
-          {onPermissionModeChange && (
-            <div className="k-menu-anchor">
-              <button
-                type="button"
-                className="k-pill"
-                title="Permission mode"
-                onClick={() => { setPermOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setModelOpen(false); }}
-              >
-                <span className="cap">{permissionMode === "yolo" ? "yolo" : "ask"}</span>
-                <ChevronDown size={12} />
-              </button>
-              {permOpen && (
-                <div className="k-menu-drop right">
-                  <button
-                    type="button"
-                    className={permissionMode === "default" ? "active" : ""}
-                    onClick={() => { onPermissionModeChange("default"); setPermOpen(false); }}
-                  >
-                    <strong>Ask</strong>
-                    <span className="muted">Approve dangerous commands</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={permissionMode === "yolo" ? "active" : ""}
-                    onClick={() => { onPermissionModeChange("yolo"); setPermOpen(false); }}
-                  >
-                    <strong>Yolo</strong>
-                    <span className="muted">Auto-approve terminal</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
 
           <div className="k-menu-anchor">
             <button
               type="button"
               className="k-pill model"
               title="Model"
-              onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setPermOpen(false); }}
+              onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); }}
             >
               <span>{selected?.name || "Model"}</span>
               <ChevronDown size={12} />
@@ -415,7 +404,6 @@ export default function AgentComposer({
             )}
           </div>
 
-          <UsageDial />
           {voiceSupported && (
             <button type="button" className="sk-icon-btn sk-mic" data-on={isListening || undefined}
                     aria-label={isListening ? "Stop voice input" : "Voice input"} aria-pressed={isListening} onClick={toggleVoice}>
@@ -428,6 +416,8 @@ export default function AgentComposer({
         </div>
       </div>
     </form>
+    <div className="sk-below"><UsageDial /></div>
+    </div>
   );
 }
 

@@ -34,6 +34,7 @@ import {
   TriangleAlert,
   X,
   ListTree,
+  ListCollapse,
   Bug,
 } from "lucide-react";
 import AgentActivity, { type ActivityEvent } from "../components/AgentActivity";
@@ -137,6 +138,9 @@ export default function IdeWorkspace() {
   const [busy, setBusy] = useState(false);
   const [extRuntime, setExtRuntime] = useState<ExtensionRuntime>({});
   const [panelMax, setPanelMax] = useState(false);
+  const [openEditorsOpen, setOpenEditorsOpen] = useState(true);
+  const [projectOpen, setProjectOpen] = useState(true);
+  const [collapseSignal, setCollapseSignal] = useState(0);
   const { prefs, update: updatePrefs, reset: resetPrefs } = useIdePrefs();
   const dialog = useIdeDialog();
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
@@ -838,6 +842,20 @@ export default function IdeWorkspace() {
     },
   ];
 
+  const gitDecorations = useMemo(() => {
+    const d: Record<string, string> = {};
+    if (!gitStatus?.is_repo) return d;
+    for (const f of gitStatus.untracked) d[f.replace(/\/$/, "")] = "U";
+    for (const f of gitStatus.unstaged) d[f] = "M";
+    for (const f of gitStatus.staged) d[f] = d[f] === "M" ? "M" : "A";
+    // An untracked folder means everything inside it is new.
+    for (const e of entries) {
+      if (e.type !== "file" || d[e.path]) continue;
+      const dir = gitStatus.untracked.find((u) => u.endsWith("/") ? e.path.startsWith(u) : e.path.startsWith(`${u}/`));
+      if (dir) d[e.path] = "U";
+    }
+    return d;
+  }, [gitStatus, entries]);
   const gitChanges = gitStatus?.is_repo ? gitStatus.staged.length + gitStatus.unstaged.length + gitStatus.untracked.length : 0;
   const errorCount = problems.filter((x) => x.severity === "error").length;
   const warningCount = problems.filter((x) => x.severity === "warning").length;
@@ -928,36 +946,64 @@ export default function IdeWorkspace() {
             <aside className="kide-sidebar" aria-label={ACTIVITY_LABEL[activity]}>
               <div className="kide-side-head">
                 <span>{ACTIVITY_LABEL[activity] ?? activity}</span>
-                {activity === "files" && (
-                  <div className="kide-side-actions">
-                    <button type="button" className="kicon" title="New file" aria-label="New file" onClick={() => setCreateKind("file")}><FilePlus2 size={14} /></button>
-                    <button type="button" className="kicon" title="New folder" aria-label="New folder" onClick={() => setCreateKind("folder")}><FolderPlus size={14} /></button>
-                    <button type="button" className="kicon" title="Refresh" aria-label="Refresh" onClick={() => void loadTree()}><RefreshCw size={13} /></button>
-                  </div>
-                )}
               </div>
-              {createKind && activity === "files" && (
-                <form className="kide-create" onSubmit={createEntry}>
-                  {createKind === "folder" ? <FolderPlus size={14} /> : <FilePlus2 size={14} />}
-                  <input autoFocus placeholder={createKind === "folder" ? "Folder name, for example src/components" : "File name, for example src/app.ts"} value={newPath}
-                         onChange={(e) => setNewPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setCreateKind(null); setNewPath(""); } }} />
-                </form>
-              )}
               <div className="kide-side-body">
                 {activity === "files" && (
                   <>
-                    <div className="kide-tree-dir"><ChevronDown size={13} />{project?.name || "Project"}</div>
-                    {entries.length === 0 ? (
-                      <div className="ksc-start">
-                        <Files size={20} />
-                        <strong>This project is empty</strong>
-                        <p>Create a file, import a repository, or ask the agent to scaffold one.</p>
-                        <button type="button" className="kbtn kbtn-primary kbtn-sm" onClick={() => setCreateKind("file")}>New file</button>
-                      </div>
-                    ) : (
-                      <FileTreeView nodes={tree} activePath={activePath} onOpen={(p) => void openFile(p)}
-                                    onRename={(path) => void renamePath(path)} onDelete={(path) => void deletePath(path)} />
+                    {tabs.length > 0 && (
+                      <section className="kfx-section">
+                        <button type="button" className="kfx-head" aria-expanded={openEditorsOpen} onClick={() => setOpenEditorsOpen((v) => !v)}>
+                          <ChevronRight size={13} className={openEditorsOpen ? "open" : ""} /><span>Open editors</span>
+                          <span className="ksc-count">{tabs.length}</span>
+                        </button>
+                        {openEditorsOpen && tabs.map((t) => {
+                          const name = t.path.split("/").pop() || t.path;
+                          return (
+                            <div key={t.path} className={`kfx-open ${activePath === t.path ? "active" : ""}`} role="button" tabIndex={0}
+                                 onClick={() => setActivePath(t.path)} onKeyDown={(e) => e.key === "Enter" && setActivePath(t.path)} title={t.path}>
+                              <button type="button" className="kfx-close" aria-label={`Close ${name}`} onClick={(e) => { e.stopPropagation(); closeTab(t.path); }}>
+                                {t.dirty ? <span className="kfx-dirty" aria-label="Unsaved" /> : <X size={12} />}
+                              </button>
+                              <FileIcon name={name} />
+                              <span className="ft-name">{name}</span>
+                              <span className="kfx-dir">{t.path.slice(0, -name.length).replace(/\/$/, "")}</span>
+                            </div>
+                          );
+                        })}
+                      </section>
                     )}
+                    <section className="kfx-section kfx-project">
+                      <div className="kfx-head kfx-head-row">
+                        <button type="button" className="kfx-head" aria-expanded={projectOpen} onClick={() => setProjectOpen((v) => !v)}>
+                          <ChevronRight size={13} className={projectOpen ? "open" : ""} /><span>{project?.name || "Project"}</span>
+                        </button>
+                        <span className="kfx-actions">
+                          <button type="button" className="kicon" title="New file" aria-label="New file" onClick={() => setCreateKind("file")}><FilePlus2 size={14} /></button>
+                          <button type="button" className="kicon" title="New folder" aria-label="New folder" onClick={() => setCreateKind("folder")}><FolderPlus size={14} /></button>
+                          <button type="button" className="kicon" title="Refresh" aria-label="Refresh" onClick={() => void loadTree()}><RefreshCw size={13} /></button>
+                          <button type="button" className="kicon" title="Collapse folders" aria-label="Collapse folders" onClick={() => setCollapseSignal((n) => n + 1)}><ListCollapse size={14} /></button>
+                        </span>
+                      </div>
+                      {createKind && (
+                        <form className="kide-create" onSubmit={createEntry}>
+                          {createKind === "folder" ? <FolderPlus size={14} /> : <FilePlus2 size={14} />}
+                          <input autoFocus placeholder={createKind === "folder" ? "Folder name, for example src/components" : "File name, for example src/app.ts"} value={newPath}
+                                 onChange={(e) => setNewPath(e.target.value)} onBlur={() => { if (!newPath.trim()) setCreateKind(null); }}
+                                 onKeyDown={(e) => { if (e.key === "Escape") { setCreateKind(null); setNewPath(""); } }} />
+                        </form>
+                      )}
+                      {projectOpen && (entries.length === 0 ? (
+                        <div className="ksc-start">
+                          <Files size={20} />
+                          <strong>This project is empty</strong>
+                          <p>Create a file, import a repository, or ask the agent to scaffold one.</p>
+                          <button type="button" className="kbtn kbtn-primary kbtn-sm" onClick={() => setCreateKind("file")}>New file</button>
+                        </div>
+                      ) : (
+                        <FileTreeView nodes={tree} activePath={activePath} onOpen={(p) => void openFile(p)} decorations={gitDecorations} collapseSignal={collapseSignal}
+                                      onRename={(path) => void renamePath(path)} onDelete={(path) => void deletePath(path)} />
+                      ))}
+                    </section>
                   </>
                 )}
                 {activity === "search" && <SearchView projectId={projectId} onOpen={(path, line) => void openFile(path, line)} />}

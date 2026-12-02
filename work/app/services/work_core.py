@@ -219,7 +219,8 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
                allowed_tools: set[str] | None = None,
                knowledge_document_ids: list[str] | None = None,
                agent_definition_id: str | None = None,
-               mode: str | None = None) -> WorkJob:
+               mode: str | None = None,
+               model_choice: str | None = None) -> WorkJob:
     project = db.query(Project).filter_by(id=project_id, username=username).first()
     if project is None:
         raise LookupError("Project not found")
@@ -290,6 +291,10 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
         version=1, cancel_requested=0, created_at=now(), updated_at=now(),
     )
     job.plan_json = {**job.plan_json, "mode": mode}
+    if model_choice and model_choice != "auto":
+        from app.services.work_models import validate_choice
+
+        job.plan_json = {**job.plan_json, "model_choice": validate_choice(model_choice)}
     if allowed_tools is not None:
         job.plan_json = {**job.plan_json, "allowed_tools": sorted(allowed_tools)}
     if knowledge_document_ids is not None:
@@ -789,6 +794,14 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
             + json.dumps(discover_enabled_skills(db, job.username), ensure_ascii=False)
         )
     prompt += instructions_prompt(db, job.username) + guidance_prompt(job)
+    # The person's model choice from the message bar (Auto leaves routing to Saker).
+    choice = (job.plan_json or {}).get("model_choice")
+    if choice == "fast":
+        routing["complexity"] = "simple"
+    elif choice == "thorough":
+        routing["complexity"] = "complex"
+    elif isinstance(choice, str) and choice.startswith("provider:"):
+        routing["preferred"] = choice.split(":", 1)[1]
     decision = model_router.choose(job.goal, domain=domain, profile=profile, **routing)
     maximum_output_tokens = 2048
     try:

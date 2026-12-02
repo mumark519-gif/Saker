@@ -481,3 +481,54 @@
 .kide-palette > input { height: 48px !important; border-bottom: 1px solid var(--line) !important; }
 .kset-row > span:first-child { flex: 1; min-width: 0; }
 .kset-row select { width: auto; flex: none; }
+
+/* ---------- Explorer ---------- */
+.kfx-section { padding-bottom: 4px; }
+.kfx-head { display: flex; align-items: center; gap: 4px; width: 100%; height: 26px; padding: 0 8px 0 6px; border: 0; background: none; color: var(--text-secondary); font-size: 11.5px; font-weight: 700; letter-spacing: .01em; cursor: pointer; text-align: left; }
+.kfx-head > svg { color: var(--muted); transition: transform .12s; flex: none; }
+.kfx-head > svg.open { transform: rotate(90deg); }
+.kfx-head .ksc-count { margin-left: 4px; }
+.kfx-head-row { padding: 0 6px 0 0; cursor: default; }
+.kfx-head-row > .kfx-head { flex: 1; min-width: 0; padding-right: 0; }
+.kfx-head-row > .kfx-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kfx-actions { display: flex; gap: 0; opacity: 0; transition: opacity .12s; }
+.kfx-project:hover .kfx-actions, .kfx-actions:focus-within { opacity: 1; }
+.kfx-open { position: relative; display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px 0 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.kfx-open:hover { background: var(--bg-hover); color: var(--text); }
+.kfx-open.active { background: var(--bg-active); color: var(--text); }
+.kfx-close { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; flex: none; visibility: hidden; }
+.kfx-open:hover .kfx-close, .kfx-open.active .kfx-close, .kfx-close:has(.kfx-dirty) { visibility: visible; }
+.kfx-close:hover { background: var(--bg-active); color: var(--text); }
+.kfx-dirty { width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary); }
+.kfx-close:hover .kfx-dirty { display: none; }
+.kfx-close:hover:has(.kfx-dirty)::after { content: "×"; font-size: 14px; line-height: 1; }
+.kfx-dir { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ft { position: relative; }
+.kide-tree-item.ft-file, .kide-tree-item.ft-dir { position: relative; width: 100%; margin: 0; height: 22px; padding-top: 0; padding-bottom: 0; padding-right: 10px; gap: 6px; border-radius: 0; font-size: 13px; }
+.kide-tree-item.ft-dir { gap: 4px; }
+.kide-tree-item.ft-dir .ft-chev { margin-left: 0; }
+.kide-tree-item.active { background: var(--bg-active); box-shadow: inset 2px 0 0 var(--accent); }
+.ft-guide { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); pointer-events: none; }
+.ft:hover .ft-guide { background: var(--line-strong); }
+.ft-mark { margin-left: auto; padding-left: 6px; font-size: 10.5px; font-weight: 800; }
+.ft-git-U .ft-name, .ft-git-U .ft-mark, .ft-git-A .ft-name, .ft-git-A .ft-mark { color: #5fbf86; }
+.ft-git-M .ft-name, .ft-git-M .ft-mark { color: #d9a441; }
+.ft-dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: #d9a441; opacity: .8; flex: none; }
+
+/* ---------- Terminal ---------- */
+.kide-pty-tabs { justify-content: flex-start; padding: 2px 0 6px; }
+.kide-pty-tabs .kpty-actions { margin-left: auto; display: flex; gap: 2px; }
+.kide-pty-tabs .kpty-actions button { width: 26px; height: 24px; padding: 0; justify-content: center; border: 0; }
+.kide-pty-tabs .kpty-actions button:hover { background: var(--bg-hover); color: var(--text); }
+.kide-pty-host { padding: 4px 0 0 2px; }
+.kide-pty-host .xterm-viewport { background: transparent !important; }
+.kide-pty-host .xterm .xterm-viewport::-webkit-scrollbar { width: 8px; }
+.kide-pty-host .xterm .xterm-viewport::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+.kide .kide-tree-item:focus-visible, .kide .kfx-open:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -1px; }
+.kide .sk-below .sk-usage-btn { color: var(--muted); }
+.kide .sk-below .sk-usage-btn:hover { color: var(--text); }
+.kide .sk-below { padding: 0 4px; }
+/* The agent panel is narrow: menus span the message bar instead of hanging off a button. */
+.kide-composer .kcomposer.sk-composer { position: relative; }
+.kide-composer .sk-bar-right .k-menu-anchor { position: static; }
+.kide-composer .sk-bar-right .k-menu-drop { left: 0; right: 0; min-width: 0; width: auto; bottom: calc(100% + 6px); }

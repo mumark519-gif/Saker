@@ -41,6 +41,7 @@ export default function UsageDial() {
   const nav = useNavigate();
   const [credits, setCredits] = useState<Credits | null>(cache?.value ?? null);
   const [open, setOpen] = useState(false);
+  const [down, setDown] = useState(true);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => { void loadCredits().then(setCredits).catch(() => undefined); }, [open]);
@@ -62,11 +63,12 @@ export default function UsageDial() {
 
   return (
     <div className="sk-dial-wrap" ref={root}>
-      <button type="button" className="sk-icon-btn" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Dial left={left} />
+      <button type="button" className="sk-usage-btn" aria-label={label} aria-expanded={open} onClick={() => { setDown((root.current?.getBoundingClientRect().top ?? 0) < window.innerHeight * 0.55); setOpen((v) => !v); }}>
+        <Dial left={left} size={16} />
+        <span>{pct}% of this month's credits left</span>
       </button>
       {open && (
-        <div className="sk-dial-pop" role="dialog" aria-label="Usage">
+        <div className={`sk-dial-pop ${down ? "down" : ""}`} role="dialog" aria-label="Usage">
           <div className="sk-dial-head">
             <Dial left={left} size={52} />
             <div>

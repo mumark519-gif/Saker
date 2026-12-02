@@ -87,6 +87,7 @@ class JobCreate(BaseModel):
     budget: dict[str, float] | None = None
     # Files and photos attached in the composer; the task searches only these.
     document_ids: list[str] | None = Field(default=None, max_length=100)
+    model: str | None = Field(default=None, max_length=40)
 
 
 class ModeChange(BaseModel):
@@ -344,13 +345,21 @@ def create_work_job(
     try:
         return serialize_job(db, create_job(db, current_user, body.project_id, body.goal,
                                            budget=body.budget, mode=body.mode,
-                                           knowledge_document_ids=body.document_ids or None))
+                                           knowledge_document_ids=body.document_ids or None,
+                                           model_choice=body.model))
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/models")
+def work_models(current_user: str = Depends(get_current_user)):
+    from app.services.work_models import list_choices
+
+    return {"choices": list_choices()}
 
 
 @router.get("/usage")

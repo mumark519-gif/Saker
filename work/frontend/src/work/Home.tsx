@@ -28,7 +28,7 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
     return () => { live = false; };
   }, []);
 
-  async function start(attachments: Attachment[] = []) {
+  async function start(attachments: Attachment[] = [], model = "auto") {
     let text = goal.trim();
     if (!text || busy) return;
     const fromFiles = attachments.filter(a => a.kind === "project").map(a => a.name);
@@ -36,7 +36,7 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
     const docs = attachments.flatMap(a => a.docId ? [a.docId] : []);
     setBusy(true); setError(null);
     try {
-      const job = await workApi.create(project.id, text, mode, docs);
+      const job = await workApi.create(project.id, text, mode, docs, model);
       await workApi.run(job.id).catch(() => undefined); // the run page shows any start problem
       onStarted();
       go(`/run/${job.id}`);
@@ -63,7 +63,7 @@ export default function Home({ project, mode, onStarted, plan }: { project: Proj
             <a className="fw-btn fw-btn-primary" href="#/settings/billing">See plans</a>
           </div>
         )}
-        <Composer project={project} value={goal} onChange={setGoal} onSubmit={a => void start(a)} busy={busy}
+        <Composer project={project} value={goal} onChange={setGoal} onSubmit={(a, m) => void start(a, m)} busy={busy}
                   submitLabel={mode === "together" ? "Plan it with me" : "Start task"} usage={usage} plan={plan} inputRef={input} />
         {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
         <div className="fw-starters" aria-label="Example tasks">

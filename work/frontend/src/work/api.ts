@@ -72,6 +72,7 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
+export interface ModelChoice { id: string; label: string; description: string; available: boolean }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
@@ -85,8 +86,9 @@ export const workApi = {
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
-  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = []) =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode, ...(documentIds.length ? { document_ids: documentIds } : {}) }),
+  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto") =>
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
+  models: () => json<{ choices: ModelChoice[] }>("/work/models"),
   /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
   upload: (projectId: string, file: File) => {
     const form = new FormData();

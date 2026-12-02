@@ -1188,7 +1188,7 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .app-rail nav a.active::before, .app-rail .rail-link.active::before { display: none; }
 
 /* ---------- Message bar (same design as Saker Work) ---------- */
-.sk-composer, .sk-rail {
+.sk-composer, .sk-composer-wrap, .sk-rail {
   --surface: var(--bg-composer); --paper: var(--bg); --ink: var(--text); --ink-2: var(--text-secondary); --ink-3: var(--muted);
   --line-soft: var(--bg-hover); --proof: var(--success); --cere: var(--accent); --alert: var(--danger);
   --error-line: color-mix(in srgb, var(--danger) 40%, transparent); --alert-soft: color-mix(in srgb, var(--danger) 12%, transparent); --error-ink: var(--danger);
@@ -1276,3 +1276,22 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-rail-chat:hover .sk-rail-del, .sk-rail-del:focus-visible { display: grid; }
 .sk-rail-del:hover { color: var(--danger); background: var(--bg-active); }
 .sk-rail-del.is-confirming { display: grid; width: auto; padding: 0 8px; color: #fff; background: var(--danger); font-size: 0.74rem; font-weight: 650; }
+
+/* One control for agent mode and command approvals */
+.k-mode-drop { min-width: 260px; max-height: 420px; }
+.k-menu-label { padding: 6px 10px 3px; font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+.k-menu-sep { height: 1px; margin: 5px 4px; background: var(--line); }
+.k-pill-flag { padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); font-size: 0.64rem; font-weight: 700; }
+
+/* Usage line below the message bar */
+.sk-composer-wrap { display: grid; gap: 6px; min-width: 0; }
+.sk-below { display: flex; justify-content: flex-end; padding: 0 6px; position: relative; }
+.sk-usage-btn { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 0.76rem; cursor: pointer; }
+.sk-usage-btn:hover, .sk-usage-btn[aria-expanded="true"] { background: var(--bg-hover); color: var(--text); }
+.sk-below .sk-dial-pop { position: absolute; right: 0; bottom: calc(100% + 8px); top: auto; }
+.k-mode-drop { max-height: min(540px, 72vh); }
+.k-mode-drop > button { padding-top: 0.38rem; padding-bottom: 0.38rem; }
+
+/* Menus and the usage popover open toward the free space */
+.kcomposer.sk-composer.drop-down .sk-menu, .kcomposer.sk-composer.drop-down .k-menu-drop { top: calc(100% + 8px); bottom: auto; }
+.sk-below .sk-dial-pop.down { top: calc(100% + 8px); bottom: auto; }

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, CalendarClock, ChevronRight, FileText, FolderOpen, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
+  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
-import { workApi, type FileEntry, type GoogleStatus, type Project, type Usage } from "./api";
+import { workApi, type FileEntry, type GoogleStatus, type ModelChoice, type Project, type Usage } from "./api";
 import { useDictation } from "./useDictation";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string };
@@ -15,11 +15,16 @@ const MAX_BYTES = 20 * 1024 * 1024;
 // the usage dial, and send. Saker Code uses the same layout.
 export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef }: {
   project: Project; value: string; onChange: (v: string) => void;
-  onSubmit: (attachments: Attachment[]) => void; busy: boolean; submitLabel: string;
+  onSubmit: (attachments: Attachment[], model: string) => void; busy: boolean; submitLabel: string;
   usage: Usage | null; plan: string | null; inputRef: React.RefObject<HTMLTextAreaElement>;
 }) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [menu, setMenu] = useState<null | "main" | "files">(null);
+  const [menu, setMenu] = useState<null | "main" | "files" | "model">(null);
+  const [models, setModels] = useState<ModelChoice[]>([]);
+  const [model, setModel] = useState(() => { try { return localStorage.getItem("saker_work_model") || "auto"; } catch { return "auto"; } });
+  useEffect(() => { workApi.models().then(r => setModels(r.choices)).catch(() => setModels([])); }, []);
+  useEffect(() => { try { localStorage.setItem("saker_work_model", model); } catch { /* storage unavailable */ } }, [model]);
+  const current = models.find(m => m.id === model) || { id: "auto", label: "Auto" };
   const [projectFiles, setProjectFiles] = useState<FileEntry[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -76,11 +81,12 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const canSend = !!value.trim() && !busy && !uploading;
   const send = () => {
     if (!canSend) return;
-    onSubmit(attachments.filter(a => a.state === "ready"));
+    onSubmit(attachments.filter(a => a.state === "ready"), model);
   };
   const googleOn = google?.connected;
 
   return (
+    <div className="sk-composer-wrap">
     <div className="sk-composer" ref={root}>
       {attachments.length > 0 && (
         <ul className="sk-attachments" aria-label="Attached">
@@ -136,7 +142,29 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
           <input ref={photoPicker} type="file" multiple hidden accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
         </div>
         <div className="sk-bar-right">
-          <UsageDial usage={usage} plan={plan} />
+          <div className="sk-menu-anchor">
+            <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={menu === "model"}
+                    title={"description" in current ? current.description : "Saker picks the best model"}
+                    onClick={() => setMenu(m => m === "model" ? null : "model")}>
+              {current.label}<ChevronDown size={13} />
+            </button>
+            {menu === "model" && (
+              <div className="sk-menu sk-menu-right" role="menu" aria-label="Model">
+                {models.filter(m => !m.id.startsWith("provider:")).map(m => (
+                  <button key={m.id} role="menuitemradio" aria-checked={m.id === model} onClick={() => { setModel(m.id); setMenu(null); }}>
+                    <span>{m.label}<small>{m.description}</small></span>{m.id === model && <Check size={14} className="sk-trail" />}
+                  </button>
+                ))}
+                <hr />
+                {models.filter(m => m.id.startsWith("provider:")).map(m => (
+                  <button key={m.id} role="menuitemradio" aria-checked={m.id === model} disabled={!m.available}
+                          onClick={() => { setModel(m.id); setMenu(null); }}>
+                    <span>{m.label}<small>{m.available ? m.description : "Not connected on this server"}</small></span>{m.id === model && <Check size={14} className="sk-trail" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {dictation.supported && (
             <button type="button" className="sk-icon-btn sk-mic" data-on={dictation.listening || undefined}
                     aria-label={dictation.listening ? "Stop voice input" : "Voice input"} aria-pressed={dictation.listening}
@@ -150,6 +178,8 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
           </button>
         </div>
       </div>
+    </div>
+    <div className="sk-below"><UsageDial usage={usage} plan={plan} /></div>
     </div>
   );
 }
