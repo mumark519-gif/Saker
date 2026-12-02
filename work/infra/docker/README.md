@@ -1,4 +1,4 @@
-# Falcon AI container stack
+# Saker Work container stack
 
 `Dockerfile` builds the shared API/worker/scheduler image. `Dockerfile.frontend`
 builds the locked Vite bundle and serves it from an unprivileged Nginx runtime

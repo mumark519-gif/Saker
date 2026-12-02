@@ -1,8 +1,8 @@
-# Falcon AI Architecture
+# Saker Work Architecture
 
 ## Overview
 
-Falcon AI is a modular, multi-agent artificial intelligence platform designed to provide intelligent assistance through reasoning, planning, memory, document understanding, research, and tool usage.
+Saker Work is a modular, multi-agent artificial intelligence platform designed to provide intelligent assistance through reasoning, planning, memory, document understanding, research, and tool usage.
 
 The system is built with a layered architecture to maximize scalability, maintainability, and future expansion.
 
@@ -134,6 +134,6 @@ Stores:
 
 # Current Version
 
-Falcon AI v1.0 Beta
+Saker Work v1.0 Beta
 
 Architecture Version: 1.0
