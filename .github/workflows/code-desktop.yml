@@ -1,5 +1,16 @@
 name: Saker Code Desktop Release
 
+# Builds installers for Windows (.msi, .exe), macOS (.dmg for Apple silicon and Intel) and
+# Linux (.AppImage, .deb, .rpm).
+#   - Run it by hand (Actions → Saker Code Desktop Release → Run workflow) to get test builds
+#     as downloadable artifacts.
+#   - Push a tag like v0.1.0 to also create a draft GitHub Release with every installer attached.
+#     Review it, then publish, and set VITE_SAKER_DESKTOP_RELEASES_URL on the website.
+# Set the repository variable SAKER_API_URL (Settings → Secrets and variables → Actions →
+# Variables) to Saker Code's public address, e.g. https://code.saker.ai, so the app knows its API.
+# Builds are unsigned until signing certificates are added (see code/apps/desktop/README.md):
+# Windows shows a SmartScreen warning and macOS needs right-click → Open the first time.
+
 on:
   workflow_dispatch:
   push:
@@ -17,10 +28,16 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            label: Windows
           - os: macos-latest
             target: aarch64-apple-darwin
+            label: macOS-Apple-silicon
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            label: macOS-Intel
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            label: Linux
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -40,13 +57,29 @@ jobs:
       - run: npm ci --prefix apps/desktop
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf
-      - name: Build desktop artifacts
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+      - name: Build desktop installers
         env:
           VITE_SAKER_SURFACE: desktop
+          VITE_API_URL: ${{ vars.SAKER_API_URL }}
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run tauri --prefix apps/desktop -- build --target ${{ matrix.target }}
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p ../dist-installers
+          bundle=apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle
+          find "$bundle" -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} ../dist-installers/ \;
+          cd ../dist-installers
+          for f in *; do mv "$f" "${{ matrix.label }}-$f"; done
+          ls -la
       - uses: actions/upload-artifact@v4
         with:
-          name: saker-code-${{ runner.os }}
-          path: |
-            code/apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*
+          name: saker-code-${{ matrix.label }}
+          path: dist-installers/*
+      - name: Attach to draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist-installers/*

@@ -128,7 +128,11 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        # The desktop app's webview origins (macOS/Linux and Windows). It authenticates with a
+        # bearer token, never cookies, so allowing these origins exposes no cookie session.
+        return origins + [o for o in ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
+                          if o not in origins]
 
     @property
     def workspace_path(self) -> Path:

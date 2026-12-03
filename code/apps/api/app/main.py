@@ -80,7 +80,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-CSRF-Token", "X-Verify-Token", "X-Reset-Token", "X-Request-Id"],
+    expose_headers=["X-CSRF-Token", "X-Verify-Token", "X-Reset-Token", "X-Request-Id", "X-Session-Token"],
 )
 
 

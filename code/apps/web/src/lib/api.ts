@@ -1,4 +1,38 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
+// The desktop app (Tauri) runs on its own origin, so it can't rely on the API's cookies.
+// It asks for its session token at sign-in and sends it as a bearer token instead.
+const IS_DESKTOP = typeof window !== "undefined" && Boolean(
+  (window as Window & { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown }).__TAURI_INTERNALS__
+  || (window as Window & { __TAURI__?: unknown }).__TAURI__,
+);
+let desktopToken = IS_DESKTOP ? localStorage.getItem("saker_desktop_session") || "" : "";
+
+function authHeaders(headers: Headers) {
+  if (!IS_DESKTOP) return;
+  headers.set("X-Saker-Client", "desktop");
+  if (desktopToken) headers.set("Authorization", `Bearer ${desktopToken}`);
+}
+
+function rememberSession(res: Response) {
+  const token = res.headers.get("X-Session-Token");
+  if (IS_DESKTOP && token) {
+    desktopToken = token;
+    localStorage.setItem("saker_desktop_session", token);
+  }
+}
+
+export function clearDesktopSession() {
+  desktopToken = "";
+  if (IS_DESKTOP) localStorage.removeItem("saker_desktop_session");
+}
+
+/** WebSocket address for an API path; the desktop app also passes its session as a subprotocol. */
+export function apiWebSocket(path: string): WebSocket {
+  const base = API_BASE ? new URL(API_BASE) : new URL(window.location.href);
+  const proto = base.protocol === "https:" ? "wss" : "ws";
+  const url = `${proto}://${base.host}${path}`;
+  return IS_DESKTOP && desktopToken ? new WebSocket(url, ["saker.bearer", desktopToken]) : new WebSocket(url);
+}
 
 let csrfToken = localStorage.getItem("saker_csrf") || "";
 
@@ -15,11 +49,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
   if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
   if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  authHeaders(headers);
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
     credentials: "include",
   });
+  rememberSession(res);
+  if (res.status === 401) clearDesktopSession();
   const csrf = res.headers.get("X-CSRF-Token");
   if (csrf) setCsrf(csrf);
   if (!res.ok) {
@@ -85,7 +122,7 @@ export const api = {
     request<User>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>
     request<User>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
-  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }).finally(clearDesktopSession),
   handoff: (token: string) => request<User>("/api/auth/handoff", { method: "POST", body: JSON.stringify({ token }) }),
   handoffToWork: () => request<{ url: string }>("/api/auth/handoff/work", { method: "POST", body: "{}" }),
   me: () => request<User>("/api/auth/me"),
@@ -241,6 +278,7 @@ export const api = {
   ) => {
     const headers = new Headers({ "Content-Type": "application/json" });
     if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+    authHeaders(headers);
     const res = await fetch(`${API_BASE}/api/ai/chat/stream`, {
       method: "POST",
       headers,

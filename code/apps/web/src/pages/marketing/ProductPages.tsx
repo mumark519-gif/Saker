@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import {
   BadgeCheck, Bot, Building2, ClipboardList, Fingerprint, Gauge, Lock, ServerCog, Users, CalendarClock, Check, Code2, FileText, FolderOpen, GitPullRequest, Hand, KeyRound, ListChecks, Mail, MessageSquare,
-  Plug, Puzzle, RotateCcw, ShieldCheck, Sparkles, Terminal, Workflow,
+  Laptop, Plug, Puzzle, RotateCcw, ShieldCheck, Sparkles, Terminal, Workflow,
 } from "lucide-react";
 import { BRAND } from "../../brand";
 import { useThemeOptional } from "../../lib/theme";
@@ -41,13 +41,16 @@ const WORK_FEATURES: Feature[] = [
   { icon: CalendarClock, title: "Routines", text: "Run the Monday report or the monthly vendor check on a schedule, with a receipt for every run." },
   { icon: FolderOpen, title: "Your files", text: "Give Saker notes and documents to work from inside a project." },
   { icon: Sparkles, title: "Standing instructions", text: "Tell Saker once how you like work done. It applies that to every task, without ever gaining extra permissions." },
+  { icon: Puzzle, title: "Notion, Linear, Jira and more", text: "Use the tool servers you connected in Saker Code. Lookups run as part of the task; changes wait for your approval." },
+  { icon: RotateCcw, title: "Checked against your request", text: "A separate reviewer compares the result with what you asked. Gaps get fixed before it reaches you, and you can still reject it." },
 ];
 
 const WORK_FAQ: [string, string][] = [
   ["What kinds of tasks can Saker Work do?", "Research with sources, comparisons and recommendations, reports and briefs, drafting and sending approved emails, scheduling events, and recurring checks. If a task is software, Saker Code is built for it."],
   ["What does Saker need access to?", "Nothing by default. If you connect Google, Saker asks only to send email you approve, manage calendar events, and use Drive files it created or you opened with it."],
   ["What happens if a step fails?", "Saker retries within the task's limits, then either finishes with proof or tells you it's done but not proven, with the reason. Unproven tasks don't count against your plan."],
-  ["Can my team use it?", "Yes. The Business plan gives your team one workspace with admin controls, an audit log and shared routines."],
+  ["What if the result isn't what I asked for?", "A separate reviewer checks every finished task against your request and Saker fixes what's missing first. If it still misses, or you mark it as not what you asked within three days, it isn't charged."],
+  ["Can my team use it?", "Yes. The Team plan gives your team one workspace with admin controls, an audit log and shared routines."],
 ];
 
 export function WorkProduct() {
@@ -74,7 +77,7 @@ export function WorkProduct() {
         <Steps items={[
           ["Describe the outcome", "“Find hotels in Lahore for two nights under $120 and shortlist three.” Plain language, no prompt tricks."],
           ["Choose how involved you are", "Work runs on its own and stops only for decisions. Cowork shows each step for you to approve or steer."],
-          ["Get it back with proof", "Every step has evidence, and an independent check runs before Saker calls it done."],
+          ["Get it back with proof", "Every step has evidence, an independent check runs, and a reviewer confirms the result matches what you asked before Saker calls it done."],
         ]} />
       </section>
 
@@ -131,16 +134,17 @@ export function WorkProduct() {
 const CODE_FEATURES: Feature[] = [
   { icon: Bot, title: "Background agents", text: "Hand an agent a task and close the tab. It keeps working in the cloud and asks before risky steps." },
   { icon: Terminal, title: "Tests run in a sandbox", text: "Every change is checked by running your test command in an isolated environment, never on our servers." },
-  { icon: RotateCcw, title: "Repairs, not excuses", text: "When tests fail, the agent fixes the change and runs them again, within limits you control." },
+  { icon: RotateCcw, title: "Repairs, not excuses", text: "When tests fail, the agent fixes the change and runs them again. Deleting or skipping tests fails the proof, and new code needs a new test." },
+  { icon: Laptop, title: "Desktop IDE", text: "The full editor with your local folders, a real terminal and Git, for Windows, macOS and Linux." },
   { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI, Google or xAI key. Those requests use your account and don't use credits." },
-  { icon: Puzzle, title: "Skills and MCP", text: "Teach Saker your team's workflows with skills, and connect tools and databases through MCP servers." },
+  { icon: Puzzle, title: "Skills and MCP", text: "Teach Saker your team's workflows with skills, and connect tools like Linear, Notion or Sentry through MCP servers with one-click sign-in." },
   { icon: GitPullRequest, title: "GitHub", text: "Import repositories and open pull requests with the test results attached." },
 ];
 
 const CODE_FAQ: [string, string][] = [
   ["Which models can I use?", "Frontier models from Anthropic, OpenAI, Google and xAI. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
   ["Where does my code run?", "Agent changes are tested in isolated sandboxes, separate from our application servers. Your code is never used to train models."],
-  ["Is there a desktop app?", "The Saker Code IDE for Windows, macOS and Linux is coming with signed releases on the Download page. Chat and background agents work in the browser today."],
+  ["Is the IDE in the browser?", "No. The IDE is the desktop app for Windows, macOS and Linux, because it needs your local folders, a terminal and Git. Chat, background agents and projects work in the browser."],
   ["How do credits work?", "Each plan includes monthly credits for model usage. Requests made with your own API key don't use credits."],
 ];
 
@@ -151,7 +155,7 @@ export function CodeProduct() {
         <div className="mk-hero-copy">
           <span className="mk-product-tag"><Code2 size={15} /> {BRAND.name}</span>
           <h1>Code changes that prove they work.</h1>
-          <p className="mk-lead">Chat, background agents and an IDE. Every agent change runs your tests in a sandbox, and failing tests get repaired before the change reaches you.</p>
+          <p className="mk-lead">Chat and background agents in the browser, and the full IDE in the desktop app. Every agent change runs your tests in a sandbox, and failing tests get repaired before the change reaches you.</p>
           <div className="mk-cta-row">
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start coding free</Link>
             <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
@@ -166,7 +170,7 @@ export function CodeProduct() {
         <Steps items={[
           ["Describe the change", "In chat or as a background agent, in plain language. Point at files with @ or plan first with /plan."],
           ["Saker edits and tests", "The agent makes the change and runs your test command in an isolated sandbox."],
-          ["Repair until proven", "Failures are fixed and re-run. A final independent run decides whether the change is proven."],
+          ["Repair until proven", "Failures are fixed and re-run. A final independent run decides whether the change is proven, and tests can't be removed or skipped to get there."],
         ]} />
       </section>
 
@@ -273,6 +277,10 @@ const CHANGES: { title: string; date: string; items: string[] }[] = [
       "Saker Code: background agents that run your tests in a sandbox and repair failing changes.",
       "Bring your own Anthropic, OpenAI, Google or xAI key; those requests don't use credits.",
       "Settings, two-step verification, session control, data export and account deletion in both apps.",
+      "An independent reviewer checks every Saker Work result against your request, and Saker fixes gaps before handing work back. Accept or reject any result for three days.",
+      "Saker Code proofs fail if tests are deleted or skipped, and new code needs a new test.",
+      "Tool servers (MCP) with one-click sign-in, usable from both products: Notion, Linear, Jira and more.",
+      "New pricing: credits match real model cost, a $9 Key plan for your own model key, and yearly plans with two months free.",
     ],
   },
 ];

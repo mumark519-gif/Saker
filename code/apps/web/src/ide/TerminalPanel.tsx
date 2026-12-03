@@ -3,7 +3,7 @@ import { Eraser, Plus, SquareTerminal, Trash2, X } from "lucide-react";
 import { Terminal } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "xterm/css/xterm.css";
-import { api } from "../lib/api";
+import { apiWebSocket, api } from "../lib/api";
 
 type Props = {
   projectId: string;
@@ -150,8 +150,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         rows,
         sandbox_id: sandboxId || undefined,
       });
-      const proto = window.location.protocol === "https:" ? "wss" : "ws";
-      const ws = new WebSocket(`${proto}://${window.location.host}${session.ws_path}`);
+      const ws = apiWebSocket(`${session.ws_path}`);
       ws.binaryType = "arraybuffer";
       ws.onmessage = (ev) => {
         if (typeof ev.data === "string") {

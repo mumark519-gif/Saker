@@ -62,8 +62,15 @@ def _verify_oidc_state(state: str) -> None:
     del _OIDC_STATES[state]
 
 
-def _set_session_cookie(response: Response, raw_token: str) -> None:
+DESKTOP_CLIENT = "desktop"
+
+
+def _set_session_cookie(response: Response, raw_token: str, request: Request | None = None) -> None:
+    """Web: an HttpOnly cookie. Desktop app: the token in a header too, because a desktop webview
+    (tauri://localhost) can't rely on third-party cookies; it then sends Authorization: Bearer."""
     settings = get_settings()
+    if request is not None and request.headers.get("X-Saker-Client") == DESKTOP_CLIENT:
+        response.headers["X-Session-Token"] = raw_token
     response.set_cookie(
         key=SESSION_COOKIE,
         value=raw_token,
@@ -109,7 +116,7 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Se
     from app.services.credits import ensure_wallet
 
     ensure_wallet(db, user)
-    _set_session_cookie(response, raw)
+    _set_session_cookie(response, raw, request)
     response.headers["X-CSRF-Token"] = csrf
     # Email delivery is optional; token returned only in non-production for local verify testing.
     if not get_settings().is_production:
@@ -145,7 +152,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     )
     audit(db, action="auth.login", user_id=user.id, ip=request.client.host if request.client else None)
     db.commit()
-    _set_session_cookie(response, raw)
+    _set_session_cookie(response, raw, request)
     response.headers["X-CSRF-Token"] = csrf
     return user
 
@@ -201,7 +208,7 @@ def handoff_exchange(body: HandoffRequest, request: Request, response: Response,
     from app.services.credits import ensure_wallet
 
     ensure_wallet(db, user)
-    _set_session_cookie(response, raw)
+    _set_session_cookie(response, raw, request)
     response.headers["X-CSRF-Token"] = csrf
     return user
 

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { apiWebSocket, api } from "../lib/api";
 
 type Props = {
   projectId: string;
@@ -59,8 +59,7 @@ export default function DebugPanel({ projectId, activePath, breakpoints = [], on
 
   useEffect(() => {
     if (!sessionId) return;
-    const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${window.location.host}/api/debug/sessions/${sessionId}/ws`);
+    const ws = apiWebSocket(`/api/debug/sessions/${sessionId}/ws`);
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data));

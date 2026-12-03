@@ -13,12 +13,24 @@ from app.security import constant_time_eq, hash_token
 SESSION_COOKIE = "saker_session"
 
 
+def _bearer(authorization: str | None) -> str | None:
+    if authorization and authorization[:7].lower() == "bearer ":
+        return authorization[7:].strip() or None
+    return None
+
+
 def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
     saker_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     x_csrf_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
 ) -> User:
+    # The desktop app sends its session as a bearer token. Bearer tokens aren't sent
+    # automatically by browsers, so CSRF doesn't apply to them.
+    bearer = _bearer(authorization)
+    if bearer:
+        saker_session = bearer
     if not saker_session:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     row = (
@@ -28,7 +40,7 @@ def get_current_user(
     )
     if not row or row.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-    if request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+    if request.method.upper() not in {"GET", "HEAD", "OPTIONS"} and not bearer:
         if not x_csrf_token or not constant_time_eq(x_csrf_token, row.csrf_token):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF validation failed")
     user = db.get(User, row.user_id)
@@ -41,7 +53,9 @@ def get_current_user(
 def get_optional_user(
     db: Session = Depends(get_db),
     saker_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    authorization: str | None = Header(default=None),
 ) -> User | None:
+    saker_session = _bearer(authorization) or saker_session
     if not saker_session:
         return None
     row = (
@@ -61,6 +75,20 @@ def owned_project(db: Session, user: User, project_id: uuid.UUID):
     if not project or project.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
+
+
+WS_BEARER_PROTOCOL = "saker.bearer"
+
+
+def websocket_session(websocket) -> tuple[str | None, str | None]:
+    """(session token, subprotocol to accept). Web uses the cookie; the desktop app can't send
+    cookies cross-site, so it offers the token as a WebSocket subprotocol: ["saker.bearer", token]."""
+    offered = [p.strip() for p in (websocket.headers.get("sec-websocket-protocol") or "").split(",") if p.strip()]
+    if WS_BEARER_PROTOCOL in offered:
+        index = offered.index(WS_BEARER_PROTOCOL)
+        if index + 1 < len(offered):
+            return offered[index + 1], WS_BEARER_PROTOCOL
+    return websocket.cookies.get(SESSION_COOKIE), None
 
 
 def user_from_session_token(db: Session, raw_token: str | None) -> User | None:
