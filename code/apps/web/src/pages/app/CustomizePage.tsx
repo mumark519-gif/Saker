@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { BookText, Boxes, Plug, Plus, ScrollText, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { BookText, Boxes, LogIn, Plug, Plus, ScrollText, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useToast } from "../../lib/toast";
 import { useIdeDialog } from "../../ide/useIdeDialog";
@@ -65,6 +65,10 @@ export default function CustomizePage() {
   const [mcpKeys, setMcpKeys] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [policy, setPolicy] = useState<McpPolicy | null>(null);
+  const [clientFor, setClientFor] = useState<{ id: string; message: string } | null>(null);
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [search, setSearch] = useSearchParams();
   const [skillName, setSkillName] = useState("");
   const [skillBody, setSkillBody] = useState("Describe when to use this skill.\n\n## Steps\n1. \n");
 
@@ -87,6 +91,18 @@ export default function CustomizePage() {
   }
 
   useEffect(() => { void refresh().catch((e) => setError(e instanceof Error ? e.message : "Couldn't load.")); }, []);
+  // Coming back from a service's sign-in page.
+  useEffect(() => {
+    const connected = search.get("mcp_connected");
+    const failed = search.get("mcp_error");
+    if (!connected && !failed) return;
+    if (connected) toast({ title: `${connected} is connected`, tone: "success" });
+    if (failed) setError(failed);
+    const next = new URLSearchParams(search);
+    ["mcp_connected", "mcp_error", "server"].forEach((k) => next.delete(k));
+    setSearch(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { setAdding(false); setEditingId(null); setNote(""); setError(""); }, [section]);
   useEffect(() => {
     if (!projectId || section !== "rules") return;
@@ -119,6 +135,13 @@ export default function CustomizePage() {
     setAdding(false); setEditingId(null); setMcpName(""); setMcpTarget(""); setMcpKeys("");
   }
 
+  // Sends the browser to the service's sign-in page; it comes back to this screen when done.
+  async function beginSignIn(id: string, client?: { client_id: string; client_secret?: string }) {
+    const r = await api.startMcpSignIn(id, client);
+    if (r.needs_client_id) { setClientFor({ id, message: r.message || "" }); return; }
+    if (r.authorize_url) window.location.assign(r.authorize_url);
+  }
+
   async function onSaveServer(e: FormEvent) {
     e.preventDefault();
     let keys: Record<string, string> | undefined;
@@ -133,6 +156,7 @@ export default function CustomizePage() {
       ok = true;
       // Test right away so agents can use it without an extra click.
       const r = await api.probeMcpServer(String(saved.id));
+      if (r.status === "needs_auth") { await beginSignIn(String(saved.id)); return; }
       setNote(String(r.note || ""));
     }, editingId ? "Tool server saved" : "Tool server added");
     if (ok) closeServerForm();
@@ -282,6 +306,30 @@ export default function CustomizePage() {
               </form>
             </Group>
           )}
+          {clientFor && (
+            <Group title="One more step to sign in">
+              <form className="pg-form" onSubmit={(e) => {
+                e.preventDefault();
+                const target = clientFor;
+                void run(`signin-${target.id}`, async () => {
+                  await beginSignIn(target.id, { client_id: clientId.trim(), client_secret: clientSecret.trim() || undefined });
+                  setClientFor(null); setClientId(""); setClientSecret("");
+                });
+              }}>
+                <p className="pg-note">{clientFor.message}</p>
+                <div className="pg-form-row">
+                  <label>Client ID<input className="pg-mono" value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" /></label>
+                  <label><span>Client secret <small>If the service gave you one</small></span>
+                    <input className="pg-mono" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="off" />
+                  </label>
+                </div>
+                <div className="pg-form-actions">
+                  <button type="button" className="set-btn" onClick={() => setClientFor(null)}>Cancel</button>
+                  <button type="submit" className="set-btn set-btn-primary" disabled={!clientId.trim()}>Continue to sign in</button>
+                </div>
+              </form>
+            </Group>
+          )}
           <Group title="Your tool servers" action={!adding && canUseMcp && <button type="button" className="set-btn" onClick={() => openServerForm()}><Plus size={13} />Add server</button>}
             note="Tool servers use the Model Context Protocol (MCP) to let agents reach databases, issue trackers and docs. Keys stay on the server and are never shown again.">
             {servers.length === 0 && (
@@ -294,17 +342,39 @@ export default function CustomizePage() {
               const keyNames = Array.isArray(s.secret_names) ? (s.secret_names as string[]) : [];
               const status = String(s.status);
               const enabled = s.enabled !== false;
-              const tag = !enabled ? <Tag tone="muted">Off</Tag> : status === "connected" ? <Tag tone="ok">Connected</Tag> : <Tag tone="muted">Not connected</Tag>;
+              const signIn = s.sign_in as { signed_in?: boolean } | null | undefined;
+              const signedIn = Boolean(signIn?.signed_in);
+              const needsSignIn = enabled && status === "needs_auth";
+              const tag = !enabled ? <Tag tone="muted">Off</Tag>
+                : status === "connected" ? <Tag tone="ok">Connected</Tag>
+                : needsSignIn ? <Tag tone="warn">Needs sign-in</Tag>
+                : <Tag tone="muted">Not connected</Tag>;
               const meta = [
                 tools.length ? `${tools.length} tool${tools.length === 1 ? "" : "s"}: ${tools.join(", ")}` : String(s.command || s.url || ""),
                 keyNames.length ? `Keys: ${keyNames.join(", ")}` : "",
+                signedIn ? "Signed in" : "",
               ].filter(Boolean).join(" · ");
               return (
                 <Row key={id} icon={<Plug size={16} />} title={<><span>{String(s.name)}</span>{tag}</>} meta={meta}>
-                  {enabled && (
+                  {needsSignIn && canUseMcp && (
+                    <button type="button" className="set-btn set-btn-primary" disabled={busy === `signin-${id}`}
+                      onClick={() => void run(`signin-${id}`, () => beginSignIn(id))}>
+                      <LogIn size={13} />{busy === `signin-${id}` ? "Opening…" : "Sign in"}
+                    </button>
+                  )}
+                  {enabled && !needsSignIn && (
                     <button type="button" className="set-btn" disabled={busy === id || !canUseMcp}
-                      onClick={() => void run(id, async () => { const r = await api.probeMcpServer(id); setNote(String(r.note || "")); })}>
+                      onClick={() => void run(id, async () => {
+                        const r = await api.probeMcpServer(id);
+                        setNote(r.status === "needs_auth" ? "This server needs you to sign in." : String(r.note || ""));
+                      })}>
                       {busy === id ? "Testing…" : "Test"}
+                    </button>
+                  )}
+                  {signedIn && (
+                    <button type="button" className="set-btn" disabled={busy === id}
+                      onClick={() => void run(id, () => api.signOutMcpServer(id), "Signed out")}>
+                      Sign out
                     </button>
                   )}
                   <button type="button" className="set-btn" disabled={busy === id || (!enabled && !canUseMcp)}

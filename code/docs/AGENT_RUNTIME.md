@@ -30,6 +30,6 @@ Shared engine: `apps/api/app/agent/engine.py`.
 
 ## Honest gaps
 
-- MCP tools: stdio, streamable HTTP and legacy HTTP+SSE transports (`services/mcp_runner.py`), gated by plan and by `services/mcp_policy.py`. Agents only see tools from servers that last tested as connected; results over 40,000 characters are cut.
+- MCP tools: stdio, streamable HTTP and legacy HTTP+SSE transports (`services/mcp_runner.py`), gated by plan and by `services/mcp_policy.py`. Keys and OAuth tokens are added by `services/mcp_access.py`, which refreshes an expiring token and retries once on a 401. Agents only see tools from servers that last tested as connected; results over 40,000 characters are cut.
 - Skills listed / authored; not auto-selected into every request (load-on-relevance pending).
 - Plan mode stores plan text in result; no separate markdown plan artifact UI yet.

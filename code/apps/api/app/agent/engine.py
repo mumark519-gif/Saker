@@ -102,8 +102,7 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
     import json
 
     from app.models import McpServer
-    from app.security import decrypt_secret
-    from app.services.mcp_runner import call_mcp_tool
+    from app.services import mcp_access
 
     # Expected: mcp:<serverName>:<toolName>
     parts = name.split(":", 2)
@@ -119,22 +118,9 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
     )
     if not row:
         return {"ok": False, "error": f"MCP server not found: {server_name}"}
-    env: dict[str, str] | None = None
-    raw = getattr(row, "secrets_encrypted", None)
-    if raw:
-        try:
-            data = json.loads(decrypt_secret(raw))
-            env = {str(k): str(v) for k, v in (data or {}).items()}
-        except Exception:  # noqa: BLE001
-            env = None
-    out = call_mcp_tool(
-        transport=row.transport,
-        command=row.command,
-        url=row.url,
-        tool_name=tool_name,
-        arguments=args,
-        env=env,
-    )
+    out = mcp_access.call_tool(db, row, tool_name, args)
+    if out.get("auth_required"):
+        out["error"] = f"The {server_name} tool server needs the user to sign in again in Skills and tools → Tools."
     if out.get("ok"):
         text = json.dumps(out.get("result"), default=str)
         if len(text) > MCP_RESULT_MAX_CHARS:
