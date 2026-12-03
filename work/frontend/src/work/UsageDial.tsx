@@ -43,7 +43,7 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
   }, [open]);
 
   const free = plan === "free" || (usage?.allowance ?? 0) === 0;
-  const used = usage ? usage.verified + usage.in_progress : 0;
+  const used = usage ? (usage.used ?? usage.verified) + usage.in_progress : 0;
   const left = usage && !free ? Math.max(0, 1 - used / Math.max(1, usage.allowance)) : free ? 0 : 1;
   const pct = Math.round(left * 100);
   const resets = usage ? parseTime(usage.resets_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
@@ -67,7 +67,7 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
           </div>
           {usage && !free && (
             <dl className="sk-dial-rows">
-              <div><dt>Verified tasks</dt><dd>{usage.verified} of {usage.allowance}</dd></div>
+              <div><dt>Verified tasks</dt><dd>{usage.used ?? usage.verified} of {usage.allowance}</dd></div>
               <div><dt>Running now</dt><dd>{usage.in_progress}</dd></div>
               <div><dt>Not counted</dt><dd>{usage.not_charged}</dd></div>
             </dl>

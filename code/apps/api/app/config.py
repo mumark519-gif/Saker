@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     billing_provider: str = "none"
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
+    stripe_price_key: str = ""
     stripe_price_pro: str = ""
     stripe_price_max: str = ""
     stripe_price_team: str = ""

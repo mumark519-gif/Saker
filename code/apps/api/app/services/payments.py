@@ -46,6 +46,7 @@ class StripeProvider(PaymentProvider):
         if not settings.stripe_secret_key:
             raise RuntimeError("STRIPE_SECRET_KEY not configured")
         price_map = {
+            "key": settings.stripe_price_key,
             "pro": settings.stripe_price_pro,
             "max": settings.stripe_price_max,
             "team": settings.stripe_price_team,

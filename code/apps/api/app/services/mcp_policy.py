@@ -24,7 +24,7 @@ from app.models import PlanTier
 STDIO_MODES = {"off", "allowlist", "open"}
 
 # Plans that include MCP connectors (see the pricing table in services/plans.py).
-MCP_PLANS = {PlanTier.pro, PlanTier.max, PlanTier.ultra, PlanTier.team, PlanTier.enterprise}
+MCP_PLANS = {PlanTier.key, PlanTier.pro, PlanTier.max, PlanTier.ultra, PlanTier.team, PlanTier.enterprise}
 
 # Server names become part of tool names sent to model providers (mcp__<server>__<tool>),
 # which only accept letters, digits, "_" and "-".

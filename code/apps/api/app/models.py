@@ -28,6 +28,7 @@ def _uuid() -> uuid.UUID:
 
 class PlanTier(str, enum.Enum):
     free = "free"
+    key = "key"
     pro = "pro"
     max = "max"
     ultra = "ultra"

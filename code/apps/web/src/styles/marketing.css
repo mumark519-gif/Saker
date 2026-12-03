@@ -326,6 +326,7 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
 .mk-pricing-toggles { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 32px; }
 .mk-plans { display: grid; gap: 16px; align-items: stretch; }
 .mk-plans-5 { grid-template-columns: repeat(5, 1fr); }
+.mk-plans-6 { grid-template-columns: repeat(3, 1fr); max-width: 1080px; margin-inline: auto; }
 .mk-plans-4 { grid-template-columns: repeat(4, 1fr); }
 .mk-plans-2 { grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: center; }
 .mk-plan { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 28px 24px; border-radius: 18px; background: var(--mk-surface); border: 1px solid var(--mk-line); }
@@ -348,8 +349,8 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
 .mk-matrix-group th { padding-top: 22px !important; font-size: 0.8rem; font-weight: 700; color: var(--mk-muted) !important; background: var(--mk-raised); }
 .mk-matrix tbody th[scope="row"] { font-size: 0.93rem; }
 @media (max-width: 1180px) { .mk-plans-5 { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 900px) { .mk-plans-5, .mk-plans-4 { grid-template-columns: 1fr 1fr; } .mk-plans-2 { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .mk-plans-5, .mk-plans-4 { grid-template-columns: 1fr; } .mk-plan-line { min-height: 0; } }
+@media (max-width: 900px) { .mk-plans-6, .mk-plans-5, .mk-plans-4 { grid-template-columns: 1fr 1fr; } .mk-plans-2 { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .mk-plans-6, .mk-plans-5, .mk-plans-4 { grid-template-columns: 1fr; } .mk-plan-line { min-height: 0; } }
 
 /* ---------- Dark theme: tonal elevation ----------
    base #1a1918 → page #1f1e1d → card #2b2a28 → raised #30302e → overlay #393937.

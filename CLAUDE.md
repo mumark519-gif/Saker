@@ -38,7 +38,7 @@ All of these pass on `main`. Run the relevant ones before every commit.
 ## How the pieces connect
 
 - **One sign-in.** People sign in on the Saker Work screen (Google, GitHub, email). Code's `/login` and `/signup` send them there; Work hands them back with a one-time link (`/auth/continue`). Signed with `SAKER_INTERNAL_TOKEN`, 2 minutes, single use. Code: `app/services/handoff.py`, `src/pages/AuthHandoff.tsx`. Work: `app/services/handoff.py`, `src/lib/sharedSignIn.ts`. Keep the two `handoff.py` files identical. In local dev it's off unless `VITE_SAKER_SHARED_SIGNIN=true`; the desktop app keeps its own email sign-in.
-- **One plan.** Code's API owns billing. Work reads plans from `GET /api/internal/entitlements` with `X-Saker-Internal-Token`. Plans: Free, Pro $20, Max $100, Team $40/seat, Enterprise (`code/apps/api/app/services/plans.py`). Stripe checkout and customer portal live in `code/apps/api/app/routers/billing.py`.
+- **One plan.** Code's API owns billing. Work reads plans from `GET /api/internal/entitlements` with `X-Saker-Internal-Token`. Plans: Free, Key $9 (bring your own model key, Saker Code), Pro $20, Max $100, Team $40/seat, Enterprise from $60/seat (`code/apps/api/app/services/plans.py`). 1 credit = $0.0001 of model list price; keep allowances so a fully used plan never loses money. Stripe checkout and customer portal live in `code/apps/api/app/routers/billing.py`.
 - **Design.** Warm dark palette (`#262624` background, `#1f1e1d` sidebar, gold `#f0b323` accent, green `#4fbf8a` for proof), light mode `#faf9f5`. Code app pages use `src/components/ui/Page.tsx` (`pg-*` classes) to match Settings. Both message bars share the `sk-*` composer: one "+" menu, mic, usage dial below the bar. The Work/Cowork switch shows only on New task and on a task.
 - **Writing.** Plain, sentence-case UI text. No jargon, no raw IDs or JSON on screen, no browser `alert`/`confirm`/`prompt` (use the in-app dialogs: `useConfirm` in Work, `useIdeDialog` in Code).
 
@@ -54,6 +54,6 @@ All of these pass on `main`. Run the relevant ones before every commit.
 2. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`
 3. At least one model key (Anthropic, OpenAI, Google or xAI).
 4. Google and GitHub sign-in on Saker Work; Google app verification for Gmail, Calendar, Drive.
-5. Stripe: live keys, `STRIPE_PRICE_PRO/MAX/TEAM`, webhook, customer portal.
+5. Stripe: live keys, `STRIPE_PRICE_KEY/PRO/MAX/TEAM`, webhook, customer portal.
 6. SMTP for verification and password-reset email.
 7. Legal review of terms and privacy; signed desktop builds; a hosted test sandbox for agents.

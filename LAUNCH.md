@@ -51,7 +51,7 @@ Use a **merchant of record**. It collects sales tax and VAT for you and doesn't 
 - Open API accounts with Anthropic, OpenAI and Google under the company. Pakistan and the US are supported regions. Check xAI's country list before using it.
 - Prepay a few hundred dollars to move up rate-limit tiers before launch, and apply for startup credits.
 - **Production won't start without at least one model key** (`ANTHROPIC_API_KEY` is the default). This is deliberate: Saker never answers users with template text.
-- Model costs will be far larger than hosting. Each Work task is capped at $3 of compute; the Pro allowance of 100 verified tasks is sized for that.
+- Model costs will be far larger than hosting. Credits are pegged to list price (10,000 credits = $1) and each Work task is capped at $0.75, counting as 1 to 5 tasks by what it used, so a fully used plan still covers its model costs (`code/tests/test_pricing_margins.py` checks this). Measure real cost per verified task in the first month and adjust allowances.
 
 ## 7. Legal pages (weeks 2–6)
 

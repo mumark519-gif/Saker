@@ -6,9 +6,9 @@ import { workApi, type BillingStatus, type PlanInfo } from "./api";
 // One Saker plan covers Saker Work and Saker Code. Prices and limits come from the API.
 const DESCRIBE: Record<string, { name: string; line: string; code: string }> = {
   free: { name: "Free", line: "Explore both products.", code: "Saker Code chat and agents with monthly credits" },
-  pro: { name: "Pro", line: "For people who hand Saker real work every week.", code: "500k Saker Code credits a month" },
-  max: { name: "Max", line: "For heavy daily use across both products.", code: "2M Saker Code credits a month" },
-  business: { name: "Team", line: "A shared workspace with admin controls.", code: "750k Saker Code credits per seat" },
+  pro: { name: "Pro", line: "For people who hand Saker real work every week.", code: "60k Saker Code credits ($6 of model use) a month" },
+  max: { name: "Max", line: "For heavy daily use across both products.", code: "350k Saker Code credits ($35 of model use) a month" },
+  business: { name: "Team", line: "A shared workspace with admin controls.", code: "120k Saker Code credits ($12 of model use) per seat" },
   enterprise: { name: "Enterprise", line: "Custom limits, single sign-on and a dedicated contact.", code: "Custom Saker Code credit pools" },
 };
 const ORDER = ["free", "pro", "max", "business", "enterprise"];

@@ -44,7 +44,7 @@ export interface PublicReceipt {
 export const receiptUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/receipt/${token}`;
 export interface ProofReceiptRow { job_id: string; project_id: string; title: string; kind: string; completed_at?: string }
 export interface Usage {
-  plan: string; allowance: number; verified: number; in_progress: number; not_charged: number;
+  plan: string; allowance: number; verified: number; used?: number; task_unit_usd?: number; in_progress: number; not_charged: number;
   remaining: number; fair_use_limit: number; started: number; resets_at: string;
   task_cap: { max_total_cost_usd: number; max_runtime_seconds: number; max_model_calls: number };
 }

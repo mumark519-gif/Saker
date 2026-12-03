@@ -1,6 +1,8 @@
 """Monthly task allowance where only verified work counts.
 
-A task uses one unit of the allowance only when it finishes with proof. Tasks
+A task uses the allowance only when it finishes with proof. It counts as one
+task if it used up to TASK_UNIT_USD of model and tool cost, and as 2 to 5 tasks
+if it used more (each task is capped at 5 units by work_v1_budget). Tasks
 that fail verification, fail, or are cancelled are not charged. Tasks that are
 still running hold a unit until they finish, so a burst of parallel tasks
 can't overshoot the allowance. A fair-use cap on started tasks (twice the
@@ -8,6 +10,7 @@ allowance) stops endless failing tasks from running free.
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -17,8 +20,20 @@ from app.models import WorkJob
 
 # Verified tasks per month. Each task also has its own hard compute cap
 # (see work_v1_budget.DEFAULT_BUDGET), so a single task can't run away.
-TASK_ALLOWANCE = {"free": 0, "pro": 100, "max": 600, "business": 150, "enterprise": 10000}
+# Sized so a fully used plan still covers model costs (see code/apps/api/app/services/plans.py).
+TASK_ALLOWANCE = {"free": 0, "pro": 60, "max": 250, "business": 100, "enterprise": 10000}
 FAIR_USE_MULTIPLIER = 2
+TASK_UNIT_USD = 0.15
+MAX_UNITS_PER_TASK = 5
+
+
+def task_units(job: WorkJob) -> int:
+    """How many tasks a verified job counts as, from what it actually used."""
+    try:
+        cost = float((job.consumed_json or {}).get("total_cost_usd") or 0)
+    except (TypeError, ValueError):
+        cost = 0.0
+    return min(MAX_UNITS_PER_TASK, max(1, math.ceil(round(cost / TASK_UNIT_USD, 6))))
 ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "paused"}
 
 
@@ -45,21 +60,24 @@ def summary(db: Session, username: str) -> dict:
     start = _month_start()
     jobs = [job for job in db.query(WorkJob).filter(WorkJob.username == username).all()
             if (_aware(job.created_at) or start) >= start]
-    verified = in_progress = not_charged = 0
+    verified = used = in_progress = not_charged = 0
     for job in jobs:
         if job.status in ACTIVE:
             in_progress += 1
         elif job.status == "completed" and completion_proof_available(db, job):
             verified += 1
+            used += task_units(job)
         else:
             not_charged += 1
     return {
         "plan": plan,
         "allowance": allowance,
         "verified": verified,
+        "used": used,
+        "task_unit_usd": TASK_UNIT_USD,
         "in_progress": in_progress,
         "not_charged": not_charged,
-        "remaining": max(allowance - verified - in_progress, 0),
+        "remaining": max(allowance - used - in_progress, 0),
         "fair_use_limit": allowance * FAIR_USE_MULTIPLIER,
         "started": len(jobs),
         "resets_at": _next_month(start).isoformat(),
