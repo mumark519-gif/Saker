@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "./useConfirm";
 import { workRequest } from "../lib/api";
 import { BRAND } from "./brand";
-import { TERMINAL, statusLabel, tone, when, workApi, type Approval, type Job, type Proof, type Step, type WorkMode } from "./api";
+import { TERMINAL, statusLabel, tone, when, workApi, type Approval, type Brief, type Job, type Proof, type Step, type WorkMode } from "./api";
 import ProofReceipt from "./ProofReceipt";
 
 const KIND_LABEL: Record<string, string> = {
@@ -113,6 +113,7 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
 
       <div className="fw-run-grid">
         <section aria-labelledby="plan-title">
+          <Thinking job={job} steps={steps} />
           <h2 id="plan-title" className="fw-section-title">Plan</h2>
           <ol className="fw-flight">
             {steps.map((step, index) => (
@@ -312,6 +313,48 @@ function OutcomeCard({ job, busy, onRespond }: { job: Job; busy: boolean; onResp
           <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => onRespond(true)}>Accept</button>
           <button className="fw-btn" disabled={busy} onClick={() => onRespond(false)}>Not what I asked</button>
         </div>
+      )}
+    </div>
+  );
+}
+
+
+// Saker thinks the request through before acting and shows it: what it understood, the checklist
+// every step works from, and its assumptions. After the review, each item is ticked or crossed.
+function Thinking({ job, steps }: { job: Job; steps: Step[] }) {
+  const reasoning = steps.find(s => s.kind === "reasoning");
+  const brief = (reasoning?.result as { brief?: Brief } | undefined)?.brief;
+  if (!brief) return null;
+  const checked = job.criterion?.outcome_review?.requirements;
+  const state = (item: string) => {
+    const found = checked?.find(c => c.text === item);
+    return found === undefined ? "pending" : found.met ? "met" : "missed";
+  };
+  return (
+    <div className="fw-card fw-thinking">
+      <h3>How Saker understood this</h3>
+      {brief.understanding && <p>{brief.understanding}</p>}
+      <h4>The result must</h4>
+      <ul className="fw-checklist">
+        {brief.requirements.map(item => {
+          const s = state(item);
+          return (
+            <li key={item} data-state={s}>
+              <span aria-hidden>{s === "met" ? "✓" : s === "missed" ? "✗" : "○"}</span>
+              <span>{item}<span className="fw-sr">{s === "met" ? " (done)" : s === "missed" ? " (missing)" : " (not checked yet)"}</span></span>
+            </li>
+          );
+        })}
+      </ul>
+      {brief.assumptions.length > 0 && (
+        <>
+          <h4>Assumptions</h4>
+          <ul className="fw-thinking-list">{brief.assumptions.map(a => <li key={a}>{a}</li>)}</ul>
+        </>
+      )}
+      {brief.approach && <p className="fw-thinking-approach"><strong>Approach:</strong> {brief.approach}</p>}
+      {!TERMINAL.has(job.status) && brief.assumptions.length > 0 && (
+        <p className="fw-thinking-hint">Wrong assumption? Use Steer to correct it and the remaining steps follow your note.</p>
       )}
     </div>
   );

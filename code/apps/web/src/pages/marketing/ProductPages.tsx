@@ -43,6 +43,7 @@ const WORK_FEATURES: Feature[] = [
   { icon: Sparkles, title: "Standing instructions", text: "Tell Saker once how you like work done. It applies that to every task, without ever gaining extra permissions." },
   { icon: Puzzle, title: "Notion, Linear, Jira and more", text: "Use the tool servers you connected in Saker Code. Lookups run as part of the task; changes wait for your approval." },
   { icon: RotateCcw, title: "Checked against your request", text: "A separate reviewer compares the result with what you asked. Gaps get fixed before it reaches you, and you can still reject it." },
+  { icon: ListChecks, title: "Thinks before it acts", text: "Saker turns your request into a checklist of everything the result must include, shows you its assumptions, and ticks each item off when the work is checked." },
 ];
 
 const WORK_FAQ: [string, string][] = [
@@ -281,6 +282,7 @@ const CHANGES: { title: string; date: string; items: string[] }[] = [
       "Saker Code proofs fail if tests are deleted or skipped, and new code needs a new test.",
       "Tool servers (MCP) with one-click sign-in, usable from both products: Notion, Linear, Jira and more.",
       "New pricing: credits match real model cost, a $9 Key plan for your own model key, and yearly plans with two months free.",
+      "Saker thinks first: every task starts with what Saker understood, a requirements checklist and its assumptions, shown on the task and ticked off by the review. Coding agents start with a checklist too.",
     ],
   },
 ];
