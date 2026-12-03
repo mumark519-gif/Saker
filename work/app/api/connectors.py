@@ -118,6 +118,9 @@ def get_connectors(current_user: str = Depends(get_current_user), db: Session = 
     installed = {
         row.connector_id: row for row in db.query(ConnectorInstallation).filter_by(username=current_user).all()
     }
+    # Unbuilt catalog entries stay hidden so nobody picks a connector that can't work. Google
+    # (Gmail, Calendar, Drive) is connected on its own Connections page; Notion, Linear, Jira and
+    # similar services work through tool servers connected in Saker Code (see mcp_bridge).
     return {
         "connectors": [
             {
@@ -125,6 +128,7 @@ def get_connectors(current_user: str = Depends(get_current_user), db: Session = 
                 **connection_summary(connector["id"], installed.get(connector["id"])),
             }
             for connector in list_connectors()
+            if connector["implementation_status"] != "catalog_only" or connector["id"] in installed
         ]
     }
 

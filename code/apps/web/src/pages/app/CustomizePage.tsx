@@ -331,7 +331,7 @@ export default function CustomizePage() {
             </Group>
           )}
           <Group title="Your tool servers" action={!adding && canUseMcp && <button type="button" className="set-btn" onClick={() => openServerForm()}><Plus size={13} />Add server</button>}
-            note="Tool servers use the Model Context Protocol (MCP) to let agents reach databases, issue trackers and docs. Keys stay on the server and are never shown again.">
+            note="Tool servers use the Model Context Protocol (MCP) to let agents reach databases, issue trackers and docs. Saker Work uses the same servers when you name them in a task. Keys stay on the server and are never shown again.">
             {servers.length === 0 && (
               <Empty icon={<Plug size={18} />} title="No tool servers yet" body="Connect a database, issue tracker or docs site so agents can use it."
                 action={!adding && canUseMcp && <button type="button" className="set-btn set-btn-primary" onClick={() => openServerForm()}>Add server</button>} />

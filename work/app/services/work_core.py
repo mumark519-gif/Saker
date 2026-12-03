@@ -75,7 +75,7 @@ _runner_context: ContextVar[tuple[str, str] | None] = ContextVar("general_work_r
 EXECUTABLE_TOOLS = {
     "web_search", "document_search", "python", "browser",
     "files", "terminal", "git", "github", "research", "booking.search",
-    "gmail.search", "calendar.list", "drive.search",
+    "gmail.search", "calendar.list", "drive.search", "mcp.read",
 }
 GOOGLE_ACTIONS = {"gmail.send", "calendar.create"}
 PARALLEL_READ_TOOLS = {"web_search", "document_search", "python"}
@@ -265,9 +265,15 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
         validate_goal(intent_goal)
     limits = validated_budget(budget)
     analysis = classify_task(goal)
+    connected_servers: list[str] = []
+    if execution_plan is None:
+        from app.services import mcp_bridge
+
+        connected_servers = [s["name"] for s in mcp_bridge.servers(db, username)]
     execution_plan = execution_plan or planner.create(
         goal, analysis, require_verification=True,
         available_tools=allowed_tools,
+        **({"mcp_servers": connected_servers} if connected_servers else {}),
         **({"required_artifacts": required_artifacts} if required_artifacts else {}),
     )
     if allowed_tools is not None:
@@ -317,6 +323,7 @@ def create_job(db: Session, username: str, project_id: str, goal: str, *,
             status="pending", depends_on_json=[id_map[item] for item in planned.depends_on],
             success_criteria_json=list(planned.success_criteria),
             input_json={"goal": goal, **({"artifact_kind": planned.artifact_kind} if planned.artifact_kind else {}),
+                        **({"mcp_server": planned.mcp_server} if getattr(planned, "mcp_server", None) else {}),
                         **({"source_context": _clean(context_evidence)}
                            if planned.kind == "context" and context_evidence is not None else {}),
                         **({"search_query": source_query.strip()}
@@ -456,6 +463,16 @@ def _verify_step_result(step: WorkStep, result: Any) -> dict[str, Any]:
     elif step.kind == "action" and str(step.capability or "").startswith("github."):
         require("connector action recorded", bool(mapping.get("action_id")))
         require("provider result observed", isinstance(mapping.get("provider_result"), Mapping))
+    elif step.capability in {"mcp.read", "mcp.act"}:
+        require("tool call recorded", bool(mapping.get("server")) and bool(mapping.get("tool")))
+        require("server returned a result", mapping.get("result") is not None)
+        require("server reported no error", mapping.get("is_error") is False)
+        if step.capability == "mcp.read":
+            require("only a read-only call was made", mapping.get("allow_write") is False)
+        else:
+            terms = (step.input_json or {}).get("material_terms") or {}
+            require("call matches the approved one", mapping.get("tool") == terms.get("tool")
+                    and mapping.get("arguments") == terms.get("arguments"))
     elif step.kind == "tool" and step.capability in {"gmail.search", "calendar.list", "drive.search"}:
         require("connected Google account recorded", bool(mapping.get("account")))
         require("provider results captured", isinstance(mapping.get("items"), list))
@@ -933,6 +950,22 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
                        if step.capability == "gmail.send" else
                        f"Google Calendar confirmed the event “{result['summary']}”.")
             return result, "connector_observation", summary
+        if step.capability == "mcp.act":
+            from app.services import mcp_bridge
+
+            approval = _approval(db, job, step)
+            if approval is None or approval.status != "granted":
+                raise RuntimeError("Tool server changes require a granted Decision on the exact call.")
+            terms = bound.get("material_terms") if isinstance(bound.get("material_terms"), Mapping) else None
+            if not terms or not terms.get("tool"):
+                raise NotImplementedError("The approved tool call is missing; request a fresh review.")
+            _assert_general_runner(db, job)
+            try:
+                result = mcp_bridge.call(db, job.username, str(terms["server"]), str(terms["tool"]),
+                                         dict(terms.get("arguments") or {}), allow_write=True)
+            except mcp_bridge.McpBridgeError as exc:
+                raise RuntimeError(str(exc)) from exc
+            return _clean(result), "connector_observation", f"{terms['server']} confirmed {terms['tool']} ran."
         if step.capability == "github.create_issue":
             parameters = dict(bound.get("parameters") or {})
             if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(parameters.get("repository") or "")):
@@ -1321,6 +1354,21 @@ def _run_tool(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, str]
         except BookingProviderError as exc:
             raise RuntimeError(str(exc)) from exc
         return _clean(result), "booking_inventory", "Retrieved hotel inventory from the configured booking provider."
+    if tool == "mcp.read":
+        from app.services import mcp_bridge
+
+        name = str((step.input_json or {}).get("mcp_server") or "")
+        try:
+            info = mcp_bridge.server(db, job.username, name)
+            menu = mcp_bridge.tool_menu(info, read_only=True)
+            if not menu:
+                raise mcp_bridge.McpBridgeError(f"{name} has no read-only tools Saker may use without asking.")
+            tool_name, arguments = mcp_bridge.parse_choice(
+                _choose_mcp_tool(db, job, step, name, menu, purpose="read"), menu)
+            result = mcp_bridge.call(db, job.username, name, tool_name, arguments, allow_write=False)
+        except mcp_bridge.McpBridgeError as exc:
+            raise RuntimeError(str(exc)) from exc
+        return _clean(result), "mcp_result", f"{name} answered the {tool_name} lookup."
     if tool in {"gmail.search", "calendar.list", "drive.search"}:
         from app.services import google_connector
 
@@ -1557,6 +1605,53 @@ def _bind_google_action(db: Session, job: WorkJob, step: WorkStep) -> bool:
     return True
 
 
+def _choose_mcp_tool(db: Session, job: WorkJob, step: WorkStep, server_name: str,
+                     menu: list[dict], *, purpose: str) -> str:
+    """One model call that picks a tool from the menu and fills its inputs."""
+    evidence = [
+        {"step": item.title, "result": _clean(item.result_json)}
+        for item in _steps(db, job) if item.position < step.position and item.status == "completed" and item.result_json
+    ][-4:]
+    rule = ("Pick the read-only tool that best finds what the request needs."
+            if purpose == "read" else
+            "Pick the one tool that makes the requested change. The owner will review it before it runs.")
+    prompt = (
+        f"You are choosing a tool on the connected '{server_name}' tool server for this request. {rule} "
+        "Fill the inputs from the goal and evidence only; never invent IDs, people or addresses. "
+        'Return JSON only: {"tool": "<name from the list>", "arguments": {...}} '
+        'or {"tool": null} if none fits.\n\n'
+        f"GOAL: {job.goal}\nEVIDENCE: {json.dumps(evidence, default=str)[:5000]}\n"
+        f"TOOLS: {json.dumps(menu)[:9000]}"
+    )
+    answer, _route = _budgeted_generate(db, job, prompt)
+    return str(answer or "")
+
+
+def _bind_mcp_action(db: Session, job: WorkJob, step: WorkStep) -> bool:
+    """Pick the exact tool call the owner will approve, before any approval."""
+    if step.kind != "action" or step.capability != "mcp.act":
+        return False
+    if (step.input_json or {}).get("material_terms"):
+        return True
+    from app.services import mcp_bridge
+
+    name = str((step.input_json or {}).get("mcp_server") or "")
+    try:
+        info = mcp_bridge.server(db, job.username, name)
+        menu = mcp_bridge.tool_menu(info, read_only=False)
+        tool_name, arguments = mcp_bridge.parse_choice(_choose_mcp_tool(db, job, step, name, menu, purpose="act"), menu)
+    except mcp_bridge.McpBridgeError as exc:
+        raise NotImplementedError(str(exc)) from exc
+    step.input_json = {**(step.input_json or {}), "material_terms": {
+        "server": name, "tool": tool_name, "arguments": _clean(arguments),
+    }}
+    step.title = f"Run {tool_name} on {name} after you approve the exact inputs."
+    step.risk_level = max(step.risk_level, 3)
+    step.approval_required = 1
+    db.commit()
+    return True
+
+
 def _bind_github_action(db: Session, job: WorkJob, step: WorkStep) -> bool:
     if step.kind != "action" or (step.input_json or {}).get("connector"):
         return False
@@ -1669,7 +1764,7 @@ def _execute_step(db: Session, job: WorkJob, step: WorkStep) -> bool:
     if step.kind == "action":
         try:
             if (not _bind_google_action(db, job, step) and not _bind_booking_action(db, job, step)
-                    and not _bind_github_action(db, job, step)):
+                    and not _bind_github_action(db, job, step) and not _bind_mcp_action(db, job, step)):
                 _bind_browser_action(db, job, step)
         except NotImplementedError as exc:
             step.status = "blocked"
