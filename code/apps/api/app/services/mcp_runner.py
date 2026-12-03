@@ -60,6 +60,14 @@ class McpError(RuntimeError):
     pass
 
 
+class McpAuthRequired(McpError):
+    """The server answered 401: it needs a sign-in (or a new token)."""
+
+    def __init__(self, message: str = "This server needs you to sign in.", challenge: str | None = None):
+        super().__init__(message)
+        self.challenge = challenge
+
+
 def _normalize_tools(raw: list[Any] | None) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for t in raw or []:
@@ -525,7 +533,14 @@ class HttpMcpSession(_McpSession):
             body = _read_capped(resp)
         if resp.is_redirect:
             raise McpError("The server tried to redirect. Use its final address instead.")
-        if resp.status_code in {401, 403}:
+        if resp.status_code == 401:
+            if any(k.lower() == "authorization" for k in self._extra):
+                raise McpAuthRequired(
+                    "The server didn't accept the sign-in or key. Sign in again or check the Authorization header.",
+                    resp.headers.get("www-authenticate"),
+                )
+            raise McpAuthRequired(challenge=resp.headers.get("www-authenticate"))
+        if resp.status_code == 403:
             raise McpError("The server refused access. Check the headers (for example the Authorization key).")
         if resp.status_code == 404 and self._session_id:
             raise McpError("The server ended the session. Try again.")
@@ -606,6 +621,12 @@ class LegacySseMcpSession(_McpSession):
             raise McpError("The server didn't open its event stream in time.")
         if not self._endpoint:
             self.close()
+            try:
+                item = self._messages.get_nowait()
+            except queue.Empty:
+                item = None
+            if isinstance(item, Exception):
+                raise item
             raise McpError("The server's event stream didn't say where to send messages.")
 
     def _pump(self) -> None:
@@ -616,6 +637,10 @@ class LegacySseMcpSession(_McpSession):
         try:
             headers = {**self._extra, "accept": "text/event-stream"}
             with client.stream("GET", self.url, headers=headers) as resp:
+                if resp.status_code == 401:
+                    self._messages.put(McpAuthRequired(challenge=resp.headers.get("www-authenticate")))
+                    self._ready.set()
+                    return
                 if resp.status_code >= 400:
                     self._messages.put(McpError(f"The server answered with HTTP {resp.status_code}."))
                     self._ready.set()
@@ -737,6 +762,8 @@ def _probe(session_factory: Any) -> McpProbeResult:
     try:
         with session_factory() as session:
             info, tools, resources, prompts = session.initialize_and_list_catalog()
+    except McpAuthRequired as exc:
+        return McpProbeResult(status="needs_auth", tools=[], note=str(exc))
     except Exception as exc:  # noqa: BLE001
         logger.info("MCP probe failed: %s", exc)
         return McpProbeResult(status="disconnected", tools=[], note=_friendly(exc))
@@ -760,6 +787,8 @@ def _run(session_factory: Any, action: Any) -> dict[str, Any]:
         with session_factory() as session:
             session.initialize()
             return {"ok": True, "result": action(session)}
+    except McpAuthRequired as exc:
+        return {"ok": False, "error": str(exc), "auth_required": True}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": _friendly(exc)}
 

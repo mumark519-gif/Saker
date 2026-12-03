@@ -37,7 +37,7 @@
 
 - APP_SECRET_KEY must not remain at its development fallback.
 - Fernet encryption is derived from APP_SECRET_KEY and is not KMS-managed.
-- MCP: stdio servers are off in production unless an operator allowlists exact commands (`MCP_STDIO_MODE`, `MCP_STDIO_ALLOWLIST`); they run with a clean environment, a temp directory, CPU/file limits and a real timeout, but still share the API host. Remote servers are checked against private networks before each session (DNS can still change between the check and the connection). MCP OAuth sign-in is not implemented yet: remote servers need a key in a header.
+- MCP: stdio servers are off in production unless an operator allowlists exact commands (`MCP_STDIO_MODE`, `MCP_STDIO_ALLOWLIST`); they run with a clean environment, a temp directory, CPU/file limits and a real timeout, but still share the API host. Remote servers are checked against private networks before each session (DNS can still change between the check and the connection). Remote servers can use a key in a header or OAuth sign-in (`services/mcp_oauth.py`: discovery, dynamic client registration, PKCE, resource indicators, refresh); the sign-in callback is `API_BASE_URL/api/mcp/oauth/callback`, so `API_BASE_URL` must be the public address. Services without dynamic registration need the user to create an app with that callback and paste its client ID.
 - Sandbox network/host isolation must be proven, not assumed.
 - OAuth state and session tokens need production storage/revocation review.
 - Organization authorization must be applied consistently.

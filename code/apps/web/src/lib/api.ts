@@ -194,6 +194,7 @@ export const api = {
         status: string;
         tools: Record<string, unknown>[];
         secret_names?: string[];
+        sign_in?: { signed_in: boolean; can_refresh: boolean; issuer: string | null } | null;
         created_at: string | null;
       }[];
     }>("/api/mcp/servers"),
@@ -210,6 +211,13 @@ export const api = {
     request<Record<string, unknown>>("/api/mcp/servers", { method: "POST", body: JSON.stringify(body) }),
   updateMcpServer: (id: string, body: Record<string, unknown>) =>
     request<Record<string, unknown>>(`/api/mcp/servers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  startMcpSignIn: (id: string, client?: { client_id: string; client_secret?: string }) =>
+    request<{ authorize_url?: string; needs_client_id?: boolean; message?: string; redirect_uri: string }>(
+      `/api/mcp/servers/${id}/oauth/start`,
+      { method: "POST", body: JSON.stringify(client || {}) },
+    ),
+  signOutMcpServer: (id: string) =>
+    request<Record<string, unknown>>(`/api/mcp/servers/${id}/oauth/sign-out`, { method: "POST", body: "{}" }),
   deleteMcpServer: (id: string) => request<{ ok: boolean }>(`/api/mcp/servers/${id}`, { method: "DELETE" }),
   probeMcpServer: (id: string) =>
     request<{ status: string; tools: Record<string, unknown>[]; note?: string }>(`/api/mcp/servers/${id}/probe`, {

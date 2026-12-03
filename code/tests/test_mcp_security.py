@@ -237,8 +237,8 @@ def test_http_session_headers_and_pagination(settings, http_server):
 def test_http_bad_key_is_explained(settings, http_server):
     settings.app_env = "development"
     result = probe_server(transport="http", command=None, url=http_server, env={"Authorization": "Bearer bad"})
-    assert result.status == "disconnected"
-    assert "refused access" in result.note
+    assert result.status == "needs_auth"
+    assert "didn't accept" in result.note
 
 
 def test_http_private_address_blocked_in_production(settings, http_server):

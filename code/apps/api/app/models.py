@@ -309,6 +309,8 @@ class McpServer(Base):
     prompts: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     # Fernet-encrypted JSON object of env vars for stdio MCP processes
     secrets_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Fernet-encrypted JSON: OAuth client registration, tokens and any sign-in in progress
+    oauth_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
