@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Minus } from "lucide-react";
+import { BadgeCheck, Check, KeyRound, Minus } from "lucide-react";
 import { BRAND } from "../../brand";
 import { Faq, FinalCta } from "./parts";
 import { api } from "../../lib/api";
@@ -22,6 +22,11 @@ type Plan = {
 
 type MatrixRow = { group: string; feature: string; free: string; pro: string; max: string; team: string; enterprise: string };
 type FaqRow = { q: string; a: string };
+type Promise_ = { id: string; title: string; text: string };
+const PROMISE_ICON: Record<string, JSX.Element> = {
+  "finished-work": <BadgeCheck size={22} />,
+  "own-key": <KeyRound size={22} />,
+};
 
 const short = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${n / 1000}k` : `${n}`);
 
@@ -31,6 +36,7 @@ export default function PricingPage() {
   const [matrix, setMatrix] = useState<MatrixRow[]>([]);
   const [faq, setFaq] = useState<FaqRow[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
+  const [promises, setPromises] = useState<Promise_[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -40,6 +46,7 @@ export default function PricingPage() {
         setMatrix((r.matrix as MatrixRow[]) || []);
         setFaq((r.faq as FaqRow[]) || []);
         setNotes((r.notes as string[]) || []);
+        setPromises(((r as { promises?: Promise_[] }).promises) || []);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load plans. Refresh to try again."));
   }, []);
@@ -57,13 +64,24 @@ export default function PricingPage() {
   return (
     <div className="mk-page mk-pricing">
       <section className="mk-pricing-head">
-        <h1>One plan. Both products.</h1>
-        <p className="mk-lead">Every {BRAND.ai} plan includes {BRAND.workName} and {BRAND.name} on one bill. Start free and upgrade when {BRAND.ai} is doing real work for you.</p>
+        <h1>Pay for work that's done.</h1>
+        <p className="mk-lead">One plan covers {BRAND.workName} and {BRAND.name}. You're charged only for work that actually happened, and your own API key costs you no credits at all.</p>
         <div className="mk-seg mk-seg-small" role="tablist" aria-label="Billing period">
           <button type="button" role="tab" aria-selected={!yearly} onClick={() => setYearly(false)}>Monthly</button>
           <button type="button" role="tab" aria-selected={yearly} onClick={() => setYearly(true)}>Yearly <span className="mk-save">Save 20%</span></button>
         </div>
       </section>
+
+      {promises.length > 0 && (
+        <section className="mk-promises" aria-label="How you pay">
+          {promises.map((pr) => (
+            <article key={pr.id} className="mk-promise">
+              <span className="mk-promise-icon" aria-hidden>{PROMISE_ICON[pr.id] ?? <Check size={22} />}</span>
+              <div><h2>{pr.title}</h2><p>{pr.text}</p></div>
+            </article>
+          ))}
+        </section>
+      )}
 
       <section className="mk-section mk-pricing-section">
         {error && <p className="error">{error}</p>}
