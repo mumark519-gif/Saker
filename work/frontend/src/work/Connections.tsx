@@ -73,6 +73,20 @@ export default function Connections() {
           })}
         </ul>
       </section>
+      <section className="fw-card fw-connection" aria-labelledby="tools-title">
+        <div className="fw-connection-head">
+          <span className="fw-connection-logo" aria-hidden>+</span>
+          <div>
+            <h2 id="tools-title">Notion, Linear, Jira and more</h2>
+            <p>Connect tool servers once in {BRAND.codeName} under Skills and tools. {BRAND.workName} can use them too: just name the tool in your task, like “check Linear for open bugs”.</p>
+          </div>
+          <a className="fw-btn" href={`${BRAND.codeUrl}/app/customize/tools`}>Open tools</a>
+        </div>
+        <ul className="fw-abilities">
+          <li><span className="fw-ability-dot" aria-hidden /><span><strong>Look things up</strong><span>Read-only tools run as part of the task.</span></span></li>
+          <li><span className="fw-ability-dot" aria-hidden /><span><strong>Make changes</strong><span>Anything that creates or changes something waits for you to approve the exact call.</span></span></li>
+        </ul>
+      </section>
     </div>
   );
 }

@@ -81,6 +81,7 @@ def _normalize_tools(raw: list[Any] | None) -> list[dict[str, Any]]:
                 "name": name,
                 "description": str(t.get("description") or "")[:500],
                 "inputSchema": t.get("inputSchema") or t.get("input_schema") or {"type": "object"},
+                **({"annotations": t["annotations"]} if isinstance(t.get("annotations"), dict) else {}),
             }
         )
     return out

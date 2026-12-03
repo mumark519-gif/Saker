@@ -195,6 +195,22 @@ def check_url(url: str) -> str:
     return url
 
 
+_READ_VERBS = re.compile(r"^(get|list|search|read|fetch|find|query|lookup|describe|show|view|retrieve|count)([_\-.]|[A-Z]|$)", re.I)
+
+
+def is_read_only(tool: dict) -> bool:
+    """A tool Saker may run without the person approving the exact call.
+
+    Trusts the server's own ``readOnlyHint`` when present; otherwise only tools named like reads
+    (get_, list_, search_ ...) count, and anything marked destructive never does."""
+    annotations = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else {}
+    if annotations.get("destructiveHint") is True:
+        return False
+    if "readOnlyHint" in annotations:
+        return annotations.get("readOnlyHint") is True
+    return bool(_READ_VERBS.match(str(tool.get("name") or "")))
+
+
 def check_server_name(name: str) -> str:
     name = (name or "").strip()
     if not SERVER_NAME_RE.match(name):

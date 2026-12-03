@@ -47,12 +47,15 @@ def main() -> None:
                             {
                                 "name": "echo",
                                 "description": "Echo a message",
+                                "annotations": {"readOnlyHint": True},
                                 "inputSchema": {
                                     "type": "object",
                                     "properties": {"message": {"type": "string"}},
                                     "required": ["message"],
                                 },
-                            }
+                            },
+                            {"name": "create_page", "description": "Create a page",
+                             "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}}},
                         ]
                     },
                 }

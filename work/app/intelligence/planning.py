@@ -32,6 +32,7 @@ class PlanStep:
     success_criteria: list[str] = field(default_factory=list)
     status: str = "pending"
     artifact_kind: str | None = None
+    mcp_server: str | None = None
 
 
 @dataclass
@@ -72,6 +73,7 @@ class Planner:
         available_tools: set[str] | None = None,
         required_artifacts: list[str] | None = None,
         require_verification: bool = False,
+        mcp_servers: list[str] | None = None,
     ) -> ExecutionPlan:
         normalized_goal = str(goal or "").strip()
         if not normalized_goal:
@@ -228,6 +230,21 @@ class Planner:
             )
             evidence_steps.append(planned_tool.id)
 
+        # Tool servers the person connected (Notion, Linear, Jira...) and named in the request.
+        from app.services.mcp_bridge import mentioned
+
+        named_servers = mentioned(normalized_goal, list(mcp_servers or []))
+        mcp_reads = allowed is None or "mcp.read" in allowed
+        for server_name in named_servers if mcp_reads else []:
+            read_step = add(
+                f"Look up what the request needs in {server_name}.",
+                kind="tool", tool="mcp.read",
+                criteria=["a read-only tool ran on the connected server", "the server's own result is recorded"],
+                depends_on=[parallel_parent],
+            )
+            read_step.mcp_server = server_name
+            evidence_steps.append(read_step.id)
+
         specialist = analysis.suggested_agents[0] if analysis.suggested_agents else "general"
         if analysis.complexity is not Complexity.SIMPLE or specialist != "general":
             add(
@@ -294,6 +311,16 @@ class Planner:
                     criteria=["the owner approved the exact draft", "Google confirms the result with its own id"],
                     depends_on=evidence_steps or [parallel_parent],
                 )
+            elif named_servers and (allowed is None or "mcp.act" in allowed):
+                act_step = add(
+                    f"Make the requested change in {named_servers[0]} after you approve the exact call.",
+                    kind="action",
+                    tool="mcp.act",
+                    approval=True,
+                    criteria=["the owner approved the exact tool and inputs", "the server confirms the result"],
+                    depends_on=evidence_steps or [parallel_parent],
+                )
+                act_step.mcp_server = named_servers[0]
             else:
                 add(
                     "Perform the requested external action after permission checks.",

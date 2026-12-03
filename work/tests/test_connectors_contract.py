@@ -185,10 +185,10 @@ def test_legacy_connected_records_do_not_fabricate_verification_or_expose_metada
     assert row.status == "connected", "Reading state must not silently rewrite historical records"
 
 
-def test_catalog_only_without_install_is_distinct_from_available_live_connector(client):
+def test_unbuilt_connectors_are_hidden_and_live_ones_listed(client):
     _, headers = _auth(client)
     items = {item["id"]: item for item in client.get("/api/v1/connectors", headers=headers).json()["connectors"]}
-    assert items["slack"]["connection_status"] == "catalog_only"
+    assert "slack" not in items and "booking" not in items and "shopify" not in items
     assert items["github"]["connection_status"] == "available"
 
 
