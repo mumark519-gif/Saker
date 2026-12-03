@@ -5,6 +5,7 @@ from auth_support import _auth
 from test_work_core import _project, _verified_plan
 
 from app.database import SessionLocal
+from app.intelligence.planning import ExecutionPlan, PlanStep
 from app.models import WorkJob
 from app.services import outcome_review, work_core
 
@@ -91,3 +92,53 @@ def test_verdict_parsing_is_strict():
             raise AssertionError(bad)
         except ValueError:
             pass
+
+
+def _agent_plan(goal, *_args, **_kwargs):
+    understand = PlanStep(id="understand", action="Understand", kind="reasoning")
+    analyse = PlanStep(id="analyse", action="Analyse", kind="agent", agent="general", depends_on=["understand"])
+    verify = PlanStep(id="verify", action="Verify", kind="verification", depends_on=["analyse"])
+    finish = PlanStep(id="finish", action="Finish", kind="synthesis", depends_on=["verify"])
+    return ExecutionPlan(id="plan", goal=goal, steps=[understand, analyse, verify, finish], success_criteria=["verified"])
+
+
+class _Route:
+    provider, model = "test", "test"
+
+
+def test_saker_fixes_gaps_once_then_rechecks(client, monkeypatch):
+    monkeypatch.setattr(work_core.planner, "create", _agent_plan)
+    verdicts = iter([
+        '{"meets_request": false, "missing": ["Add the timeline"], "summary": "Partly done."}',
+        '{"meets_request": true, "missing": [], "summary": "Now complete."}',
+    ])
+    prompts = []
+    monkeypatch.setattr(work_core, "_review_generate", lambda db, job, prompt: (next(verdicts), None))
+    def spy(db, job, prompt, **kwargs):
+        prompts.append(prompt)
+        return ("Summary with the timeline." if "THIS IS A FIX" in prompt else "Summary."), _Route()
+
+    monkeypatch.setattr(work_core, "_budgeted_generate", spy)
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    job = _run(client, headers, project["id"])
+    assert job["status"] == "completed", job.get("error")
+    assert job["criterion"]["outcome_review"]["status"] == "passed"
+    repairs = [s for s in job["steps"] if (s.get("input") or {}).get("repair")]
+    assert len(repairs) == 1 and repairs[0]["input"]["repair"]["missing"] == ["Add the timeline"]
+    assert any("THIS IS A FIX" in p and "Add the timeline" in p for p in prompts)
+    assert job["proof_available"] is True
+    assert client.get("/work/usage", headers=headers).json()["verified"] == 1
+
+
+def test_only_one_fix_attempt(client, monkeypatch):
+    monkeypatch.setattr(work_core.planner, "create", _agent_plan)
+    monkeypatch.setattr(work_core, "_budgeted_generate", lambda db, job, prompt, **k: ("Summary.", _Route()))
+    verdict = '{"meets_request": false, "missing": ["Still missing X"], "summary": "No."}'
+    monkeypatch.setattr(work_core, "_review_generate", lambda db, job, prompt: (verdict, None))
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    job = _run(client, headers, project["id"])
+    assert job["status"] == "completed"
+    assert len([s for s in job["steps"] if (s.get("input") or {}).get("repair")]) == 1
+    assert client.get("/work/usage", headers=headers).json()["verified"] == 0

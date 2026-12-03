@@ -152,7 +152,7 @@ def main() -> None:
         "connectors_honesty",
         bool(github)
         and github.get("implementation_status") == "live_pat"
-        and bool(catalog_only),
+        and not catalog_only,  # unbuilt connectors must not be offered
         f"github={github.get('implementation_status') if github else None} catalog={len(catalog_only)}",
     )
 

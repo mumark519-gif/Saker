@@ -655,3 +655,4 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .fw-outcome-missing { margin: 8px 0 12px; padding-left: 18px; }
 .fw-outcome-missing li { margin: 4px 0; }
 .fw-outcome-summary { opacity: .75; font-size: .92em; }
+.fw-deliverables li[data-superseded] { opacity: .6; }

@@ -1,5 +1,9 @@
 # Saker Work scripts
 
+## Measuring real task success
+
+`python -m scripts.eval_tasks --base-url http://127.0.0.1:8000 --out eval-report.json` runs a set of everyday tasks (research, writing, spreadsheets, decks) through a live API with real model keys and reports how many were **done right**: proven and passed by the independent outcome review. Run it before launch and after any change to prompts, models or planning, and compare the numbers.
+
 Run these modules from the repository root with its declared Python dependencies installed. Supply configuration through the environment or protected operator configuration; never put credentials in command arguments or commit a production `.env`.
 
 ## Isolated coding test dependencies

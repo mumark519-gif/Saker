@@ -16,7 +16,7 @@ export interface Approval {
   requested_at?: string; expires_at?: string | null; requires_second_confirmation?: boolean;
 }
 export interface JobEvent { id: number; type: string; message: string; payload?: Record<string, unknown>; created_at?: string }
-export interface Artifact { id: string; title: string; kind: string; url: string; version?: number }
+export interface Artifact { id: string; title: string; kind: string; url: string; version?: number; superseded?: boolean }
 export interface Guidance { text: string; at: string; step_id?: string | null }
 export interface Job {
   id: string; project_id: string; goal: string; title?: string; status: string; lifecycle?: string;
