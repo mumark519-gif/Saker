@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
-from app.deps import SESSION_COOKIE, get_current_user, owned_project, user_from_session_token
+from app.deps import get_current_user, owned_project, user_from_session_token, websocket_session
 from app.models import User
 from app.services import dap_client as dap
 
@@ -87,10 +87,11 @@ def stop(session_id: str, user: User = Depends(get_current_user)) -> dict:
 
 @router.websocket("/sessions/{session_id}/ws")
 async def debug_ws(websocket: WebSocket, session_id: str) -> None:
-    await websocket.accept()
+    session_token, subprotocol = websocket_session(websocket)
+    await websocket.accept(subprotocol=subprotocol)
     db = SessionLocal()
     try:
-        user = user_from_session_token(db, websocket.cookies.get(SESSION_COOKIE))
+        user = user_from_session_token(db, session_token)
         if not user:
             await websocket.close(code=4401)
             return

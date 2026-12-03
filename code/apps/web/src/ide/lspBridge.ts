@@ -3,7 +3,7 @@
  * + diagnostics for the Problems panel. Sends didOpen/didChange/didSave.
  */
 import type { IDisposable, languages } from "monaco-editor";
-import { api } from "../lib/api";
+import { apiWebSocket, api } from "../lib/api";
 import type { IdeProblem } from "./ProblemsPanel";
 
 type Pending = {
@@ -67,9 +67,8 @@ export class LspBridge {
     });
     this.sessionId = session.id;
     this.languageId = session.language_id;
-    const proto = window.location.protocol === "https:" ? "wss" : "ws";
     await new Promise<void>((resolve, reject) => {
-      const ws = new WebSocket(`${proto}://${window.location.host}${session.ws_path}`);
+      const ws = apiWebSocket(`${session.ws_path}`);
       this.ws = ws;
       const timer = window.setTimeout(() => reject(new Error("LSP ready timeout")), 8000);
       ws.onerror = () => {

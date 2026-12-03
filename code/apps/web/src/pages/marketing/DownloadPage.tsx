@@ -41,7 +41,7 @@ export default function DownloadPage() {
           ))}
         </div>
         <p className="mk-pricing-note">
-          {RELEASES_URL ? "Every release is code-signed and published with SHA-256 checksums." : "Signed desktop releases are on the way. Everything except the local IDE already works in your browser."}
+          {RELEASES_URL ? "Every release is code-signed and published with SHA-256 checksums." : "Desktop releases are on the way. Until then, chat, background agents and Saker Work run in your browser; the IDE itself is desktop only."}
         </p>
       </section>
       <section className="mk-section mk-split">

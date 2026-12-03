@@ -10,7 +10,7 @@ import { Faq, FinalCta, Frame, LiveReceipt } from "./marketing/parts";
 const MODES = [
   { name: "Work", icon: Workflow, text: "Describe the outcome. Saker plans it, does it, and only stops for decisions that need you." },
   { name: "Cowork", icon: Hand, text: "See each step before it runs. Approve it, steer it, or take over, even halfway through." },
-  { name: "Code", icon: Code2, text: "Agents and an IDE that run your tests before calling a change done." },
+  { name: "Code", icon: Code2, text: "Background agents in the browser and a full IDE in the desktop app. Changes count as done only when your tests prove them." },
 ];
 
 const CONTROL = [
@@ -28,7 +28,9 @@ const COMPARE: [string, boolean | string, boolean | string][] = [
   ["Tasks that fail verification don't count against your plan", true, false],
   ["Switch between hands-off and step-by-step mid-task", true, "Rarely"],
   ["Approval before sending email or creating events", true, "Varies"],
-  ["Published success rate that counts only proven work", true, false],
+  ["Checks the result against what you asked and fixes gaps first", true, false],
+  ["Reject a result that isn't what you asked, and don't pay for it", true, false],
+  ["Coding agents can't delete or skip tests to pass", true, false],
   ["Use your own model API key for coding", true, "Some"],
 ];
 
@@ -40,13 +42,15 @@ const ROLES = [
 ];
 
 const FAQ: [string, string][] = [
-  ["What does “proven” mean?", "Every step has evidence, such as sources, files or tool results, and an independent check that Saker didn't write passed at the end. It shows the work was done as described. It doesn't guarantee the answer is right, so review important work before relying on it."],
+  ["What does “proven” mean?", "Every step has evidence, such as sources, files, sent-email IDs or test results, and an independent check confirms it. Then a separate reviewer compares the result with what you asked. If something's missing, Saker fixes it before handing the work back. You still have the last word: accept the result, or mark it as not what you asked and it isn't charged."],
   ["What happens when a task can't be proven?", "Saker tells you plainly that it's done but not proven, shows which check failed, and doesn't count the task against your monthly allowance."],
+  ["Can Saker use Notion, Linear or Jira?", "Yes. Connect them once in Saker Code under Skills and tools, using each service's sign-in. Both products can then use them: name the tool in your task. Anything that changes something waits for you to approve the exact call."],
+  ["Is the IDE in the browser?", "No. The Saker Code IDE is a desktop app for Windows, macOS and Linux, because it needs your local folders, a real terminal and Git. Chat, background agents, projects and Saker Work all run in the browser."],
   ["What's the difference between Work and Cowork?", "In Work, Saker plans and finishes on its own and only stops for decisions. In Cowork, you see each step before it runs and can approve, steer or take over. You can switch at any point in a task."],
   ["Can Saker send email or create events for me?", "Yes, once you connect Google. Saker drafts the exact email or event and waits for you to approve it before anything is sent."],
   ["Which AI models does Saker use?", "Saker routes each step to leading models from Anthropic, OpenAI, Google and xAI. In Saker Code you can pick the model, or add your own API key so those requests don't use credits."],
   ["Do you train on my data?", "No. Your tasks, files and code are never used to train models, by us or by our model providers."],
-  ["Is there a team plan?", "Yes. Business gives your team one shared workspace with admin controls and an audit log. Enterprise adds custom limits and a security review."],
+  ["Is there a team plan?", "Yes. Team gives your team one shared workspace with admin controls and an audit log. Enterprise adds custom limits and a security review."],
 ];
 
 export default function Landing() {
@@ -64,7 +68,7 @@ export default function Landing() {
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Sign up free</Link>
             <a href="#how" className="mk-btn mk-btn-secondary mk-btn-lg">See how it works</a>
           </div>
-          <p className="mk-hero-note">Works with Gmail, Google Calendar, Google Drive and GitHub.</p>
+          <p className="mk-hero-note">Works with Gmail, Google Calendar, Google Drive and GitHub, plus Notion, Linear, Jira and more through tool servers.</p>
         </div>
         <div className="mk-hero-visual"><LiveReceipt /></div>
       </section>
@@ -97,6 +101,7 @@ export default function Landing() {
             <p>Research, reports, documents, email and calendar work. Saker plans it, does it, and hands it back with a receipt.</p>
             <ul className="mk-checks">
               <li><Check size={16} />Work and Cowork, switchable mid-task</li>
+              <li><Check size={16} />An independent review checks the result matches your request, and Saker fixes gaps first</li>
               <li><Check size={16} />Approve every email and event before it goes</li>
               <li><Check size={16} />Routines that run on a schedule, with proof each time</li>
             </ul>
@@ -112,10 +117,11 @@ export default function Landing() {
           <div className="mk-product-copy">
             <span className="mk-product-tag"><Code2 size={15} /> For software</span>
             <h2>{BRAND.name}</h2>
-            <p>Chat, background agents and an IDE. Every agent change runs your tests in an isolated sandbox before it reaches you.</p>
+            <p>Chat and background agents in the browser, and the full IDE in the desktop app. Every agent change runs your tests in an isolated sandbox before it reaches you.</p>
             <ul className="mk-checks">
               <li><Check size={16} />Agents that keep working after you close the tab</li>
-              <li><Check size={16} />Failing tests get repaired, not hidden</li>
+              <li><Check size={16} />Failing tests get repaired, never deleted or skipped</li>
+              <li><Check size={16} />New code needs a new test before it counts as proven</li>
               <li><Check size={16} />Models from Anthropic, OpenAI, Google and xAI, or your own key</li>
             </ul>
             <div className="mk-cta-row">
@@ -132,15 +138,15 @@ export default function Landing() {
           <div className="mk-band-copy">
             <h2>Only pay for verified work.</h2>
             <p>
-              Your plan counts tasks that finished with proof. If a task can't be verified, it's free, and Saker tells you exactly why.
-              No surprise meters, no credits burned on loops.
+              Your plan counts only tasks that finished with proof and do what you asked. If a task can't be verified, or you mark it as not what you asked, it's free.
+              Credits match what models really cost, and your own API key uses none.
             </p>
             <Link to="/pricing" className="mk-btn mk-btn-gold">See pricing</Link>
           </div>
           <dl className="mk-band-facts">
             <div><dt>0</dt><dd>charged for tasks that fail verification</dd></div>
-            <div><dt>$3</dt><dd>hard compute cap on every single task</dd></div>
-            <div><dt>100</dt><dd>verified tasks a month on Pro, for $20</dd></div>
+            <div><dt>60</dt><dd>verified tasks a month on Pro, for $20</dd></div>
+            <div><dt>$9</dt><dd>Key plan: bring your own model key, zero credits</dd></div>
           </dl>
         </div>
       </section>
