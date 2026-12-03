@@ -449,13 +449,15 @@ async def run_agent_task(
                     proof = verify_completion(task.project_id, ide_context, file_changes)
                     proof["repair_cycles"] = repair_cycles
                     _emit(db, task, "proof", proof)
-                    if proof["status"] == "failed" and repair_cycles < MAX_REPAIR_CYCLES:
+                    if proof["status"] in {"failed", "untested"} and repair_cycles < MAX_REPAIR_CYCLES:
                         repair_cycles += 1
                         messages.append({"role": "assistant", "content": result.text})
                         messages.append({"role": "user", "content": repair_prompt(proof, repair_cycles)})
                         continue
                     if proof["status"] == "failed":
                         incomplete.append(f"Final verification failed: {proof.get('reason')}")
+                    elif proof["status"] == "untested":
+                        incomplete.append(f"Not proven: {proof.get('reason')}")
                 task.status = AgentTaskStatus.completed
                 task.result = {
                     "summary": result.text,

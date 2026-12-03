@@ -603,6 +603,28 @@ def add_work_job_guidance(job_id: str, body: GuidanceCreate, current_user: str =
     return {"guidance": items, "job": serialize_job(db, job)}
 
 
+class OutcomeResponse(BaseModel):
+    accepted: bool
+    note: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/jobs/{job_id}/outcome")
+def respond_to_outcome(job_id: str, body: OutcomeResponse, current_user: str = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    """The person accepts the result or says it isn't what they asked for.
+    Rejected tasks aren't charged; accepted ones count even if the reviewer found gaps."""
+    from app.services import outcome_review
+
+    job = _job(db, current_user, job_id)
+    try:
+        outcome_review.respond(db, job, body.accepted, body.note)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    db.refresh(job)
+    return serialize_job(db, job)
+
+
 @router.get("/jobs/{job_id}/proof/share")
 def get_proof_share(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     job = _job(db, current_user, job_id)

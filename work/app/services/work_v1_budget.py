@@ -12,7 +12,7 @@ from app.model.runtime import runtime
 
 DEFAULT_BUDGET = {
     "max_runtime_seconds": 600,
-    "max_model_calls": 3,
+    "max_model_calls": 8,
     # A task may use up to $0.75; work_usage counts it as 1 to 5 tasks by what it used,
     # so the monthly allowance always covers its model cost (see TASK_UNIT_USD).
     "max_model_cost_usd": 0.6,

@@ -82,6 +82,15 @@ def clean_test_state(setup_test_db):
     _rate_windows.clear()
 
 
+@pytest.fixture(autouse=True)
+def passing_outcome_reviewer(monkeypatch):
+    """Tests don't call a real model. The reviewer passes unless a test overrides it."""
+    from app.services import work_core
+
+    verdict = '{"meets_request": true, "missing": [], "summary": "Done as asked."}'
+    monkeypatch.setattr(work_core, "_review_generate", lambda db, job, prompt: (verdict, None))
+
+
 @pytest.fixture
 def test_user():
     """Standard test user data."""

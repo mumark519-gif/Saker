@@ -90,6 +90,9 @@ def public_receipt(db: Session, job: WorkJob) -> dict:
         "evidence_records": sum(item["evidence"] for item in steps),
         "deliverables": len(proof.get("deliverables") or []),
         "checks_passed": verification.get("verified") is True,
+        # "passed" means an independent reviewer found the result does what was asked.
+        "outcome_review": (proof.get("outcome_review") or {}).get("status"),
+        "accepted_by_owner": ((job.criterion_json or {}).get("user_review") or {}).get("verdict") == "accepted",
         "digest": proof_digest(proof),
         "issuer": "Saker Work by Falcon",
     }

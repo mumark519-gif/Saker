@@ -53,6 +53,7 @@ def _aware(value: datetime | None) -> datetime | None:
 
 
 def summary(db: Session, username: str) -> dict:
+    from app.services.outcome_review import counts_toward_plan
     from app.services.work_proof import completion_proof_available
 
     plan = effective_plan(db, username)
@@ -64,7 +65,7 @@ def summary(db: Session, username: str) -> dict:
     for job in jobs:
         if job.status in ACTIVE:
             in_progress += 1
-        elif job.status == "completed" and completion_proof_available(db, job):
+        elif job.status == "completed" and completion_proof_available(db, job) and counts_toward_plan(job):
             verified += 1
             used += task_units(job)
         else:
