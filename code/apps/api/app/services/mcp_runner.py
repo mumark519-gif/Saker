@@ -1,23 +1,49 @@
-"""MCP transport runner — real stdio JSON-RPC probe/call; HTTP/SSE fail closed honestly."""
+"""MCP client: stdio, streamable HTTP and legacy HTTP+SSE transports.
+
+Every call opens a short session (initialize → request → close). Nothing is invented: if a
+server can't be reached or answers badly, the result says so.
+
+Safety (see services/mcp_policy.py):
+* stdio commands must pass the policy (off / allowlist / open) every time they start, not only
+  when saved, so tightening the policy also stops servers that were added earlier.
+* stdio processes get a clean environment (never the API's own secrets), a throwaway working
+  directory, CPU and file-size limits, their own process group, and a real timeout.
+* HTTP URLs are re-checked against private networks before each session; redirects are not
+  followed and response sizes are capped.
+"""
 
 from __future__ import annotations
 
 import json
 import logging
 import os
-import shlex
+import queue
+import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from app.config import get_settings
+from app.services.mcp_policy import (
+    McpPolicyError,
+    check_stdio_command,
+    check_url,
+    clean_env,
+    clean_headers,
+)
+
 logger = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = "2024-11-05"
+PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "saker-ai", "version": "1.0.0"}
+MAX_LIST_PAGES = 10
 
 
 @dataclass
@@ -28,6 +54,10 @@ class McpProbeResult:
     server_info: dict[str, Any] | None = None
     resources: list[dict[str, Any]] | None = None
     prompts: list[dict[str, Any]] | None = None
+
+
+class McpError(RuntimeError):
+    pass
 
 
 def _normalize_tools(raw: list[Any] | None) -> list[dict[str, Any]]:
@@ -85,159 +115,72 @@ def _normalize_prompts(raw: list[Any] | None) -> list[dict[str, Any]]:
     return out
 
 
-class StdioMcpSession:
-    """Newline-delimited JSON-RPC over a child process stdin/stdout."""
+class _McpSession:
+    """Protocol steps shared by every transport. Subclasses implement start/close/request/notify."""
 
-    def __init__(self, command: str, *, timeout: float = 20.0, env: dict[str, str] | None = None):
-        self.command = command.strip()
-        self.timeout = timeout
-        self.env = env
-        self._proc: subprocess.Popen[str] | None = None
-        self._buf = ""
-        self._lock = threading.Lock()
-        self._next_id = 1
+    timeout: float
 
-    def start(self) -> None:
-        if not self.command:
-            raise RuntimeError("stdio MCP requires a command")
-        try:
-            # posix=True yields cleaner quote handling for paths with spaces on Windows too
-            args = shlex.split(self.command, posix=True)
-        except ValueError as exc:
-            raise RuntimeError(f"Invalid command: {exc}") from exc
-        # Defensive: strip residual wrapping quotes left by odd shells
-        cleaned: list[str] = []
-        for a in args:
-            if len(a) >= 2 and ((a[0] == a[-1] == '"') or (a[0] == a[-1] == "'")):
-                cleaned.append(a[1:-1])
-            else:
-                cleaned.append(a)
-        args = cleaned
-        if not args:
-            raise RuntimeError("empty command")
-        proc_env = os.environ.copy()
-        if self.env:
-            proc_env.update({str(k): str(v) for k, v in self.env.items()})
-        self._proc = subprocess.Popen(
-            args,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            cwd=os.getcwd(),
-            env=proc_env,
-        )
+    def start(self) -> None:  # pragma: no cover - interface
+        raise NotImplementedError
 
-    def close(self) -> None:
-        proc = self._proc
-        self._proc = None
-        if not proc:
-            return
-        try:
-            if proc.stdin:
-                proc.stdin.close()
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            proc.terminate()
-            proc.wait(timeout=2)
-        except Exception:  # noqa: BLE001
-            try:
-                proc.kill()
-            except Exception:  # noqa: BLE001
-                pass
+    def close(self) -> None:  # pragma: no cover - interface
+        raise NotImplementedError
 
-    def _read_message(self, deadline: float) -> dict[str, Any]:
-        proc = self._proc
-        if not proc or not proc.stdout:
-            raise RuntimeError("MCP process not running")
-        while time.monotonic() < deadline:
-            if proc.poll() is not None and not self._buf:
-                err = ""
-                try:
-                    err = (proc.stderr.read() if proc.stderr else "") or ""
-                except Exception:  # noqa: BLE001
-                    pass
-                raise RuntimeError(f"MCP process exited ({proc.returncode}): {err[:400]}")
-            line = proc.stdout.readline()
-            if not line:
-                time.sleep(0.02)
-                continue
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                msg = json.loads(line)
-            except json.JSONDecodeError:
-                # Skip non-JSON stdout noise
-                continue
-            if not isinstance(msg, dict):
-                continue
-            # Ignore notifications / responses without id when waiting for request replies
-            return msg
-        raise TimeoutError("MCP response timed out")
+    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:  # pragma: no cover
+        raise NotImplementedError
 
-    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        with self._lock:
-            proc = self._proc
-            if not proc or not proc.stdin:
-                raise RuntimeError("MCP process not running")
-            req_id = self._next_id
-            self._next_id += 1
-            payload = {"jsonrpc": "2.0", "id": req_id, "method": method}
-            if params is not None:
-                payload["params"] = params
-            proc.stdin.write(json.dumps(payload) + "\n")
-            proc.stdin.flush()
-            deadline = time.monotonic() + self.timeout
-            while True:
-                msg = self._read_message(deadline)
-                if msg.get("id") == req_id:
-                    if "error" in msg and msg["error"]:
-                        err = msg["error"]
-                        raise RuntimeError(f"MCP error: {err}")
-                    result = msg.get("result")
-                    return result if isinstance(result, dict) else {"value": result}
-                # Drop unrelated messages (server requests/notifications)
+    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:  # pragma: no cover
+        raise NotImplementedError
 
-    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
-        with self._lock:
-            proc = self._proc
-            if not proc or not proc.stdin:
-                raise RuntimeError("MCP process not running")
-            payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
-            if params is not None:
-                payload["params"] = params
-            proc.stdin.write(json.dumps(payload) + "\n")
-            proc.stdin.flush()
+    def __enter__(self) -> "_McpSession":
+        self.start()
+        return self
 
-    def initialize_and_list_catalog(self) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def initialize(self) -> dict[str, Any]:
         init = self.request(
             "initialize",
-            {
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": CLIENT_INFO,
-            },
+            {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": CLIENT_INFO},
         )
+        self.on_initialized(init)
         self.notify("notifications/initialized", {})
-        listed = self.request("tools/list", {})
-        tools = _normalize_tools(listed.get("tools") if isinstance(listed, dict) else None)
+        return init
+
+    def on_initialized(self, init: dict[str, Any]) -> None:
+        return None
+
+    def _list(self, method: str, key: str) -> list[Any]:
+        items: list[Any] = []
+        cursor: str | None = None
+        for _ in range(MAX_LIST_PAGES):
+            res = self.request(method, {"cursor": cursor} if cursor else {})
+            items.extend(res.get(key) or [])
+            cursor = res.get("nextCursor")
+            if not cursor:
+                break
+        return items
+
+    def initialize_and_list_catalog(
+        self,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+        init = self.initialize()
+        caps = init.get("capabilities") if isinstance(init.get("capabilities"), dict) else None
+        tools = _normalize_tools(self._list("tools/list", "tools"))
         resources: list[dict[str, Any]] = []
         prompts: list[dict[str, Any]] = []
-        try:
-            res = self.request("resources/list", {})
-            resources = _normalize_resources(res.get("resources") if isinstance(res, dict) else None)
-        except Exception:  # noqa: BLE001
-            resources = []
-        try:
-            pr = self.request("prompts/list", {})
-            prompts = _normalize_prompts(pr.get("prompts") if isinstance(pr, dict) else None)
-        except Exception:  # noqa: BLE001
-            prompts = []
+        # Only ask for what the server says it has (or ask anyway if it didn't say).
+        if caps is None or "resources" in caps:
+            try:
+                resources = _normalize_resources(self._list("resources/list", "resources"))
+            except Exception:  # noqa: BLE001
+                resources = []
+        if caps is None or "prompts" in caps:
+            try:
+                prompts = _normalize_prompts(self._list("prompts/list", "prompts"))
+            except Exception:  # noqa: BLE001
+                prompts = []
         return init, tools, resources, prompts
 
     def initialize_and_list_tools(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -254,24 +197,575 @@ class StdioMcpSession:
         return self.request("prompts/get", {"name": name, "arguments": arguments or {}})
 
 
-def probe_stdio(command: str, *, timeout: float = 20.0, env: dict[str, str] | None = None) -> McpProbeResult:
-    session = StdioMcpSession(command, timeout=timeout, env=env)
-    try:
-        session.start()
-        info, tools, resources, prompts = session.initialize_and_list_catalog()
-        return McpProbeResult(
-            status="connected",
-            tools=tools,
-            resources=resources,
-            prompts=prompts,
-            note=f"stdio handshake ok · {len(tools)} tool(s) · {len(resources)} resource(s) · {len(prompts)} prompt(s)",
-            server_info=info.get("serverInfo") if isinstance(info, dict) else None,
+# --------------------------------------------------------------------------------------------
+# stdio
+# --------------------------------------------------------------------------------------------
+
+_EOF = object()
+
+
+def _child_limits() -> Any:
+    """Build the pre-exec hook in the parent so the child does no imports or settings work."""
+    import resource
+
+    s = get_settings()
+    cpu = max(1, int(s.mcp_stdio_cpu_seconds))
+    mem = int(s.mcp_stdio_memory_mb) * 1024 * 1024 if s.mcp_stdio_memory_mb > 0 else 0
+    fsize = 200 * 1024 * 1024
+
+    def apply() -> None:  # pragma: no cover - runs in the child process
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 5))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        if mem:
+            resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
+
+    return apply
+
+
+class StdioMcpSession(_McpSession):
+    """Newline-delimited JSON-RPC over a child process's stdin/stdout."""
+
+    def __init__(self, command: str, *, timeout: float = 20.0, env: dict[str, str] | None = None):
+        self.command = (command or "").strip()
+        self.timeout = timeout
+        self.env = env
+        self._proc: subprocess.Popen[str] | None = None
+        self._workdir: str | None = None
+        self._lines: queue.Queue[Any] = queue.Queue()
+        self._stderr_tail = ""
+        self._lock = threading.Lock()
+        self._next_id = 1
+
+    def _base_env(self) -> dict[str, str]:
+        assert self._workdir
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            "HOME": self._workdir,
+            "TMPDIR": self._workdir,
+            "LANG": "C.UTF-8",
+            "LC_ALL": "C.UTF-8",
+            "NO_COLOR": "1",
+        }
+        if sys.platform == "win32":  # pragma: no cover - local dev on Windows
+            for key in ("SYSTEMROOT", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA", "USERPROFILE"):
+                if os.environ.get(key):
+                    env[key] = os.environ[key]
+        return env
+
+    def start(self) -> None:
+        try:
+            args = check_stdio_command(self.command)
+        except McpPolicyError as exc:
+            raise McpError(str(exc)) from exc
+        user_env = clean_env(self.env)
+        self._workdir = tempfile.mkdtemp(prefix="saker-mcp-")
+        proc_env = self._base_env()
+        proc_env.update(user_env)
+        kwargs: dict[str, Any] = {}
+        if os.name == "posix":
+            kwargs["preexec_fn"] = _child_limits()
+            kwargs["start_new_session"] = True
+        try:
+            self._proc = subprocess.Popen(
+                args,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                cwd=self._workdir,
+                env=proc_env,
+                **kwargs,
+            )
+        except FileNotFoundError as exc:
+            self.close()
+            raise McpError(f"Couldn't find the program “{args[0]}” on the server.") from exc
+        except OSError as exc:
+            self.close()
+            raise McpError(f"Couldn't start the server: {exc}") from exc
+        threading.Thread(target=self._pump_stdout, daemon=True).start()
+        threading.Thread(target=self._pump_stderr, daemon=True).start()
+
+    def _pump_stdout(self) -> None:
+        proc = self._proc
+        if not proc or not proc.stdout:
+            return
+        limit = get_settings().mcp_max_response_bytes
+        try:
+            while True:
+                line = proc.stdout.readline(limit + 1)
+                if not line:
+                    break
+                if len(line) > limit and not line.endswith("\n"):
+                    # Oversized message: drop the rest of the line.
+                    while True:
+                        rest = proc.stdout.readline(limit)
+                        if not rest or rest.endswith("\n"):
+                            break
+                    self._lines.put(McpError("The server sent a reply that was too large."))
+                    continue
+                self._lines.put(line)
+        except Exception:  # noqa: BLE001
+            pass
+        self._lines.put(_EOF)
+
+    def _pump_stderr(self) -> None:
+        proc = self._proc
+        if not proc or not proc.stderr:
+            return
+        try:
+            for chunk in iter(lambda: proc.stderr.read(1024), ""):
+                self._stderr_tail = (self._stderr_tail + chunk)[-2000:]
+        except Exception:  # noqa: BLE001
+            pass
+
+    def close(self) -> None:
+        proc = self._proc
+        self._proc = None
+        if proc:
+            try:
+                if proc.stdin:
+                    proc.stdin.close()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                if os.name == "posix":
+                    import signal
+
+                    try:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                else:  # pragma: no cover
+                    proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:  # noqa: BLE001
+                try:
+                    if os.name == "posix":
+                        import signal
+
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    else:  # pragma: no cover
+                        proc.kill()
+                except Exception:  # noqa: BLE001
+                    pass
+        if self._workdir:
+            shutil.rmtree(self._workdir, ignore_errors=True)
+            self._workdir = None
+
+    def _read_message(self, deadline: float) -> dict[str, Any]:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("The server took too long to answer.")
+            try:
+                item = self._lines.get(timeout=remaining)
+            except queue.Empty as exc:
+                raise TimeoutError("The server took too long to answer.") from exc
+            if item is _EOF:
+                proc = self._proc
+                code = proc.poll() if proc else None
+                if proc and code is None:
+                    try:
+                        code = proc.wait(timeout=1)
+                    except Exception:  # noqa: BLE001
+                        pass
+                tail = self._stderr_tail.strip()[-400:]
+                raise McpError(f"The server stopped (exit code {code}). {tail}".strip())
+            if isinstance(item, Exception):
+                raise item
+            line = str(item).strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # stdout noise
+            if isinstance(msg, dict):
+                return msg
+
+    def _write(self, payload: dict[str, Any]) -> None:
+        proc = self._proc
+        if not proc or not proc.stdin:
+            raise McpError("The server isn't running.")
+        try:
+            proc.stdin.write(json.dumps(payload) + "\n")
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise McpError(f"The server stopped. {self._stderr_tail.strip()[-400:]}".strip()) from exc
+
+    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        with self._lock:
+            req_id = self._next_id
+            self._next_id += 1
+            payload: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "method": method}
+            if params is not None:
+                payload["params"] = params
+            self._write(payload)
+            deadline = time.monotonic() + self.timeout
+            while True:
+                msg = self._read_message(deadline)
+                if msg.get("id") == req_id and "method" not in msg:
+                    return _unwrap(msg)
+                if "method" in msg and "id" in msg:
+                    # Server-to-client request (sampling, roots, elicitation): we support none.
+                    self._write(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": msg["id"],
+                            "error": {"code": -32601, "message": "Not supported by Saker"},
+                        }
+                    )
+
+    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        with self._lock:
+            payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+            if params is not None:
+                payload["params"] = params
+            self._write(payload)
+
+
+def _unwrap(msg: dict[str, Any]) -> dict[str, Any]:
+    err = msg.get("error")
+    if err:
+        text = err.get("message") if isinstance(err, dict) else str(err)
+        raise McpError(f"The server returned an error: {text}")
+    result = msg.get("result")
+    return result if isinstance(result, dict) else {"value": result}
+
+
+# --------------------------------------------------------------------------------------------
+# Streamable HTTP
+# --------------------------------------------------------------------------------------------
+
+
+def _client(timeout: float) -> httpx.Client:
+    return httpx.Client(timeout=timeout, follow_redirects=False)
+
+
+def _read_capped(resp: httpx.Response) -> str:
+    limit = get_settings().mcp_max_response_bytes
+    size = 0
+    chunks: list[bytes] = []
+    for chunk in resp.iter_bytes():
+        size += len(chunk)
+        if size > limit:
+            raise McpError("The server sent a reply that was too large.")
+        chunks.append(chunk)
+    return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
+
+
+def _sse_events(text: str) -> list[tuple[str, str]]:
+    events: list[tuple[str, str]] = []
+    event, data = "message", []
+    for line in text.splitlines() + [""]:
+        if not line:
+            if data:
+                events.append((event, "\n".join(data)))
+            event, data = "message", []
+        elif line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:"):
+            data.append(line[5:].lstrip())
+    return events
+
+
+class HttpMcpSession(_McpSession):
+    """Streamable HTTP: JSON-RPC over POST, answered with JSON or a short event stream."""
+
+    def __init__(self, url: str, *, timeout: float = 30.0, headers: dict[str, str] | None = None):
+        self.url = (url or "").strip()
+        self.timeout = timeout
+        self.headers = headers
+        self._client: httpx.Client | None = None
+        self._session_id: str | None = None
+        self._protocol: str | None = None
+        self._next_id = 1
+
+    def start(self) -> None:
+        try:
+            self.url = check_url(self.url)
+            self._extra = clean_headers(self.headers)
+        except McpPolicyError as exc:
+            raise McpError(str(exc)) from exc
+        self._client = _client(self.timeout)
+
+    def close(self) -> None:
+        client = self._client
+        self._client = None
+        if not client:
+            return
+        if self._session_id:
+            try:
+                client.delete(self.url, headers=self._headers())
+            except Exception:  # noqa: BLE001
+                pass
+        client.close()
+
+    def on_initialized(self, init: dict[str, Any]) -> None:
+        self._protocol = str(init.get("protocolVersion") or PROTOCOL_VERSION)
+
+    def _headers(self) -> dict[str, str]:
+        h = dict(self._extra)
+        h["content-type"] = "application/json"
+        h["accept"] = "application/json, text/event-stream"
+        if self._session_id:
+            h["mcp-session-id"] = self._session_id
+        if self._protocol:
+            h["mcp-protocol-version"] = self._protocol
+        return h
+
+    def _post(self, payload: dict[str, Any]) -> tuple[httpx.Response, str]:
+        if not self._client:
+            raise McpError("Not connected.")
+        with self._client.stream("POST", self.url, json=payload, headers=self._headers()) as resp:
+            body = _read_capped(resp)
+        if resp.is_redirect:
+            raise McpError("The server tried to redirect. Use its final address instead.")
+        if resp.status_code in {401, 403}:
+            raise McpError("The server refused access. Check the headers (for example the Authorization key).")
+        if resp.status_code == 404 and self._session_id:
+            raise McpError("The server ended the session. Try again.")
+        if resp.status_code >= 400:
+            raise McpError(f"The server answered with HTTP {resp.status_code}: {body[:200]}")
+        sid = resp.headers.get("mcp-session-id")
+        if sid:
+            self._session_id = sid
+        return resp, body
+
+    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        req_id = self._next_id
+        self._next_id += 1
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "method": method}
+        if params is not None:
+            payload["params"] = params
+        resp, body = self._post(payload)
+        ctype = (resp.headers.get("content-type") or "").lower()
+        if "text/event-stream" in ctype:
+            for _, data in _sse_events(body):
+                try:
+                    msg = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(msg, dict) and msg.get("id") == req_id and "method" not in msg:
+                    return _unwrap(msg)
+            raise McpError("The server's reply didn't include an answer.")
+        try:
+            msg = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise McpError(f"The server's reply wasn't JSON: {body[:200]}") from exc
+        if isinstance(msg, list):  # batched reply
+            msg = next((m for m in msg if isinstance(m, dict) and m.get("id") == req_id), {})
+        if not isinstance(msg, dict):
+            raise McpError("The server's reply didn't include an answer.")
+        return _unwrap(msg)
+
+    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            payload["params"] = params
+        try:
+            self._post(payload)
+        except McpError:
+            pass  # notifications are best effort
+
+
+# --------------------------------------------------------------------------------------------
+# Legacy HTTP+SSE (protocol 2024-11-05): GET opens a stream that names a POST endpoint;
+# replies arrive on the stream.
+# --------------------------------------------------------------------------------------------
+
+
+class LegacySseMcpSession(_McpSession):
+    def __init__(self, url: str, *, timeout: float = 30.0, headers: dict[str, str] | None = None):
+        self.url = (url or "").strip()
+        self.timeout = timeout
+        self.headers = headers
+        self._client: httpx.Client | None = None
+        self._stream_cm: Any = None
+        self._endpoint: str | None = None
+        self._messages: queue.Queue[Any] = queue.Queue()
+        self._ready = threading.Event()
+        self._next_id = 1
+
+    def start(self) -> None:
+        try:
+            self.url = check_url(self.url)
+            self._extra = clean_headers(self.headers)
+        except McpPolicyError as exc:
+            raise McpError(str(exc)) from exc
+        self._client = httpx.Client(
+            timeout=httpx.Timeout(self.timeout, read=None), follow_redirects=False
         )
+        threading.Thread(target=self._pump, daemon=True).start()
+        if not self._ready.wait(self.timeout):
+            self.close()
+            raise McpError("The server didn't open its event stream in time.")
+        if not self._endpoint:
+            self.close()
+            raise McpError("The server's event stream didn't say where to send messages.")
+
+    def _pump(self) -> None:
+        client = self._client
+        if not client:
+            return
+        limit = get_settings().mcp_max_response_bytes
+        try:
+            headers = {**self._extra, "accept": "text/event-stream"}
+            with client.stream("GET", self.url, headers=headers) as resp:
+                if resp.status_code >= 400:
+                    self._messages.put(McpError(f"The server answered with HTTP {resp.status_code}."))
+                    self._ready.set()
+                    return
+                event, data, size = "message", [], 0
+                for line in resp.iter_lines():
+                    if self._client is None:
+                        return
+                    size += len(line)
+                    if size > limit:
+                        self._messages.put(McpError("The server sent a reply that was too large."))
+                        data, size = [], 0
+                        continue
+                    if line == "":
+                        payload = "\n".join(data)
+                        if event == "endpoint" and payload:
+                            endpoint = urljoin(self.url, payload.strip())
+                            if urlparse(endpoint).netloc != urlparse(self.url).netloc:
+                                self._messages.put(McpError("The server asked to send messages to a different site."))
+                            else:
+                                self._endpoint = endpoint
+                            self._ready.set()
+                        elif payload:
+                            try:
+                                self._messages.put(json.loads(payload))
+                            except json.JSONDecodeError:
+                                pass
+                        event, data, size = "message", [], 0
+                    elif line.startswith("event:"):
+                        event = line[6:].strip()
+                    elif line.startswith("data:"):
+                        data.append(line[5:].lstrip())
+        except Exception as exc:  # noqa: BLE001
+            self._messages.put(McpError(f"The event stream closed: {exc}"))
+        finally:
+            self._ready.set()
+            self._messages.put(_EOF)
+
+    def close(self) -> None:
+        client = self._client
+        self._client = None
+        if client:
+            client.close()
+
+    def _send(self, payload: dict[str, Any]) -> None:
+        if not self._client or not self._endpoint:
+            raise McpError("Not connected.")
+        resp = self._client.post(
+            self._endpoint,
+            json=payload,
+            headers={**self._extra, "content-type": "application/json"},
+            timeout=self.timeout,
+        )
+        if resp.status_code >= 400:
+            raise McpError(f"The server answered with HTTP {resp.status_code}: {resp.text[:200]}")
+
+    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        req_id = self._next_id
+        self._next_id += 1
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "method": method}
+        if params is not None:
+            payload["params"] = params
+        self._send(payload)
+        deadline = time.monotonic() + self.timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("The server took too long to answer.")
+            try:
+                item = self._messages.get(timeout=remaining)
+            except queue.Empty as exc:
+                raise TimeoutError("The server took too long to answer.") from exc
+            if item is _EOF:
+                raise McpError("The server closed the connection.")
+            if isinstance(item, Exception):
+                raise item
+            if isinstance(item, dict) and item.get("id") == req_id and "method" not in item:
+                return _unwrap(item)
+
+    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            payload["params"] = params
+        try:
+            self._send(payload)
+        except McpError:
+            pass
+
+
+# --------------------------------------------------------------------------------------------
+# Entry points used by the router and the agent
+# --------------------------------------------------------------------------------------------
+
+
+def open_session(
+    *, transport: str, command: str | None, url: str | None, secrets: dict[str, str] | None, timeout: float
+) -> _McpSession:
+    t = (transport or "stdio").lower()
+    if t == "stdio":
+        return StdioMcpSession(command or "", timeout=timeout, env=secrets)
+    if t == "http":
+        return HttpMcpSession(url or "", timeout=timeout, headers=secrets)
+    if t == "sse":
+        return LegacySseMcpSession(url or "", timeout=timeout, headers=secrets)
+    raise McpError(f"Unsupported connection type: {t}")
+
+
+def _friendly(exc: Exception) -> str:
+    if isinstance(exc, (McpError, McpPolicyError, TimeoutError)):
+        return str(exc)
+    if isinstance(exc, httpx.ConnectError):
+        return "Couldn't connect to the server."
+    if isinstance(exc, httpx.TimeoutException):
+        return "The server took too long to answer."
+    return f"Something went wrong talking to the server: {exc}"
+
+
+def _probe(session_factory: Any) -> McpProbeResult:
+    try:
+        with session_factory() as session:
+            info, tools, resources, prompts = session.initialize_and_list_catalog()
     except Exception as exc:  # noqa: BLE001
-        logger.info("MCP stdio probe failed: %s", exc)
-        return McpProbeResult(status="disconnected", tools=[], note=f"stdio probe failed: {exc}")
-    finally:
-        session.close()
+        logger.info("MCP probe failed: %s", exc)
+        return McpProbeResult(status="disconnected", tools=[], note=_friendly(exc))
+    parts = [f"{len(tools)} tool{'s' if len(tools) != 1 else ''}"]
+    if resources:
+        parts.append(f"{len(resources)} resource{'s' if len(resources) != 1 else ''}")
+    if prompts:
+        parts.append(f"{len(prompts)} prompt{'s' if len(prompts) != 1 else ''}")
+    return McpProbeResult(
+        status="connected",
+        tools=tools,
+        resources=resources,
+        prompts=prompts,
+        note="Connected. Found " + ", ".join(parts) + ".",
+        server_info=info.get("serverInfo") if isinstance(info, dict) else None,
+    )
+
+
+def _run(session_factory: Any, action: Any) -> dict[str, Any]:
+    try:
+        with session_factory() as session:
+            session.initialize()
+            return {"ok": True, "result": action(session)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": _friendly(exc)}
+
+
+def probe_stdio(command: str, *, timeout: float = 20.0, env: dict[str, str] | None = None) -> McpProbeResult:
+    return _probe(lambda: StdioMcpSession(command, timeout=timeout, env=env))
 
 
 def call_stdio_tool(
@@ -282,173 +776,17 @@ def call_stdio_tool(
     timeout: float = 30.0,
     env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    session = StdioMcpSession(command, timeout=timeout, env=env)
-    try:
-        session.start()
-        session.initialize_and_list_tools()
-        result = session.call_tool(tool_name, arguments)
-        return {"ok": True, "result": result}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-    finally:
-        session.close()
+    return _run(lambda: StdioMcpSession(command, timeout=timeout, env=env), lambda s: s.call_tool(tool_name, arguments))
 
 
-def read_stdio_resource(command: str, uri: str, *, env: dict[str, str] | None = None, timeout: float = 30.0) -> dict[str, Any]:
-    session = StdioMcpSession(command, timeout=timeout, env=env)
-    try:
-        session.start()
-        session.initialize_and_list_tools()
-        return {"ok": True, "result": session.read_resource(uri)}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-    finally:
-        session.close()
-
-
-def get_stdio_prompt(
-    command: str, name: str, arguments: dict[str, Any] | None = None, *, env: dict[str, str] | None = None, timeout: float = 30.0
-) -> dict[str, Any]:
-    session = StdioMcpSession(command, timeout=timeout, env=env)
-    try:
-        session.start()
-        session.initialize_and_list_tools()
-        return {"ok": True, "result": session.get_prompt(name, arguments)}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-    finally:
-        session.close()
-
-
-def probe_http(url: str, *, timeout: float = 15.0) -> McpProbeResult:
-    """Best-effort streamable HTTP / JSON-RPC POST probe. Fail closed on ambiguity."""
-    base = (url or "").strip()
-    if not base:
-        return McpProbeResult(status="disconnected", tools=[], note="missing url")
-    init_body = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": CLIENT_INFO,
-        },
-    }
-    headers = {
-        "content-type": "application/json",
-        "accept": "application/json, text/event-stream",
-    }
-    try:
-        with httpx.Client(timeout=timeout) as client:
-            resp = client.post(base, json=init_body, headers=headers)
-            if resp.status_code >= 400:
-                return McpProbeResult(
-                    status="disconnected",
-                    tools=[],
-                    note=f"HTTP initialize failed ({resp.status_code}): {resp.text[:200]}",
-                )
-            data = _parse_http_jsonrpc(resp)
-            if data.get("error"):
-                return McpProbeResult(status="disconnected", tools=[], note=f"HTTP initialize error: {data['error']}")
-            # initialized notification (best effort)
-            client.post(
-                base,
-                json={"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
-                headers=headers,
-            )
-            listed = client.post(
-                base,
-                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-                headers=headers,
-            )
-            listed_data = _parse_http_jsonrpc(listed)
-            tools = _normalize_tools((listed_data.get("result") or {}).get("tools"))
-            return McpProbeResult(
-                status="connected",
-                tools=tools,
-                note=f"http handshake ok · {len(tools)} tool(s)",
-                server_info=((data.get("result") or {}).get("serverInfo") if isinstance(data.get("result"), dict) else None),
-            )
-    except Exception as exc:  # noqa: BLE001
-        return McpProbeResult(status="disconnected", tools=[], note=f"http/sse probe failed: {exc}")
-
-
-def call_http_tool(url: str, tool_name: str, arguments: dict[str, Any] | None = None, *, timeout: float = 30.0) -> dict[str, Any]:
-    base = (url or "").strip()
-    if not base:
-        return {"ok": False, "error": "missing url"}
-    headers = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
-    try:
-        with httpx.Client(timeout=timeout) as client:
-            client.post(
-                base,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": PROTOCOL_VERSION,
-                        "capabilities": {},
-                        "clientInfo": CLIENT_INFO,
-                    },
-                },
-                headers=headers,
-            )
-            client.post(
-                base,
-                json={"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
-                headers=headers,
-            )
-            resp = client.post(
-                base,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 3,
-                    "method": "tools/call",
-                    "params": {"name": tool_name, "arguments": arguments or {}},
-                },
-                headers=headers,
-            )
-            data = _parse_http_jsonrpc(resp)
-            if data.get("error"):
-                return {"ok": False, "error": str(data["error"])}
-            return {"ok": True, "result": data.get("result")}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-
-
-def _parse_http_jsonrpc(resp: httpx.Response) -> dict[str, Any]:
-    ctype = (resp.headers.get("content-type") or "").lower()
-    text = resp.text or ""
-    if "text/event-stream" in ctype:
-        for line in text.splitlines():
-            if line.startswith("data:"):
-                chunk = line[5:].strip()
-                if not chunk or chunk == "[DONE]":
-                    continue
-                try:
-                    return json.loads(chunk)
-                except json.JSONDecodeError:
-                    continue
-        raise RuntimeError("no JSON payload in SSE response")
-    try:
-        data = resp.json()
-    except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"non-JSON response: {text[:200]}") from exc
-    return data if isinstance(data, dict) else {"result": data}
+def probe_http(url: str, *, timeout: float = 15.0, headers: dict[str, str] | None = None) -> McpProbeResult:
+    return _probe(lambda: HttpMcpSession(url, timeout=timeout, headers=headers))
 
 
 def probe_server(
-    *, transport: str, command: str | None, url: str | None, env: dict[str, str] | None = None
+    *, transport: str, command: str | None, url: str | None, env: dict[str, str] | None = None, timeout: float = 20.0
 ) -> McpProbeResult:
-    t = (transport or "stdio").lower()
-    if t == "stdio":
-        return probe_stdio(command or "", env=env)
-    if t in {"http", "sse"}:
-        # SSE URLs often share streamable-HTTP endpoints; try POST handshake.
-        return probe_http(url or "")
-    return McpProbeResult(status="disconnected", tools=[], note=f"unsupported transport: {t}")
+    return _probe(lambda: open_session(transport=transport, command=command, url=url, secrets=env, timeout=timeout))
 
 
 def call_mcp_tool(
@@ -459,13 +797,12 @@ def call_mcp_tool(
     tool_name: str,
     arguments: dict[str, Any] | None = None,
     env: dict[str, str] | None = None,
+    timeout: float = 60.0,
 ) -> dict[str, Any]:
-    t = (transport or "stdio").lower()
-    if t == "stdio":
-        return call_stdio_tool(command or "", tool_name, arguments, env=env)
-    if t in {"http", "sse"}:
-        return call_http_tool(url or "", tool_name, arguments)
-    return {"ok": False, "error": f"unsupported transport: {t}"}
+    return _run(
+        lambda: open_session(transport=transport, command=command, url=url, secrets=env, timeout=timeout),
+        lambda s: s.call_tool(tool_name, arguments),
+    )
 
 
 def read_mcp_resource(
@@ -475,11 +812,12 @@ def read_mcp_resource(
     url: str | None,
     uri: str,
     env: dict[str, str] | None = None,
+    timeout: float = 30.0,
 ) -> dict[str, Any]:
-    t = (transport or "stdio").lower()
-    if t == "stdio":
-        return read_stdio_resource(command or "", uri, env=env)
-    return {"ok": False, "error": f"resources/read not supported for transport: {t}"}
+    return _run(
+        lambda: open_session(transport=transport, command=command, url=url, secrets=env, timeout=timeout),
+        lambda s: s.read_resource(uri),
+    )
 
 
 def get_mcp_prompt(
@@ -490,8 +828,9 @@ def get_mcp_prompt(
     name: str,
     arguments: dict[str, Any] | None = None,
     env: dict[str, str] | None = None,
+    timeout: float = 30.0,
 ) -> dict[str, Any]:
-    t = (transport or "stdio").lower()
-    if t == "stdio":
-        return get_stdio_prompt(command or "", name, arguments, env=env)
-    return {"ok": False, "error": f"prompts/get not supported for transport: {t}"}
+    return _run(
+        lambda: open_session(transport=transport, command=command, url=url, secrets=env, timeout=timeout),
+        lambda s: s.get_prompt(name, arguments),
+    )

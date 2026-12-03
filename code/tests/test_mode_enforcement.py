@@ -36,6 +36,13 @@ def test_conversations_list(auth_client):
 
 
 def test_mcp_crud(auth_client):
+    import app.db as db_mod
+    from app.models import PlanTier, User
+
+    with db_mod.SessionLocal() as db:
+        for u in db.query(User).all():
+            u.plan = PlanTier.pro
+        db.commit()
     res = auth_client.post(
         "/api/mcp/servers",
         json={"name": "demo", "transport": "stdio", "command": "echo mcp", "enabled": True},

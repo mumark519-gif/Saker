@@ -45,6 +45,17 @@ class Settings(BaseSettings):
     fleet_idle_ttl_seconds: int = 1800
     fleet_max_per_user: int = 2
 
+    # MCP tool servers. Stdio servers run as processes on this host: "off" (production default),
+    # "allowlist" (only the exact commands in MCP_STDIO_ALLOWLIST, separated by ";") or "open" (dev default).
+    mcp_stdio_mode: str = ""
+    mcp_stdio_allowlist: str = ""
+    mcp_stdio_cpu_seconds: int = 120
+    mcp_stdio_memory_mb: int = 0  # 0 = no address-space cap (Node reserves a lot of virtual memory)
+    # Remote servers on private/loopback addresses are refused in production unless this is true.
+    mcp_allow_private_urls: bool = False
+    mcp_max_servers_per_user: int = 20
+    mcp_max_response_bytes: int = 4_000_000
+
     artifacts_root: str = "data/artifacts"
     worker_lease_seconds: int = 60
     worker_heartbeat_seconds: int = 15

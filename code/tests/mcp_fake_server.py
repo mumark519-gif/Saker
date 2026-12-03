@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import time
 
 
 def send(obj: dict) -> None:
@@ -58,6 +60,20 @@ def main() -> None:
         elif method == "tools/call":
             params = msg.get("params") or {}
             args = params.get("arguments") or {}
+            if params.get("name") == "env":
+                text = json.dumps({"keys": sorted(os.environ), "cwd": os.getcwd()})
+                send({"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": text}]}})
+                continue
+            if params.get("name") == "hang":
+                time.sleep(30)
+                continue
+            if params.get("name") == "ask_client":
+                # Server-to-client request first; the client must refuse it and still get our answer.
+                send({"jsonrpc": "2.0", "id": "srv-1", "method": "sampling/createMessage", "params": {}})
+                reply = json.loads(sys.stdin.readline())
+                text = "refused" if reply.get("error") else "accepted"
+                send({"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": text}]}})
+                continue
             send(
                 {
                     "jsonrpc": "2.0",
