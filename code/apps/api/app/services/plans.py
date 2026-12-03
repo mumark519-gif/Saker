@@ -30,6 +30,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Set up Saker Work and connect Google",
             "Personal skills and project rules",
             "Works in your browser, nothing to install",
+            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
     },
@@ -59,7 +60,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Models from Anthropic, OpenAI, Google and xAI",
             "Import from GitHub and open pull requests",
             "Skills, rules and extensions",
-            "Use your own API key with no credits charged",
+            "Bring your own API key: those requests use no credits",
         ],
         "recommended": True,
     },
@@ -88,6 +89,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Every frontier model, including Claude Opus and GPT-6.2",
             "Longer agent runs and priority queue",
             "All extensions, skills and MCP servers",
+            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
     },
@@ -115,6 +117,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Earliest access to new frontier models",
             "The largest credit pool, with spend caps",
             "Priority support",
+            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
     },
@@ -143,6 +146,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Shared projects, routines and proof",
             "Team rules, skills and MCP policies",
             "Single sign-on (SAML or OIDC)",
+            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
         "per_seat": True,
@@ -172,6 +176,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Control which repositories, models and MCP servers are allowed",
             "Custom data retention and network policies",
             "Dedicated support and an SLA",
+            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
         "contact_sales": True,
@@ -179,6 +184,10 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
 }
 
 FEATURE_MATRIX: list[dict[str, Any]] = [
+    {"group": "How you pay", "feature": "Saker Work: only tasks that finish with proof count", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "How you pay", "feature": "Saker Code: credits used only after the work happens", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "How you pay", "feature": "Errors from the model provider are never charged", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    {"group": "How you pay", "feature": "Your own API keys use no credits", "free": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "Usage", "feature": "Saker Work verified tasks a month", "free": "Explore", "pro": "100", "max": "600", "team": "150 / seat", "enterprise": "Custom"},
     {"group": "Usage", "feature": "Saker Code credits a month", "free": "50k", "pro": "500k", "max": "2M", "team": "750k / seat", "enterprise": "Custom / pooled"},
     {"group": "Usage", "feature": "Price (monthly)", "free": "$0", "pro": "$20", "max": "$100", "team": "$40 / seat", "enterprise": "Custom"},
@@ -209,6 +218,14 @@ FEATURE_MATRIX: list[dict[str, Any]] = [
 ]
 
 PRICING_FAQ: list[dict[str, str]] = [
+    {
+        "q": "When am I charged?",
+        "a": "Only for work that actually happened. In Saker Work, a task counts toward your plan only when it finishes with proof; tasks that fail, are cancelled or don't pass verification are free. In Saker Code, credits come off after a model answers, never in advance, and errors from the model provider cost nothing.",
+    },
+    {
+        "q": "Can I use my own API key?",
+        "a": "Yes, on every plan, including Free. Add your Anthropic, OpenAI, Google or xAI key in Settings. Requests that run on your key use no Saker credits; you pay the provider directly at their price. Plan limits like how many agents run at once still apply.",
+    },
     {
         "q": "Does one plan cover both products?",
         "a": "Yes. Every plan includes Saker Work and Saker Code. You get a monthly number of verified tasks in Saker Work and monthly credits in Saker Code, on one bill.",
@@ -259,6 +276,21 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
 ]
 
+# The two pricing ideas Saker leads with. Each one must stay true in code:
+# Work counting lives in work/app/services/work_usage.py, Code credits in services/credits.py.
+PRICING_PROMISES: list[dict[str, str]] = [
+    {
+        "id": "finished-work",
+        "title": "Pay only for work that happened",
+        "text": "A Saker Work task counts only when it finishes with proof. Saker Code takes credits after a model answers, never before. Failed, cancelled and unverified work is free, and so are provider errors.",
+    },
+    {
+        "id": "own-key",
+        "title": "Your own key, zero credits",
+        "text": "Add your Anthropic, OpenAI, Google or xAI key on any plan, including Free. Those requests use no Saker credits. You pay the provider directly, at their price.",
+    },
+]
+
 MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "default": {"in_per_1k": 2, "out_per_1k": 6},
     "openai:gpt-4o-mini": {"in_per_1k": 1, "out_per_1k": 3},
@@ -293,11 +325,8 @@ def pricing_payload() -> dict[str, Any]:
         "matrix": FEATURE_MATRIX,
         "faq": PRICING_FAQ,
         "currency": "usd",
-        "notes": [
-            "One plan covers Saker Work and Saker Code. Prices exclude tax.",
-            "Credits are used only after the work happens.",
-            "Bring your own API key and those requests don't use credits.",
-        ],
+        "promises": PRICING_PROMISES,
+        "notes": ["Prices exclude tax."],
     }
 
 
