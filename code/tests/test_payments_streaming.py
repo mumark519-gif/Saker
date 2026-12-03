@@ -4,24 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.payments import NoneProvider, get_payment_provider
-
-
-def test_none_provider_checkout_raises():
-    p = NoneProvider()
-    with pytest.raises(RuntimeError, match="not configured"):
-        p.create_checkout(None, None, "pro")  # type: ignore[arg-type]
-
-
-def test_get_payment_provider_none_by_default(monkeypatch):
-    monkeypatch.setenv("BILLING_PROVIDER", "none")
-    from app.config import get_settings
-
-    get_settings.cache_clear()
-    provider = get_payment_provider()
-    assert provider.name in {"none", "stripe"}
-    get_settings.cache_clear()
-
 
 @pytest.mark.asyncio
 async def test_stream_complete_fallback_without_keys(monkeypatch):

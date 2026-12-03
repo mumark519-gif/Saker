@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
-from typing import Literal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -11,9 +12,9 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import BillingEvent, PlanTier, Subscription, UsageEvent, User
 from app.schemas import CheckoutRequest, UsageSummary
+from app.services import payments
 from app.services.credits import list_transactions, sync_plan_grant, wallet_summary
 from app.services.entitlements import limits_for
-from app.services.payments import get_payment_provider
 from app.services.plans import list_plans, pricing_payload
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
@@ -24,7 +25,7 @@ def plans(audience: str | None = None) -> dict:
     payload = pricing_payload()
     if audience:
         payload["plans"] = list_plans(audience)
-    payload["billing_configured"] = get_settings().billing_provider not in {"", "none"}
+    payload["billing_configured"] = payments.configured()
     return payload
 
 
@@ -95,29 +96,22 @@ def history(db: Session = Depends(get_db), user: User = Depends(get_current_user
     }
 
 
+def _billing_error(exc: payments.BillingError) -> HTTPException:
+    return HTTPException(status_code=400 if payments.configured() else 503, detail=str(exc))
+
+
 @router.post("/subscription/cancel")
 def cancel_subscription(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    settings = get_settings()
-    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if not sub or not sub.provider_subscription_id or settings.billing_provider != "stripe":
-        raise HTTPException(status_code=400, detail="No active Stripe subscription")
-    import stripe
-
-    stripe.api_key = settings.stripe_secret_key
+    """Cancel at the end of the paid period. The plan drops to Free when Paddle says it ended."""
     try:
-        stripe.Subscription.cancel(sub.provider_subscription_id)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    sub.status = "cancelled"
-    sub.current_period_end = None
-    user.plan = PlanTier.free
-    sync_plan_grant(db, user)
-    db.commit()
-    return {"ok": True, "status": "cancelled"}
+        return payments.cancel(db, user)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
 
 
 class ChangeSubscriptionRequest(BaseModel):
-    plan: Literal["key", "pro", "max"]
+    plan: Literal["key", "pro", "max", "team"]
+    interval: Literal["month", "year"] = "month"
 
 
 @router.post("/subscription/change")
@@ -126,90 +120,53 @@ def change_subscription(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    settings = get_settings()
-    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if not sub or not sub.provider_subscription_id or settings.billing_provider != "stripe":
-        raise HTTPException(status_code=400, detail="No active Stripe subscription")
-    price_map = {
-        "key": settings.stripe_price_key,
-        "pro": settings.stripe_price_pro,
-        "max": settings.stripe_price_max,
-    }
-    price = price_map.get(body.plan)
-    if not price:
-        raise HTTPException(status_code=503, detail="Stripe price ID not configured")
-    import stripe
-
-    stripe.api_key = settings.stripe_secret_key
     try:
-        subscription = stripe.Subscription.retrieve(sub.provider_subscription_id)
-        item_id = subscription["items"]["data"][0]["id"]
-        stripe.Subscription.modify(
-            sub.provider_subscription_id,
-            items=[{"id": item_id, "price": price}],
-            proration_behavior="create_prorations",
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    user.plan = PlanTier(body.plan)
-    sub.plan = user.plan
-    sync_plan_grant(db, user)
-    db.commit()
-    return {"ok": True, "plan": body.plan}
+        return payments.change_plan(db, user, body.plan, body.interval)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
 
 
 @router.post("/checkout")
 def checkout(body: CheckoutRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    settings = get_settings()
-    if settings.billing_provider in {"", "none"}:
-        raise HTTPException(
-            status_code=503,
-            detail="Checkout isn't available yet. Contact support to upgrade.",
-        )
-    provider = get_payment_provider()
+    if not payments.configured():
+        raise HTTPException(status_code=503, detail="Checkout isn't available yet. Contact support to upgrade.")
     try:
-        return provider.create_checkout(db, user, body.plan)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return payments.create_checkout(db, user, body.plan, body.interval)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
+
+
+@router.get("/paddle-config")
+def paddle_config() -> dict:
+    """Public settings for Paddle.js on the /checkout page (the client token is meant to be public)."""
+    s = get_settings()
+    return {"environment": s.paddle_environment, "client_token": s.paddle_client_token if payments.configured() else ""}
 
 
 @router.post("/portal")
 def billing_portal(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Stripe customer portal: change card, download invoices, cancel or switch plan."""
-    settings = get_settings()
-    if settings.billing_provider != "stripe" or not settings.stripe_secret_key:
+    """Paddle customer portal: change card, download invoices, cancel."""
+    if not payments.configured():
         raise HTTPException(status_code=503, detail="Billing isn't set up yet.")
-    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if not sub or not sub.provider_customer_id:
-        raise HTTPException(status_code=404, detail="You don't have a paid plan to manage yet.")
-    import stripe
-
-    stripe.api_key = settings.stripe_secret_key
     try:
-        session = stripe.billing_portal.Session.create(
-            customer=sub.provider_customer_id,
-            return_url=f"{settings.app_base_url}/app/settings/plans",
-        )
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail="Couldn't open the billing portal. Try again.") from exc
-    return {"url": session.url}
+        return {"url": payments.portal_url(db, user)}
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
 
 
 @router.post("/webhook")
 async def webhook(
     request: Request,
     db: Session = Depends(get_db),
-    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+    paddle_signature: str | None = Header(default=None, alias="Paddle-Signature"),
 ) -> dict:
-    """Stripe (or other provider) webhook — verifies signature; never trusts client claims."""
-    settings = get_settings()
-    if settings.billing_provider in {"", "none"}:
+    """Paddle webhooks. Verifies the signature; never trusts the browser about plans."""
+    if not payments.configured():
         raise HTTPException(status_code=503, detail="Billing provider not configured")
     payload = await request.body()
-    provider = get_payment_provider()
     try:
-        return provider.handle_webhook(db, payload, stripe_signature)
-    except Exception as exc:  # noqa: BLE001
+        return payments.handle_webhook(db, payload, paddle_signature)
+    except payments.BillingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 

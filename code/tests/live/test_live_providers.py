@@ -1,4 +1,4 @@
-"""Live provider / Stripe / GitHub E2E — skipped unless credentials are present."""
+"""Live provider / Paddle / GitHub E2E — skipped unless credentials are present."""
 
 from __future__ import annotations
 
@@ -31,9 +31,9 @@ def _has_google() -> bool:
     return bool(getattr(_settings(), "google_api_key", "") or "")
 
 
-def _has_stripe() -> bool:
+def _has_paddle() -> bool:
     s = _settings()
-    return bool(s.stripe_secret_key and s.stripe_price_pro and s.billing_provider == "stripe")
+    return bool(s.paddle_api_key and s.paddle_price_pro and s.billing_provider == "paddle")
 
 
 def _has_github() -> bool:
@@ -111,13 +111,12 @@ async def test_live_google_stream():
     assert "".join(chunks).strip()
 
 
-@pytest.mark.skipif(not _has_stripe(), reason="Stripe not configured")
+@pytest.mark.skipif(not _has_paddle(), reason="Paddle not configured")
 @live_skip
-def test_live_stripe_checkout_session_shape(auth_client):
+def test_live_paddle_checkout_url(auth_client):
     res = auth_client.post("/api/billing/checkout", json={"plan": "pro"})
     assert res.status_code == 200
-    body = res.json()
-    assert body.get("checkout_url") or body.get("session_id")
+    assert "_ptxn=" in res.json()["checkout_url"]
 
 
 @pytest.mark.skipif(not _has_github(), reason="GitHub OAuth unset")

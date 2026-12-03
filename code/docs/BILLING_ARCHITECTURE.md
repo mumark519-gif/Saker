@@ -1,6 +1,6 @@
 # Billing Architecture
 
-Provider-agnostic interface (`BILLING_PROVIDER=none|stripe|paddle|…`).
+Provider-agnostic interface (`BILLING_PROVIDER=none|paddle`).
 
 Checkout and webhooks verify server-side. Frontend never marks payment success alone.
 

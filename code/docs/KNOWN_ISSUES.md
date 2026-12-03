@@ -9,7 +9,7 @@
 ## Still blocked
 
 1. **GitHub OAuth** (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`) unset → connect/import/push live blocked
-2. **Stripe** unset / `BILLING_PROVIDER=none` → checkout remains fail-closed (honest)
+2. **Paddle** unset / `BILLING_PROVIDER=none` → checkout remains fail-closed (honest)
 3. **Rust toolchain** missing → Saker Code desktop installer not built here
 4. **Language servers / debugpy on PATH** may still be incomplete for IDE LSP/DAP live checks
 5. **Railway project** not created from this session → no production URL claimed

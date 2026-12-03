@@ -72,13 +72,20 @@ class Settings(BaseSettings):
     github_redirect_uri: str = "http://127.0.0.1:8000/api/github/callback"
     github_webhook_secret: str = ""
 
+    # "paddle" to sell plans (Paddle is the merchant of record), "none" to turn checkout off.
     billing_provider: str = "none"
-    stripe_secret_key: str = ""
-    stripe_webhook_secret: str = ""
-    stripe_price_key: str = ""
-    stripe_price_pro: str = ""
-    stripe_price_max: str = ""
-    stripe_price_team: str = ""
+    paddle_environment: str = "production"  # or "sandbox" for testing
+    paddle_api_key: str = ""
+    paddle_client_token: str = ""  # public token for Paddle.js on the /checkout page
+    paddle_webhook_secret: str = ""
+    paddle_price_key: str = ""
+    paddle_price_key_yearly: str = ""
+    paddle_price_pro: str = ""
+    paddle_price_pro_yearly: str = ""
+    paddle_price_max: str = ""
+    paddle_price_max_yearly: str = ""
+    paddle_price_team: str = ""
+    paddle_price_team_yearly: str = ""
     # Shared secret that lets Saker Work read a user's Saker plan. Empty disables the endpoint.
     saker_internal_token: str = ""
 

@@ -82,8 +82,6 @@ class FalconSettings:
     google_oauth_client_secret: str | None = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET")
     github_oauth_client_id: str | None = os.getenv("GITHUB_OAUTH_CLIENT_ID")
     github_oauth_client_secret: str | None = os.getenv("GITHUB_OAUTH_CLIENT_SECRET")
-    stripe_secret_key: str | None = os.getenv("STRIPE_SECRET_KEY")
-    stripe_webhook_secret: str | None = os.getenv("STRIPE_WEBHOOK_SECRET")
     # One Saker plan covers both products and Saker Code holds the billing.
     # When both are set, Saker Work reads each person's plan from Saker Code.
     saker_billing_api_url: str | None = os.getenv("SAKER_BILLING_API_URL")

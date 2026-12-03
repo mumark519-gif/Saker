@@ -455,7 +455,9 @@ export const api = {
   credits: () => request<{ balance: number; monthly_grant: number; plan: string; period_end?: string | null }>("/api/billing/credits"),
   creditTransactions: () => request<{ transactions: Record<string, unknown>[] }>("/api/billing/credits/transactions"),
   billingPortal: () => request<{ url: string }>("/api/billing/portal", { method: "POST" }),
-  checkout: (plan: string) => request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan }) }),
+  checkout: (plan: string, interval: "month" | "year" = "month") =>
+    request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan, interval }) }),
+  paddleConfig: () => request<{ environment: string; client_token: string }>("/api/billing/paddle-config"),
   githubStatus: () => request<Record<string, unknown>>("/api/github/status"),
   githubConnect: () => request<{ authorize_url: string }>("/api/github/connect"),
   githubRepos: () => request<{ repos: { full_name: string; default_branch: string; private: boolean }[] }>("/api/github/repos"),

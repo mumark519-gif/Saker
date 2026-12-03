@@ -23,7 +23,7 @@ os.environ.update({
 })
 for setting in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "KIMI_API_KEY", "XAI_API_KEY",
                 "OPENAI_COMPATIBLE_API_KEY", "ALPHA_VANTAGE_API_KEY", "ALPE_API_KEY", "TAVILY_API_KEY",
-                "STRIPE_SECRET_KEY", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
+                "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
                 "GITHUB_TOKEN", "FALCON_GITHUB_TOKEN"):
     os.environ[setting] = ""
 sys.path.insert(0, str(ROOT))

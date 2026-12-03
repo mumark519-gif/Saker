@@ -20,14 +20,13 @@ Never send credentials in chat or commit them to the repository.
 - [ ] Register OAuth callback URLs.
 - [ ] Test connect, import, branch, commit, push, and PR creation.
 
-## Stripe
+## Paddle
 
-- [ ] BILLING_PROVIDER=stripe
-- [ ] STRIPE_SECRET_KEY
-- [ ] STRIPE_WEBHOOK_SECRET
-- [ ] STRIPE_PRICE_PRO
-- [ ] STRIPE_PRICE_MAX
-- [ ] Configure success/cancel/webhook URLs.
+- [ ] BILLING_PROVIDER=paddle
+- [ ] PADDLE_API_KEY, PADDLE_CLIENT_TOKEN
+- [ ] PADDLE_WEBHOOK_SECRET
+- [ ] PADDLE_PRICE_* (monthly and yearly for Key, Pro, Max, Team)
+- [ ] Default payment link `/checkout` and webhook URL.
 - [ ] Test checkout, renewal, failure, cancellation, downgrade, refund, and invoice paths.
 
 ## SMTP

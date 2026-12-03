@@ -1,12 +1,28 @@
-"""Payment provider abstraction — Stripe Checkout + webhooks when configured."""
+"""Payments through Paddle Billing (merchant of record): checkout, plan changes, portal, webhooks.
+
+Paddle sells the subscription, collects tax worldwide and pays Saker out. One price for the whole
+world. Saker Code holds the plan; Saker Work reads it from here.
+
+Checkout: the API creates a Paddle transaction for the plan's price and returns its checkout URL.
+Paddle builds that URL from the "default payment link" set in the Paddle dashboard, which must be
+``APP_BASE_URL/checkout`` (a page in the web app that loads Paddle.js and opens the checkout).
+
+Webhooks are verified with the ``Paddle-Signature`` header (HMAC-SHA256 of ``ts:body``) and only
+then change a plan. The browser never decides a plan.
+"""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
-from abc import ABC, abstractmethod
-from datetime import datetime, timedelta, timezone
+import time
+import uuid
+from datetime import datetime
 from typing import Any
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -15,206 +31,285 @@ from app.services.credits import sync_plan_grant
 
 logger = logging.getLogger(__name__)
 
-
-class PaymentProvider(ABC):
-    name: str
-
-    @abstractmethod
-    def create_checkout(self, db: Session, user: User, plan: str) -> dict[str, Any]:
-        ...
-
-    @abstractmethod
-    def handle_webhook(self, db: Session, payload: bytes, signature: str | None) -> dict[str, Any]:
-        ...
+PAID_PLANS = ("key", "pro", "max", "team")
+SIGNATURE_TOLERANCE_SECONDS = 300
+ACTIVE_STATUSES = {"active", "trialing"}
 
 
-class NoneProvider(PaymentProvider):
-    name = "none"
-
-    def create_checkout(self, db: Session, user: User, plan: str) -> dict[str, Any]:
-        raise RuntimeError("Billing provider not configured")
-
-    def handle_webhook(self, db: Session, payload: bytes, signature: str | None) -> dict[str, Any]:
-        raise RuntimeError("Billing provider not configured")
+class BillingError(RuntimeError):
+    """A billing problem with a message that is safe to show the user."""
 
 
-class StripeProvider(PaymentProvider):
-    name = "stripe"
+def configured() -> bool:
+    s = get_settings()
+    return s.billing_provider == "paddle" and bool(s.paddle_api_key)
 
-    def create_checkout(self, db: Session, user: User, plan: str) -> dict[str, Any]:
-        settings = get_settings()
-        if not settings.stripe_secret_key:
-            raise RuntimeError("STRIPE_SECRET_KEY not configured")
-        price_map = {
-            "key": settings.stripe_price_key,
-            "pro": settings.stripe_price_pro,
-            "max": settings.stripe_price_max,
-            "team": settings.stripe_price_team,
-        }
-        price = price_map.get(plan.lower(), "")
-        if not price:
-            raise RuntimeError(f"No Stripe price ID configured for plan={plan}")
-        import stripe
 
-        stripe.api_key = settings.stripe_secret_key
-        session = stripe.checkout.Session.create(
-            mode="subscription",
-            line_items=[{"price": price, "quantity": 1}],
-            success_url=f"{settings.app_base_url}/app/settings/plans?checkout=success",
-            cancel_url=f"{settings.app_base_url}/app/settings/plans?checkout=cancel",
-            client_reference_id=str(user.id),
-            metadata={"user_id": str(user.id), "plan": plan.lower()},
-            customer_email=user.email,
+def _api_base() -> str:
+    return "https://sandbox-api.paddle.com" if get_settings().paddle_environment == "sandbox" else "https://api.paddle.com"
+
+
+def price_ids() -> dict[tuple[str, str], str]:
+    """(plan, interval) -> Paddle price ID, from settings. Empty IDs are left out."""
+    s = get_settings()
+    raw = {
+        ("key", "month"): s.paddle_price_key,
+        ("key", "year"): s.paddle_price_key_yearly,
+        ("pro", "month"): s.paddle_price_pro,
+        ("pro", "year"): s.paddle_price_pro_yearly,
+        ("max", "month"): s.paddle_price_max,
+        ("max", "year"): s.paddle_price_max_yearly,
+        ("team", "month"): s.paddle_price_team,
+        ("team", "year"): s.paddle_price_team_yearly,
+    }
+    return {k: v for k, v in raw.items() if v}
+
+
+def plan_for_price(price_id: str | None) -> str | None:
+    for (plan, _), pid in price_ids().items():
+        if pid and pid == price_id:
+            return plan
+    return None
+
+
+def _request(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not configured():
+        raise BillingError("Payments aren't set up yet. Contact support to upgrade.")
+    try:
+        resp = httpx.request(
+            method,
+            _api_base() + path,
+            json=body,
+            headers={"Authorization": f"Bearer {get_settings().paddle_api_key}", "Content-Type": "application/json"},
+            timeout=20.0,
         )
+    except httpx.HTTPError as exc:
+        raise BillingError("Couldn't reach the payment provider. Try again in a minute.") from exc
+    try:
+        data = resp.json()
+    except ValueError:
+        data = {}
+    if resp.status_code >= 400:
+        detail = (data.get("error") or {}).get("detail") if isinstance(data, dict) else None
+        logger.warning("Paddle %s %s failed (%s): %s", method, path, resp.status_code, detail or resp.text[:300])
+        raise BillingError("The payment provider didn't accept that. Try again or contact support.")
+    return data.get("data") if isinstance(data, dict) and "data" in data else data
+
+
+# --------------------------------------------------------------------------------------------
+# Actions started by the user
+# --------------------------------------------------------------------------------------------
+
+
+def create_checkout(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
+    plan = plan.lower()
+    if plan not in PAID_PLANS:
+        raise BillingError("Choose Key, Pro, Max or Team. Enterprise is arranged with our team.")
+    price = price_ids().get((plan, interval))
+    if not price:
+        raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")
+    body: dict[str, Any] = {
+        "items": [{"price_id": price, "quantity": 1}],
+        # Copied to the subscription, so every later webhook knows whose plan it is.
+        "custom_data": {"user_id": str(user.id), "plan": plan},
+    }
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if sub and sub.provider == "paddle" and sub.provider_customer_id:
+        body["customer_id"] = sub.provider_customer_id
+    txn = _request("POST", "/transactions", body)
+    url = ((txn or {}).get("checkout") or {}).get("url")
+    if not url:
+        raise BillingError("Checkout didn't open. Set the default payment link in Paddle to APP_BASE_URL/checkout.")
+    db.add(
+        BillingEvent(
+            user_id=user.id,
+            kind="checkout_started",
+            amount_cents=0,
+            provider="paddle",
+            provider_ref=txn.get("id"),
+            meta={"plan": plan, "interval": interval},
+        )
+    )
+    db.commit()
+    return {"provider": "paddle", "checkout_url": url, "transaction_id": txn.get("id")}
+
+
+def _active_subscription(db: Session, user: User) -> Subscription:
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not sub or sub.provider != "paddle" or not sub.provider_subscription_id:
+        raise BillingError("You don't have a paid plan to change yet.")
+    return sub
+
+
+def change_plan(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
+    sub = _active_subscription(db, user)
+    price = price_ids().get((plan, interval))
+    if not price:
+        raise BillingError("That plan isn't on sale yet.")
+    _request(
+        "PATCH",
+        f"/subscriptions/{sub.provider_subscription_id}",
+        {"items": [{"price_id": price, "quantity": 1}], "proration_billing_mode": "prorated_immediately"},
+    )
+    # The plan itself changes when Paddle's subscription.updated webhook arrives.
+    return {"ok": True, "plan": plan, "pending": True}
+
+
+def cancel(db: Session, user: User) -> dict[str, Any]:
+    sub = _active_subscription(db, user)
+    _request("POST", f"/subscriptions/{sub.provider_subscription_id}/cancel", {"effective_from": "next_billing_period"})
+    sub.status = "cancelling"
+    db.commit()
+    # Paid access lasts until the period ends; subscription.canceled moves the user to Free.
+    return {"ok": True, "status": "cancelling", "until": sub.current_period_end.isoformat() if sub.current_period_end else None}
+
+
+def portal_url(db: Session, user: User) -> str:
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not sub or sub.provider != "paddle" or not sub.provider_customer_id:
+        raise BillingError("You don't have a paid plan to manage yet.")
+    body = {"subscription_ids": [sub.provider_subscription_id]} if sub.provider_subscription_id else {}
+    data = _request("POST", f"/customers/{sub.provider_customer_id}/portal-sessions", body)
+    url = (((data or {}).get("urls") or {}).get("general") or {}).get("overview")
+    if not url:
+        raise BillingError("Couldn't open the billing portal. Try again.")
+    return url
+
+
+# --------------------------------------------------------------------------------------------
+# Webhooks
+# --------------------------------------------------------------------------------------------
+
+
+def verify_signature(payload: bytes, header: str | None, secret: str, *, now: float | None = None) -> None:
+    if not secret:
+        raise BillingError("PADDLE_WEBHOOK_SECRET is not set")
+    parts = dict(p.split("=", 1) for p in (header or "").split(";") if "=" in p)
+    ts, h1 = parts.get("ts"), parts.get("h1")
+    if not ts or not h1:
+        raise BillingError("Missing Paddle-Signature")
+    try:
+        age = abs((now or time.time()) - int(ts))
+    except ValueError as exc:
+        raise BillingError("Bad Paddle-Signature timestamp") from exc
+    if age > SIGNATURE_TOLERANCE_SECONDS:
+        raise BillingError("Paddle-Signature is too old")
+    expected = hmac.new(secret.encode(), f"{ts}:".encode() + payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, h1):
+        raise BillingError("Paddle-Signature doesn't match")
+
+
+def _parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _user_for(db: Session, data: dict[str, Any]) -> User | None:
+    custom = data.get("custom_data") or {}
+    if custom.get("user_id"):
+        try:
+            return db.get(User, uuid.UUID(str(custom["user_id"])))
+        except ValueError:
+            return None
+    sub_id = data.get("subscription_id") or (data.get("id") if str(data.get("id", "")).startswith("sub_") else None)
+    if sub_id:
+        sub = db.query(Subscription).filter(Subscription.provider_subscription_id == sub_id).first()
+        if sub:
+            return db.get(User, sub.user_id)
+    return None
+
+
+def _set_plan(db: Session, user: User, plan: PlanTier, **fields: Any) -> Subscription:
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not sub:
+        sub = Subscription(user_id=user.id, provider="paddle", status="active", plan=plan)
+        db.add(sub)
+    sub.provider = "paddle"
+    for key, value in fields.items():
+        if value is not None:
+            setattr(sub, key, value)
+    if user.plan != plan:
+        user.plan = plan
+        sub.plan = plan
+        sync_plan_grant(db, user)
+    sub.plan = plan
+    return sub
+
+
+def handle_webhook(db: Session, payload: bytes, signature: str | None) -> dict[str, Any]:
+    verify_signature(payload, signature, get_settings().paddle_webhook_secret)
+    event = json.loads(payload)
+    etype = str(event.get("event_type") or "")
+    event_id = str(event.get("event_id") or "")
+    data = event.get("data") or {}
+
+    if event_id and db.query(BillingEvent).filter(BillingEvent.provider == "paddle", BillingEvent.provider_ref == event_id).first():
+        return {"ok": True, "duplicate": True}
+
+    user = _user_for(db, data)
+    applied = False
+    if user is None:
+        logger.info("Paddle %s for an unknown customer (%s)", etype, event_id)
+    elif etype.startswith("subscription."):
+        status = str(data.get("status") or "")
+        items = data.get("items") or []
+        price_id = ((items[0] or {}).get("price") or {}).get("id") if items else None
+        plan_code = plan_for_price(price_id) or (data.get("custom_data") or {}).get("plan")
+        period_end = _parse_time(((data.get("current_billing_period") or {}).get("ends_at")))
+        fields = {
+            "provider_subscription_id": data.get("id"),
+            "provider_customer_id": data.get("customer_id"),
+            "current_period_end": period_end,
+        }
+        if etype == "subscription.canceled" or status == "canceled":
+            sub = _set_plan(db, user, PlanTier.free, **fields)
+            sub.status = "cancelled"
+            sub.current_period_end = None
+        elif status in ACTIVE_STATUSES and plan_code in PAID_PLANS:
+            sub = _set_plan(db, user, PlanTier(plan_code), **fields)
+            scheduled = (data.get("scheduled_change") or {}).get("action")
+            sub.status = "cancelling" if scheduled == "cancel" else "active"
+        elif status == "past_due":
+            # Paddle retries the payment; keep access while it does, but show the problem.
+            sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+            if sub:
+                sub.status = "past_due"
+        elif status == "paused":
+            sub = _set_plan(db, user, PlanTier.free, **fields)
+            sub.status = "paused"
+        applied = True
+    elif etype == "transaction.completed":
+        plan_code = (data.get("custom_data") or {}).get("plan")
+        if data.get("subscription_id") and plan_code in PAID_PLANS:
+            _set_plan(
+                db,
+                user,
+                PlanTier(plan_code),
+                provider_subscription_id=data.get("subscription_id"),
+                provider_customer_id=data.get("customer_id"),
+            ).status = "active"
+        applied = True
+
+    if user is not None:
+        totals = ((data.get("details") or {}).get("totals") or {}) if etype.startswith("transaction.") else {}
+        try:
+            amount = int(totals.get("grand_total") or 0)
+        except (TypeError, ValueError):
+            amount = 0
         db.add(
             BillingEvent(
                 user_id=user.id,
-                kind="checkout_session",
-                amount_cents=0,
-                provider="stripe",
-                provider_ref=session.id,
-                meta={"plan": plan, "url": session.url},
+                kind=etype or "paddle_event",
+                amount_cents=amount,
+                currency=str(data.get("currency_code") or "USD").lower(),
+                provider="paddle",
+                provider_ref=event_id or None,
+                meta={"status": data.get("status"), "applied": applied},
             )
         )
-        db.commit()
-        return {"provider": "stripe", "checkout_url": session.url, "session_id": session.id}
-
-    def handle_webhook(self, db: Session, payload: bytes, signature: str | None) -> dict[str, Any]:
-        settings = get_settings()
-        if not settings.stripe_webhook_secret:
-            raise RuntimeError("STRIPE_WEBHOOK_SECRET not configured")
-        import stripe
-
-        stripe.api_key = settings.stripe_secret_key
-        event = stripe.Webhook.construct_event(payload, signature or "", settings.stripe_webhook_secret)
-        etype = event["type"]
-        data = event["data"]["object"]
-        if etype == "checkout.session.completed":
-            user_id = (data.get("metadata") or {}).get("user_id") or data.get("client_reference_id")
-            plan = (data.get("metadata") or {}).get("plan") or "pro"
-            if user_id:
-                user = db.get(User, __import__("uuid").UUID(user_id))
-                if user:
-                    _apply_plan(
-                        db,
-                        user,
-                        plan,
-                        provider_subscription_id=data.get("subscription") or data.get("id"),
-                        provider_customer_id=data.get("customer"),
-                    )
-                    db.add(
-                        BillingEvent(
-                            user_id=user.id,
-                            kind="checkout_completed",
-                            amount_cents=int(data.get("amount_total") or 0),
-                            provider="stripe",
-                            provider_ref=data.get("id"),
-                            meta={"plan": plan},
-                        )
-                    )
-                    db.commit()
-        elif etype in {"customer.subscription.deleted", "invoice.payment_failed"}:
-            logger.info("stripe webhook %s ref=%s", etype, data.get("id"))
-            subscription_id = data.get("id") or data.get("subscription")
-            sub = db.query(Subscription).filter(Subscription.provider_subscription_id == subscription_id).first()
-            if sub:
-                if etype == "customer.subscription.deleted":
-                    sub.status = "cancelled"
-                    sub.current_period_end = None
-                    user = db.get(User, sub.user_id)
-                    if user:
-                        user.plan = PlanTier.free
-                        sync_plan_grant(db, user)
-                    db.add(BillingEvent(
-                        user_id=sub.user_id,
-                        kind="subscription_cancelled",
-                        provider="stripe",
-                        provider_ref=subscription_id,
-                        meta={"status": "cancelled"},
-                    ))
-                else:
-                    sub.status = "past_due"
-                    db.add(BillingEvent(
-                        user_id=sub.user_id,
-                        kind="payment_failed",
-                        provider="stripe",
-                        provider_ref=subscription_id,
-                        meta={"status": "past_due"},
-                    ))
-                db.commit()
-        elif etype == "customer.subscription.updated":
-            subscription_id = data.get("id")
-            sub = db.query(Subscription).filter(Subscription.provider_subscription_id == subscription_id).first()
-            if sub:
-                sub.status = str(data.get("status") or sub.status)
-                period_end = data.get("current_period_end")
-                if period_end:
-                    sub.current_period_end = datetime.fromtimestamp(int(period_end), tz=timezone.utc)
-                metadata = data.get("metadata") or {}
-                plan = metadata.get("plan")
-                if plan:
-                    try:
-                        sub.plan = PlanTier(plan.lower())
-                        user = db.get(User, sub.user_id)
-                        if user:
-                            user.plan = sub.plan
-                            sync_plan_grant(db, user)
-                    except ValueError:
-                        pass
-                db.add(BillingEvent(
-                    user_id=sub.user_id,
-                    kind="subscription_updated",
-                    provider="stripe",
-                    provider_ref=subscription_id,
-                    meta={"status": sub.status},
-                ))
-                db.commit()
-        elif etype in {"invoice.paid", "invoice.payment_succeeded", "charge.refunded"}:
-            subscription_id = data.get("subscription")
-            sub = db.query(Subscription).filter(Subscription.provider_subscription_id == subscription_id).first() if subscription_id else None
-            if sub:
-                sub.status = "active"
-                db.add(BillingEvent(
-                    user_id=sub.user_id,
-                    kind="refund" if etype == "charge.refunded" else "invoice_paid",
-                    amount_cents=int(data.get("amount_refunded") or data.get("amount_paid") or 0),
-                    provider="stripe",
-                    provider_ref=data.get("id"),
-                    meta={"type": etype},
-                ))
-                db.commit()
-        return {"ok": True, "type": etype}
-
-
-def _apply_plan(
-    db: Session,
-    user: User,
-    plan: str,
-    *,
-    provider_subscription_id: str | None,
-    provider_customer_id: str | None = None,
-) -> None:
-    try:
-        user.plan = PlanTier(plan.lower())
-    except ValueError:
-        user.plan = PlanTier.pro
-    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if not sub:
-        sub = Subscription(user_id=user.id, provider="stripe", status="active", plan=user.plan)
-        db.add(sub)
-    sub.provider = "stripe"
-    if provider_customer_id:
-        sub.provider_customer_id = provider_customer_id
-    sub.status = "active"
-    sub.plan = user.plan
-    sub.provider_subscription_id = provider_subscription_id
-    sub.current_period_end = datetime.now(timezone.utc) + timedelta(days=30)
-    sync_plan_grant(db, user)
     db.commit()
-
-
-def get_payment_provider() -> PaymentProvider:
-    settings = get_settings()
-    if settings.billing_provider == "stripe":
-        return StripeProvider()
-    return NoneProvider()
+    return {"ok": True, "type": etype, "applied": applied}

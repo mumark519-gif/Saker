@@ -8,7 +8,7 @@ These are the items that cannot safely be completed inside the source archive be
 - Tavily API key for live web research.
 - GitHub OAuth/app credentials or token for repository operations.
 - OAuth apps for Google Drive/Gmail, Microsoft 365, Slack, Notion, Linear/Jira and any additional connectors you activate.
-- Stripe secret, webhook secret and price IDs for paid plans.
+- Payments: none in Work. Plans are sold through Paddle in Saker Code; set `SAKER_CODE_PUBLIC_URL` so upgrade buttons go there.
 
 ## AWS
 

@@ -28,14 +28,18 @@ Google and GitHub sign-in are configured once, on Saker Work. The Saker Code des
 
 ## Billing
 
-One Saker plan covers both products. Saker Code runs checkout and keeps the subscription (set `CODE_BILLING_PROVIDER=stripe` and the Stripe keys). Saker Work reads each person's plan from Saker Code by verified email over the internal network, using `SAKER_INTERNAL_TOKEN`. People must use the same verified email in both apps.
+One Saker plan covers both products. Saker Code runs checkout and keeps the subscription (set `CODE_BILLING_PROVIDER=paddle` and the Paddle keys). Saker Work reads each person's plan from Saker Code by verified email over the internal network, using `SAKER_INTERNAL_TOKEN`. People must use the same verified email in both apps.
 
-To turn on payments with Stripe:
+To turn on payments with Paddle (Paddle is the merchant of record: it charges customers, handles tax worldwide and pays you out by wire or Payoneer; it accepts sellers based in Pakistan):
 
-1. In Stripe, create four monthly recurring prices: Key ($9), Pro ($20), Max ($100) and Team ($40 per seat). Put their IDs in `STRIPE_PRICE_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` and `STRIPE_PRICE_TEAM`.
-2. Add a webhook endpoint at `https://<SAKER_CODE_DOMAIN>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.payment_failed`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
-3. Turn on the Stripe customer portal (Settings → Billing → Customer portal). The "Manage billing" button in Saker opens it so people can change their card, download invoices or cancel.
-4. Set `CODE_BILLING_PROVIDER=stripe` and `STRIPE_SECRET_KEY`, then restart.
+1. Create a Paddle account and finish seller verification. Use **Sandbox** first (`PADDLE_ENVIRONMENT=sandbox`).
+2. Catalog → Products: create Key, Pro, Max and Team, each with a monthly and a yearly price (Key $9 / $90, Pro $20 / $200, Max $100 / $1,000, Team $40 / $400 per seat). One price for every country. Put the `pri_...` IDs in `PADDLE_PRICE_KEY`, `PADDLE_PRICE_KEY_YEARLY`, `PADDLE_PRICE_PRO`, and so on.
+3. Checkout → Checkout settings: set the **default payment link** to `https://<SAKER_CODE_DOMAIN>/checkout` and approve that domain. That page opens Paddle's checkout.
+4. Developer tools → Authentication: create an API key (`PADDLE_API_KEY`) and a client-side token (`PADDLE_CLIENT_TOKEN`).
+5. Developer tools → Notifications: add `https://<SAKER_CODE_DOMAIN>/api/billing/webhook` for the `subscription.*` and `transaction.completed` events. Put its secret key in `PADDLE_WEBHOOK_SECRET`.
+6. Set `CODE_BILLING_PROVIDER=paddle` and restart. Buy a plan with a Paddle test card, then switch to live values.
+
+"Manage billing" in Saker opens Paddle's customer portal (change card, invoices, cancel). Cancelling keeps the plan until the paid period ends.
 
 Until then, checkout and Manage billing show a clear "not available yet" message instead of failing silently.
 

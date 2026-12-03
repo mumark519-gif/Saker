@@ -11,7 +11,7 @@
 | Scheduler | Cloud Run (always-on) | `python -m scripts.scheduler` |
 | Database | Cloud SQL PostgreSQL 17 | `DATABASE_URL` via Auth Proxy / Unix socket |
 | Rate limits | Memorystore Redis | `RATE_LIMIT_REDIS_URL` required in production |
-| Secrets | Secret Manager | `SECRET_KEY`, provider API keys, Stripe, OAuth |
+| Secrets | Secret Manager | `SECRET_KEY`, provider API keys, OAuth |
 | Artifacts | Cloud Storage (S3-compatible or add GCS backend) | Prefer shared bucket for multi-instance |
 | Images | Artifact Registry | CI push |
 | Logs / metrics | Cloud Logging + Monitoring | Alert on ready failures and stale heartbeats |
@@ -20,7 +20,7 @@
 
 1. GCP project with billing enabled.
 2. APIs: Cloud Run, Cloud SQL Admin, Secret Manager, Artifact Registry, VPC Access, Redis (Memorystore).
-3. Operator secrets matching `.env.example` (models, Finance, News feeds, Mapbox, Stripe as needed).
+3. Operator secrets matching `.env.example` (models, Finance, News feeds, Mapbox as needed).
 4. Custom domain + managed SSL for `PUBLIC_BASE_URL` and OAuth callbacks.
 
 ## Recommended rollout order
