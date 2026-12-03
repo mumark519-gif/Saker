@@ -24,6 +24,20 @@ const KIND_ICON: Record<string, JSX.Element> = {
 };
 
 type Item = Record<string, unknown>;
+type McpPolicy = Awaited<ReturnType<typeof api.mcpPolicy>>;
+
+// "Authorization: Bearer x" (URL servers) or "TOKEN=x" (command servers), one per line.
+function parseKeys(text: string, transport: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const sep = transport === "stdio" ? line.indexOf("=") : line.indexOf(":");
+    if (sep <= 0) throw new Error(transport === "stdio" ? `Write each variable as NAME=value: “${line}”` : `Write each header as Name: value: “${line}”`);
+    out[line.slice(0, sep).trim()] = line.slice(sep + 1).trim();
+  }
+  return out;
+}
 
 export default function CustomizePage() {
   const params = useParams();
@@ -47,18 +61,23 @@ export default function CustomizePage() {
   const [adding, setAdding] = useState(false);
   const [mcpName, setMcpName] = useState("");
   const [mcpTarget, setMcpTarget] = useState("");
-  const [mcpTransport, setMcpTransport] = useState("stdio");
+  const [mcpTransport, setMcpTransport] = useState("http");
+  const [mcpKeys, setMcpKeys] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<McpPolicy | null>(null);
   const [skillName, setSkillName] = useState("");
   const [skillBody, setSkillBody] = useState("Describe when to use this skill.\n\n## Steps\n1. \n");
 
   async function refresh() {
-    const [c, i, s, m, p] = await Promise.all([
+    const [c, i, s, m, p, pol] = await Promise.all([
       api.marketplaceCatalog(),
       api.marketplaceInstalled(),
       api.bundledSkills(),
       api.mcpServers().catch(() => ({ servers: [] })),
       api.projects().catch(() => []),
+      api.mcpPolicy().catch(() => null),
     ]);
+    setPolicy(pol);
     setCatalog(c.items || []);
     setInstalled(i.installed || []);
     setSkills(s.skills || []);
@@ -68,7 +87,7 @@ export default function CustomizePage() {
   }
 
   useEffect(() => { void refresh().catch((e) => setError(e instanceof Error ? e.message : "Couldn't load.")); }, []);
-  useEffect(() => { setAdding(false); setNote(""); setError(""); }, [section]);
+  useEffect(() => { setAdding(false); setEditingId(null); setNote(""); setError(""); }, [section]);
   useEffect(() => {
     if (!projectId || section !== "rules") return;
     setRulesLoaded(false);
@@ -82,12 +101,41 @@ export default function CustomizePage() {
     finally { setBusy(null); }
   };
 
-  async function onAddServer(e: FormEvent) {
+  const stdioMode = policy?.stdio ?? "off";
+  const canUseMcp = policy?.plan_allows ?? true;
+
+  function openServerForm(server?: Item) {
+    setEditingId(server ? String(server.id) : null);
+    setMcpName(server ? String(server.name) : "");
+    const transport = server ? String(server.transport) : (stdioMode === "open" ? "stdio" : "http");
+    setMcpTransport(transport);
+    setMcpTarget(server ? String((transport === "stdio" ? server.command : server.url) || "") : "");
+    if (!server && transport === "stdio" && stdioMode === "allowlist") setMcpTarget(policy?.approved_commands[0] || "");
+    setMcpKeys("");
+    setAdding(true);
+  }
+
+  function closeServerForm() {
+    setAdding(false); setEditingId(null); setMcpName(""); setMcpTarget(""); setMcpKeys("");
+  }
+
+  async function onSaveServer(e: FormEvent) {
     e.preventDefault();
+    let keys: Record<string, string> | undefined;
+    try { keys = mcpKeys.trim() ? parseKeys(mcpKeys, mcpTransport) : undefined; }
+    catch (err) { setError(err instanceof Error ? err.message : "Check the keys."); return; }
     const body: Record<string, unknown> = { name: mcpName.trim(), transport: mcpTransport };
     if (mcpTransport === "stdio") body.command = mcpTarget.trim(); else body.url = mcpTarget.trim();
-    await run("add-mcp", () => api.createMcpServer(body), "Tool server added");
-    setMcpName(""); setMcpTarget(""); setAdding(false);
+    if (keys) body.secrets = keys;
+    let ok = false;
+    await run("add-mcp", async () => {
+      const saved = editingId ? await api.updateMcpServer(editingId, body) : await api.createMcpServer(body);
+      ok = true;
+      // Test right away so agents can use it without an extra click.
+      const r = await api.probeMcpServer(String(saved.id));
+      setNote(String(r.note || ""));
+    }, editingId ? "Tool server saved" : "Tool server added");
+    if (ok) closeServerForm();
   }
 
   async function onSaveSkill(e: FormEvent) {
@@ -181,50 +229,92 @@ export default function CustomizePage() {
 
       {section === "tools" && (
         <>
+          {!canUseMcp && (
+            <div className="pg-alert" role="status">
+              {policy?.upgrade_message || "Tool servers come with the Pro plan and above."} <Link to="/app/settings/plans">See plans</Link>
+            </div>
+          )}
           {adding && (
-            <Group title="Add a tool server">
-              <form className="pg-form" onSubmit={onAddServer}>
+            <Group title={editingId ? "Edit tool server" : "Add a tool server"}>
+              <form className="pg-form" onSubmit={onSaveServer}>
                 <div className="pg-form-row">
-                  <label>Name<input autoFocus value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="Linear" required /></label>
+                  <label><span>Name <small>Letters, numbers, dashes</small></span>
+                    <input autoFocus value={mcpName} onChange={(e) => setMcpName(e.target.value.replace(/[^A-Za-z0-9_-]/g, "-"))}
+                      placeholder="linear" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" required />
+                  </label>
                   <label>Connects through
-                    <select value={mcpTransport} onChange={(e) => setMcpTransport(e.target.value)}>
-                      <option value="stdio">A command on the server</option>
-                      <option value="http">A URL (HTTP)</option>
-                      <option value="sse">A URL (server-sent events)</option>
+                    <select value={mcpTransport} onChange={(e) => {
+                      const t = e.target.value; setMcpTransport(t); setMcpKeys("");
+                      setMcpTarget(t === "stdio" && stdioMode === "allowlist" ? (policy?.approved_commands[0] || "") : "");
+                    }}>
+                      <option value="http">A web address</option>
+                      <option value="sse">A web address (older event-stream servers)</option>
+                      {(stdioMode !== "off" || mcpTransport === "stdio") && <option value="stdio">A command on the server</option>}
                     </select>
                   </label>
                 </div>
-                <label>{mcpTransport === "stdio" ? "Command" : "URL"}
-                  <input className="pg-mono" value={mcpTarget} onChange={(e) => setMcpTarget(e.target.value)} required
-                    placeholder={mcpTransport === "stdio" ? "npx -y @modelcontextprotocol/server-github" : "https://mcp.example.com/mcp"} />
+                {mcpTransport === "stdio" && stdioMode === "off" && (
+                  <div className="pg-alert is-error" role="alert">Servers that run as a command are turned off on this Saker. Use a web address instead.</div>
+                )}
+                {mcpTransport === "stdio" && stdioMode === "allowlist" ? (
+                  <label>Approved server
+                    <select className="pg-mono" value={mcpTarget} onChange={(e) => setMcpTarget(e.target.value)} required>
+                      {(policy?.approved_commands || []).length === 0 && <option value="">None approved yet</option>}
+                      {(policy?.approved_commands || []).map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <label>{mcpTransport === "stdio" ? "Command" : "Address"}
+                    <input className="pg-mono" value={mcpTarget} onChange={(e) => setMcpTarget(e.target.value)} required
+                      placeholder={mcpTransport === "stdio" ? "npx -y @modelcontextprotocol/server-memory" : "https://mcp.example.com/mcp"} />
+                  </label>
+                )}
+                <label><span>{mcpTransport === "stdio" ? "Environment variables" : "Headers"} <small>Optional, one per line. {editingId ? "Leave empty to keep the saved ones." : "Stored encrypted."}</small></span>
+                  <textarea className="is-code" rows={3} value={mcpKeys} onChange={(e) => setMcpKeys(e.target.value)} autoComplete="off" spellCheck={false}
+                    placeholder={mcpTransport === "stdio" ? "GITHUB_TOKEN=your-token" : "Authorization: Bearer your-key"} />
                 </label>
                 <div className="pg-form-actions">
-                  <button type="button" className="set-btn" onClick={() => setAdding(false)}>Cancel</button>
-                  <button type="submit" className="set-btn set-btn-primary" disabled={busy === "add-mcp"}>Add server</button>
+                  <button type="button" className="set-btn" onClick={closeServerForm}>Cancel</button>
+                  <button type="submit" className="set-btn set-btn-primary" disabled={busy === "add-mcp" || !canUseMcp}>
+                    {busy === "add-mcp" ? "Connecting…" : editingId ? "Save and test" : "Add and test"}
+                  </button>
                 </div>
               </form>
             </Group>
           )}
-          <Group title="Your tool servers" action={!adding && <button type="button" className="set-btn" onClick={() => setAdding(true)}><Plus size={13} />Add server</button>}
-            note="Tool servers use the Model Context Protocol (MCP) to let agents reach databases, issue trackers and docs. Secrets stay on the server.">
+          <Group title="Your tool servers" action={!adding && canUseMcp && <button type="button" className="set-btn" onClick={() => openServerForm()}><Plus size={13} />Add server</button>}
+            note="Tool servers use the Model Context Protocol (MCP) to let agents reach databases, issue trackers and docs. Keys stay on the server and are never shown again.">
             {servers.length === 0 && (
               <Empty icon={<Plug size={18} />} title="No tool servers yet" body="Connect a database, issue tracker or docs site so agents can use it."
-                action={!adding && <button type="button" className="set-btn set-btn-primary" onClick={() => setAdding(true)}>Add server</button>} />
+                action={!adding && canUseMcp && <button type="button" className="set-btn set-btn-primary" onClick={() => openServerForm()}>Add server</button>} />
             )}
             {servers.map((s) => {
+              const id = String(s.id);
               const tools = Array.isArray(s.tools) ? (s.tools as { name?: string }[]).map((t) => t.name).filter(Boolean) : [];
-              const ok = String(s.status) === "ok" || String(s.status) === "connected";
+              const keyNames = Array.isArray(s.secret_names) ? (s.secret_names as string[]) : [];
+              const status = String(s.status);
+              const enabled = s.enabled !== false;
+              const tag = !enabled ? <Tag tone="muted">Off</Tag> : status === "connected" ? <Tag tone="ok">Connected</Tag> : <Tag tone="muted">Not connected</Tag>;
+              const meta = [
+                tools.length ? `${tools.length} tool${tools.length === 1 ? "" : "s"}: ${tools.join(", ")}` : String(s.command || s.url || ""),
+                keyNames.length ? `Keys: ${keyNames.join(", ")}` : "",
+              ].filter(Boolean).join(" · ");
               return (
-                <Row key={String(s.id)} icon={<Plug size={16} />}
-                  title={<><span>{String(s.name)}</span>{ok ? <Tag tone="ok">Connected</Tag> : <Tag tone="muted">Not tested</Tag>}</>}
-                  meta={tools.length ? `${tools.length} tools: ${tools.join(", ")}` : String(s.command || s.url || "")}>
-                  <button type="button" className="set-btn" disabled={busy === String(s.id)}
-                    onClick={() => void run(String(s.id), async () => { const r = await api.probeMcpServer(String(s.id)); setNote(String(r.note || r.status)); })}>
-                    {busy === String(s.id) ? "Testing…" : "Test connection"}
+                <Row key={id} icon={<Plug size={16} />} title={<><span>{String(s.name)}</span>{tag}</>} meta={meta}>
+                  {enabled && (
+                    <button type="button" className="set-btn" disabled={busy === id || !canUseMcp}
+                      onClick={() => void run(id, async () => { const r = await api.probeMcpServer(id); setNote(String(r.note || "")); })}>
+                      {busy === id ? "Testing…" : "Test"}
+                    </button>
+                  )}
+                  <button type="button" className="set-btn" disabled={busy === id || (!enabled && !canUseMcp)}
+                    onClick={() => void run(id, () => api.updateMcpServer(id, { enabled: !enabled }), enabled ? "Turned off" : "Turned on")}>
+                    {enabled ? "Turn off" : "Turn on"}
                   </button>
+                  {canUseMcp && <button type="button" className="set-btn" onClick={() => openServerForm(s)}>Edit</button>}
                   <button type="button" className="set-btn set-btn-danger" aria-label={`Remove ${String(s.name)}`}
                     onClick={() => void confirm({ title: `Remove ${String(s.name)}?`, confirmLabel: "Remove", danger: true })
-                      .then((yes) => { if (yes) void run(String(s.id), () => api.deleteMcpServer(String(s.id)), "Removed"); })}>
+                      .then((yes) => { if (yes) void run(id, () => api.deleteMcpServer(id), "Removed"); })}>
                     <Trash2 size={14} />
                   </button>
                 </Row>

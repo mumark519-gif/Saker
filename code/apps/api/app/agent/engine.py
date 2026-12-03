@@ -4,7 +4,6 @@ import json
 import logging
 import re
 import threading
-import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -15,16 +14,20 @@ from sqlalchemy.orm import Session
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
-from app.services.provider_keys import bind_for_user
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent, User
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
 from app.services.credits import debit_usage
 from app.services.entitlements import limits_for
-from app.services.queue import execution_timed_out, release_lease
 from app.services.hooks import run_hook_phase
+from app.services.provider_keys import bind_for_user
+from app.services.queue import execution_timed_out, release_lease
 from app.services.rules import load_project_rules
-from app.services.skills import list_project_skills, mode_hint_from_slash, resolve_skills_for_prompt
+from app.services.skills import (
+    list_project_skills,
+    mode_hint_from_slash,
+    resolve_skills_for_prompt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +54,23 @@ def _filtered_tool_specs(mode: str) -> list[dict[str, Any]]:
     return [s for s in specs if s["name"] in allowed]
 
 
+MCP_RESULT_MAX_CHARS = 40_000
+
+
+def _mcp_allowed_for(db: Session, user_id: uuid.UUID) -> bool:
+    from app.models import User
+    from app.services.mcp_policy import plan_allows_mcp
+
+    user = db.get(User, user_id)
+    return bool(user and plan_allows_mcp(user.plan))
+
+
 def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     from app.models import McpServer
+    from app.services.mcp_policy import SERVER_NAME_RE
 
+    if not _mcp_allowed_for(db, user_id):
+        return []
     rows = (
         db.query(McpServer)
         .filter(McpServer.user_id == user_id, McpServer.enabled.is_(True), McpServer.status == "connected")
@@ -61,6 +78,8 @@ def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     )
     specs: list[dict[str, Any]] = []
     for row in rows:
+        if not SERVER_NAME_RE.match(row.name or ""):
+            continue  # names with spaces or ":" can't be sent to model providers; rename to use
         for tool in row.tools or []:
             if not isinstance(tool, dict):
                 continue
@@ -91,6 +110,8 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
     if len(parts) != 3:
         return {"ok": False, "error": "Invalid MCP tool name"}
     _, server_name, tool_name = parts
+    if not _mcp_allowed_for(db, user_id):
+        return {"ok": False, "error": "Tool servers aren't included in this plan."}
     row = (
         db.query(McpServer)
         .filter(McpServer.user_id == user_id, McpServer.name == server_name, McpServer.enabled.is_(True))
@@ -106,7 +127,7 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
             env = {str(k): str(v) for k, v in (data or {}).items()}
         except Exception:  # noqa: BLE001
             env = None
-    return call_mcp_tool(
+    out = call_mcp_tool(
         transport=row.transport,
         command=row.command,
         url=row.url,
@@ -114,6 +135,16 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
         arguments=args,
         env=env,
     )
+    if out.get("ok"):
+        text = json.dumps(out.get("result"), default=str)
+        if len(text) > MCP_RESULT_MAX_CHARS:
+            out = {
+                "ok": True,
+                "result": text[:MCP_RESULT_MAX_CHARS],
+                "truncated": True,
+                "note": f"Result cut to {MCP_RESULT_MAX_CHARS} characters.",
+            }
+    return out
 
 
 def _mode_tool_note(mode: str) -> str:

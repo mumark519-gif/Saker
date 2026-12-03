@@ -193,9 +193,19 @@ export const api = {
         enabled: boolean;
         status: string;
         tools: Record<string, unknown>[];
+        secret_names?: string[];
         created_at: string | null;
       }[];
     }>("/api/mcp/servers"),
+  mcpPolicy: () =>
+    request<{
+      stdio: "off" | "allowlist" | "open";
+      approved_commands: string[];
+      private_urls: boolean;
+      max_servers: number;
+      plan_allows: boolean;
+      upgrade_message: string;
+    }>("/api/mcp/policy"),
   createMcpServer: (body: Record<string, unknown>) =>
     request<Record<string, unknown>>("/api/mcp/servers", { method: "POST", body: JSON.stringify(body) }),
   updateMcpServer: (id: string, body: Record<string, unknown>) =>

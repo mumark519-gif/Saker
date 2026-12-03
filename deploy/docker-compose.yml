@@ -59,6 +59,10 @@ x-code-env: &code-env
   CLOUD_EXECUTION_ENABLED: "true"
   # Agent tests run in a hosted sandbox in production; see LAUNCH.md.
   SANDBOX_ENABLED: ${CODE_SANDBOX_ENABLED:-false}
+  # MCP tool servers. Remote (https) servers always work; command servers are off unless approved.
+  MCP_STDIO_MODE: ${MCP_STDIO_MODE:-off}
+  MCP_STDIO_ALLOWLIST: ${MCP_STDIO_ALLOWLIST:-}
+  MCP_ALLOW_PRIVATE_URLS: ${MCP_ALLOW_PRIVATE_URLS:-false}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
