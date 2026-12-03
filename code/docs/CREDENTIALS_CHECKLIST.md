@@ -46,16 +46,18 @@ Without keys: registry marks models unconfigured; adapters raise honest `Provide
 
 Without OAuth: connect/import return 503. Commit/push/branches/issues need a connected account.
 
-## Billing (Stripe)
+## Billing (Paddle)
 
 | Variable | Purpose |
 |---|---|
-| `BILLING_PROVIDER` | `none` \| `stripe` |
-| `STRIPE_SECRET_KEY` | Server secret |
-| `STRIPE_WEBHOOK_SECRET` | Webhook signing |
-| `STRIPE_PRICE_PRO` / `STRIPE_PRICE_MAX` | Price IDs |
+| `BILLING_PROVIDER` | `none` or `paddle` |
+| `PADDLE_ENVIRONMENT` | `sandbox` or `production` |
+| `PADDLE_API_KEY` | Server API key |
+| `PADDLE_CLIENT_TOKEN` | Public token for Paddle.js on `/checkout` |
+| `PADDLE_WEBHOOK_SECRET` | Webhook signing |
+| `PADDLE_PRICE_*` | Price IDs, monthly and `_YEARLY` |
 
-`BILLING_PROVIDER=none` → checkout 503 (no fake success). Live webhook verification **BLOCKED** until Stripe CLI/dashboard endpoint is configured.
+`BILLING_PROVIDER=none` → checkout 503 (no fake success).
 
 ## Worker
 

@@ -15,6 +15,7 @@ import AppModels from "./pages/app/AppModels";
 import CustomizePage from "./pages/app/CustomizePage";
 import AutomationsPage from "./pages/app/AutomationsPage";
 import PricingPage from "./pages/marketing/PricingPage";
+import CheckoutPage from "./pages/marketing/CheckoutPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
 import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";
 import StatusPage from "./pages/StatusPage";
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/features/marketplace" element={<Navigate to="/code" replace />} />
           <Route path="/features/github" element={<Navigate to="/code" replace />} />
           <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/download" element={<DownloadPage />} />
           <Route path="/download/windows" element={<DownloadPage />} />
           <Route path="/download/macos" element={<DownloadPage />} />

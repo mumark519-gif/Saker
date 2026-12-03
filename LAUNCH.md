@@ -38,7 +38,7 @@ Use a **merchant of record**. It collects sales tax and VAT for you and doesn't 
 - **Paddle**: flat 5% + 50¢, pays out by wire or Payoneer, better for enterprise invoices.
 - Apply to both; approval can take weeks.
 - Avoid Lemon Squeezy (closing to new sign-ups, stops processing March 31, 2027) and Dodo Payments (no Pakistan merchants).
-- One Saker plan covers both products. Checkout lives in Saker Code (`code/apps/api/app/services/payments.py`, currently Stripe), and Saker Work reads each person's plan from it by verified email. Wiring in the provider you're approved for is the next engineering task once you have an account.
+- One Saker plan covers both products, sold through **Paddle** at one worldwide price. Checkout lives in Saker Code (`code/apps/api/app/services/payments.py`), and Saker Work reads each person's plan from it by verified email. Setup steps are in `deploy/README.md`. Paddle pays out monthly, so keep enough in the bank to cover about six weeks of model and hosting bills.
 
 ## 5. Domain and email (week 1)
 

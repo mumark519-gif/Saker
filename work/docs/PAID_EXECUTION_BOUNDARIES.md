@@ -6,7 +6,7 @@
 
 The effective plan requires an owned membership, a recognized organization plan, and the latest matching active/trialing subscription. Missing, inactive, unknown or inconsistent records resolve to Free without creating records. Default workspace selection uses the first membership by ID, consistently with commercial workspace selection; it never borrows another membership's paid plan. Explicit workspace selection still verifies membership.
 
-Max is present in the existing plan catalog and Stripe price mapping (`STRIPE_MAX_PRICE_ID`). Operators must configure its actual Stripe price; no live checkout/webhook acceptance is claimed. Existing Pro/Business/Enterprise mappings remain.
+Max is present in the plan catalog. Plans are sold through Paddle in Saker Code; Work reads the plan from there.
 
 ## Currently enforced
 
@@ -46,5 +46,5 @@ The entitlement-pause status, audit event and checkpoint are staged in one trans
 - Complete Missions/schedules/webhooks admission/recovery and cross-capability acceptance still require verification. Canonical workers are guarded, but this does not establish platform-wide paid enforcement for legacy agent/task execution.
 - Saved-agent and retained legacy task execution remain open migration paths. Advanced connector actions, high-volume research/generation and enterprise APIs require explicit application of the shared policy and usage controls.
 - Per-capability quotas, reservations, cost/runtime metering and concurrent admission budgets remain open.
-- Stripe live signed-webhook lifecycle, event ordering, upgrade/downgrade recovery, failure policy and production acceptance remain open. Local injected provider events are not live-payment proof.
+- Payment webhooks live in Saker Code (Paddle). Test them end to end in the Paddle sandbox before launch.
 - UI upgrade/recovery messaging and cross-client paid access must be verified end to end.

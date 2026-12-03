@@ -193,6 +193,7 @@ class UsageSummary(BaseModel):
 
 class CheckoutRequest(BaseModel):
     plan: Literal["key", "pro", "max", "ultra", "team", "enterprise"]
+    interval: Literal["month", "year"] = "month"
 
 
 class PasswordResetRequest(BaseModel):

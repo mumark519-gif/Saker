@@ -20,7 +20,6 @@ python-pptx>=1.0,<2
 openpyxl>=3.1,<4
 numpy>=2,<3
 certifi>=2026.10.19
-stripe>=12,<13
 redis>=6,<7
 
 # Development / verification

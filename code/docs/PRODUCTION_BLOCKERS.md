@@ -4,7 +4,7 @@
 
 - AI provider API keys.
 - GitHub OAuth app credentials.
-- Stripe merchant credentials, price IDs, and webhook signing secret.
+- Paddle seller verification, price IDs, default payment link, and webhook secret.
 - SMTP credentials and verified sender/domain.
 - PostgreSQL production host and credentials.
 - Redis production host if Redis-backed features are enabled.
@@ -20,7 +20,7 @@
 - Speculative model names must be verified against provider APIs.
 - Email verification/reset pages do not exist.
 - SSO and SCIM are missing.
-- Complete Stripe subscription lifecycle is missing.
+- Paddle subscription lifecycle is implemented and tested with signed sample events; test end to end in the Paddle sandbox before launch.
 - Browser automation is missing.
 - Dedicated agent memory is missing.
 - Open VSX and extension signing are missing.

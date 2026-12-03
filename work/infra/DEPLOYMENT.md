@@ -38,13 +38,11 @@ or a secrets manager before production use.
 
 1. **Model provider.** Set at least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
    `GOOGLE_API_KEY` or `KIMI_API_KEY` on the API, worker and scheduler.
-2. **Public addresses.** `PUBLIC_BASE_URL` is the Saker Work frontend (Stripe and
-   Google return here). `OAUTH_CALLBACK_BASE_URL` must reach the API.
+2. **Public addresses.** `PUBLIC_BASE_URL` is the Saker Work frontend (Google returns
+   here). `OAUTH_CALLBACK_BASE_URL` must reach the API.
    `CORS_ORIGINS` is the frontend origin.
-3. **Payments.** Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the
-   `STRIPE_PRO_PRICE_ID`, `STRIPE_MAX_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID`
-   price ids. Point the Stripe webhook at `{API}/billing/webhook`. Without
-   these, checkout fails closed and the Plan page says payment isn't set up.
+3. **Payments.** None in Work. One Saker plan is sold through Paddle in Saker Code;
+   set `SAKER_CODE_PUBLIC_URL` so the Plan page's upgrade buttons go there.
 4. **Google Workspace connector.** Create an OAuth client in Google Cloud,
    enable the Gmail, Google Calendar and Google Drive APIs, and add both
    redirect URIs: `{OAUTH_CALLBACK_BASE_URL}/account/oauth/google/callback`
