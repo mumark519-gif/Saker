@@ -25,7 +25,9 @@ export interface Job {
   error?: string | null; version: number; created_at?: string; updated_at?: string;
   started_at?: string | null; completed_at?: string | null; budget?: Record<string, number>;
   consumed?: Record<string, unknown>; steps?: Step[]; approvals?: Approval[]; events?: JobEvent[];
+  criterion?: { outcome_review?: OutcomeReview; user_review?: { verdict: "accepted" | "rejected"; note?: string | null; at: string } } | null;
 }
+export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string }
 export interface Decision {
   job_id: string; project_id: string; job_title: string; step_title: string; capability?: string | null;
   decision: { id: string; step_id: string; scope_hash: string; status: string; risk_level: number;
@@ -40,6 +42,7 @@ export interface Proof {
 export interface PublicReceipt {
   receipt_id: string; title: string; verified_at: string | null; steps: { title: string; evidence: number }[];
   evidence_records: number; deliverables: number; checks_passed: boolean; digest: string; issuer: string;
+  outcome_review?: "passed" | "gaps" | "unavailable" | null; accepted_by_owner?: boolean;
 }
 export const receiptUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/receipt/${token}`;
 export interface ProofReceiptRow { job_id: string; project_id: string; title: string; kind: string; completed_at?: string }
@@ -108,6 +111,8 @@ export const workApi = {
       { scope_hash: scopeHash, ...(confirmation ? { confirmation_scope_hash: confirmation } : {}) }),
   reject: (jobId: string, stepId: string, scopeHash: string) =>
     post<unknown>(`/work/jobs/${id(jobId)}/steps/${id(stepId)}/reject`, { scope_hash: scopeHash }),
+  respondToOutcome: (jobId: string, accepted: boolean, note?: string) =>
+    post<Job>(`/work/jobs/${id(jobId)}/outcome`, { accepted, note }),
   proof: (jobId: string) => json<Proof>(`/work/jobs/${id(jobId)}/proof`),
   shareState: (jobId: string) => json<{ token: string | null }>(`/work/jobs/${id(jobId)}/proof/share`),
   share: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/proof/share`),

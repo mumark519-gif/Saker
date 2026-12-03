@@ -117,4 +117,4 @@ def test_engine_repairs_after_a_failed_check_and_marks_task_proven(auth_client, 
         assert done.status == AgentTaskStatus.completed
         assert done.result["proven"] is True
         assert done.result["proof"]["status"] == "passed" and done.result["proof"]["repair_cycles"] == 1
-    assert any("independent final check and it FAILED" in prompt for prompt in seen_prompts)
+    assert any("independent final check and it did not prove the work" in prompt for prompt in seen_prompts)

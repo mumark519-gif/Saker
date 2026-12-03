@@ -31,7 +31,8 @@ function label(kind: string, payload: Record<string, unknown>) {
   if (kind === "proof") {
     const status = String(payload.status || "");
     if (status === "passed") return "Proof · passed";
-    if (status === "failed") return "Proof · check failed";
+    if (status === "failed") return `Proof · ${String(payload.reason || "check failed").slice(0, 120)}`;
+    if (status === "untested") return "Proof · tests pass, but nothing tests the new code";
     if (status === "unavailable") return "Proof · could not run the check";
     return "Proof · nothing to verify";
   }

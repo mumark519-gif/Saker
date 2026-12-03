@@ -129,6 +129,8 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
         </section>
 
         <aside className="fw-run-side">
+          {job.status === "completed" && <OutcomeCard job={job} busy={busy}
+            onRespond={(accepted) => act(accepted ? "Accepting" : "Sending", () => workApi.respondToOutcome(job.id, accepted))} />}
           {!TERMINAL.has(job.status) && <Steer job={job} busy={busy} onSteer={text => act("Steering", () => workApi.steer(job.id, text))} />}
           {job.proof_available && proof
             ? <ProofReceipt job={job} proof={proof} steps={steps} />
@@ -283,4 +285,34 @@ function DraftPreview({ step }: { step: Step }) {
     );
   }
   return null;
+}
+
+
+// Did the result do what was asked? An independent reviewer checks, and the person has the last word.
+function OutcomeCard({ job, busy, onRespond }: { job: Job; busy: boolean; onRespond: (accepted: boolean) => void }) {
+  const review = job.criterion?.outcome_review;
+  const person = job.criterion?.user_review?.verdict;
+  const completed = job.completed_at ? new Date(job.completed_at).getTime() : 0;
+  const open = !person && completed > 0 && Date.now() - completed < 3 * 24 * 3600 * 1000;
+  const headline = person === "accepted" ? "You accepted this result"
+    : person === "rejected" ? "You marked this as not what you asked. It isn't charged."
+    : review?.status === "passed" ? "Independent review: does what you asked"
+    : review?.status === "gaps" ? "Independent review found gaps. Not charged unless you accept it."
+    : "The review couldn't run, so this task isn't charged";
+  return (
+    <div className="fw-card fw-outcome" data-tone={person === "rejected" || review?.status === "gaps" ? "warn" : "ok"}>
+      <h3>Result check</h3>
+      <p>{headline}</p>
+      {review?.summary && !person && <p className="fw-outcome-summary">{review.summary}</p>}
+      {review?.status === "gaps" && review.missing.length > 0 && (
+        <ul className="fw-outcome-missing">{review.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+      )}
+      {open && (
+        <div className="fw-run-actions">
+          <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => onRespond(true)}>Accept</button>
+          <button className="fw-btn" disabled={busy} onClick={() => onRespond(false)}>Not what I asked</button>
+        </div>
+      )}
+    </div>
+  );
 }

@@ -649,3 +649,9 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .fw-dialog h2 { margin: 0 0 8px; font-size: var(--step-1); letter-spacing: -0.01em; }
 .fw-dialog p { margin: 0 0 18px; color: var(--ink-2); font-size: var(--step--1); line-height: 1.55; }
 .fw-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.fw-outcome[data-tone="ok"] { border-color: color-mix(in srgb, #4fbf8a 45%, transparent); }
+.fw-outcome[data-tone="warn"] { border-color: color-mix(in srgb, #f0b323 55%, transparent); }
+.fw-outcome-missing { margin: 8px 0 12px; padding-left: 18px; }
+.fw-outcome-missing li { margin: 4px 0; }
+.fw-outcome-summary { opacity: .75; font-size: .92em; }

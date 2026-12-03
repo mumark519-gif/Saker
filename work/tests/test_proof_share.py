@@ -33,7 +33,8 @@ def test_owner_shares_a_verified_receipt_and_anyone_can_check_it(client, monkeyp
     assert body["receipt_id"] == job["id"][:8]
     # Titles and counts only: no step outputs, observations or deliverable contents.
     assert set(body) == {"receipt_id", "title", "verified_at", "steps", "evidence_records",
-                         "deliverables", "checks_passed", "digest", "issuer"}
+                         "deliverables", "checks_passed", "outcome_review", "accepted_by_owner", "digest", "issuer"}
+    assert body["outcome_review"] == "passed" and body["accepted_by_owner"] is False
     assert all(set(step) == {"title", "evidence"} for step in body["steps"])
 
 

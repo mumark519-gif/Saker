@@ -821,6 +821,19 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
     )
 
 
+def _review_generate(db: Session, job: WorkJob, prompt: str) -> tuple[str, Any]:
+    """The outcome reviewer's one model call. Uses the thorough route and none of the job's
+    saved-agent or user guidance text, so the reviewer judges the request on its own terms."""
+    decision = model_router.choose(job.goal, domain="review", complexity="complex")
+    maximum_output_tokens = 800
+    cost_reservation, cost_basis = model_call_reservation(decision.provider, decision.model, prompt, maximum_output_tokens)
+    timeout = remaining_invocation_seconds(job.budget_json or validated_budget(), job.started_at,
+                                           float(settings.ai_timeout), minimum_seconds=0.1)
+    _reserve_budget(db, job, model_calls=1, model_cost_usd=cost_reservation, cost_basis=cost_basis)
+    return generate_work_model(job.goal, prompt, decision.provider, decision.model, maximum_output_tokens,
+                               timeout, domain="review", complexity="complex")
+
+
 def _editable_step_output(db: Session, job: WorkJob, step: WorkStep, artifact: EditableArtifact) -> dict:
     if artifact.username != job.username or artifact.project_id != job.project_id:
         raise RuntimeError("Deliverable ownership does not match its Run.")
@@ -2148,12 +2161,18 @@ def _run_job(db: Session, job: WorkJob) -> WorkJob:
             checkpoint(db, job)
             db.refresh(job)
             return job
+        # Evidence shows every step happened; now check the result answers the request.
+        from app.services import outcome_review
+
+        review = outcome_review.review(db, job, rows, lambda prompt: _review_generate(db, job, prompt))
+        outcome_review.record(job, "outcome_review", review)
         job.status = "completed"
         job.current_step_id = None
         job.error = None
         job.completed_at = now()
         job.updated_at = now()
         job.proof_json = {
+            "outcome_review": review,
             "job_id": job.id,
             "project_id": job.project_id,
             "status": "completed",
@@ -2170,8 +2189,14 @@ def _run_job(db: Session, job: WorkJob) -> WorkJob:
                 "sha256": artifact.get("sha256"),
             } for artifact in (job.artifacts_json or []) if isinstance(artifact, dict)],
         }
-        _event(db, job, "JOB_COMPLETED", "Done. The result passed an independent check.", {
-            "steps": len(rows), "verification": job.verification_json,
+        message = {
+            "passed": "Done. Every step has evidence, and an independent review found it does what you asked.",
+            "gaps": "Finished, but the independent review found gaps, so this task won't be charged: "
+                    + "; ".join(review.get("missing") or [])[:400],
+            "unavailable": "Finished with evidence for every step. The outcome review couldn't run, so this task won't be charged.",
+        }[review["status"]]
+        _event(db, job, "JOB_COMPLETED", message, {
+            "steps": len(rows), "verification": job.verification_json, "outcome_review": review,
         })
         from app.services.notification_service import completed_run_notice
         completed_run_notice(db, job)

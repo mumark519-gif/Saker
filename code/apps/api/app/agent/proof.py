@@ -10,7 +10,10 @@ and it changed files, Saker Code does not take its word for it:
    *independent final run* (not a command the model chose to report), and
    fingerprints the workspace again.
 3. The task is "proven" only if the command exits 0 AND the verification run
-   did not modify source files.
+   did not modify source files AND the agent did not weaken the tests (delete a
+   test file, remove tests, or add skips) AND, when it changed code, it added or
+   updated a test that covers the change. Passing old tests alone doesn't prove
+   new behavior, so that case is recorded as "untested", never as passed.
 
 If verification fails, the engine hands the failure back to the agent for a
 bounded number of repair cycles. If the project has no test command or the
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -34,6 +38,68 @@ MAX_REPAIR_CYCLES = 2
 MAX_FINGERPRINT_FILES = 5_000
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", "venv", "dist", "build", ".next", "target"}
 OUTPUT_TAIL = 4_000
+
+
+CODE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".swift", ".c", ".cc", ".cpp", ".h"}
+_TEST_PATH = re.compile(
+    r"(^|/)(tests?|__tests__|spec|specs)/|(^|/)test_[^/]+\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)src/test/|Tests?\.(java|kt|cs)$"
+)
+_TEST_DEFS = re.compile(r"^\s*(async\s+)?def\s+test_|\b(it|test)\s*\(|^\s*func\s+Test\w*\(|#\[test\]|@Test\b", re.M)
+_SKIPS = re.compile(
+    r"pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|\b(it|test|describe)\.(skip|todo)\(|\bx(it|describe|test)\(|"
+    r"\b(it|test|describe)\.only\(|t\.Skip(Now|f)?\(|#\[ignore\]|@(Disabled|Ignore)\b"
+)
+_ASSERTS = re.compile(r"\bassert\b|\bexpect\s*\(|\bt\.(Error|Errorf|Fatal|Fatalf)\(|assert_eq!|assert!|\bassert[A-Z]\w*\(")
+
+
+def is_test_path(path: str) -> bool:
+    return bool(_TEST_PATH.search(path.replace("\\", "/")))
+
+
+def _net_changes(file_changes: list[dict[str, Any]]) -> dict[str, tuple[str, str]]:
+    """path -> (content before the task's first change, content after its last change)."""
+    out: dict[str, tuple[str, str]] = {}
+    for change in file_changes:
+        path = str(change.get("path") or "")
+        if not change.get("ok") or not path:
+            continue
+        before = change.get("before") if isinstance(change.get("before"), str) else ""
+        after = change.get("after") if isinstance(change.get("after"), str) else ""
+        out[path] = (out[path][0] if path in out else before, after)
+    return out
+
+
+def test_integrity(file_changes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Did the agent weaken the tests, and did it test what it changed?"""
+    problems: list[str] = []
+    warnings: list[str] = []
+    touched_tests: list[str] = []
+    code_changed: list[str] = []
+    for path, (before, after) in _net_changes(file_changes).items():
+        if is_test_path(path):
+            if before and not after:
+                problems.append(f"Deleted the test file {path}.")
+                continue
+            if before == after:
+                continue
+            removed = len(_TEST_DEFS.findall(before)) - len(_TEST_DEFS.findall(after))
+            if removed > 0:
+                problems.append(f"Removed {removed} test{'s' if removed != 1 else ''} from {path}.")
+            if len(_SKIPS.findall(after)) > len(_SKIPS.findall(before)):
+                problems.append(f"Skipped or narrowed tests in {path}.")
+            if len(_ASSERTS.findall(after)) < len(_ASSERTS.findall(before)):
+                warnings.append(f"Fewer checks in {path} than before.")
+            if after and len(_TEST_DEFS.findall(after)) > 0:
+                touched_tests.append(path)
+        elif Path(path).suffix.lower() in CODE_EXTENSIONS and before != after:
+            code_changed.append(path)
+    return {
+        "tests_weakened": problems,
+        "warnings": warnings,
+        "tests_added_or_updated": sorted(touched_tests),
+        "code_changed": sorted(code_changed),
+        "covers_change": bool(touched_tests) or not code_changed,
+    }
 
 
 def detect_verification_command(project_id: uuid.UUID, context: dict[str, Any] | None = None) -> str | None:
@@ -127,8 +193,17 @@ def verify_completion(project_id: uuid.UUID, context: dict[str, Any] | None,
         "changed_files": changed,
         "checked_at": now,
     }
+    integrity = test_integrity(file_changes)
+    record["tests"] = integrity
+    if integrity["tests_weakened"]:
+        # Weakened tests make any pass meaningless, whatever the command returned.
+        return {**record, "status": "failed",
+                "reason": "The change weakened the tests: " + " ".join(integrity["tests_weakened"])}
     if result.blocked:
         return {**record, "status": "unavailable", "reason": result.reason or "The sandbox could not run the check."}
+    if result.exit_code == 0 and before == after and not integrity["covers_change"]:
+        return {**record, "status": "untested",
+                "reason": "The tests pass, but no test was added or updated for the changed code, so the new behavior isn't proven."}
     if result.exit_code == 0 and before == after:
         return {**record, "status": "passed"}
     reason = ("The verification run modified source files, so its result cannot prove the change."
@@ -138,11 +213,14 @@ def verify_completion(project_id: uuid.UUID, context: dict[str, Any] | None,
 
 def repair_prompt(proof: dict[str, Any], cycle: int) -> str:
     return (
-        f"Saker Code ran an independent final check and it FAILED (repair cycle {cycle} of {MAX_REPAIR_CYCLES}).\n"
+        f"Saker Code ran an independent final check and it did not prove the work "
+        f"(status: {proof.get('status')}, repair cycle {cycle} of {MAX_REPAIR_CYCLES}).\n"
         f"Reason: {proof.get('reason')}\n"
         f"Command: {proof.get('command')}\n"
         f"stdout (tail):\n{proof.get('stdout_tail', '')[-3000:]}\n"
         f"stderr (tail):\n{proof.get('stderr_tail', '')[-3000:]}\n"
-        "Fix the underlying problem. Do not weaken, skip or delete tests to make the check pass. "
+        "Fix the underlying problem. Do not weaken, skip or delete tests to make the check pass; "
+        "restore any test you removed. If the reason says no test covers the change, add or update a "
+        "focused test that fails without your change and passes with it. "
         "When the code is fixed, finish with a summary."
     )

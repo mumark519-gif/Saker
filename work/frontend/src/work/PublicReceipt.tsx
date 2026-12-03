@@ -41,6 +41,9 @@ export default function PublicReceipt({ token }: { token: string }) {
               <div><dt>Steps checked</dt><dd>{receipt.steps.length}</dd></div>
               <div><dt>Evidence records</dt><dd>{receipt.evidence_records}</dd></div>
               <div><dt>Deliverables</dt><dd>{receipt.deliverables}</dd></div>
+              <div><dt>Result check</dt><dd>{receipt.accepted_by_owner ? "Accepted by the owner"
+                : receipt.outcome_review === "passed" ? "Passed independent review"
+                : receipt.outcome_review === "gaps" ? "Review found gaps" : "Not reviewed"}</dd></div>
             </dl>
             <p className="fw-receipt-id">Receipt {receipt.receipt_id} · Fingerprint <code title={receipt.digest}>{receipt.digest.slice(0, 16)}</code></p>
             <p className="fw-public-explain">
