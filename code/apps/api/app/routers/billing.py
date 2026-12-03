@@ -117,7 +117,7 @@ def cancel_subscription(db: Session = Depends(get_db), user: User = Depends(get_
 
 
 class ChangeSubscriptionRequest(BaseModel):
-    plan: Literal["pro", "max"]
+    plan: Literal["key", "pro", "max"]
 
 
 @router.post("/subscription/change")
@@ -131,6 +131,7 @@ def change_subscription(
     if not sub or not sub.provider_subscription_id or settings.billing_provider != "stripe":
         raise HTTPException(status_code=400, detail="No active Stripe subscription")
     price_map = {
+        "key": settings.stripe_price_key,
         "pro": settings.stripe_price_pro,
         "max": settings.stripe_price_max,
     }

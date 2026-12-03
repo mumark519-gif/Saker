@@ -11,6 +11,14 @@ PLAN_LIMITS: dict[PlanTier, dict[str, int]] = {
         "concurrent_tasks": 1,
         "max_execution_seconds": 600,
     },
+    # Bring-your-own-key plan: model use is on the user's key, so limits cover Saker's machines.
+    PlanTier.key: {
+        "tokens_month": 200_000,
+        "agent_tasks_day": 100,
+        "projects": 50,
+        "concurrent_tasks": 3,
+        "max_execution_seconds": 1800,
+    },
     PlanTier.pro: {
         "tokens_month": 2_000_000,
         "agent_tasks_day": 100,

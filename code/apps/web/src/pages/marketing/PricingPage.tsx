@@ -20,7 +20,7 @@ type Plan = {
   per_seat?: boolean;
 };
 
-type MatrixRow = { group: string; feature: string; free: string; pro: string; max: string; team: string; enterprise: string };
+type MatrixRow = { group: string; feature: string; free: string; key?: string; pro: string; max: string; team: string; enterprise: string };
 type FaqRow = { q: string; a: string };
 type Promise_ = { id: string; title: string; text: string };
 const PROMISE_ICON: Record<string, JSX.Element> = {
@@ -55,7 +55,7 @@ export default function PricingPage() {
 
   function price(p: Plan) {
     const cents = yearly ? p.price_year_cents : p.price_month_cents;
-    if (p.contact_sales || cents == null) return { amount: "Custom", unit: "" };
+    if (p.contact_sales || cents == null) return { amount: "From $60", unit: "/seat/month" };
     if (cents === 0) return { amount: "$0", unit: "" };
     const monthly = yearly ? cents / 12 : cents;
     return { amount: `$${(monthly / 100).toFixed(0)}`, unit: `${p.per_seat ? "/seat" : ""}/month${yearly ? ", billed yearly" : ""}` };
@@ -68,7 +68,7 @@ export default function PricingPage() {
         <p className="mk-lead">One plan covers {BRAND.workName} and {BRAND.name}. You're charged only for work that actually happened, and your own API key costs you no credits at all.</p>
         <div className="mk-seg mk-seg-small" role="tablist" aria-label="Billing period">
           <button type="button" role="tab" aria-selected={!yearly} onClick={() => setYearly(false)}>Monthly</button>
-          <button type="button" role="tab" aria-selected={yearly} onClick={() => setYearly(true)}>Yearly <span className="mk-save">Save 20%</span></button>
+          <button type="button" role="tab" aria-selected={yearly} onClick={() => setYearly(true)}>Yearly <span className="mk-save">2 months free</span></button>
         </div>
       </section>
 
@@ -85,7 +85,7 @@ export default function PricingPage() {
 
       <section className="mk-section mk-pricing-section">
         {error && <p className="error">{error}</p>}
-        <div className="mk-plans mk-plans-5">
+        <div className={`mk-plans ${plans.length >= 6 ? "mk-plans-6" : "mk-plans-5"}`}>
           {plans.map((p) => {
             const { amount, unit } = price(p);
             return (
@@ -96,7 +96,7 @@ export default function PricingPage() {
                 <p className="mk-plan-price">{amount}{unit && <span>{unit}</span>}</p>
                 <dl className="mk-plan-includes">
                   <div><dt>{BRAND.workName}</dt><dd>{p.work_tasks == null ? "Custom" : p.work_tasks === 0 ? "Explore" : `${p.work_tasks} verified tasks${p.per_seat ? " / seat" : ""}`}</dd></div>
-                  <div><dt>{BRAND.name}</dt><dd>{p.monthly_credits == null ? "Custom" : `${short(p.monthly_credits)} credits${p.per_seat ? " / seat" : ""}`}</dd></div>
+                  <div><dt>{BRAND.name}</dt><dd>{p.monthly_credits == null ? "Custom" : `${short(p.monthly_credits)} credits${p.per_seat ? " / seat" : ""} ($${p.monthly_credits / 10_000} of model use)`}</dd></div>
                 </dl>
                 {p.contact_sales ? (
                   <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
@@ -118,17 +118,17 @@ export default function PricingPage() {
             <thead>
               <tr>
                 <th scope="col"><span className="mk-sr">Feature</span></th>
-                {["Free", "Pro", "Max", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
+                {["Free", "Key", "Pro", "Max", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {groups.map((g) => (
                 <Fragment key={`g-${g}`}>
-                  <tr className="mk-matrix-group"><th colSpan={6} scope="colgroup">{g}</th></tr>
+                  <tr className="mk-matrix-group"><th colSpan={7} scope="colgroup">{g}</th></tr>
                   {matrix.filter((m) => m.group === g).map((m) => (
                     <tr key={`${g}-${m.feature}`}>
                       <th scope="row">{m.feature}</th>
-                      {[m.free, m.pro, m.max, m.team, m.enterprise].map((v, i) => <td key={i}><MatrixCell value={v} /></td>)}
+                      {[m.free, m.key ?? "—", m.pro, m.max, m.team, m.enterprise].map((v, i) => <td key={i}><MatrixCell value={v} /></td>)}
                     </tr>
                   ))}
                 </Fragment>

@@ -32,7 +32,7 @@ One Saker plan covers both products. Saker Code runs checkout and keeps the subs
 
 To turn on payments with Stripe:
 
-1. In Stripe, create three monthly recurring prices: Pro ($20), Max ($100) and Team ($40 per seat). Put their IDs in `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` and `STRIPE_PRICE_TEAM`.
+1. In Stripe, create four monthly recurring prices: Key ($9), Pro ($20), Max ($100) and Team ($40 per seat). Put their IDs in `STRIPE_PRICE_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` and `STRIPE_PRICE_TEAM`.
 2. Add a webhook endpoint at `https://<SAKER_CODE_DOMAIN>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.payment_failed`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 3. Turn on the Stripe customer portal (Settings → Billing → Customer portal). The "Manage billing" button in Saker opens it so people can change their card, download invoices or cancel.
 4. Set `CODE_BILLING_PROVIDER=stripe` and `STRIPE_SECRET_KEY`, then restart.

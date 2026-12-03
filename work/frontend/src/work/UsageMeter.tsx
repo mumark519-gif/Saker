@@ -11,13 +11,13 @@ export function useUsage(refreshKey?: unknown) {
 
 export default function UsageMeter({ usage, compact = false }: { usage: Usage | null; compact?: boolean }) {
   if (!usage) return null;
-  const used = usage.verified + usage.in_progress;
+  const used = (usage.used ?? usage.verified) + usage.in_progress;
   const pct = Math.min(100, Math.round((used / Math.max(usage.allowance, 1)) * 100));
   const resets = parseTime(usage.resets_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return (
     <div className={`fw-usage ${compact ? "fw-usage-compact" : ""}`} data-low={usage.remaining <= Math.ceil(usage.allowance * 0.1) || undefined}>
       <div className="fw-usage-row">
-        <span><strong>{usage.verified}</strong> of {usage.allowance} verified tasks used</span>
+        <span><strong>{usage.used ?? usage.verified}</strong> of {usage.allowance} verified tasks used</span>
         {!compact && <span className="fw-usage-reset">Resets {resets}</span>}
       </div>
       <div className="fw-usage-bar" role="meter" aria-valuemin={0} aria-valuemax={usage.allowance} aria-valuenow={used}
@@ -28,7 +28,7 @@ export default function UsageMeter({ usage, compact = false }: { usage: Usage | 
           {usage.not_charged > 0
             ? <>{usage.not_charged === 1 ? "1 task didn't pass verification and wasn't counted. " : `${usage.not_charged} tasks didn't pass verification and weren't counted. `}</>
             : <>Tasks that don't pass verification aren't counted. </>}
-          Each task is capped at ${usage.task_cap.max_total_cost_usd.toFixed(0)} of compute.
+          A task counts as one if it used up to ${(usage.task_unit_usd || 0.15).toFixed(2)}; a bigger one counts as up to {Math.round(usage.task_cap.max_total_cost_usd / (usage.task_unit_usd || 0.15))}, by what it actually used.
         </p>
       )}
     </div>
