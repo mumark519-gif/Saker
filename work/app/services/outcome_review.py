@@ -67,7 +67,7 @@ def evidence_summary(db: Session, job: WorkJob, rows: list[WorkStep]) -> str:
     """What Saker actually produced, built from recorded step results, not model claims."""
     parts: list[str] = []
     for step in sorted(rows, key=lambda s: s.position or 0):
-        if step.kind in {"verification", "synthesis"}:
+        if step.kind in {"verification", "synthesis"} or (step.input_json or {}).get("superseded"):
             continue
         result = step.result_json if isinstance(step.result_json, dict) else {}
         label = f"Step {step.position}: {step.title or step.capability or step.kind} [{step.kind}/{step.capability or '-'}]"

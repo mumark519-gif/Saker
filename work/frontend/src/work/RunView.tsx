@@ -235,9 +235,9 @@ function Deliverables({ job }: { job: Job }) {
     <div className="fw-card">
       <h3>Deliverables</h3>
       <ul className="fw-deliverables">
-        {job.artifacts.map(a => (
-          <li key={a.id}>
-            <span><strong>{a.title}</strong><span>{a.kind}{a.version ? `, version ${a.version}` : ""}</span></span>
+        {[...job.artifacts].sort((a, b) => Number(!!a.superseded) - Number(!!b.superseded)).map(a => (
+          <li key={a.id} data-superseded={a.superseded || undefined}>
+            <span><strong>{a.title}</strong><span>{a.superseded ? "Earlier draft, replaced after review" : `${a.kind}${a.version ? `, version ${a.version}` : ""}`}</span></span>
             <button className="fw-btn fw-btn-small" onClick={() => void download(a.url, a.title)}>Download</button>
           </li>
         ))}
