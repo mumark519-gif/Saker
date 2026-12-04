@@ -1,7 +1,7 @@
 # Saker Code web app and the shared Saker website.
 # Build:  docker build -f apps/web/Dockerfile -t saker-code-web .
 # Run:    docker run -p 8080:8080 -e SAKER_CODE_API_UPSTREAM=http://api:8000 saker-code-web
-FROM node:20-slim AS build
+FROM node:25-slim AS build
 WORKDIR /web
 COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci
