@@ -19,6 +19,8 @@ bash deploy/install.sh
 
 It installs Docker, adds swap, opens ports 22/80/443, asks for your domains and model key, generates every secret into `deploy/.env`, creates the workspaces folder and starts everything. Run it again after editing `deploy/.env` or pulling new code.
 
+Prefer Railway? See `RAILWAY.md` (no proof-of-done sandbox there).
+
 Or by hand:
 
 ```bash

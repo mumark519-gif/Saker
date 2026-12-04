@@ -1,15 +1,13 @@
+# Saker Code on Railway: the API and the agent worker in one service, so they share one
+# volume (mount it at /data, set WORKSPACE_ROOT=/data/workspaces). Root directory: /code
+# Railway can't start sandbox containers, so set SANDBOX_ENABLED=false: agent test runs are
+# then reported as "untested" instead of "proven".
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
+startCommand = "sh -c 'alembic -c apps/api/alembic.ini upgrade head || exit 1; (while true; do python apps/worker/worker.py; sleep 3; done) & exec uvicorn app.main:app --host :: --port ${PORT:-8000}'"
 healthcheckPath = "/health"
-healthcheckTimeout = 30
+healthcheckTimeout = 120
 restartPolicyType = "ON_FAILURE"
-# Run migrations before starting (this overrides the Dockerfile CMD, so it must include them).
-startCommand = "sh -c 'alembic -c apps/api/alembic.ini upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'"
-
-# Deploy a second Railway service from the same image for the worker:
-#   startCommand = python apps/worker/worker.py
-#   PYTHONPATH=apps/api
-# Attach the same Postgres. Set CLOUD_EXECUTION_ENABLED=true.

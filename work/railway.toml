@@ -1,0 +1,12 @@
+# Saker Work on Railway: the API, the task worker and the scheduler in one service,
+# so they share one volume (mount it at /app/data). Root directory: /work
+# Railway private networking needs the API to listen on IPv6 (--host ::).
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "infra/docker/Dockerfile"
+
+[deploy]
+startCommand = "sh -c 'alembic upgrade head || exit 1; (while true; do python -m scripts.worker; sleep 3; done) & (while true; do python -m scripts.scheduler; sleep 3; done) & exec uvicorn app.main:app --host :: --port ${PORT:-8000}'"
+healthcheckPath = "/system/ready"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
