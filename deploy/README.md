@@ -10,6 +10,17 @@ One host runs everything: the website, Saker Work and Saker Code, with HTTPS fro
 
 ## First deploy
 
+The quick way, on a fresh Ubuntu server as root:
+
+```bash
+git clone https://github.com/mumark519-gif/Saker.git /opt/saker && cd /opt/saker
+bash deploy/install.sh
+```
+
+It installs Docker, adds swap, opens ports 22/80/443, asks for your domains and model key, generates every secret into `deploy/.env`, creates the workspaces folder and starts everything. Run it again after editing `deploy/.env` or pulling new code.
+
+Or by hand:
+
 ```bash
 git clone https://github.com/mumark519-gif/Saker.git && cd Saker
 cp deploy/.env.example deploy/.env      # fill in every value
