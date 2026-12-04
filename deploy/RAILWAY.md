@@ -1,0 +1,109 @@
+# Deploying Saker on Railway
+
+Railway is the quickest way to go live. One limit: Railway can't start the locked-down test
+containers that Saker Code uses for proof of done, so on Railway agent test runs show as
+"untested" rather than "proven". Move to a Docker server (see `README.md`) when you want proofs.
+
+Expected cost on the Hobby plan: about $20–30 a month for light traffic.
+
+## Services
+
+Create one Railway project from the GitHub repo `mumark519-gif/Saker`, with these seven services:
+
+| Service | Source | Root directory | Config file | Volume |
+| --- | --- | --- | --- | --- |
+| `work-db` | Railway Postgres | | | built in |
+| `code-db` | Railway Postgres | | | built in |
+| `redis` | Railway Redis | | | built in |
+| `work` | GitHub repo | `/work` | `/work/railway.toml` | `/app/data` |
+| `work-web` | GitHub repo | `/work` | `/work/railway.web.toml` | |
+| `code` | GitHub repo | `/code` | `/code/railway.toml` | `/data` |
+| `code-web` | GitHub repo | `/code` | `/code/railway.web.toml` | |
+
+Give `work-web` and `code-web` public domains on port 8080. `work` and `code` stay private.
+Point your domains with custom domains in Railway: `work.saker.ai` → `work-web`,
+`saker.ai` and `code.saker.ai` → `code-web`.
+
+## Variables
+
+Generate each secret with `openssl rand -hex 32`. `${{...}}` are Railway references.
+Replace the domains with yours, or with the `*.up.railway.app` domains Railway gives you.
+
+### Shared (project variables)
+
+```
+SAKER_INTERNAL_TOKEN=<secret>
+ANTHROPIC_API_KEY=<your key>
+```
+
+### `work`
+
+```
+APP_ENV=production
+PORT=8000
+RAILWAY_RUN_UID=0
+SECRET_KEY=<secret>
+DATABASE_URL=postgresql+psycopg://${{work-db.PGUSER}}:${{work-db.PGPASSWORD}}@${{work-db.PGHOST}}:${{work-db.PGPORT}}/${{work-db.PGDATABASE}}
+RATE_LIMIT_REDIS_URL=${{redis.REDIS_URL}}
+TRUSTED_PROXY_HOPS=1
+PUBLIC_BASE_URL=https://work.saker.ai
+OAUTH_CALLBACK_BASE_URL=https://work.saker.ai/api
+CORS_ORIGINS=https://work.saker.ai,https://saker.ai
+AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=${{shared.ANTHROPIC_API_KEY}}
+SAKER_INTERNAL_TOKEN=${{shared.SAKER_INTERNAL_TOKEN}}
+SAKER_BILLING_API_URL=http://code.railway.internal:8000
+SAKER_CODE_PUBLIC_URL=https://code.saker.ai
+FALCON_INLINE_TASK_EXECUTION=false
+```
+
+Add Google/GitHub sign-in, SMTP, Tavily and `SENTRY_DSN` the same way as in `.env.example`.
+
+### `work-web`
+
+```
+PORT=8080
+WORK_API_UPSTREAM=http://work.railway.internal:8000
+VITE_SAKER_CODE_URL=https://code.saker.ai
+VITE_SAKER_SITE_URL=https://saker.ai
+```
+
+### `code`
+
+```
+APP_ENV=production
+PORT=8000
+RAILWAY_RUN_UID=0
+APP_SECRET_KEY=<secret>
+DATABASE_URL=postgresql+psycopg://${{code-db.PGUSER}}:${{code-db.PGPASSWORD}}@${{code-db.PGHOST}}:${{code-db.PGPORT}}/${{code-db.PGDATABASE}}
+REDIS_URL=${{redis.REDIS_URL}}/1
+APP_BASE_URL=https://code.saker.ai
+API_BASE_URL=https://code.saker.ai
+SAKER_WORK_URL=https://work.saker.ai
+CORS_ORIGINS=https://code.saker.ai,https://saker.ai
+COOKIE_SECURE=true
+COOKIE_SAMESITE=lax
+CLOUD_EXECUTION_ENABLED=true
+SANDBOX_ENABLED=false
+WORKSPACE_ROOT=/data/workspaces
+MCP_STDIO_MODE=off
+BILLING_PROVIDER=none
+ANTHROPIC_API_KEY=${{shared.ANTHROPIC_API_KEY}}
+SAKER_INTERNAL_TOKEN=${{shared.SAKER_INTERNAL_TOKEN}}
+```
+
+Add GitHub, Paddle, SMTP and `SENTRY_DSN` the same way as in `.env.example`
+(`GITHUB_REDIRECT_URI=https://code.saker.ai/api/github/callback`).
+
+### `code-web`
+
+```
+PORT=8080
+SAKER_CODE_API_UPSTREAM=http://code.railway.internal:8000
+VITE_SAKER_WORK_URL=https://work.saker.ai
+VITE_SAKER_WORK_API_URL=https://work.saker.ai/api/v1
+SAKER_SITE_URL=https://saker.ai
+```
+
+The `VITE_*` and `SAKER_SITE_URL` values are baked in at build time, so redeploy the web
+services after changing them. Database migrations run each time `work` and `code` start.

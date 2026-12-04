@@ -1,0 +1,10 @@
+# Saker Code web app and the website on Railway. Root directory: /code
+# Config file: /code/railway.web.toml
+# Set SAKER_CODE_API_UPSTREAM to the Code service's private address, e.g. http://code.railway.internal:8000
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "apps/web/Dockerfile"
+
+[deploy]
+healthcheckPath = "/healthz"
+restartPolicyType = "ON_FAILURE"

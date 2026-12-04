@@ -34,9 +34,11 @@ def test_compose_exposes_frontend_and_requires_explicit_production_origin(monkey
 
 
 def test_nginx_serves_same_origin_api_and_strict_browser_headers():
-    config = (DOCKER / "nginx.frontend.conf").read_text(encoding="utf-8")
+    config = (DOCKER / "nginx.frontend.conf.template").read_text(encoding="utf-8")
     assert "location /api/" in config
-    assert "proxy_pass http://falcon-api:8000/api/;" in config
+    assert "proxy_pass ${WORK_API_UPSTREAM}/api/;" in config
+    dockerfile = (DOCKER / "Dockerfile.frontend").read_text(encoding="utf-8")
+    assert "ENV WORK_API_UPSTREAM=http://falcon-api:8000" in dockerfile
     assert "proxy_buffering off;" in config
     assert "try_files $uri $uri/ /index.html;" in config
     assert "default-src 'self'" in config
