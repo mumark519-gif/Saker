@@ -43,7 +43,6 @@ Supports:
 
 The real client lives in github_client.py.
 
-The MockGitHubClient remains available for safe local tests.
 """
 
 from __future__ import annotations
@@ -111,37 +110,6 @@ class GitHubClientProtocol(Protocol):
         operation: str,
         parameters: dict[str, Any],
     ) -> Any: ...
-
-
-# ============================================================================
-# MOCK CLIENT
-# ============================================================================
-
-
-class MockGitHubClient:
-    def __init__(self) -> None:
-
-        self.calls: list[dict[str, Any]] = []
-
-    def execute(
-        self,
-        operation: str,
-        parameters: dict[str, Any],
-    ) -> dict[str, Any]:
-
-        call = {
-            "operation": operation,
-            "parameters": dict(parameters),
-        }
-
-        self.calls.append(call)
-
-        return {
-            "mock": True,
-            "operation": operation,
-            "parameters": dict(parameters),
-            "message": (f"Mock GitHub operation '{operation}' executed."),
-        }
 
 
 # ============================================================================
@@ -929,53 +897,3 @@ def github_operation(
 ) -> str:
 
     return route_github_operation(question).operation
-
-
-# ============================================================================
-# LOCAL TESTING
-# ============================================================================
-
-
-if __name__ == "__main__":
-    client = MockGitHubClient()
-
-    tests = [
-        "inspect my GitHub pull request #42",
-        "show me the files changed in PR #42",
-        "show me the PR diff #42",
-        "inspect unresolved review threads in PR #42",
-        "read the README file",
-        "read the file app/agents/github_executor.py",
-        "inspect branch main",
-        "inspect commit abcdef1234567",
-        "inspect issue #17",
-        "inspect job #55",
-        "create a new branch feature/github-execution",
-    ]
-
-    print()
-    print("=" * 80)
-    print("FALCON GITHUB EXECUTION TEST")
-    print("=" * 80)
-
-    for question in tests:
-        print()
-        print("QUESTION:")
-        print(question)
-
-        result = execute_github_operation(
-            question,
-            client=client,
-        )
-
-        print()
-        print("RESULT:")
-        print(result.to_dict())
-
-    print()
-    print("=" * 80)
-    print("MOCK CALLS")
-    print("=" * 80)
-
-    for call in client.calls:
-        print(call)

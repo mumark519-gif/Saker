@@ -13,6 +13,7 @@ name: saker
 
 x-work-env: &work-env
   APP_ENV: production
+  SENTRY_DSN: ${SENTRY_DSN:-}
   SECRET_KEY: ${WORK_SECRET_KEY:?Set WORK_SECRET_KEY}
   DATABASE_URL: postgresql+psycopg://saker:${POSTGRES_PASSWORD}@postgres:5432/saker_work
   RATE_LIMIT_REDIS_URL: redis://redis:6379/0
@@ -57,8 +58,9 @@ x-code-env: &code-env
   DATABASE_URL: postgresql+psycopg://saker:${POSTGRES_PASSWORD}@postgres:5432/saker_code
   REDIS_URL: redis://redis:6379/1
   CLOUD_EXECUTION_ENABLED: "true"
-  # Agent tests run in a hosted sandbox in production; see LAUNCH.md.
-  SANDBOX_ENABLED: ${CODE_SANDBOX_ENABLED:-false}
+  # Proof of done runs each project's tests in a locked-down container (no network, read-only,
+  # memory/CPU/process limits) started through this host's Docker. See deploy/README.md.
+  SANDBOX_ENABLED: ${CODE_SANDBOX_ENABLED:-true}
   # MCP tool servers. Remote (https) servers always work; command servers are off unless approved.
   MCP_STDIO_MODE: ${MCP_STDIO_MODE:-off}
   MCP_STDIO_ALLOWLIST: ${MCP_STDIO_ALLOWLIST:-}
@@ -89,7 +91,8 @@ x-code-env: &code-env
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
-  WORKSPACE_ROOT: /data/workspaces
+  # Same path inside the container and on the host, so sandbox containers can mount project folders.
+  WORKSPACE_ROOT: ${SAKER_WORKSPACES_DIR:-/srv/saker/workspaces}
   ARTIFACTS_ROOT: /data/artifacts
 
 services:
@@ -187,13 +190,24 @@ services:
     restart: unless-stopped
 
   # ---------- Saker Code (and the website) ----------
+  # Builds the image agent tests run in (python, node, git, pytest). Runs once, then exits.
+  code-sandbox-image:
+    build: { context: ../code/infra/docker/sandbox }
+    image: saker-sandbox:local
+    command: ["true"]
+    restart: "no"
+
   code-api:
     build: { context: ../code, dockerfile: Dockerfile }
     environment: *code-env
-    volumes: [code_data:/data]
+    volumes:
+      - code_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SAKER_WORKSPACES_DIR:-/srv/saker/workspaces}:${SAKER_WORKSPACES_DIR:-/srv/saker/workspaces}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      code-sandbox-image: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
       interval: 15s
@@ -205,7 +219,10 @@ services:
   code-worker:
     build: { context: ../code, dockerfile: Dockerfile }
     environment: *code-env
-    volumes: [code_data:/data]
+    volumes:
+      - code_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SAKER_WORKSPACES_DIR:-/srv/saker/workspaces}:${SAKER_WORKSPACES_DIR:-/srv/saker/workspaces}
     command: ["python", "apps/worker/worker.py"]
     depends_on: { code-api: { condition: service_healthy } }
     restart: unless-stopped

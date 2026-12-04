@@ -6,7 +6,8 @@ dockerfilePath = "Dockerfile"
 healthcheckPath = "/health"
 healthcheckTimeout = 30
 restartPolicyType = "ON_FAILURE"
-startCommand = "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+# Run migrations before starting (this overrides the Dockerfile CMD, so it must include them).
+startCommand = "sh -c 'alembic -c apps/api/alembic.ini upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'"
 
 # Deploy a second Railway service from the same image for the worker:
 #   startCommand = python apps/worker/worker.py

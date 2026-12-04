@@ -164,6 +164,11 @@ def cancel(db: Session, user: User) -> dict[str, Any]:
     return {"ok": True, "status": "cancelling", "until": sub.current_period_end.isoformat() if sub.current_period_end else None}
 
 
+def cancel_now(subscription_id: str) -> None:
+    """Stop a subscription immediately (used when someone deletes their account)."""
+    _request("POST", f"/subscriptions/{subscription_id}/cancel", {"effective_from": "immediately"})
+
+
 def portal_url(db: Session, user: User) -> str:
     sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
     if not sub or sub.provider != "paddle" or not sub.provider_customer_id:

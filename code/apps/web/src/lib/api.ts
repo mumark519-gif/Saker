@@ -122,6 +122,9 @@ export const api = {
     request<User>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>
     request<User>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
+  exportMyData: () => request<Record<string, unknown>>("/api/auth/export"),
+  deleteMyAccount: (confirm_email: string) =>
+    request<{ ok: boolean }>("/api/auth/me", { method: "DELETE", body: JSON.stringify({ confirm_email }) }).finally(clearDesktopSession),
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", body: "{}" }).finally(clearDesktopSession),
   handoff: (token: string) => request<User>("/api/auth/handoff", { method: "POST", body: JSON.stringify({ token }) }),
   handoffToWork: () => request<{ url: string }>("/api/auth/handoff/work", { method: "POST", body: "{}" }),

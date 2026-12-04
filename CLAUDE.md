@@ -50,10 +50,10 @@ All of these pass on `main`. Run the relevant ones before every commit.
 
 ## Still to do before launch (not code)
 
-1. Server (4 GB+ RAM) and three domains; fill in `deploy/.env` from `deploy/.env.example`.
+1. A Linux server with Docker (4 vCPU / 8 GB+), three domains, `deploy/.env` filled from `deploy/.env.example`, `/srv/saker/workspaces` created.
 2. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`
 3. At least one model key (Anthropic, OpenAI, Google or xAI).
 4. Google and GitHub sign-in on Saker Work; Google app verification for Gmail, Calendar, Drive.
 5. Paddle: verified seller account, monthly and yearly prices for Key/Pro/Max/Team (`PADDLE_PRICE_*`), default payment link `/checkout`, webhook, API key and client token (see `deploy/README.md`).
-6. SMTP for verification and password-reset email.
-7. Legal review of terms and privacy; signed desktop builds; a hosted test sandbox for agents.
+6. SMTP for verification and password-reset email; `SENTRY_DSN` for errors; daily database backups.
+7. Legal review of terms and privacy; desktop installers published from a `v*` tag (signing certificates when affordable).

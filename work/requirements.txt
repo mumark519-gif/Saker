@@ -31,3 +31,4 @@ alembic>=1.16,<2
 psycopg[binary]>=3.2,<4
 
 boto3>=1.40,<2
+sentry-sdk>=2,<3

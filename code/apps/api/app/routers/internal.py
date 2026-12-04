@@ -122,3 +122,34 @@ def mcp_call(body: McpCallBody, db: Session = Depends(get_db)) -> dict:
     if out.get("ok") and isinstance(out.get("result"), dict) and out["result"].get("isError"):
         out = {"ok": False, "error": "The tool server reported an error.", "result": out["result"]}
     return out
+
+
+# ---- Account export and deletion from Saker Work ------------------------------------------------
+
+
+@router.get("/accounts/export", dependencies=[Depends(_require_token)])
+def account_export(email: str = Query(min_length=3, max_length=320), db: Session = Depends(get_db)) -> dict:
+    from app.services.account import export_user
+
+    user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+    return {"found": False} if user is None else {"found": True, "data": export_user(db, user)}
+
+
+class AccountDeleteBody(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/accounts/delete", dependencies=[Depends(_require_token)])
+def account_delete(body: AccountDeleteBody, db: Session = Depends(get_db)) -> dict:
+    from app.services import payments
+    from app.services.account import delete_user
+
+    user = db.query(User).filter(func.lower(User.email) == body.email.strip().lower()).first()
+    if user is None:
+        return {"ok": True, "deleted": False}
+    try:
+        delete_user(db, user)
+    except payments.BillingError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Couldn't stop the subscription; nothing was deleted.") from exc
+    return {"ok": True, "deleted": True}

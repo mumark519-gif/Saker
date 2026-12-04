@@ -34,10 +34,9 @@ Mercury, Relay, Wise USD details, Airwallex and Brex don't accept owners who liv
 
 Use a **merchant of record**. It collects sales tax and VAT for you and doesn't need a US bank account.
 
-- **Polar**: pays out to a Pakistani bank, supports usage-based billing. About 4–5% + fees.
-- **Paddle**: flat 5% + 50¢, pays out by wire or Payoneer, better for enterprise invoices.
-- Apply to both; approval can take weeks.
-- Avoid Lemon Squeezy (closing to new sign-ups, stops processing March 31, 2027) and Dodo Payments (no Pakistan merchants).
+- **Paddle** is built in: flat 5% + 50¢, pays out by wire or Payoneer, accepts sellers based in Pakistan. Approval can take a few weeks, so apply early. Setup steps are in `deploy/README.md`.
+- Keep **Polar** as a backup if Paddle declines (it would need a small adapter in `payments.py`). Avoid Lemon Squeezy (closing) and Dodo Payments (no Pakistan merchants).
+- Stripe can replace Paddle once the US company and bank account exist; only `payments.py` and the checkout page change.
 - One Saker plan covers both products, sold through **Paddle** at one worldwide price. Checkout lives in Saker Code (`code/apps/api/app/services/payments.py`), and Saker Work reads each person's plan from it by verified email. Setup steps are in `deploy/README.md`. Paddle pays out monthly, so keep enough in the bank to cover about six weeks of model and hosting bills.
 
 ## 5. Domain and email (week 1)
@@ -71,22 +70,23 @@ Saker asks only for **gmail.send, calendar.events and drive.file** by default. T
 
 ## 9. Hosting (weeks 2–8)
 
+**Recommended: one Linux server running the whole stack with Docker Compose** (`deploy/`). It's the cheapest option and the only one where Saker Code's proof of done works out of the box, because agent tests run in locked-down containers through the server's Docker. Railway and similar platforms can't start containers, so every Code proof would say "could not run the check".
+
 | Service | Suggested | Estimated cost |
 | --- | --- | --- |
-| APIs and workers | Render or Railway to start; Hetzner with Coolify for lower cost | $25–$150/month |
-| Postgres | Neon, Render or Supabase, with point-in-time recovery | $20–$100/month |
-| Code sandboxes | E2B, Daytona or Modal; never run user code on app servers | $50–$500/month |
-| Email | Resend or Postmark | $0–$20/month |
-| Monitoring | Sentry for errors, Better Stack for uptime and a status page | $0–$50/month |
+| Server | Hetzner CPX31/CCX23 or DigitalOcean (4 vCPU, 8 GB RAM, 160 GB disk), Ubuntu 24.04 with Docker | $15–$50/month |
+| Backups | Daily `pg_dumpall` copied to object storage (Hetzner Storage Box, Backblaze B2) | $3–$10/month |
+| Email | Resend or Postmark (SMTP settings) | $0–$20/month |
+| Monitoring | Sentry for errors (`SENTRY_DSN`), Better Stack for uptime | $0–$50/month |
 
-Deployment guides: [`work/infra/DEPLOYMENT.md`](work/infra/DEPLOYMENT.md) and [`code/README.md`](code/README.md#deploy). Run database migrations before each release (`alembic upgrade head` in each product).
+Steps: [`deploy/README.md`](deploy/README.md). Migrations run automatically on start. When you outgrow one server, move agent tests to a dedicated sandbox machine or a hosted sandbox (E2B, Daytona, Modal) so user code never shares a host with the app.
 
 ## 10. Desktop app (weeks 4–10, can wait until after launch)
 
 - Apple Developer Program as an organization ($99/year; get a free D-U-N-S number first).
 - Windows: buy an OV code-signing certificate (about $99–$400/year). Azure Trusted Signing needs three years of company tax history, so it isn't available yet. Expect SmartScreen warnings until downloads build reputation.
 - Linux needs no signing.
-- The research recommends launching with the browser IDE and shipping the desktop app later.
+- The IDE is desktop-only. Installers for Windows, macOS and Linux are built by the "Saker Code Desktop Release" workflow: push a tag like `v0.1.0`, review the draft release, publish it, and set `SAKER_DESKTOP_RELEASES_URL` so the Download page links to it. Unsigned builds work but show warnings until certificates are added.
 
 ## 11. Trust (before launch, then months 6–9)
 
@@ -103,10 +103,10 @@ Deployment guides: [`work/infra/DEPLOYMENT.md`](work/infra/DEPLOYMENT.md) and [`
 
 ## Engineering still to do
 
-These need accounts or decisions from you first:
+None of these block launch:
 
-- Connect the payment provider you're approved for (step 4).
-- Point the Code sandbox at a hosted provider (E2B, Daytona or Modal) for production.
-- Add Sentry and analytics (for example PostHog) once you have accounts.
-- Desktop signing credentials in the release workflow (step 10).
-- Shared sign-in across Saker Work and Saker Code (today each app has its own sign-in; the plan is shared by verified email).
+- Desktop signing certificates in the release workflow (step 10).
+- Desktop auto-update.
+- A dedicated sandbox host for agent tests once you have many users (step 9).
+- Agent test sandboxes have no network, so projects must include their dependencies (vendored or already installed) for tests to run. Adding a dependency-install step with a network allowlist is the next improvement.
+- Run `python -m scripts.eval_tasks` (in `work/`) against production models before launch and publish the done-right rate.

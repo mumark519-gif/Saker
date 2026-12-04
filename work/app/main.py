@@ -1,3 +1,4 @@
+import os
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -44,6 +45,14 @@ from app.models import Base
 from app.services.rate_limit import MemoryRateLimiter, build_rate_limiter, client_identity
 
 validate_production_settings(settings)
+
+if os.getenv("SENTRY_DSN"):
+    # Error reports only: no request bodies or personal data, no performance tracing.
+    import sentry_sdk
+
+    sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment=settings.env, send_default_pii=False,
+                    traces_sample_rate=0.0)
+
 
 app = FastAPI(
     title=settings.app_name,

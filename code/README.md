@@ -20,7 +20,7 @@ Saker Code runs as three services from this repository:
 
 Set `APP_BASE_URL` and `CORS_ORIGINS` to the web address, `COOKIE_SECURE=true` behind HTTPS, and `BILLING_PROVIDER=paddle` with the Paddle keys and price ids to turn on checkout (see `deploy/README.md`). Agent proof of done runs tests in the sandbox, so the worker host needs Docker (`SANDBOX_ENABLED=true`); without it, proofs are recorded as "could not run the check".
 
-AI-powered coding platform: browser IDE, autonomous agents, multi-model orchestration, sandboxed execution, GitHub integration, and subscriptions.
+AI-powered coding platform: background agents in the browser, a desktop IDE, autonomous agents, multi-model orchestration, sandboxed execution, GitHub integration, and subscriptions.
 
 ## Stack
 

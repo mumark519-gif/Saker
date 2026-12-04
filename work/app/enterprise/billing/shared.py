@@ -55,3 +55,31 @@ def shared_plan(db: Session, username: str) -> str | None:
         return None
     _cache[email] = (time.monotonic() + CACHE_SECONDS, plan)
     return plan
+
+
+def code_account_export(email: str) -> dict | None:
+    """The person's Saker Code data for a combined export. None when Saker Code isn't connected."""
+    if not enabled() or not email:
+        return None
+    response = httpx.get(
+        f"{settings.saker_billing_api_url.rstrip('/')}/api/internal/accounts/export",
+        params={"email": email.strip().lower()},
+        headers={"X-Saker-Internal-Token": settings.saker_internal_token},
+        timeout=20.0,
+    )
+    response.raise_for_status()
+    body = response.json()
+    return body.get("data") if body.get("found") else {}
+
+
+def delete_code_account(email: str) -> None:
+    """Delete the person's Saker Code account too (it also stops their subscription). Raises on failure."""
+    if not enabled() or not email:
+        return
+    response = httpx.post(
+        f"{settings.saker_billing_api_url.rstrip('/')}/api/internal/accounts/delete",
+        json={"email": email.strip().lower()},
+        headers={"X-Saker-Internal-Token": settings.saker_internal_token},
+        timeout=30.0,
+    )
+    response.raise_for_status()
