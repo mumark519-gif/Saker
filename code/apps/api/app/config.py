@@ -117,9 +117,25 @@ class Settings(BaseSettings):
             errors.append("DATABASE_URL must use PostgreSQL in production")
         if not self.cookie_secure:
             errors.append("COOKIE_SECURE=true is required in production")
-        if self.allow_sqlite_dev:
-            # This setting is a safety net, not a substitute for DATABASE_URL validation.
-            pass
+        if len(self.app_secret_key or "") < 32:
+            errors.append("APP_SECRET_KEY must be at least 32 characters (openssl rand -hex 32)")
+        if self.saker_internal_token and len(self.saker_internal_token) < 32:
+            errors.append("SAKER_INTERNAL_TOKEN must be at least 32 characters (openssl rand -hex 32)")
+        for name in ("app_base_url", "api_base_url"):
+            if not str(getattr(self, name) or "").startswith("https://"):
+                errors.append(f"{name.upper()} must be an https:// address in production")
+        if not any((self.anthropic_api_key, self.openai_api_key, self.google_api_key, self.xai_api_key)):
+            errors.append("Set at least one model key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY or XAI_API_KEY)")
+        if self.billing_provider not in {"none", "paddle"}:
+            errors.append("BILLING_PROVIDER must be none or paddle")
+        if self.billing_provider == "paddle":
+            missing = [n for n in ("paddle_api_key", "paddle_webhook_secret", "paddle_client_token") if not getattr(self, n)]
+            if missing:
+                errors.append("Paddle billing needs " + ", ".join(m.upper() for m in missing))
+            if not any((self.paddle_price_key, self.paddle_price_pro, self.paddle_price_max, self.paddle_price_team)):
+                errors.append("Paddle billing needs at least one PADDLE_PRICE_* value")
+        if (self.mcp_stdio_mode or "").strip().lower() == "open":
+            errors.append("MCP_STDIO_MODE=open would let any user run commands on the server; use off or allowlist")
         return errors
 
     session_ttl_hours: int = 24 * 14

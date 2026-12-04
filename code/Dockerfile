@@ -1,6 +1,8 @@
 FROM python:3.12-slim AS api
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl git && rm -rf /var/lib/apt/lists/*
+# Docker CLI only (no daemon): proof-of-done starts sandbox containers through the host's Docker socket.
+COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY apps/api/requirements.txt /app/apps/api/requirements.txt
 RUN pip install --no-cache-dir -r /app/apps/api/requirements.txt
 COPY apps/api /app/apps/api

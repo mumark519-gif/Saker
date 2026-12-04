@@ -163,7 +163,12 @@ class Planner:
             ),
         }
         github_action = analysis.requires_external_action and "github" in analysis.suggested_tools
-        hotel_booking = is_hotel_booking_goal(normalized_goal)
+        # Without a connected booking provider, hotel requests are researched on the web instead of
+        # planning a booking step that can only fail.
+        from app.services.booking_provider import configured_booking_provider
+
+        hotel_booking = is_hotel_booking_goal(normalized_goal) and bool(
+            configured_booking_provider().readiness().get("can_search"))
         coding_change = (
             analysis.domain.value == "coding"
             and analysis.requires_repository

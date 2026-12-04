@@ -482,3 +482,50 @@ def revoke_session(
     row.revoked = True
     db.commit()
     return {"ok": True}
+
+
+# ---- Your data ---------------------------------------------------------------------------------
+
+
+class DeleteAccountBody(BaseModel):
+    confirm_email: str
+
+
+@router.get("/export")
+def export_my_data(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Download everything Saker Code holds about you, as JSON (no keys or tokens)."""
+    import json as _json
+
+    from fastapi.responses import Response as _Response
+
+    from app.services.account import export_user
+
+    audit(db, action="account.exported", user_id=user.id)
+    db.commit()
+    return _Response(
+        content=_json.dumps(export_user(db, user), ensure_ascii=False, indent=2, default=str),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="saker-code-export.json"'},
+    )
+
+
+@router.delete("/me")
+def delete_my_account(
+    body: DeleteAccountBody,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Permanently delete your Saker Code account and data. Type your email to confirm."""
+    from app.services import payments
+    from app.services.account import delete_user
+
+    if body.confirm_email.strip().lower() != user.email.lower():
+        raise HTTPException(status_code=400, detail="Type your account email exactly to confirm.")
+    try:
+        delete_user(db, user)
+    except payments.BillingError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="We couldn't stop your subscription, so nothing was deleted. Try again or contact support.") from exc
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"ok": True}

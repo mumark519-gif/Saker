@@ -244,6 +244,17 @@ async def run_agent_task(
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
+    if (mode or "agent").lower() in {"agent", "debug"}:
+        # Think before editing, and show it: the todo list is what the person sees as the agent works.
+        system += (
+            "\nThink before you edit. First read the relevant code. Then call update_todos with a short checklist: "
+            "every requirement the goal implies (including the test that will prove the change), then your steps. "
+            "Note any assumption you're making in a todo so the person can correct it. "
+            + ("In debug mode, write your hypothesis about the cause as the first todo and test it before fixing. "
+               if (mode or "").lower() == "debug" else "")
+            + "Keep the list current as you work, and before finishing check every requirement is done; "
+            "if one isn't, say so plainly in your summary."
+        )
     if (mode or "").lower() == "plan":
         system += (
             "\nIn plan mode, inspect the codebase with read-only tools if needed, then produce a clear "

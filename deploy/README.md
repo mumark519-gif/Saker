@@ -4,7 +4,7 @@ One host runs everything: the website, Saker Work and Saker Code, with HTTPS fro
 
 ## What you need
 
-- A Linux server with Docker and Docker Compose (4 vCPU and 8 GB RAM is a comfortable start).
+- A Linux server with Docker and Docker Compose (4 vCPU and 8 GB RAM is a comfortable start), for example Hetzner or DigitalOcean with Ubuntu 24.04. Use a whole server, not a platform like Railway: Saker Code runs agent tests in containers through the server's Docker, which those platforms don't allow.
 - Three DNS records pointing at it: the site (`saker.ai`), `code.saker.ai` and `work.saker.ai`.
 - At least one model provider key (Anthropic by default).
 
@@ -16,9 +16,15 @@ cp deploy/.env.example deploy/.env      # fill in every value
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
+Create the project folder once: `sudo mkdir -p /srv/saker/workspaces` (or set `SAKER_WORKSPACES_DIR`).
+
 Generate the secrets with `openssl rand -hex 32` (one each for `POSTGRES_PASSWORD`, `WORK_SECRET_KEY`, `CODE_SECRET_KEY` and `SAKER_INTERNAL_TOKEN`).
 
-Caddy requests certificates on first start. Database migrations run automatically: Saker Work through the `work-migrate` service, Saker Code when `code-api` starts.
+Caddy requests certificates on first start. The first `up --build` also builds the test sandbox image (`saker-sandbox:local`).
+
+## Agent test sandbox
+
+Saker Code's proof of done runs each project's tests in a fresh container: no network, read-only file system except the project folder, no privileges, and limits on memory, CPU and processes (`SANDBOX_*` settings). `code-api` and `code-worker` start these containers through the host's Docker socket, so treat this server as dedicated to Saker. Tests can only use dependencies already in the project, because the sandbox has no network. Database migrations run automatically: Saker Work through the `work-migrate` service, Saker Code when `code-api` starts.
 
 ## One sign-in
 
@@ -55,8 +61,9 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 - **Logs:** `docker compose -f deploy/docker-compose.yml logs -f work-api code-api`
 - **Health:** `https://work.saker.ai/api/system/ready`, `https://code.saker.ai/ready`, and the public page at `https://saker.ai/status`
 - **Backups:** back up the `postgres_data` volume daily, for example `docker compose exec postgres pg_dumpall -U saker | gzip > saker-$(date +%F).sql.gz`, and copy it off the server. Saker Work's restore procedure is in `work/docs/RUNBOOK.md`.
-- **Scaling out:** each product also ships its own deployment files (`work/infra` for Kubernetes, Terraform and GCP; `code/railway.toml` for Railway) when you outgrow one host.
+- **Errors:** set `SENTRY_DSN` to get error reports from both APIs (no request bodies or personal data are sent).
+- **Scaling out:** each product also ships its own deployment files (`work/infra` for Kubernetes, Terraform and GCP; `code/railway.toml` for the Saker Code API alone) when you outgrow one host. Agent tests need a host with Docker wherever you run them.
 
 ## Before going live
 
-Work through [`LAUNCH.md`](../LAUNCH.md): legal review, Google verification, payments, and a hosted sandbox for Saker Code agents (`CODE_SANDBOX_ENABLED`).
+Work through [`LAUNCH.md`](../LAUNCH.md): legal review, Google verification, payments (Paddle), email, backups, and publishing the desktop installers.

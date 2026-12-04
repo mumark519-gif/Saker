@@ -229,6 +229,16 @@ def data_export(
     db: Session = Depends(get_db),
 ):
     payload = build_account_export(db, current_user)
+    user = db.query(User).filter(User.username == current_user).first()
+    if user and user.email and user.email_verified:
+        from app.enterprise.billing import shared
+
+        try:
+            code_data = shared.code_account_export(user.email)
+        except Exception:  # noqa: BLE001
+            code_data = {"error": "Saker Code data couldn't be included right now. Download it from Saker Code settings."}
+        if code_data is not None:
+            payload["saker_code"] = code_data
     db.add(
         AuditLogRecord(
             username=current_user,
@@ -259,6 +269,15 @@ def delete_account(
         raise HTTPException(400, "Current password is incorrect")
     if body.confirmation != current_user:
         raise HTTPException(400, "Type your exact username to confirm account deletion")
+    if user.email and user.email_verified:
+        # One Saker account: delete the Saker Code side first (it also stops the subscription).
+        # If that fails, nothing is deleted, so no data is left behind in either product.
+        from app.enterprise.billing import shared
+
+        try:
+            shared.delete_code_account(user.email)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, "We couldn't delete your Saker Code data, so nothing was deleted. Try again in a minute.") from exc
     try:
         deletion_id = delete_account_data(db, current_user)
     except AccountDeletionBlocked as exc:

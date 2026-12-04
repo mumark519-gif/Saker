@@ -438,6 +438,7 @@ export default function Settings() {
             </Row>
           </Group>
         )}
+        {active === "security" && <YourData onError={setError} />}
 
         {active === "sessions" && (
           <Group title="This device" note="You stay signed in with a secure, http-only cookie.">
@@ -585,5 +586,50 @@ function CreditMeter({ credits }: { credits: Record<string, unknown> | null }) {
         <div className="set-meter-fill" style={{ width: `${pct}%` }} />
       </div>
     </div>
+  );
+}
+
+
+// Download or permanently delete your Saker Code data. No browser dialogs: deleting needs your email typed in.
+function YourData({ onError }: { onError: (m: string) => void }) {
+  const { user } = useAuth();
+  const [confirmEmail, setConfirmEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const data = await api.exportMyData();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      link.download = "saker-code-export.json";
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (e) { onError(e instanceof Error ? e.message : "Couldn't export your data."); }
+    finally { setBusy(false); }
+  };
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.deleteMyAccount(confirmEmail);
+      window.location.assign("/");
+    } catch (err) { onError(err instanceof Error ? err.message : "Couldn't delete your account."); setBusy(false); }
+  };
+  return (
+    <Group title="Your data" note="Deleting your account in Saker Work also deletes your Saker Code data.">
+      <Row label="Download your data" hint="Projects, chats, agent tasks, tool servers, billing and usage, as JSON. Keys and tokens are never included.">
+        <button type="button" className="set-btn" disabled={busy} onClick={() => void download()}>Download</button>
+      </Row>
+      <form className="set-row" onSubmit={(e) => void remove(e)}>
+        <div className="set-row-text">
+          <span className="set-row-label">Delete account</span>
+          <span className="set-row-hint">Permanently deletes your Saker Code account, projects, chats and keys, and cancels your plan. This can't be undone. Type <strong>{user?.email}</strong> to confirm.</span>
+          <input className="set-input" type="email" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder={user?.email || "you@example.com"} aria-label="Type your email to confirm" />
+        </div>
+        <div className="set-row-control">
+          <button type="submit" className="set-btn set-btn-danger" disabled={busy || confirmEmail.trim().toLowerCase() !== (user?.email || "").toLowerCase()}>Delete account</button>
+        </div>
+      </form>
+    </Group>
   );
 }

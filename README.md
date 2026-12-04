@@ -5,7 +5,7 @@ Saker is an AI that gets work done and proves it. It ships as two products from 
 | Product | Folder | What it does |
 | --- | --- | --- |
 | **Saker Work** | [`work/`](work) | Hand Saker a task: research, reports, email, calendar, documents. Choose **Work** (Saker plans and finishes on its own) or **Cowork** (Saker shows each step and you approve, steer or take over). Switch between them mid-task. |
-| **Saker Code** | [`code/`](code) | An AI coding product: chat, background agents, a browser IDE and a desktop IDE. Agents prove a change works (tests run in a sandbox) before they call it done. |
+| **Saker Code** | [`code/`](code) | An AI coding product: chat and background agents in the browser, and the IDE as a desktop app for Windows, macOS and Linux. Agents prove a change works (tests run in a sandbox) before they call it done. |
 
 The two apps share one brand, one account model and one switch: **Saker | Code** at the top of the sidebar moves between them, the way you move between a chat product and its coding product.
 
@@ -15,8 +15,10 @@ The two apps share one brand, one account model and one switch: **Saker | Code**
 - **Shareable receipts.** Send anyone a link to a verified receipt. They see the steps checked, evidence counts and a fingerprint of the proof, never your files. You can turn the link off at any time.
 - **Work and Cowork in one switch.** The same task can run hands-off or step by step, and you can flip it while it runs.
 - **Approval-gated actions.** Anything that sends or creates something (an email, a calendar event) is drafted first and waits for you.
-- **Proven success rate.** The top bar shows the share of finished tasks that passed verification, not the share that claimed success.
-- **Only verified work counts.** Saker Work's monthly allowance counts tasks that finished with proof; tasks that fail verification are free.
+- **Checked against what you asked.** Saker turns each request into a checklist first; after the evidence check, an independent reviewer checks every item, Saker fixes gaps itself, and you can accept or reject the result.
+- **Only verified work counts.** Saker Work's monthly allowance counts tasks that finished with proof and passed the review (or that you accepted); everything else is free. Saker Code credits match real model cost.
+- **Proofs that can't be gamed.** Coding agents can't delete or skip tests to pass, and new code needs a new test.
+- **Tool servers everywhere.** Connect Notion, Linear, Jira and others once (MCP, with sign-in); both products can use them.
 - **Bring your own key.** Saker Code can use your own Anthropic, OpenAI, Google or xAI key, with no credits charged.
 - **Standing instructions.** Tell Saker once how you work; it applies that to every step. Instructions never grant extra permissions.
 

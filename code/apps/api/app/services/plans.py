@@ -240,7 +240,7 @@ FEATURE_MATRIX: list[dict[str, Any]] = [
     {"group": "Customize", "feature": "Marketplace plugins", "free": "Browse", "key": "Install", "pro": "Install", "max": "Install", "team": "Team marketplace", "enterprise": "Allowlists"},
     {"group": "Customize", "feature": "MCP connectors", "free": "—", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Policy-controlled", "enterprise": "Policy-controlled"},
     {"group": "GitHub", "feature": "Import and pull requests", "free": "—", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Desktop app for Windows, macOS and Linux", "free": "Coming soon", "key": "Coming soon", "pro": "Coming soon", "max": "Coming soon", "team": "Coming soon", "enterprise": "Coming soon"},
+    {"group": "Saker Code", "feature": "Desktop IDE for Windows, macOS and Linux", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
     {"group": "Business", "feature": "Centralized billing & admin", "free": "—", "key": "—", "pro": "—", "max": "—", "team": "Yes", "enterprise": "Yes"},
     {"group": "Business", "feature": "SSO (SAML/OIDC)", "free": "—", "key": "—", "pro": "—", "max": "—", "team": "Ready", "enterprise": "Yes"},
     {"group": "Business", "feature": "SCIM / audit logs / invoice", "free": "—", "key": "—", "pro": "—", "max": "—", "team": "—", "enterprise": "Yes"},
@@ -310,7 +310,7 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "Is there a desktop app?",
-        "a": "The desktop IDE for Windows, macOS and Linux is coming soon. Signed downloads will appear on the Download page.",
+        "a": "Yes. The Saker Code IDE is a desktop app for Windows, macOS and Linux; download it from the Download page. Chat, background agents and Saker Work run in your browser.",
     },
 ]
 

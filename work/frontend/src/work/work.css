@@ -656,3 +656,15 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .fw-outcome-missing li { margin: 4px 0; }
 .fw-outcome-summary { opacity: .75; font-size: .92em; }
 .fw-deliverables li[data-superseded] { opacity: .6; }
+
+.fw-thinking { margin-bottom: 16px; }
+.fw-thinking h4 { margin: 14px 0 6px; font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.fw-checklist { list-style: none; margin: 0; padding: 0; }
+.fw-checklist li { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
+.fw-checklist li[data-state="met"] > span:first-child { color: #4fbf8a; font-weight: 700; }
+.fw-checklist li[data-state="missed"] > span:first-child { color: #e06c5a; font-weight: 700; }
+.fw-checklist li[data-state="pending"] > span:first-child { opacity: .5; }
+.fw-thinking-list { margin: 0; padding-left: 18px; }
+.fw-thinking-approach, .fw-thinking-hint { margin-top: 10px; font-size: .92em; }
+.fw-thinking-hint { opacity: .7; }
+.fw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

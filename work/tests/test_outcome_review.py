@@ -1,4 +1,5 @@
 """Only work that does what was asked is charged: reviewer verdict and the person's own answer."""
+import json
 from datetime import datetime, timedelta, timezone
 
 from auth_support import _auth
@@ -142,3 +143,68 @@ def test_only_one_fix_attempt(client, monkeypatch):
     assert job["status"] == "completed"
     assert len([s for s in job["steps"] if (s.get("input") or {}).get("repair")]) == 1
     assert client.get("/work/usage", headers=headers).json()["verified"] == 0
+
+
+REAL_THINK = work_core._think_first
+
+
+def test_thinks_first_then_works_and_reviews_against_the_checklist(client, monkeypatch):
+    monkeypatch.setattr(work_core.planner, "create", _agent_plan)
+    monkeypatch.setattr(work_core, "_think_first", REAL_THINK)
+    brief = {"understanding": "A summary for the board.", "requirements": ["Mention the budget", "Under 200 words"],
+             "assumptions": ["The board means the investors"], "approach": "Summarize the evidence.", "risks": []}
+    prompts = []
+
+    def generate(db, job, prompt, **kwargs):
+        prompts.append(prompt)
+        if "think it through" in prompt:
+            return json.dumps(brief), _Route()
+        return "A short summary that mentions the budget.", _Route()
+
+    seen_review = []
+
+    def review(db, job, prompt):
+        seen_review.append(prompt)
+        return json.dumps({"meets_request": True, "missing": [], "summary": "Done.",
+                           "requirements": [{"text": "Mention the budget", "met": True},
+                                            {"text": "Under 200 words", "met": True}]}), None
+
+    monkeypatch.setattr(work_core, "_budgeted_generate", generate)
+    monkeypatch.setattr(work_core, "_review_generate", review)
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    job = _run(client, headers, project["id"])
+    assert job["status"] == "completed", job.get("error")
+    reasoning = next(s for s in job["steps"] if s["kind"] == "reasoning")
+    assert reasoning["result"]["brief"]["requirements"] == brief["requirements"]
+    work_prompt = next(p for p in prompts if "think it through" not in p)
+    assert "REQUIREMENTS CHECKLIST" in work_prompt and "Mention the budget" in work_prompt
+    assert "Under 200 words" in seen_review[0]
+    assert [r["met"] for r in job["criterion"]["outcome_review"]["requirements"]] == [True, True]
+
+
+def test_unmet_requirement_is_a_gap_even_if_reviewer_says_yes():
+    out = outcome_review._parse(json.dumps({
+        "meets_request": True, "missing": [],
+        "requirements": [{"text": "Mention the budget", "met": True}, {"text": "Under 200 words", "met": False}]}),
+        ["Mention the budget", "Under 200 words"])
+    assert out["meets_request"] is False and out["missing"] == ["Not shown: Under 200 words"]
+    # Reworded items fall back to position.
+    out = outcome_review._parse(json.dumps({
+        "meets_request": True, "missing": [],
+        "requirements": [{"text": "mentions budget", "met": True}, {"text": "short", "met": True}]}),
+        ["Mention the budget", "Under 200 words"])
+    assert out["meets_request"] is True
+
+
+def test_brief_failure_never_stops_the_task(client, monkeypatch):
+    monkeypatch.setattr(work_core.planner, "create", _agent_plan)
+    monkeypatch.setattr(work_core, "_think_first", REAL_THINK)
+    monkeypatch.setattr(work_core, "_budgeted_generate",
+                        lambda db, job, prompt, **k: ("not json", _Route()) if "think it through" in prompt
+                        else ("Summary.", _Route()))
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    job = _run(client, headers, project["id"])
+    assert job["status"] == "completed"
+    assert "brief" not in next(s for s in job["steps"] if s["kind"] == "reasoning")["result"]

@@ -89,6 +89,8 @@ def passing_outcome_reviewer(monkeypatch):
 
     verdict = '{"meets_request": true, "missing": [], "summary": "Done as asked."}'
     monkeypatch.setattr(work_core, "_review_generate", lambda db, job, prompt: (verdict, None))
+    # Thinking first is one extra model call; tests that count model calls opt in explicitly.
+    monkeypatch.setattr(work_core, "_think_first", lambda db, job: None)
 
 
 @pytest.fixture

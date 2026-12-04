@@ -36,6 +36,13 @@ from app.routers import (
 )
 
 settings = get_settings()
+
+if settings.sentry_dsn:
+    # Error reports only: no request bodies or personal data, no performance tracing.
+    import sentry_sdk
+
+    sentry_sdk.init(dsn=settings.sentry_dsn, environment=settings.app_env, send_default_pii=False,
+                    traces_sample_rate=0.0)
 setup_logging(settings.log_level)
 logger = logging.getLogger("saker")
 

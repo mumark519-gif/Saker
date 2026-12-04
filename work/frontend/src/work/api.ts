@@ -27,7 +27,9 @@ export interface Job {
   consumed?: Record<string, unknown>; steps?: Step[]; approvals?: Approval[]; events?: JobEvent[];
   criterion?: { outcome_review?: OutcomeReview; user_review?: { verdict: "accepted" | "rejected"; note?: string | null; at: string } } | null;
 }
-export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string }
+export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string;
+  requirements?: { text: string; met: boolean }[] }
+export interface Brief { understanding: string; requirements: string[]; assumptions: string[]; approach: string; risks: string[] }
 export interface Decision {
   job_id: string; project_id: string; job_title: string; step_title: string; capability?: string | null;
   decision: { id: string; step_id: string; scope_hash: string; status: string; risk_level: number;
