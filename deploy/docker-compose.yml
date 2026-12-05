@@ -38,6 +38,7 @@ x-work-env: &work-env
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
   # One plan for both products: Saker Code holds billing, Saker Work reads the plan from it.
   SAKER_BILLING_API_URL: http://code-api:8000
   SAKER_INTERNAL_TOKEN: ${SAKER_INTERNAL_TOKEN:?Set SAKER_INTERNAL_TOKEN}
@@ -90,6 +91,7 @@ x-code-env: &code-env
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
   # Same path inside the container and on the host, so sandbox containers can mount project folders.
   WORKSPACE_ROOT: ${SAKER_WORKSPACES_DIR:-/srv/saker/workspaces}

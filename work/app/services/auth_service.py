@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 from uuid import uuid4
@@ -76,6 +77,9 @@ def issue_session(
     return {"access_token": token, "token_type": "bearer"}
 
 
+logger = logging.getLogger(__name__)
+
+
 def register(
     user: Any,
     db: Session,
@@ -116,10 +120,14 @@ def register(
 
     verification_token = token_record(db, username, "email_verification", 48)
     verification_link = f"{settings.public_base_url}/verify-email?token={verification_token}"
-    delivered = bool(
-        email
-        and send_email(email, "Verify your Saker account", f"Verify your Saker account:\n\n{verification_link}\n")
-    )
+    try:
+        delivered = bool(
+            email
+            and send_email(email, "Verify your Saker account", f"Verify your Saker account:\n\n{verification_link}\n")
+        )
+    except Exception:  # noqa: BLE001 - the account exists; the person can ask for the email again
+        logger.exception("Verification email failed to send")
+        delivered = False
     response = {
         "message": "User registered successfully",
         "email_verification_required": True,

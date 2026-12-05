@@ -76,6 +76,8 @@ class FalconSettings:
     smtp_user: str | None = os.getenv("SMTP_USER")
     smtp_password: str | None = os.getenv("SMTP_PASSWORD")
     smtp_from: str | None = os.getenv("SMTP_FROM")
+    # Resend's HTTPS API, for hosts that block outgoing SMTP (Railway Hobby). Used instead of SMTP when set.
+    resend_api_key: str | None = os.getenv("RESEND_API_KEY")
     public_base_url: str = os.getenv("PUBLIC_BASE_URL", "http://localhost:5173")
     oauth_callback_base_url: str = os.getenv("OAUTH_CALLBACK_BASE_URL", "http://localhost:8000")
     google_oauth_client_id: str | None = os.getenv("GOOGLE_OAUTH_CLIENT_ID")

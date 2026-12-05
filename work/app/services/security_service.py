@@ -3,10 +3,12 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import smtplib
 import struct
 import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
@@ -93,8 +95,11 @@ def valid_token(db, raw, purpose):
 
 
 def send_email(to, subject, body):
-    if not settings.smtp_host or not settings.smtp_from:
+    if not settings.smtp_from or not (settings.resend_api_key or settings.smtp_host):
         return False
+    if settings.resend_api_key:
+        _send_with_resend(settings.resend_api_key, settings.smtp_from, to, subject, body)
+        return True
     msg = EmailMessage()
     msg["From"] = settings.smtp_from
     msg["To"] = to
@@ -106,6 +111,19 @@ def send_email(to, subject, body):
             smtp.login(settings.smtp_user, settings.smtp_password or "")
         smtp.send_message(msg)
     return True
+
+
+def _send_with_resend(api_key, sender, to, subject, body):
+    payload = json.dumps({"from": sender, "to": [to], "subject": subject, "text": body}).encode("utf-8")
+    request = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        method="POST",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": "saker"},
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        if response.status >= 300:
+            raise RuntimeError(f"Email provider returned {response.status}")
 
 
 def _fernet():
