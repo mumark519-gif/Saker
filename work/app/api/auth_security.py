@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -153,13 +154,33 @@ def _oauth_start_response(provider: str, authorization_url: str):
 
 
 @router.get("/oauth/{provider}/callback")
-def oauth_callback(request: Request, provider: str, code: str, state: str, db: Session = Depends(get_db)):
-    browser_state = request.cookies.get(f"falcon_oauth_{provider}", "")
-    if not browser_state or not hmac.compare_digest(
-        hashlib.sha256(browser_state.encode()).digest(), hashlib.sha256(state.encode()).digest()
-    ):
-        raise HTTPException(400, "OAuth browser state did not match")
-    ticket, return_to = oauth_service.complete(db, provider, code, state)
+def oauth_callback(
+    request: Request,
+    provider: str,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: Session = Depends(get_db),
+):
+    try:
+        if error or not code or not state:
+            raise HTTPException(400, "Sign-in was cancelled.")
+        browser_state = request.cookies.get(f"falcon_oauth_{provider}", "")
+        if not browser_state or not hmac.compare_digest(
+            hashlib.sha256(browser_state.encode()).digest(), hashlib.sha256(state.encode()).digest()
+        ):
+            raise HTTPException(400, "Sign-in expired. Please try again.")
+        ticket, return_to = oauth_service.complete(db, provider, code, state)
+    except HTTPException as exc:
+        # Send the person back to the sign-in screen with a readable message, not a JSON page.
+        message = exc.detail if isinstance(exc.detail, str) else "Sign-in failed. Please try again."
+        if exc.status_code >= 500:
+            message = f"{provider.title()} sign-in failed. Please try again."
+        response = RedirectResponse(
+            f"{settings.public_base_url.rstrip('/')}/#{urlencode({'oauth_error': message})}", status_code=303
+        )
+        response.delete_cookie(f"falcon_oauth_{provider}", path="/")
+        return response
     response = RedirectResponse(
         f"{settings.public_base_url.rstrip('/')}{return_to}#{'oauth_ticket=' + ticket if ticket else 'oauth_linked=' + provider}",
         status_code=303,

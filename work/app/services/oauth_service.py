@@ -196,8 +196,16 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
     user = db.query(User).filter(User.username == identity.username).first() if identity else None
     if identity and not user:
         raise HTTPException(409, "Linked Saker account is unavailable")
-    if not identity and db.query(User).filter(User.email == email).first():
-        raise HTTPException(409, "This email belongs to an existing Saker account. Sign in to that account first.")
+    if not identity:
+        existing = db.query(User).filter(User.email == email).first()
+        if existing is not None:
+            # Both sides have proven they own this address (the provider verified it and the
+            # person verified it with Saker), so this is the same person: link instead of refusing.
+            if not bool(existing.email_verified):
+                raise HTTPException(
+                    409, "This email belongs to a Saker account that isn't verified yet. Verify it, then try again."
+                )
+            user = existing
     if not user:
         base = re.sub(r"[^a-z0-9_-]", "-", email.split("@", 1)[0].lower()).strip("-")[:40] or "falcon-user"
         username = base

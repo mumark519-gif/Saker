@@ -63,6 +63,11 @@ export default function AuthScreen({
     void getSocialProviders().then(setSocialProviders).catch(() => setSocialProviders({}));
     const token = new URLSearchParams(window.location.search).get("token");
     const oauthTicket = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("oauth_ticket");
+    const oauthError = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("oauth_error");
+    if (oauthError) {
+      window.history.replaceState({}, "", window.location.pathname);
+      setError(oauthError);
+    }
     if (oauthTicket && !verificationStarted.current) {
       verificationStarted.current = true;
       window.history.replaceState({}, "", window.location.pathname);

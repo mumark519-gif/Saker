@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -69,6 +69,12 @@ class Settings(BaseSettings):
 
     github_client_id: str = ""
     github_client_secret: str = ""
+
+    @field_validator("github_client_id", "github_client_secret", "resend_api_key", mode="before")
+    @classmethod
+    def _strip_pasted_credentials(cls, value):
+        # Values pasted into a dashboard often carry a stray space or newline.
+        return value.strip() if isinstance(value, str) else value
     github_redirect_uri: str = "http://127.0.0.1:8000/api/github/callback"
     github_webhook_secret: str = ""
 

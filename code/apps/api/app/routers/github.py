@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import base64
 import hashlib
 import hmac
@@ -21,6 +23,7 @@ from app.models import GitHubConnection, Project, User
 from app.security import decrypt_secret, encrypt_secret, new_token
 from app.services.files import ensure_seed_files, list_tree, read_file, write_file
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/github", tags=["github"])
 
 _GH = "https://api.github.com"
@@ -124,7 +127,8 @@ async def callback(
         token_data = token_resp.json()
         access_token = token_data.get("access_token")
         if not access_token:
-            raise HTTPException(status_code=400, detail=f"GitHub token exchange failed: {token_data}")
+            logger.warning("GitHub token exchange failed: %s", token_data.get("error") or token_resp.status_code)
+            raise HTTPException(status_code=400, detail="GitHub didn't accept the connection. Try connecting again.")
         user_resp = await client.get(f"{_GH}/user", headers=_headers(access_token))
         gh_user = user_resp.json()
 
