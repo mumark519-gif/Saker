@@ -70,7 +70,10 @@ SAKER_CODE_PUBLIC_URL=https://code.saker.ai
 FALCON_INLINE_TASK_EXECUTION=false
 ```
 
-Add Google/GitHub sign-in, SMTP, Tavily and `SENTRY_DSN` the same way as in `.env.example`.
+Railway's Hobby plan blocks outgoing SMTP, so send email through Resend's API: add a shared
+`RESEND_API_KEY` and set `SMTP_FROM=Saker <hello@your-domain>` on `work` and `code`.
+
+Add Google/GitHub sign-in, Tavily and `SENTRY_DSN` the same way as in `.env.example`.
 
 ### `work-web`
 
