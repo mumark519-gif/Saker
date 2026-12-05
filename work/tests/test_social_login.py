@@ -116,7 +116,14 @@ def test_oauth_callback_rejects_other_browser(client, monkeypatch):
         oauth_service, "complete", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("called"))
     )
     response = client.get("/account/oauth/google/callback?code=code&state=state", follow_redirects=False)
-    assert response.status_code == 400
+    assert response.status_code == 303
+    assert "oauth_error=Sign-in+expired" in response.headers["location"]
+
+
+def test_oauth_callback_sends_provider_errors_back_to_the_app(client):
+    response = client.get("/account/oauth/google/callback?error=access_denied&state=s", follow_redirects=False)
+    assert response.status_code == 303
+    assert "#oauth_error=Sign-in+was+cancelled" in response.headers["location"]
 
 
 def test_oauth_start_sets_browser_bound_cookie(client, monkeypatch):
@@ -139,11 +146,13 @@ def test_github_oauth_uses_verified_email_endpoint(db_session, monkeypatch):
     assert db_session.query(SocialIdentity).filter_by(provider="github", subject="12345").count() == 1
 
 
-def test_social_login_never_claims_existing_email_or_unverified_identity(client, db_session, monkeypatch):
+def test_social_login_never_claims_unverified_email_or_unverified_identity(client, db_session, monkeypatch):
     monkeypatch.setattr(oauth_service, "settings", _settings())
     client.post(
         "/register", json={"username": "existing-social", "email": "social@example.com", "password": "testpassword"}
     )
+    db_session.query(User).filter_by(username="existing-social").update({"email_verified": 0})
+    db_session.commit()
     for provider_session, status in ((_UnverifiedGoogle(), 403), (_Google(), 409)):
         state = parse_qs(urlparse(oauth_service.begin(db_session, "google")).query)["state"][0]
         with pytest.raises(HTTPException) as error:
@@ -227,3 +236,19 @@ def test_oauth_trims_pasted_secrets_and_logs_the_provider_error(db_session, monk
     assert session.sent["client_secret"] == "gh-secret"
     assert "incorrect_client_credentials" in caplog.text
     assert "gh-secret" not in caplog.text
+
+
+def test_social_login_links_a_verified_account_with_the_same_verified_email(client, db_session, monkeypatch):
+    monkeypatch.setattr(oauth_service, "settings", _settings())
+    client.post(
+        "/register", json={"username": "verified-owner", "email": "social@example.com", "password": "testpassword"}
+    )
+    db_session.query(User).filter_by(username="verified-owner").update({"email_verified": 1})
+    db_session.commit()
+    state = parse_qs(urlparse(oauth_service.begin(db_session, "google")).query)["state"][0]
+
+    ticket, _ = oauth_service.complete(db_session, "google", "code", state, session=_Google())
+
+    assert ticket
+    assert db_session.query(SocialIdentity).one().username == "verified-owner"
+    assert db_session.query(User).filter_by(email="social@example.com").count() == 1
