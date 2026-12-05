@@ -154,7 +154,7 @@ export async function register(
 export async function login(
   username: string,
   password: string
-): Promise<{access_token?:string;token_type?:string;mfa_required?:boolean;mfa_challenge?:string}> {
+): Promise<{access_token?:string;token_type?:string;mfa_required?:boolean;mfa_challenge?:string;email_verification_required?:boolean}> {
   const form = new URLSearchParams();
 
   form.set("username", username);
@@ -166,6 +166,10 @@ export async function login(
   });
 
   const data = await res.json();
+
+  if (data?.email_verification_required) {
+    return { email_verification_required: true };
+  }
 
   if (data?.error) {
     throw new ApiError(data.error, 401);
