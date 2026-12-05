@@ -73,7 +73,7 @@ jobs:
           cd ../dist-installers
           for f in *; do mv "$f" "${{ matrix.label }}-$f"; done
           ls -la
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: saker-code-${{ matrix.label }}
           path: dist-installers/*
