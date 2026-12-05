@@ -17,6 +17,12 @@ spec:
       - name: falcon-frontend
         image: falcon-frontend:latest
         ports: [{containerPort: 8080}]
+        env:
+        - name: POD_NAMESPACE
+          valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+        # nginx looks the API up itself and does not use search domains, so use the full name.
+        - name: WORK_API_UPSTREAM
+          value: http://falcon-api.$(POD_NAMESPACE).svc.cluster.local:8000
         readinessProbe:
           httpGet: {path: /healthz, port: 8080}
           periodSeconds: 10

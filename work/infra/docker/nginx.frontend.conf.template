@@ -8,6 +8,11 @@ server {
 
     client_max_body_size 25m;
 
+    # Look the API's address up again every 10 seconds instead of once at start-up, so a
+    # restarted API (which can get a new private address, e.g. on Railway) stays reachable.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $work_api_upstream ${WORK_API_UPSTREAM};
+
     add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self' https: wss:; font-src 'self' data:; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; upgrade-insecure-requests" always;
     add_header Cross-Origin-Opener-Policy "same-origin" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -22,7 +27,7 @@ server {
     }
 
     location /api/ {
-        proxy_pass ${WORK_API_UPSTREAM}/api/;
+        proxy_pass $work_api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

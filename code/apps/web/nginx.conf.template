@@ -1,5 +1,9 @@
 server {
   listen 8080;
+  # Look the API's address up again every 10 seconds instead of once at start-up, so a
+  # restarted API (which can get a new private address, e.g. on Railway) stays reachable.
+  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+  set $saker_code_api ${SAKER_CODE_API_UPSTREAM};
   server_name _;
   root /usr/share/nginx/html;
 
@@ -15,7 +19,7 @@ server {
 
   # Same-origin API so session cookies and CSRF work without CORS.
   location /api/ {
-    proxy_pass ${SAKER_CODE_API_UPSTREAM};
+    proxy_pass $saker_code_api;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -27,7 +31,7 @@ server {
 
   # Health and readiness for the public status page.
   location ~ ^/(ready|health)$ {
-    proxy_pass ${SAKER_CODE_API_UPSTREAM};
+    proxy_pass $saker_code_api;
     proxy_set_header Host $host;
   }
 
