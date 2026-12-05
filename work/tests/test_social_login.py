@@ -200,3 +200,30 @@ def test_link_start_requires_auth_and_unlink_requires_password(client, db_sessio
         == 200
     )
     assert client.get("/account/oauth/identities", headers=headers).json() == []
+
+
+class _RejectingGithub:
+    def __init__(self):
+        self.sent = {}
+
+    def post(self, _url, **kwargs):
+        self.sent = kwargs["data"]
+        return _Response({"error": "incorrect_client_credentials", "error_description": "The client_id and/or client_secret passed are incorrect."})
+
+
+def test_oauth_trims_pasted_secrets_and_logs_the_provider_error(db_session, monkeypatch, caplog):
+    settings = _settings()
+    settings.github_oauth_client_id = " gh-client\n"
+    settings.github_oauth_client_secret = "gh-secret \n"
+    monkeypatch.setattr(oauth_service, "settings", settings)
+    state = parse_qs(urlparse(oauth_service.begin(db_session, "github", "/")).query)["state"][0]
+    session = _RejectingGithub()
+
+    with caplog.at_level("WARNING"), pytest.raises(HTTPException) as error:
+        oauth_service.complete(db_session, "github", "code", state, session=session)
+
+    assert error.value.status_code == 502
+    assert session.sent["client_id"] == "gh-client"
+    assert session.sent["client_secret"] == "gh-secret"
+    assert "incorrect_client_credentials" in caplog.text
+    assert "gh-secret" not in caplog.text
