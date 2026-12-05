@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,8 @@ from app.core.settings import settings
 from app.enterprise.commercial import ensure_personal_organization
 from app.models import OAuthLoginState, SocialIdentity, User
 from app.services.security_service import decrypt_secret, encrypt_secret, token_record
+
+logger = logging.getLogger(__name__)
 
 PROVIDERS = {
     "google": {
@@ -37,8 +40,9 @@ PROVIDERS = {
 
 
 def _credentials(provider: str) -> tuple[str, str]:
-    client_id = getattr(settings, f"{provider}_oauth_client_id", None)
-    secret = getattr(settings, f"{provider}_oauth_client_secret", None)
+    # Values pasted into a dashboard often carry a stray space or newline.
+    client_id = (getattr(settings, f"{provider}_oauth_client_id", None) or "").strip()
+    secret = (getattr(settings, f"{provider}_oauth_client_secret", None) or "").strip()
     if provider not in PROVIDERS or not client_id or not secret:
         raise HTTPException(503, f"{provider.title()} sign-in is not configured")
     return client_id, secret
@@ -102,8 +106,23 @@ def _claim_state(db, provider: str, state: str) -> OAuthLoginState:
     return db.query(OAuthLoginState).filter_by(state_hash=digest).one()
 
 
+def _provider_error(response) -> str:
+    """The provider's error code (never a secret), for the logs."""
+    try:
+        body = response.json()
+    except ValueError:
+        return f"HTTP {response.status_code}"
+    if isinstance(body, dict):
+        code = body.get("error")
+        if isinstance(code, dict):
+            code = code.get("status") or code.get("message")
+        return f"HTTP {response.status_code}: {code or ''} {body.get('error_description') or ''}".strip()
+    return f"HTTP {response.status_code}"
+
+
 def _json(response) -> dict:
     if response.status_code >= 400:
+        logger.warning("OAuth provider request failed: %s", _provider_error(response))
         raise HTTPException(502, "OAuth provider request failed")
     value = response.json()
     if not isinstance(value, dict):
@@ -114,7 +133,7 @@ def _json(response) -> dict:
 def complete(db, provider: str, code: str, state: str, *, session=requests) -> tuple[str | None, str]:
     client_id, client_secret = _credentials(provider)
     row = _claim_state(db, provider, state)
-    token = _json(
+    token_response = _json(
         session.post(
             PROVIDERS[provider]["token"],
             data={
@@ -128,8 +147,15 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
             headers={"Accept": "application/json"},
             timeout=15,
         )
-    ).get("access_token")
+    )
+    token = token_response.get("access_token")
     if not token:
+        logger.warning(
+            "%s did not issue an access token: %s %s",
+            provider,
+            token_response.get("error") or "",
+            token_response.get("error_description") or "",
+        )
         raise HTTPException(502, "OAuth provider did not issue an access token")
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "Saker-AI"}
     profile = _json(session.get(PROVIDERS[provider]["profile"], headers=headers, timeout=15))
