@@ -138,6 +138,12 @@ export default function AuthScreen({
         }
       } else {
         const result = await login(username.trim(), password);
+        if (result.email_verification_required) {
+          setVerificationPending(true);
+          setVerificationToken("");
+          setNotice("Verify your email to finish signing in. Didn't get the email? Send it again below.");
+          return;
+        }
         if (result.mfa_required && result.mfa_challenge) {
           setMfaChallenge(result.mfa_challenge);
           return;

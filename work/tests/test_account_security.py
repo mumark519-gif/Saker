@@ -534,3 +534,22 @@ def test_account_deletion_allows_final_cancellation_with_retained_billing_refere
                                 json={"current_password": password, "confirmation": username})
         assert erased.status_code == 200, erased.text
         assert db_session.query(User).filter_by(username=username).count() == 0
+
+
+def test_resend_verification_accepts_the_account_email(client, monkeypatch):
+    client.post(
+        "/register",
+        json={"username": "email-resend", "email": "email-resend@example.test", "password": "resend-password-123"},
+    )
+    sent: list[str] = []
+    monkeypatch.setattr(
+        auth_security,
+        "settings",
+        SimpleNamespace(env="production", public_base_url="https://falcon.example"),
+    )
+    monkeypatch.setattr(auth_security, "send_email", lambda to, _subject, _body: sent.append(to) or True)
+
+    response = client.post("/account/resend-verification", json={"username": "email-resend@example.test"})
+
+    assert response.status_code == 200
+    assert sent == ["email-resend@example.test"]

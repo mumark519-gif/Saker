@@ -312,7 +312,8 @@ def resend_verification(
     body: ResendVerificationBody,
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.username == body.username).first()
+    name = body.username.strip()
+    user = db.query(User).filter(User.username == name).first() or db.query(User).filter(User.email == name).first()
     raw = None
     if user and not bool(user.email_verified):
         db.query(VerificationToken).filter(

@@ -20,3 +20,10 @@ test('premium auth CSS defines calm light surfaces and social primary button', (
   assert.match(css, /var\(--font\)/);
   assert.match(css, /Continue with Google|auth-social-primary/);
 });
+
+test('signing in to an unverified account offers to resend the verification email', () => {
+  const api = readFileSync(new URL('../src/lib/api.ts', import.meta.url), 'utf8');
+  assert.match(api, /if \(data\?\.email_verification_required\) \{\s*return \{ email_verification_required: true \};/);
+  assert.match(source, /if \(result\.email_verification_required\) \{\s*setVerificationPending\(true\);/);
+  assert.match(source, /Resend verification email/);
+});
