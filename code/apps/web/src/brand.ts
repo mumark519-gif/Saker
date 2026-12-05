@@ -9,7 +9,7 @@ export const BRAND = {
   // Saker Work is deployed separately; set VITE_SAKER_WORK_URL per environment.
   workUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.llc",
   // Legal entity and contact addresses, set per deployment.
-  legalName: env.VITE_SAKER_LEGAL_NAME || "Falcon",
+  legalName: env.VITE_SAKER_LEGAL_NAME || "Saker",
   supportEmail: env.VITE_SAKER_SUPPORT_EMAIL || "support@saker.llc",
   privacyEmail: env.VITE_SAKER_PRIVACY_EMAIL || "privacy@saker.llc",
   securityEmail: env.VITE_SAKER_SECURITY_EMAIL || "security@saker.llc",

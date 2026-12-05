@@ -17,7 +17,7 @@ import AutomationsPage from "./pages/app/AutomationsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import CheckoutPage from "./pages/marketing/CheckoutPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
-import { AcceptableUsePage, ContactPage, PrivacyPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";
+import { AcceptableUsePage, ContactPage, PrivacyPage, RefundPage, SecurityPage, SubprocessorsPage, TermsPage } from "./pages/marketing/LegalPages";
 import StatusPage from "./pages/StatusPage";
 import VerifyEmail from "./pages/VerifyEmail";
 import { AuthContinue, AuthSignOut, SakerSignIn } from "./pages/AuthHandoff";
@@ -64,6 +64,7 @@ export default function App() {
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
+          <Route path="/refunds" element={<RefundPage />} />
           <Route path="/acceptable-use" element={<AcceptableUsePage />} />
           <Route path="/subprocessors" element={<SubprocessorsPage />} />
           <Route path="/documentation" element={<Docs />} />

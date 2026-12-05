@@ -86,7 +86,7 @@ export default function MarketingLayout() {
           </div>
           <FooterCol title="Products" links={[["/work", BRAND.workName], ["/code", BRAND.name], ["/pricing", "Pricing"], ["/download", "Download"], ["/enterprise", "Enterprise"]]} />
           <FooterCol title="Resources" links={[["/documentation", "Docs"], ["/status", "Status"], ["/changelog", "Changelog"], ["/contact", "Contact"]]} />
-          <FooterCol title="Trust" links={[["/security", "Security"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/acceptable-use", "Acceptable use"], ["/subprocessors", "Subprocessors"]]} />
+          <FooterCol title="Trust" links={[["/security", "Security"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds"], ["/acceptable-use", "Acceptable use"], ["/subprocessors", "Subprocessors"]]} />
         </div>
       </footer>
     </div>
