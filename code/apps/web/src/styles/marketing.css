@@ -481,3 +481,8 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
 /* Download page: direct installer buttons */
 .mk-plan-badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; vertical-align: middle; color: var(--mk-accent, #f0b323); border: 1px solid currentColor; }
 .mk-btn-meta { opacity: 0.7; font-weight: 400; }
+
+/* Footer social links */
+.mk-social { display: flex; gap: 8px; margin: 8px 0 4px; }
+.mk-social a { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--mk-muted, inherit); border: 1px solid var(--mk-line); transition: color .15s, border-color .15s; }
+.mk-social a:hover { color: var(--mk-text, inherit); border-color: currentColor; }

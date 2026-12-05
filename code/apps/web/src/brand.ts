@@ -14,6 +14,14 @@ export const BRAND = {
   privacyEmail: env.VITE_SAKER_PRIVACY_EMAIL || "privacy@saker.llc",
   securityEmail: env.VITE_SAKER_SECURITY_EMAIL || "security@saker.llc",
   legalUpdated: env.VITE_SAKER_LEGAL_UPDATED || "December 2, 2026",
+  // Public social profiles, set per deployment. Empty ones are hidden.
+  social: {
+    x: env.VITE_SAKER_X_URL || "",
+    linkedin: env.VITE_SAKER_LINKEDIN_URL || "",
+    instagram: env.VITE_SAKER_INSTAGRAM_URL || "",
+    facebook: env.VITE_SAKER_FACEBOOK_URL || "",
+    youtube: env.VITE_SAKER_YOUTUBE_URL || "",
+  },
   // Backward-compatible aliases used by older components.
   sibling: "Saker Work",
   siblingUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.llc",
