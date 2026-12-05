@@ -34,8 +34,8 @@ would apply one file to every service that shares a root directory):
 The APIs listen on `::` because Railway's private network uses IPv6.
 
 Give `work-web` and `code-web` public domains on port 8080. `work` and `code` stay private.
-Point your domains with custom domains in Railway: `work.saker.ai` → `work-web`,
-`saker.ai` and `code.saker.ai` → `code-web`.
+Point your domains with custom domains in Railway: `work.saker.llc` → `work-web`,
+`saker.llc` and `code.saker.llc` → `code-web`.
 
 ## Variables
 
@@ -59,14 +59,14 @@ SECRET_KEY=<secret>
 DATABASE_URL=postgresql+psycopg://${{work-db.PGUSER}}:${{work-db.PGPASSWORD}}@${{work-db.PGHOST}}:${{work-db.PGPORT}}/${{work-db.PGDATABASE}}
 RATE_LIMIT_REDIS_URL=${{redis.REDIS_URL}}
 TRUSTED_PROXY_HOPS=1
-PUBLIC_BASE_URL=https://work.saker.ai
-OAUTH_CALLBACK_BASE_URL=https://work.saker.ai/api
-CORS_ORIGINS=https://work.saker.ai,https://saker.ai
+PUBLIC_BASE_URL=https://work.saker.llc
+OAUTH_CALLBACK_BASE_URL=https://work.saker.llc/api
+CORS_ORIGINS=https://work.saker.llc,https://saker.llc
 AI_PROVIDER=anthropic
 ANTHROPIC_API_KEY=${{shared.ANTHROPIC_API_KEY}}
 SAKER_INTERNAL_TOKEN=${{shared.SAKER_INTERNAL_TOKEN}}
 SAKER_BILLING_API_URL=http://code.railway.internal:8000
-SAKER_CODE_PUBLIC_URL=https://code.saker.ai
+SAKER_CODE_PUBLIC_URL=https://code.saker.llc
 FALCON_INLINE_TASK_EXECUTION=false
 ```
 
@@ -80,8 +80,8 @@ Add Google/GitHub sign-in, Tavily and `SENTRY_DSN` the same way as in `.env.exam
 ```
 PORT=8080
 WORK_API_UPSTREAM=http://work.railway.internal:8000
-VITE_SAKER_CODE_URL=https://code.saker.ai
-VITE_SAKER_SITE_URL=https://saker.ai
+VITE_SAKER_CODE_URL=https://code.saker.llc
+VITE_SAKER_SITE_URL=https://saker.llc
 ```
 
 ### `code`
@@ -93,10 +93,10 @@ RAILWAY_RUN_UID=0
 APP_SECRET_KEY=<secret>
 DATABASE_URL=postgresql+psycopg://${{code-db.PGUSER}}:${{code-db.PGPASSWORD}}@${{code-db.PGHOST}}:${{code-db.PGPORT}}/${{code-db.PGDATABASE}}
 REDIS_URL=${{redis.REDIS_URL}}/1
-APP_BASE_URL=https://code.saker.ai
-API_BASE_URL=https://code.saker.ai
-SAKER_WORK_URL=https://work.saker.ai
-CORS_ORIGINS=https://code.saker.ai,https://saker.ai
+APP_BASE_URL=https://code.saker.llc
+API_BASE_URL=https://code.saker.llc
+SAKER_WORK_URL=https://work.saker.llc
+CORS_ORIGINS=https://code.saker.llc,https://saker.llc
 COOKIE_SECURE=true
 COOKIE_SAMESITE=lax
 CLOUD_EXECUTION_ENABLED=true
@@ -109,16 +109,16 @@ SAKER_INTERNAL_TOKEN=${{shared.SAKER_INTERNAL_TOKEN}}
 ```
 
 Add GitHub, Paddle, SMTP and `SENTRY_DSN` the same way as in `.env.example`
-(`GITHUB_REDIRECT_URI=https://code.saker.ai/api/github/callback`).
+(`GITHUB_REDIRECT_URI=https://code.saker.llc/api/github/callback`).
 
 ### `code-web`
 
 ```
 PORT=8080
 SAKER_CODE_API_UPSTREAM=http://code.railway.internal:8000
-VITE_SAKER_WORK_URL=https://work.saker.ai
-VITE_SAKER_WORK_API_URL=https://work.saker.ai/api/v1
-SAKER_SITE_URL=https://saker.ai
+VITE_SAKER_WORK_URL=https://work.saker.llc
+VITE_SAKER_WORK_API_URL=https://work.saker.llc/api/v1
+SAKER_SITE_URL=https://saker.llc
 ```
 
 The `VITE_*` and `SAKER_SITE_URL` values are baked in at build time, so redeploy the web

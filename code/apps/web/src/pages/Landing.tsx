@@ -74,7 +74,7 @@ export default function Landing() {
       </section>
 
       <section className="mk-showcase" aria-label="Saker Work">
-        <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker Work home, with the Work and Cowork switch and recent proven tasks" url="work.saker.ai" />
+        <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker Work home, with the Work and Cowork switch and recent proven tasks" url="work.saker.llc" />
       </section>
 
       <section className="mk-section" id="how">
@@ -164,7 +164,7 @@ export default function Landing() {
             <li><Lock size={16} />Turn a link off and every copy stops working</li>
           </ul>
         </div>
-        <Frame src={`/screens/work-receipt-${theme}.webp`} alt="A shared Saker proof receipt opened without an account" url="saker.ai/receipt" width={1220} height={1210} />
+        <Frame src={`/screens/work-receipt-${theme}.webp`} alt="A shared Saker proof receipt opened without an account" url="saker.llc/receipt" width={1220} height={1210} />
       </section>
 
       <section className="mk-section">

@@ -7,8 +7,8 @@ export const BRAND = {
   workName: "Saker Work",
   codeName: "Saker Code",
   // Saker Code is deployed separately; set VITE_SAKER_CODE_URL per environment.
-  codeUrl: env.VITE_SAKER_CODE_URL || "https://code.saker.ai",
-  siteUrl: env.VITE_SAKER_SITE_URL || "https://saker.ai",
+  codeUrl: env.VITE_SAKER_CODE_URL || "https://code.saker.llc",
+  siteUrl: env.VITE_SAKER_SITE_URL || "https://saker.llc",
   modes: {
     autonomous: { label: "Work", explain: "Saker plans the task and finishes it. It only stops for decisions that need you." },
     together: { label: "Cowork", explain: "Saker shows each step before it runs. Approve it, steer it, or take over at any point." },

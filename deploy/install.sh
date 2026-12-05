@@ -49,7 +49,7 @@ mkdir -p "$WORKSPACES_DIR"
 
 if [ ! -f "$ENV_FILE" ]; then
   say "Creating deploy/.env"
-  read -rp "Main site domain (for example saker.ai): " SITE
+  read -rp "Main site domain (for example saker.llc): " SITE
   read -rp "Saker Code domain [code.$SITE]: " CODE
   CODE="${CODE:-code.$SITE}"
   read -rp "Saker Work domain [work.$SITE]: " WORK

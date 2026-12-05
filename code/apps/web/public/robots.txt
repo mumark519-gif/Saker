@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app/
 Disallow: /api/
 
-Sitemap: https://saker.ai/sitemap.xml
+Sitemap: https://saker.llc/sitemap.xml

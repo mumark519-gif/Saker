@@ -6,14 +6,14 @@ WORKDIR /web
 COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci
 COPY apps/web ./
-ARG VITE_SAKER_WORK_URL=https://work.saker.ai
+ARG VITE_SAKER_WORK_URL=https://work.saker.llc
 ARG VITE_SAKER_WORK_API_URL=
 ARG VITE_SAKER_LEGAL_NAME=Falcon
-ARG VITE_SAKER_SUPPORT_EMAIL=support@saker.ai
-ARG VITE_SAKER_PRIVACY_EMAIL=privacy@saker.ai
-ARG VITE_SAKER_SECURITY_EMAIL=security@saker.ai
+ARG VITE_SAKER_SUPPORT_EMAIL=support@saker.llc
+ARG VITE_SAKER_PRIVACY_EMAIL=privacy@saker.llc
+ARG VITE_SAKER_SECURITY_EMAIL=security@saker.llc
 ARG VITE_SAKER_DESKTOP_RELEASES_URL=
-ARG SAKER_SITE_URL=https://saker.ai
+ARG SAKER_SITE_URL=https://saker.llc
 ENV VITE_SAKER_WORK_URL=${VITE_SAKER_WORK_URL} \
     VITE_SAKER_WORK_API_URL=${VITE_SAKER_WORK_API_URL} \
     VITE_SAKER_LEGAL_NAME=${VITE_SAKER_LEGAL_NAME} \
@@ -22,7 +22,7 @@ ENV VITE_SAKER_WORK_URL=${VITE_SAKER_WORK_URL} \
     VITE_SAKER_SECURITY_EMAIL=${VITE_SAKER_SECURITY_EMAIL} \
     VITE_SAKER_DESKTOP_RELEASES_URL=${VITE_SAKER_DESKTOP_RELEASES_URL}
 RUN npm run build \
- && sed -i "s#https://saker.ai#${SAKER_SITE_URL}#g" dist/sitemap.xml dist/robots.txt dist/index.html
+ && sed -i "s#https://saker.llc#${SAKER_SITE_URL}#g" dist/sitemap.xml dist/robots.txt dist/index.html
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 ENV SAKER_CODE_API_UPSTREAM=http://api:8000 \

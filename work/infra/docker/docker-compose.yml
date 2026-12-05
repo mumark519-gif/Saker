@@ -96,8 +96,8 @@ services:
       context: ../..
       dockerfile: infra/docker/Dockerfile.frontend
       args:
-        VITE_SAKER_CODE_URL: ${VITE_SAKER_CODE_URL:-https://code.saker.ai}
-        VITE_SAKER_SITE_URL: ${VITE_SAKER_SITE_URL:-https://saker.ai}
+        VITE_SAKER_CODE_URL: ${VITE_SAKER_CODE_URL:-https://code.saker.llc}
+        VITE_SAKER_SITE_URL: ${VITE_SAKER_SITE_URL:-https://saker.llc}
     depends_on:
       falcon-api:
         condition: service_healthy

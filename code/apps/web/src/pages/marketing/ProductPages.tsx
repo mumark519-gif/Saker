@@ -70,7 +70,7 @@ export function WorkProduct() {
         </div>
       </section>
       <section className="mk-showcase">
-        <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker Work home" url="work.saker.ai" />
+        <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker Work home" url="work.saker.llc" />
       </section>
 
       <section className="mk-section">
@@ -180,7 +180,7 @@ export function CodeProduct() {
           <h2>Your models, your keys.</h2>
           <p>Use Saker's models with monthly credits, or add your own provider key in Settings. Requests on your key go to your account and don't use credits. Keys are encrypted and never shown again.</p>
         </div>
-        <Frame src="/screens/code-keys.webp" alt="Saker Code settings with your own API keys" url="code.saker.ai" width={1220} height={520} />
+        <Frame src="/screens/code-keys.webp" alt="Saker Code settings with your own API keys" url="code.saker.llc" width={1220} height={520} />
       </section>
 
       <section className="mk-section">

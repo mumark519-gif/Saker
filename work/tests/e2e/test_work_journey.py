@@ -131,7 +131,7 @@ def test_cowork_then_hand_back_to_work_finishes_with_proof(stack, viewport, tmp_
 
         # Work | Cowork in the middle; Saker | Code app switch in the sidebar.
         expect(page.get_by_role("radio", name="Work", exact=True)).to_have_attribute("aria-checked", "true")
-        expect(page.get_by_role("link", name="Code", exact=True)).to_have_attribute("href", "https://code.saker.ai")
+        expect(page.get_by_role("link", name="Code", exact=True)).to_have_attribute("href", "https://code.saker.llc")
         page.get_by_role("radio", name="Cowork").click()
         expect(page.get_by_role("radio", name="Cowork")).to_have_attribute("aria-checked", "true")
 

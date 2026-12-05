@@ -8,8 +8,8 @@ flowchart LR
     U[People]
   end
   U -->|HTTPS| C[Caddy<br/>TLS and routing]
-  C -->|saker.ai, code.saker.ai| CW[code-web<br/>website + Saker Code app]
-  C -->|work.saker.ai| WW[work-web<br/>Saker Work app]
+  C -->|saker.llc, code.saker.llc| CW[code-web<br/>website + Saker Code app]
+  C -->|work.saker.llc| WW[work-web<br/>Saker Work app]
   CW -->|/api, /ready| CA[code-api<br/>FastAPI]
   WW -->|/api| WA[work-api<br/>FastAPI]
   CA --> PG[(Postgres<br/>saker_code)]

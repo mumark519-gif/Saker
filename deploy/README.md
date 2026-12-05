@@ -5,7 +5,7 @@ One host runs everything: the website, Saker Work and Saker Code, with HTTPS fro
 ## What you need
 
 - A Linux server with Docker and Docker Compose (4 vCPU and 8 GB RAM is a comfortable start), for example Hetzner or DigitalOcean with Ubuntu 24.04. Use a whole server, not a platform like Railway: Saker Code runs agent tests in containers through the server's Docker, which those platforms don't allow.
-- Three DNS records pointing at it: the site (`saker.ai`), `code.saker.ai` and `work.saker.ai`.
+- Three DNS records pointing at it: the site (`saker.llc`), `code.saker.llc` and `work.saker.llc`.
 - At least one model provider key (Anthropic by default).
 
 ## First deploy
@@ -72,7 +72,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ## Operations
 
 - **Logs:** `docker compose -f deploy/docker-compose.yml logs -f work-api code-api`
-- **Health:** `https://work.saker.ai/api/system/ready`, `https://code.saker.ai/ready`, and the public page at `https://saker.ai/status`
+- **Health:** `https://work.saker.llc/api/system/ready`, `https://code.saker.llc/ready`, and the public page at `https://saker.llc/status`
 - **Backups:** back up the `postgres_data` volume daily, for example `docker compose exec postgres pg_dumpall -U saker | gzip > saker-$(date +%F).sql.gz`, and copy it off the server. Saker Work's restore procedure is in `work/docs/RUNBOOK.md`.
 - **Errors:** set `SENTRY_DSN` to get error reports from both APIs (no request bodies or personal data are sent).
 - **Scaling out:** each product also ships its own deployment files (`work/infra` for Kubernetes, Terraform and GCP; `RAILWAY.md` for Railway) when you outgrow one host. Agent tests need a host with Docker wherever you run them.
