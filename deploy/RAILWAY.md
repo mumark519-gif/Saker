@@ -24,14 +24,13 @@ Set these in each service's settings (there is deliberately no `railway.toml`, b
 would apply one file to every service that shares a root directory):
 
 - `work` start command (API, task worker and scheduler in one service so they share the volume):
-  `sh -c 'alembic upgrade head || exit 1; (while true; do python -m scripts.worker; sleep 3; done) & (while true; do python -m scripts.scheduler; sleep 3; done) & exec uvicorn app.main:app --host :: --port ${PORT:-8000}'`,
+  `sh -c 'alembic upgrade head || exit 1; (while true; do python -m scripts.worker; sleep 3; done) & (while true; do python -m scripts.scheduler; sleep 3; done) & exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'`,
   healthcheck `/system/ready`.
 - `code` start command (API and agent worker in one service):
-  `sh -c 'alembic -c apps/api/alembic.ini upgrade head || exit 1; (while true; do python apps/worker/worker.py; sleep 3; done) & exec uvicorn app.main:app --host :: --port ${PORT:-8000}'`,
+  `sh -c 'alembic -c apps/api/alembic.ini upgrade head || exit 1; (while true; do python apps/worker/worker.py; sleep 3; done) & exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'`,
   healthcheck `/health`.
 - `work-web` and `code-web`: no start command, healthcheck `/healthz`.
 
-The APIs listen on `::` because Railway's private network uses IPv6.
 
 Give `work-web` and `code-web` public domains on port 8080. `work` and `code` stay private.
 Point your domains with custom domains in Railway: `work.saker.ai` → `work-web`,
