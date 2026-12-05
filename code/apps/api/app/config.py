@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "noreply@saker.local"
+    # Resend's HTTPS API, for hosts that block outgoing SMTP (Railway Hobby). Used instead of SMTP when set.
+    resend_api_key: str = ""
 
     log_level: str = "INFO"
     sentry_dsn: str = ""

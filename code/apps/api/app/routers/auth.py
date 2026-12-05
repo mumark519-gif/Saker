@@ -298,7 +298,7 @@ def password_reset_request(body: PasswordResetRequest, response: Response, db: S
                 db.commit()
         if not get_settings().is_production:
             response.headers["X-Reset-Token"] = raw
-    return {"ok": True, "email_delivery": "configured" if get_settings().smtp_host else "not_configured"}
+    return {"ok": True, "email_delivery": "configured" if smtp_configured() else "not_configured"}
 
 
 @router.post("/password-reset/confirm")
