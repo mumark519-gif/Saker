@@ -25,7 +25,8 @@ RUN npm run build \
  && sed -i "s#https://saker.ai#${SAKER_SITE_URL}#g" dist/sitemap.xml dist/robots.txt dist/index.html
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
-ENV SAKER_CODE_API_UPSTREAM=http://api:8000
+ENV SAKER_CODE_API_UPSTREAM=http://api:8000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /web/dist /usr/share/nginx/html
 EXPOSE 8080

@@ -18,7 +18,8 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine
 
 # The API address is filled in when the container starts (falcon-api in Docker Compose,
 # the API service's private address on Railway).
-ENV WORK_API_UPSTREAM=http://falcon-api:8000
+ENV WORK_API_UPSTREAM=http://falcon-api:8000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY infra/docker/nginx.frontend.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /build/dist /usr/share/nginx/html
 

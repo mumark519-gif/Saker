@@ -97,7 +97,9 @@ def test_frontend_is_a_hardened_independent_release_workload():
 
 def test_frontend_proxy_enforces_spa_fallback_and_browser_policy():
     config = (ROOT / "infra" / "docker" / "nginx.frontend.conf.template").read_text(encoding="utf-8")
-    assert "proxy_pass ${WORK_API_UPSTREAM}/api/;" in config
+    assert "proxy_pass $work_api_upstream;" in config
+    assert "set $work_api_upstream ${WORK_API_UPSTREAM};" in config
+    assert "resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;" in config
     assert "try_files $uri $uri/ /index.html;" in config
     assert "Content-Security-Policy" in config
     assert "frame-ancestors 'none'" in config
