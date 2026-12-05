@@ -10,10 +10,10 @@ const SUBPROCESSORS: { name: string; purpose: string }[] = [
   { name: "OpenAI", purpose: "AI model processing for prompts and task steps" },
   { name: "Google (Gemini API)", purpose: "AI model processing for prompts and task steps" },
   { name: "xAI", purpose: "AI model processing for prompts and task steps" },
-  { name: "Hosting provider", purpose: "Application servers, databases and backups" },
+  { name: "Railway", purpose: "Application servers, databases and backups" },
   { name: "Code sandbox provider", purpose: "Isolated environments that run tests for Saker Code" },
-  { name: "Payments provider (merchant of record)", purpose: "Checkout, invoices, sales tax and VAT" },
-  { name: "Email delivery provider", purpose: "Account and notification email" },
+  { name: "Paddle (merchant of record)", purpose: "Checkout, invoices, sales tax and VAT" },
+  { name: "Resend", purpose: "Account and notification email" },
 ];
 
 function LegalLayout({ title, children }: { title: string; children: React.ReactNode }) {
@@ -24,6 +24,7 @@ function LegalLayout({ title, children }: { title: string; children: React.React
       <nav className="legal-nav" aria-label="Legal">
         <Link to="/terms">Terms</Link>
         <Link to="/privacy">Privacy</Link>
+        <Link to="/refunds">Refunds</Link>
         <Link to="/acceptable-use">Acceptable use</Link>
         <Link to="/subprocessors">Subprocessors</Link>
         <Link to="/security">Security</Link>
@@ -152,8 +153,11 @@ export function TermsPage() {
         <li>Paid plans renew monthly or yearly until you cancel. Cancelling stops the next renewal; you keep access until the period ends.</li>
         <li>In {BRAND.workName}, your plan includes a monthly number of verified tasks. Tasks that don't pass verification aren't counted. A fair-use limit applies to unverified tasks.</li>
         <li>In {BRAND.name}, usage is measured in credits. Requests made with your own provider key don't use credits.</li>
-        <li>Our payments provider acts as merchant of record and may charge applicable taxes.</li>
-        <li>Fees are non-refundable except where the law requires or we say otherwise in writing.</li>
+        <li>
+          Our order process is conducted by our online reseller Paddle.com. Paddle.com is the merchant of record for all our
+          orders. Paddle provides all customer service inquiries and handles returns, and charges applicable sales tax and VAT.
+        </li>
+        <li>Refunds follow our <Link to="/refunds">Refund Policy</Link>.</li>
       </ul>
 
       <h2>Acceptable use</h2>
@@ -183,6 +187,46 @@ export function TermsPage() {
 
       <h2>Contact</h2>
       <p><a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></p>
+    </LegalLayout>
+  );
+}
+
+export function RefundPage() {
+  return (
+    <LegalLayout title="Refund Policy">
+      <p>
+        We want you to be happy with Saker. If a paid plan isn't right for you, you can get your money back as described
+        below.
+      </p>
+
+      <h2>14-day money-back guarantee</h2>
+      <ul>
+        <li>
+          If you're not satisfied, ask for a refund within 14 days of your first payment for a plan, or within 14 days of a
+          renewal payment, and we'll refund that payment in full.
+        </li>
+        <li>This applies to monthly and yearly plans, including {BRAND.workName} and {BRAND.name} on the same plan.</li>
+        <li>Refunds go back to the payment method you used. Your bank may take 5 to 10 business days to show it.</li>
+      </ul>
+
+      <h2>How to ask for a refund</h2>
+      <p>
+        Email <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a> from the email address on your account, or
+        reply to your receipt email from Paddle. You don't need to give a reason.
+      </p>
+
+      <h2>Cancelling</h2>
+      <p>
+        You can cancel at any time from Settings → Billing. Cancelling stops the next renewal and you keep access until the end
+        of the period you paid for. Cancelling on its own doesn't refund the current period; ask us within the 14 days above
+        if you also want a refund.
+      </p>
+
+      <h2>Who processes refunds</h2>
+      <p>
+        Our order process is conducted by our online reseller Paddle.com, which is the merchant of record for all orders and
+        issues refunds on our behalf. Where the law in your country gives you more rights, those rights apply.
+      </p>
     </LegalLayout>
   );
 }
