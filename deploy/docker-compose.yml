@@ -4,7 +4,7 @@
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 #
 # Caddy serves HTTPS for three domains and renews certificates automatically:
-#   SAKER_SITE_DOMAIN   website (saker.ai)         -> code-web
+#   SAKER_SITE_DOMAIN   website (saker.llc)         -> code-web
 #   SAKER_CODE_DOMAIN   Saker Code app             -> code-web
 #   SAKER_WORK_DOMAIN   Saker Work app             -> work-web
 # Postgres and Redis are private to the stack. Each product has its own database.
@@ -237,9 +237,9 @@ services:
         VITE_SAKER_WORK_URL: https://${SAKER_WORK_DOMAIN}
         VITE_SAKER_WORK_API_URL: https://${SAKER_WORK_DOMAIN}/api/v1
         VITE_SAKER_LEGAL_NAME: ${SAKER_LEGAL_NAME:-Falcon}
-        VITE_SAKER_SUPPORT_EMAIL: ${SAKER_SUPPORT_EMAIL:-support@saker.ai}
-        VITE_SAKER_PRIVACY_EMAIL: ${SAKER_PRIVACY_EMAIL:-privacy@saker.ai}
-        VITE_SAKER_SECURITY_EMAIL: ${SAKER_SECURITY_EMAIL:-security@saker.ai}
+        VITE_SAKER_SUPPORT_EMAIL: ${SAKER_SUPPORT_EMAIL:-support@saker.llc}
+        VITE_SAKER_PRIVACY_EMAIL: ${SAKER_PRIVACY_EMAIL:-privacy@saker.llc}
+        VITE_SAKER_SECURITY_EMAIL: ${SAKER_SECURITY_EMAIL:-security@saker.llc}
         VITE_SAKER_DESKTOP_RELEASES_URL: ${SAKER_DESKTOP_RELEASES_URL:-}
         SAKER_SITE_URL: https://${SAKER_SITE_DOMAIN}
     environment:

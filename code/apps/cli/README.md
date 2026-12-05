@@ -4,7 +4,7 @@ Run Saker Code agents from your terminal, using the same account, projects and a
 
 ```bash
 pip install typer httpx rich
-python -m saker_cli login --api https://code.saker.ai
+python -m saker_cli login --api https://code.saker.llc
 python -m saker_cli whoami
 python -m saker_cli projects
 python -m saker_cli agent "Add a health check endpoint" -p <PROJECT_ID>

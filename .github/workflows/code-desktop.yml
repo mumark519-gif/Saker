@@ -7,7 +7,7 @@ name: Saker Code Desktop Release
 #   - Push a tag like v0.1.0 to also create a draft GitHub Release with every installer attached.
 #     Review it, then publish, and set VITE_SAKER_DESKTOP_RELEASES_URL on the website.
 # Set the repository variable SAKER_API_URL (Settings → Secrets and variables → Actions →
-# Variables) to Saker Code's public address, e.g. https://code.saker.ai, so the app knows its API.
+# Variables) to Saker Code's public address, e.g. https://code.saker.llc, so the app knows its API.
 # Builds are unsigned until signing certificates are added (see code/apps/desktop/README.md):
 # Windows shows a SmartScreen warning and macOS needs right-click → Open the first time.
 
@@ -61,7 +61,7 @@ jobs:
       - name: Build desktop installers
         env:
           VITE_SAKER_SURFACE: desktop
-          VITE_API_URL: ${{ vars.SAKER_API_URL }}
+          VITE_API_URL: ${{ vars.SAKER_API_URL || 'https://code.saker.llc' }}
           NODE_OPTIONS: --max-old-space-size=4096
         run: npm run tauri --prefix apps/desktop -- build --target ${{ matrix.target }}
       - name: Collect installers
