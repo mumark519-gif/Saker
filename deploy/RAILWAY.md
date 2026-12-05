@@ -10,15 +10,28 @@ Expected cost on the Hobby plan: about $20–30 a month for light traffic.
 
 Create one Railway project from the GitHub repo `mumark519-gif/Saker`, with these seven services:
 
-| Service | Source | Root directory | Config file | Volume |
+| Service | Source | Root directory | Dockerfile path | Volume |
 | --- | --- | --- | --- | --- |
 | `work-db` | Railway Postgres | | | built in |
 | `code-db` | Railway Postgres | | | built in |
 | `redis` | Railway Redis | | | built in |
-| `work` | GitHub repo | `/work` | `/work/railway.toml` | `/app/data` |
-| `work-web` | GitHub repo | `/work` | `/work/railway.web.toml` | |
-| `code` | GitHub repo | `/code` | `/code/railway.toml` | `/data` |
-| `code-web` | GitHub repo | `/code` | `/code/railway.web.toml` | |
+| `work` | GitHub repo | `/work` | `infra/docker/Dockerfile` | `/app/data` |
+| `work-web` | GitHub repo | `/work` | `infra/docker/Dockerfile.frontend` | |
+| `code` | GitHub repo | `/code` | `Dockerfile` | `/data` |
+| `code-web` | GitHub repo | `/code` | `apps/web/Dockerfile` | |
+
+Set these in each service's settings (there is deliberately no `railway.toml`, because Railway
+would apply one file to every service that shares a root directory):
+
+- `work` start command (API, task worker and scheduler in one service so they share the volume):
+  `sh -c 'alembic upgrade head || exit 1; (while true; do python -m scripts.worker; sleep 3; done) & (while true; do python -m scripts.scheduler; sleep 3; done) & exec uvicorn app.main:app --host :: --port ${PORT:-8000}'`,
+  healthcheck `/system/ready`.
+- `code` start command (API and agent worker in one service):
+  `sh -c 'alembic -c apps/api/alembic.ini upgrade head || exit 1; (while true; do python apps/worker/worker.py; sleep 3; done) & exec uvicorn app.main:app --host :: --port ${PORT:-8000}'`,
+  healthcheck `/health`.
+- `work-web` and `code-web`: no start command, healthcheck `/healthz`.
+
+The APIs listen on `::` because Railway's private network uses IPv6.
 
 Give `work-web` and `code-web` public domains on port 8080. `work` and `code` stay private.
 Point your domains with custom domains in Railway: `work.saker.ai` → `work-web`,

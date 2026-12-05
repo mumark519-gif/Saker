@@ -1,9 +1,0 @@
-# Saker Work web app on Railway. Root directory: /work. Config file: /work/railway.web.toml
-# Set WORK_API_UPSTREAM to the Work service's private address, e.g. http://work.railway.internal:8000
-[build]
-builder = "DOCKERFILE"
-dockerfilePath = "infra/docker/Dockerfile.frontend"
-
-[deploy]
-healthcheckPath = "/healthz"
-restartPolicyType = "ON_FAILURE"

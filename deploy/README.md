@@ -75,7 +75,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 - **Health:** `https://work.saker.ai/api/system/ready`, `https://code.saker.ai/ready`, and the public page at `https://saker.ai/status`
 - **Backups:** back up the `postgres_data` volume daily, for example `docker compose exec postgres pg_dumpall -U saker | gzip > saker-$(date +%F).sql.gz`, and copy it off the server. Saker Work's restore procedure is in `work/docs/RUNBOOK.md`.
 - **Errors:** set `SENTRY_DSN` to get error reports from both APIs (no request bodies or personal data are sent).
-- **Scaling out:** each product also ships its own deployment files (`work/infra` for Kubernetes, Terraform and GCP; `code/railway.toml` for the Saker Code API alone) when you outgrow one host. Agent tests need a host with Docker wherever you run them.
+- **Scaling out:** each product also ships its own deployment files (`work/infra` for Kubernetes, Terraform and GCP; `RAILWAY.md` for Railway) when you outgrow one host. Agent tests need a host with Docker wherever you run them.
 
 ## Before going live
 
