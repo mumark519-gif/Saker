@@ -85,7 +85,10 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
   const pending = (job.approvals ?? []).find(a => a.status === "pending" && a.step_id === job.current_step_id);
   const done = steps.filter(s => s.status === "completed").length;
   const canPause = ["running", "queued", "pending"].includes(job.status) && !TERMINAL.has(job.status);
-  const canResume = ["paused", "blocked", "failed"].includes(job.status);
+  // A run past its time limit can't resume; offer a fresh run of the same task instead.
+  const outOfTime = /max_runtime_seconds/.test(job.error || "");
+  const canResume = ["paused", "blocked", "failed"].includes(job.status) && !outOfTime;
+  const canRunAgain = ["paused", "blocked", "failed", "cancelled"].includes(job.status) && outOfTime;
   const canStart = job.status === "pending" && !job.started_at && !job.worker_active;
 
   return (
@@ -103,13 +106,20 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
         <div className="fw-run-actions">
           {canStart && <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => act("Starting", () => workApi.run(job.id))}>Start</button>}
           {canResume && <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => act("Resuming", () => workApi.resume(job.id))}>Resume</button>}
+          {canRunAgain && <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => act("Starting again", async () => {
+            const fresh = await workApi.create(job.project_id, job.goal, job.mode);
+            await workApi.run(fresh.id).catch(() => undefined);
+            window.location.hash = `#/run/${fresh.id}`;
+          })}>Run again</button>}
           {canPause && !canStart && <button className="fw-btn" disabled={busy} onClick={() => act("Pausing", () => workApi.pause(job.id))}>Pause</button>}
           {!TERMINAL.has(job.status) && <button className="fw-btn fw-btn-quiet" disabled={busy}
             onClick={async () => { if (await confirm("Stop this task?", { body: "Completed steps and their evidence are kept.", confirmLabel: "Stop task", danger: true })) act("Stopping", () => workApi.cancel(job.id)); }}>Stop task</button>}
         </div>
       </header>
       {notice && <p className="fw-banner" role="status">{notice}</p>}
-      {job.error && !["completed"].includes(job.status) && <p className="fw-banner fw-banner-error">{job.error}</p>}
+      {job.error && !["completed"].includes(job.status) && <p className="fw-banner fw-banner-error">{outOfTime
+        ? "This task ran out of time before it finished. Run it again to start fresh."
+        : job.error}</p>}
 
       <div className="fw-run-grid">
         <section aria-labelledby="plan-title">

@@ -1119,3 +1119,27 @@ def test_completion_report_carries_the_specialist_answer(client, monkeypatch):
     assert payload["status"] == "completed", payload.get("error")
     synthesis = next(step for step in payload["steps"] if step["kind"] == "synthesis")
     assert synthesis["result"]["answer"] == "Subject: Welcome\n\nThree tips."
+
+
+def test_research_specialist_step_is_not_held_to_search_provenance(client, monkeypatch):
+    def plan(goal, *_args, **_kwargs):
+        search = PlanStep(id="search", action="Search the web", kind="tool", tool="web_search")
+        analyze = PlanStep(id="analyze", action="Analyze", kind="agent", agent="research", depends_on=[search.id])
+        verify = PlanStep(id="verify", action="Verify", kind="verification", depends_on=[analyze.id])
+        finish = PlanStep(id="finish", action="Finish", kind="synthesis", depends_on=[verify.id])
+        return ExecutionPlan(id="research-agent", goal=goal, steps=[search, analyze, verify, finish], success_criteria=["done"])
+    monkeypatch.setattr(work_core.planner, "create", plan)
+    route = SimpleNamespace(provider="offline", model="offline")
+    monkeypatch.setattr(work_core, "_budgeted_generate", lambda *_args, **_kwargs: ("Trello wins for five people.", route))
+    from app.tools import tool_manager
+    tool_manager.register_default_tools()
+    monkeypatch.setattr(tool_manager.registry.get("web_search"), "executor", lambda **_kwargs: [
+        {"title": "Trello pricing", "url": "https://trello.com/pricing", "content": "Free for up to 10 collaborators."}])
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    created = client.post("/work/jobs", headers=headers, json={"project_id": project["id"], "goal": "Compare free project tools."})
+    assert created.status_code == 201, created.text
+    payload = client.post(f"/work/jobs/{created.json()['id']}/run", headers=headers).json()
+    agent = next(step for step in payload["steps"] if step["kind"] == "agent")
+    assert agent["capability"] == "research"
+    assert payload["status"] == "completed", [(s["kind"], s["status"], s["error"]) for s in payload["steps"]]
