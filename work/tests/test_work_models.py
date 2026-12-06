@@ -35,7 +35,7 @@ def test_validate_normalizes_aliases_and_effort():
 
 def test_routing_maps_model_and_effort():
     assert work_models.routing_for("claude-opus-5-5:max") == {
-        "max_tokens": 4096, "complexity": "complex", "preferred": "anthropic", "model": "claude-opus-5-5"}
+        "max_tokens": 16000, "complexity": "complex", "preferred": "anthropic", "model": "claude-opus-5-5"}
     assert work_models.routing_for("grok-4.6:low") == {
-        "max_tokens": 1200, "complexity": "simple", "preferred": "xai", "model": "grok-4.6"}
+        "max_tokens": 2048, "complexity": "simple", "preferred": "xai", "model": "grok-4.6"}
     assert work_models.routing_for("auto") == {}

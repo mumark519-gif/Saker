@@ -22,8 +22,9 @@ class FakeModel:
         self.turns = list(turns)
         self.calls = []
 
-    def __call__(self, *, system, messages, tools, model, max_tokens, on_text):
-        self.calls.append({"messages": [dict(m) for m in messages], "tools": [t["name"] for t in tools], "model": model})
+    def __call__(self, *, system, messages, tools, model, max_tokens, on_text, tool_choice=None):
+        self.calls.append({"messages": [dict(m) for m in messages], "tools": [t["name"] for t in tools], "model": model,
+                           "tool_choice": tool_choice})
         content = self.turns.pop(0)
         for block in content:
             if block["type"] == "text":
@@ -51,11 +52,18 @@ def _start(client, headers, goal, **extra):
 
 @pytest.fixture
 def web(monkeypatch):
-    from app.tools import tool_manager
+    from app.tools import tavily_provider
 
-    tool_manager.register_default_tools()
-    monkeypatch.setattr(tool_manager.registry.get("web_search"), "executor", lambda **_: [
-        {"title": "Trello pricing", "url": "https://trello.com/pricing", "content": "Free for up to 10 collaborators."}])
+    class Provider:
+        def available(self):
+            return True
+
+        def search(self, query, **_):
+            return {"results": [{"title": "Trello pricing", "url": "https://trello.com/pricing",
+                                 "content": "Free for up to 10 collaborators."}]}
+
+    # Stub the provider, not search_web, so the real search path (the one that broke) is exercised.
+    monkeypatch.setattr(tavily_provider, "TavilyProvider", Provider)
 
 
 def test_agent_searches_then_answers_with_sources(client, monkeypatch, web):
@@ -372,3 +380,42 @@ def test_like_retry_and_share(client, monkeypatch):
     assert shared.json()["transcript"] == [{"type": "user", "text": "Name a color"}, {"type": "text", "text": "Second answer."}]
     client.delete(f"/work/jobs/{job['id']}/agent/share", headers=headers)
     assert client.get(f"/work/shared/{token}").status_code == 404
+
+
+def test_blocked_pages_fall_back_to_the_reader(monkeypatch):
+    from app.services import work_browser
+
+    monkeypatch.setattr(work_browser, "fetch", lambda url: (_ for _ in ()).throw(RuntimeError("502")))
+    monkeypatch.setattr(agent_loop, "_extract", lambda url: "Pipedrive Essential costs $14 per seat.")
+    assert agent_loop.read_page("https://www.pipedrive.com/en/pricing") == (
+        "https://www.pipedrive.com/en/pricing", "", "Pipedrive Essential costs $14 per seat.")
+    monkeypatch.setattr(agent_loop, "_extract", lambda url: "")
+    with pytest.raises(RuntimeError, match="Use the search results instead"):
+        agent_loop.read_page("https://blocked.example")
+
+
+def test_old_tool_results_shrink_and_the_last_message_is_the_cache_point():
+    big = "x" * 5000
+    messages = [{"role": "user", "content": "go"}]
+    for i in range(6):
+        messages.append({"role": "assistant", "content": [_tool("web_fetch", {"url": f"u{i}"}, f"t{i}")]})
+        messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": big}]})
+    out = agent_loop.prepare_messages(messages)
+    sizes = [len(m["content"][0]["content"]) for m in out if m["role"] == "user" and isinstance(m["content"], list)]
+    assert sizes[-4:] == [5000] * 4 and all(size < 1300 for size in sizes[:-4])
+    assert out[-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+    assert messages[-1]["content"][0]["content"] == big  # the stored conversation is untouched
+
+
+def test_near_the_budget_saker_answers_instead_of_stopping(client, monkeypatch, web):
+    monkeypatch.setattr(agent_loop, "MAX_COST_USD", 0.05)
+    model = FakeModel([
+        [_tool("web_search", {"query": "crm"})],
+        [_text("Pick HubSpot. I couldn't check every price before the budget ran low.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Compare CRMs")
+    assert job["status"] == "completed"
+    assert model.calls[-1]["tool_choice"] == {"type": "none"}
+    assert job["result"]["answer"].startswith("Pick HubSpot")
