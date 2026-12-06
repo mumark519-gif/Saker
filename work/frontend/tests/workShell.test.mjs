@@ -114,3 +114,10 @@ test("a finished run shows the answer itself, with a copy button", () => {
   assert.match(run, /"analysis"/);
   assert.match(run, /navigator\.clipboard\.writeText/);
 });
+
+test("a task that ran out of time offers Run again instead of a Resume that can't work", () => {
+  const run = read("src/work/RunView.tsx");
+  assert.match(run, /canResume = \[[^\]]+\]\.includes\(job\.status\) && !outOfTime/);
+  assert.match(run, /Run again/);
+  assert.match(run, /ran out of time/);
+});

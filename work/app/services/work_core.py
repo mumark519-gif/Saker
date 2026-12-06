@@ -400,7 +400,7 @@ def checkpoint(db: Session, job: WorkJob, *, persist: bool = True) -> WorkCheckp
         state["research"] = {
             "goal": job.goal,
             "source_inputs": [{"step_id": row.id, "input": _clean(row.input_json)}
-                              for row in rows if row.capability == "research"],
+                              for row in rows if row.kind == "tool" and row.capability == "research"],
         }
     item = WorkCheckpoint(
         id=uuid4().hex, job_id=job.id, username=job.username,
@@ -1144,7 +1144,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
     if step.kind == "artifact":
         if step.capability == "research_report":
             from app.services.research_verification import verify_research
-            source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, capability="research").one()
+            source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, kind="tool", capability="research").one()
             data = source.result_json or {}
             if source.status != "completed" or not verify_research(data)["verified"] or not (job.verification_json or {}).get("verified"):
                 raise RuntimeError("Research must pass provenance verification before creating its Deliverable.")
@@ -1324,7 +1324,9 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
                     "version": None, "sha256": artifact_result.get("sha256"),
                 }):
                     missing.append({"step_id": item.id, "reason": "Generated Deliverable bytes do not match observed evidence"})
-            if item.capability == "research":
+            # Only the research tool step carries research provenance; the research
+            # specialist (an agent step) shares the label but holds an analysis.
+            if item.kind == "tool" and item.capability == "research":
                 from app.services.research_verification import verify_research
                 observed = db.query(WorkObservation).filter_by(
                     job_id=job.id, step_id=item.id, username=job.username, kind="research_evidence",
@@ -1341,7 +1343,7 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
                 snapshot = db.query(EditableArtifactVersion).filter_by(
                     artifact_id=result.get("id"), username=job.username, version=1,
                 ).first()
-                source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, capability="research").first()
+                source = db.query(WorkStep).filter_by(job_id=job.id, username=job.username, kind="tool", capability="research").first()
                 if (artifact is None or snapshot is None or source is None
                         or snapshot.content != (source.result_json or {}).get("report_markdown")
                         or result.get("content") != snapshot.content):
