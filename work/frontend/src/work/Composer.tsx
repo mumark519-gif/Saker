@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
+  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
+import BrandIcon from "../components/BrandIcon";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string };
 
@@ -21,14 +22,15 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [menu, setMenu] = useState<null | "main" | "files" | "model">(null);
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
-  const [model, setModel] = useState(() => stored("saker_model", "saker"));
+  const [model, setModel] = useState(() => stored("saker_model_id", "claude-sonnet-5-5"));
   const [effort, setEffort] = useState(() => stored("saker_effort", "medium"));
   useEffect(() => { workApi.models().then(setCatalog).catch(() => setCatalog(null)); }, []);
-  useEffect(() => { try { localStorage.setItem("saker_model", model); localStorage.setItem("saker_effort", effort); } catch { /* storage unavailable */ } }, [model, effort]);
+  useEffect(() => { try { localStorage.setItem("saker_model_id", model); localStorage.setItem("saker_effort", effort); } catch { /* storage unavailable */ } }, [model, effort]);
   const models = catalog?.models ?? [];
   const efforts = catalog?.efforts ?? [];
   // If the saved model isn't offered on this server, fall back to the first one that is.
-  const current = models.find(m => m.id === model && m.available) || models.find(m => m.available) || { id: model, label: "Saker", description: "" };
+  const current = models.find(m => m.id === model && m.available) || models.find(m => m.available)
+    || { id: model, label: "Claude Sonnet 5.5", description: "", provider: "anthropic", provider_name: "Anthropic", available: true, reason: null };
   const currentEffort = efforts.find(e => e.id === effort) || { id: "medium", label: "Medium", description: "" };
   const [projectFiles, setProjectFiles] = useState<FileEntry[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
@@ -157,25 +159,22 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={menu === "model"}
                     title="Choose the model and how hard it works"
                     onClick={() => setMenu(m => m === "model" ? null : "model")}>
-              {current.label}<span className="sk-model-effort">{currentEffort.label}</span><ChevronDown size={13} />
+              <BrandIcon brand={current.provider} size={14} />{current.label}<span className="sk-model-effort">{currentEffort.label}</span><ChevronDown size={13} />
             </button>
             {menu === "model" && (
               <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">
                 <p className="sk-menu-head">Model</p>
-                {models.filter(m => m.group !== "more").map(m => (
-                  <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
-                          onClick={() => setModel(m.id)}>
-                    <span>{m.label}<small>{m.available ? m.description : "Not available on this server"}</small></span>{m.id === current.id && <Check size={14} className="sk-trail" />}
-                  </button>
-                ))}
-                {models.some(m => m.group === "more" && m.available) && <>
-                  <p className="sk-menu-head">More models</p>
-                  {models.filter(m => m.group === "more" && m.available).map(m => (
-                    <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} onClick={() => setModel(m.id)}>
-                      <span>{m.label}<small>{m.description}</small></span>{m.id === current.id && <Check size={14} className="sk-trail" />}
+                <div className="sk-model-list">
+                  {models.map(m => (
+                    <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
+                            className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
+                      <span className="sk-model-icon"><BrandIcon brand={m.provider} size={16} /></span>
+                      <span>{m.label}<small>{m.available ? m.description : m.reason}</small></span>
+                      {m.id === current.id ? <Check size={14} className="sk-trail sk-model-on" />
+                        : !m.available ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
                     </button>
                   ))}
-                </>}
+                </div>
                 <p className="sk-menu-head">Effort</p>
                 <div className="sk-effort" role="radiogroup" aria-label="Effort">
                   {efforts.map(e => (

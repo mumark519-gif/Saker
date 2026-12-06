@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Project } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { planLabel } from "../brand";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -31,7 +32,7 @@ export default function Dashboard() {
           <Link to="/projects"><button className="primary">Open projects</button></Link>
         </div>
         <div className="card">
-          <h3>Plan: {String(user?.plan || "free")}</h3>
+          <h3>Plan: {planLabel(user?.plan, user?.trial_active)}</h3>
           <p className="muted">
             Tokens used: {String(usage?.tokens_in ?? "—")} in / {String(usage?.tokens_out ?? "—")} out
           </p>

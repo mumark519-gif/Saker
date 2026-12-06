@@ -69,6 +69,18 @@ class User(Base):
     sessions: Mapped[list[SessionToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
     projects: Mapped[list[Project]] = relationship(back_populates="owner", cascade="all, delete-orphan")
 
+    @property
+    def trial_ends_at(self) -> datetime | None:
+        from app.services.plans import trial_ends_at
+
+        return trial_ends_at(self)
+
+    @property
+    def trial_active(self) -> bool:
+        from app.services.plans import trial_active
+
+        return trial_active(self)
+
 
 class SessionToken(Base):
     __tablename__ = "sessions"

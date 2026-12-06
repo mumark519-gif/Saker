@@ -21,7 +21,7 @@ from app.models import WorkJob
 # Verified tasks per month. Each task also has its own hard compute cap
 # (see work_v1_budget.DEFAULT_BUDGET), so a single task can't run away.
 # Sized so a fully used plan still covers model costs (see code/apps/api/app/services/plans.py).
-TASK_ALLOWANCE = {"free": 0, "pro": 60, "max": 250, "business": 100, "enterprise": 10000}
+TASK_ALLOWANCE = {"free": 0, "trial": 5, "pro": 60, "max": 250, "business": 100, "enterprise": 10000}
 FAIR_USE_MULTIPLIER = 2
 TASK_UNIT_USD = 0.15
 MAX_UNITS_PER_TASK = 5

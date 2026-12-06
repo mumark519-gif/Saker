@@ -77,7 +77,7 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
-export interface ModelChoice { id: string; label: string; description: string; available: boolean; group?: "saker" | "more" }
+export interface ModelChoice { id: string; label: string; description: string; available: boolean; provider: string; provider_name: string; reason: string | null }
 export interface EffortChoice { id: string; label: string; description: string }
 export interface ModelCatalog { models: ModelChoice[]; efforts: EffortChoice[]; default_model: string; default_effort: string }
 export interface Skill { id: string; name: string; description: string; category: string; enabled: boolean }

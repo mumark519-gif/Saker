@@ -14,3 +14,11 @@ export const BRAND = {
     together: { label: "Ask before acting", explain: "Saker shows each step before it runs. Approve it, steer it, or take over at any point." },
   },
 } as const;
+
+// How a plan code reads on screen. "free" means no plan: the trial ended and none was chosen.
+export function planLabel(plan: string | null | undefined): string {
+  if (!plan || plan === "free") return "No plan";
+  if (plan === "trial") return "Trial";
+  if (plan === "business") return "Team";
+  return plan[0].toUpperCase() + plan.slice(1);
+}

@@ -95,13 +95,13 @@ export default function PricingPage() {
                 <p className="mk-plan-line">{p.tagline}</p>
                 <p className="mk-plan-price">{amount}{unit && <span>{unit}</span>}</p>
                 <dl className="mk-plan-includes">
-                  <div><dt>{BRAND.workName}</dt><dd>{p.work_tasks == null ? "Custom" : p.work_tasks === 0 ? "Explore" : `${p.work_tasks} verified tasks${p.per_seat ? " / seat" : ""}`}</dd></div>
+                  <div><dt>{BRAND.workName}</dt><dd>{p.work_tasks == null ? "Custom" : p.work_tasks === 0 ? "Not included" : p.code === "free" ? `${p.work_tasks} tasks to try` : `${p.work_tasks} verified tasks${p.per_seat ? " / seat" : ""}`}</dd></div>
                   <div><dt>{BRAND.name}</dt><dd>{p.monthly_credits == null ? "Custom" : `${short(p.monthly_credits)} credits${p.per_seat ? " / seat" : ""} ($${p.monthly_credits / 10_000} of model use)`}</dd></div>
                 </dl>
                 {p.contact_sales ? (
                   <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
                 ) : (
-                  <Link to="/signup" className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start free" : `Get ${p.name}`}</Link>
+                  <Link to="/signup" className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start 7-day trial" : `Get ${p.name}`}</Link>
                 )}
                 <ul className="mk-plan-list">{p.highlights.map((h) => <li key={h}><Check size={15} />{h}</li>)}</ul>
               </article>
@@ -118,7 +118,7 @@ export default function PricingPage() {
             <thead>
               <tr>
                 <th scope="col"><span className="mk-sr">Feature</span></th>
-                {["Free", "Key", "Pro", "Max", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
+                {["Trial", "Key", "Pro", "Max", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
               </tr>
             </thead>
             <tbody>

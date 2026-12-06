@@ -1,7 +1,7 @@
 import { openWork } from "../lib/sharedSignIn";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { BRAND } from "../brand";
+import { BRAND, planLabel } from "../brand";
 import {
   Boxes,
   Cable,
@@ -263,7 +263,7 @@ export default function Settings() {
             <Group title="Profile">
               <Row label="Name"><span className="set-value">{user?.name || "Not set"}</span></Row>
               <Row label="Email" hint={user?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link."}><span className="set-value">{user?.email}</span></Row>
-              <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{(user?.plan || "free").replace(/^./, (c) => c.toUpperCase())}</button></Row>
+              <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{planLabel(user?.plan, user?.trial_active)}</button></Row>
             </Group>
             <Group title="Session">
               <Row label="Log out" hint="Signs you out of Saker Code and Saker Work on this device."><button type="button" className="set-btn" onClick={() => void logout()}>Log out</button></Row>
@@ -303,7 +303,7 @@ export default function Settings() {
                     )}
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
                       : String(p.code) === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>
-                      : String(p.code) === "free" ? <span className="set-plan-hint">Cancel from Manage billing</span>
+                      : String(p.code) === "free" ? <span className="set-plan-hint">Every new account starts here</span>
                       : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
                   </div>
                 );

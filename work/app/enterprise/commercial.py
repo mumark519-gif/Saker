@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session
 from app.models import ApiKey, AuditLogRecord, Membership, Organization, Subscription, UsageRecord
 
 PLANS = {
+    # "free" now means no plan: a trial that has ended, or an account that never started one.
     "free": {"monthly_price": 0, "monthly_requests": 100, "members": 1},
+    # The 7-day trial every new account starts with (Saker Code decides when it ends).
+    "trial": {"monthly_price": 0, "monthly_requests": 500, "members": 1},
     "pro": {"monthly_price": 20, "monthly_requests": 5000, "members": 5},
     "max": {"monthly_price": 100, "monthly_requests": 25000, "members": 1},
     "business": {"monthly_price": 40, "monthly_requests": 50000, "members": 50},

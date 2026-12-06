@@ -1,36 +1,39 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.models import PlanTier
 
 # Backend source of truth. UI must not invent prices or feature claims.
 PLAN_CATALOG: dict[str, dict[str, Any]] = {
+    # Saker is a paid product. New accounts start on a short trial that ends on its own.
     "free": {
         "code": "free",
-        "work_tasks": 0,
-        "name": "Free",
+        "work_tasks": 5,
+        "name": "Trial",
         "audience": "individual",
-        "tagline": "Try Saker Code and explore Saker Work",
+        "tagline": "Try everything for 7 days, then pick a plan",
         "price_month_cents": 0,
         "price_year_cents": 0,
-        "monthly_credits": 10_000,
+        "monthly_credits": 15_000,
+        "trial_days": 7,
+        "purchasable": False,
         "concurrent_tasks": 1,
         "projects": 3,
-        "models": ["fast"],
+        "models": ["fast", "coding", "general"],
         "third_party_models": False,
-        "cloud_agents": False,
-        "github": False,
+        "cloud_agents": True,
+        "github": True,
         "skills": True,
         "marketplace": "browse",
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "Saker Code chat and agents with monthly credits",
-            "Set up Saker Work and connect Google",
-            "Personal skills and project rules",
-            "Works in your browser, nothing to install",
-            "Bring your own API key: those requests use no credits",
+            "7 days, no card needed",
+            "5 Saker tasks and a small credit allowance for Saker Code",
+            "Every core feature, so you can judge it properly",
+            "Pick a plan any time; the trial ends on its own",
         ],
         "recommended": False,
     },
@@ -294,7 +297,7 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "Do you offer a free trial?",
-        "a": "The Free plan is free forever, with monthly credits. Upgrade whenever you need more.",
+        "a": "Yes. Every new account gets 7 days with 5 Saker tasks and some Saker Code credits, no card needed. After that, pick a plan to keep going.",
     },
     {
         "q": "Are prices inclusive of taxes?",
@@ -398,6 +401,24 @@ def pricing_payload() -> dict[str, Any]:
         "promises": PRICING_PROMISES,
         "notes": ["Prices exclude tax."],
     }
+
+
+TRIAL_DAYS = 7
+
+
+def trial_ends_at(user) -> datetime | None:
+    """When a trial account's trial ends; None for paid plans."""
+    if user.plan != PlanTier.free:
+        return None
+    started = user.created_at or datetime.now(timezone.utc)
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return started + timedelta(days=TRIAL_DAYS)
+
+
+def trial_active(user, now: datetime | None = None) -> bool:
+    ends = trial_ends_at(user)
+    return ends is not None and (now or datetime.now(timezone.utc)) < ends
 
 
 def monthly_credits_for(plan: PlanTier) -> int:

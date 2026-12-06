@@ -79,6 +79,8 @@ export type User = {
   name: string;
   email_verified: boolean;
   plan: string;
+  trial_ends_at?: string | null;
+  trial_active?: boolean;
 };
 
 export type Project = {

@@ -113,7 +113,7 @@ export function WorkProduct() {
           <div className="mk-band-copy">
             <h2>A receipt for every finished task.</h2>
             <p>See the steps, the evidence and the final check. Share it as a link that never exposes your files, and turn it off whenever you like.</p>
-            <Link to="/signup" className="mk-btn mk-btn-gold">Try it free</Link>
+            <Link to="/signup" className="mk-btn mk-btn-gold">Start your trial</Link>
           </div>
           <dl className="mk-band-facts">
             <div><dt><ListChecks size={26} /></dt><dd>Every step backed by evidence</dd></div>
@@ -205,7 +205,7 @@ export function CodeProduct() {
         <div className="mk-section-head"><h2>Questions about {BRAND.name}</h2></div>
         <Faq items={CODE_FAQ} />
       </section>
-      <FinalCta title="Ship your next change faster." lead="Start free with monthly credits, or bring your own key." />
+      <FinalCta title="Ship your next change faster." lead="Start a 7-day trial, or bring your own key." />
     </div>
   );
 }

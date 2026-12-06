@@ -47,21 +47,21 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
   const left = usage && !free ? Math.max(0, 1 - used / Math.max(1, usage.allowance)) : free ? 0 : 1;
   const pct = Math.round(left * 100);
   const resets = usage ? parseTime(usage.resets_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-  const label = free ? "Free plan: upgrade to run tasks" : `${pct}% of this month's verified tasks left`;
+  const label = free ? "Your trial has ended: choose a plan to run tasks" : `${pct}% of this month's verified tasks left`;
 
   return (
     <div className="sk-dial-wrap" ref={root}>
       <button type="button" className="sk-usage-btn" aria-label={label} aria-expanded={open}
               onClick={() => setOpen(v => !v)}>
         <Dial left={left} size={16} />
-        <span>{free ? "Free plan" : `${pct}% of this month's tasks left`}</span>
+        <span>{free ? "Trial ended" : `${pct}% of this month's tasks left`}</span>
       </button>
       {open && (
         <div className="sk-dial-pop" role="dialog" aria-label="Usage">
           <div className="sk-dial-head">
             <Dial left={left} size={52} />
             <div>
-              <strong>{free ? "Free plan" : `${pct}% left`}</strong>
+              <strong>{free ? "Trial ended" : `${pct}% left`}</strong>
               <span>{free ? "Tasks need a paid plan" : `Resets ${resets}`}</span>
             </div>
           </div>

@@ -20,8 +20,9 @@ from app.models import User
 logger = logging.getLogger(__name__)
 
 # Saker Code plan code -> Saker Work plan code.
-# "key" is Saker Code's bring-your-own-key plan; Work runs on Saker's models, so it gets Free's Work access.
-PLAN_MAP = {"free": "free", "key": "free", "pro": "pro", "max": "max", "ultra": "max", "team": "business", "enterprise": "enterprise"}
+# "key" is Saker Code's bring-your-own-key plan; Work runs on Saker's models, so it has no Work tasks.
+# "trial" is the 7-day trial new accounts start with; "free" means the trial ended and no plan was chosen.
+PLAN_MAP = {"free": "free", "trial": "trial", "key": "free", "pro": "pro", "max": "max", "ultra": "max", "team": "business", "enterprise": "enterprise"}
 CACHE_SECONDS = 60
 _cache: dict[str, tuple[float, str]] = {}
 

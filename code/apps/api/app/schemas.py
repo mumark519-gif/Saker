@@ -45,6 +45,9 @@ class UserOut(BaseModel):
     name: str
     email_verified: bool
     plan: PlanTier
+    # Accounts without a paid plan are on a short trial (see services/plans.py).
+    trial_ends_at: datetime | None = None
+    trial_active: bool = False
 
     model_config = {"from_attributes": True}
 
