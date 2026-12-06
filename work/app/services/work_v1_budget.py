@@ -23,6 +23,16 @@ DEFAULT_BUDGET = {
 }
 
 
+# Upper-bound list prices (USD per million tokens) so the default models work out of
+# the box. FALCON_WORK_MODEL_COST_CEILINGS_JSON adds models or overrides these.
+DEFAULT_MODEL_COST_CEILINGS = {
+    "anthropic:claude-opus-5-5": {"input_usd_per_million": 4, "output_usd_per_million": 20},
+    "anthropic:claude-sonnet-5-5": {"input_usd_per_million": 2, "output_usd_per_million": 10},
+    # Haiku's long-prompt rate, so the ceiling holds for any prompt length.
+    "anthropic:claude-haiku-5-5": {"input_usd_per_million": 0.5, "output_usd_per_million": 2.5},
+}
+
+
 class BudgetExceeded(RuntimeError):
     def __init__(self, limit: str, value: float, maximum: float):
         self.limit = limit
@@ -150,7 +160,8 @@ def model_call_reservation(provider: str, model: str, prompt: str, max_output_to
     if provider not in {"openai", "anthropic", "openai-compatible", "kimi", "xai"}:
         raise ValueError(f"Model cost ceiling is not available for provider {provider}.")
     try:
-        ceilings = json.loads(os.getenv("FALCON_WORK_MODEL_COST_CEILINGS_JSON", "{}"))
+        ceilings = {**DEFAULT_MODEL_COST_CEILINGS,
+                    **json.loads(os.getenv("FALCON_WORK_MODEL_COST_CEILINGS_JSON", "{}") or "{}")}
         rates = ceilings[f"{provider}:{model}"]
         input_rate = float(rates["input_usd_per_million"])
         output_rate = float(rates["output_usd_per_million"])

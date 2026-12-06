@@ -668,3 +668,8 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .fw-thinking-approach, .fw-thinking-hint { margin-top: 10px; font-size: .92em; }
 .fw-thinking-hint { opacity: .7; }
 .fw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.fw-result { margin-bottom: 20px; }
+.fw-result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fw-result-head .fw-section-title { margin: 0; }
+.fw-result-body { white-space: pre-wrap; line-height: 1.6; margin-top: 10px; overflow-wrap: anywhere; }

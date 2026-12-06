@@ -1361,12 +1361,21 @@ def _run_internal(db: Session, job: WorkJob, step: WorkStep) -> tuple[Any, str, 
         if not (job.verification_json or {}).get("verified"):
             raise RuntimeError("A job result cannot be synthesized before independent verification passes.")
         observations = db.query(WorkObservation).filter_by(job_id=job.id).order_by(WorkObservation.created_at).all()
+        # The answer the person asked for is the last completed specialist analysis.
+        answer = next((
+            str(item.result_json.get("analysis") or "").strip()
+            for item in sorted(_steps(db, job), key=lambda row: row.position, reverse=True)
+            if item.kind == "agent" and item.status == "completed" and item.position < step.position
+            and isinstance(item.result_json, dict) and str(item.result_json.get("analysis") or "").strip()
+        ), "")
         result = {
             "goal": job.goal,
             "verified": True,
             "completed_steps": step.position,
             "evidence": [{"kind": item.kind, "summary": item.summary} for item in observations],
         }
+        if answer:
+            result["answer"] = answer
         job.result_json = result
         return result, "result", "Saker assembled the verified completion report."
     raise NotImplementedError(f"No Work executor is connected for step kind '{step.kind}'.")

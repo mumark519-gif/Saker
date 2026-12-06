@@ -113,6 +113,7 @@ export default function RunView({ jobId, registerMode, onChange }: { jobId: stri
 
       <div className="fw-run-grid">
         <section aria-labelledby="plan-title">
+          {job.status === "completed" && <ResultCard steps={steps} />}
           <Thinking job={job} steps={steps} />
           <h2 id="plan-title" className="fw-section-title">Plan</h2>
           <ol className="fw-flight">
@@ -357,5 +358,37 @@ function Thinking({ job, steps }: { job: Job; steps: Step[] }) {
         <p className="fw-thinking-hint">Wrong assumption? Use Steer to correct it and the remaining steps follow your note.</p>
       )}
     </div>
+  );
+}
+
+// The answer the person asked for: the completion report's answer, or the last specialist analysis.
+export function finalAnswer(steps: Step[]): string {
+  const read = (value: unknown, key: string) =>
+    value && typeof value === "object" ? String((value as Record<string, unknown>)[key] ?? "").trim() : "";
+  const synthesis = steps.find(step => step.kind === "synthesis");
+  const fromReport = read(synthesis?.result, "answer");
+  if (fromReport) return fromReport;
+  const agents = steps.filter(step => step.kind === "agent" && step.status === "completed");
+  for (let i = agents.length - 1; i >= 0; i -= 1) {
+    const text = read(agents[i].result, "analysis");
+    if (text) return text;
+  }
+  return "";
+}
+
+function ResultCard({ steps }: { steps: Step[] }) {
+  const answer = finalAnswer(steps);
+  const [copied, setCopied] = useState(false);
+  if (!answer) return null;
+  return (
+    <section className="fw-card fw-result" aria-labelledby="result-title">
+      <div className="fw-result-head">
+        <h2 id="result-title" className="fw-section-title">Result</h2>
+        <button className="fw-btn fw-btn-quiet" onClick={async () => {
+          try { await navigator.clipboard.writeText(answer); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
+        }}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <div className="fw-result-body">{answer}</div>
+    </section>
   );
 }
