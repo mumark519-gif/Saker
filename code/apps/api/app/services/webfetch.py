@@ -104,3 +104,34 @@ def fetch(url: str, *, timeout: float = 20) -> dict:
         title, text = "", raw
     truncated = len(text) > MAX_CHARS
     return {"url": str(resp.url), "status": resp.status_code, "title": title[:200], "content": text[:MAX_CHARS], "truncated": truncated}
+
+
+def search(query: str, *, max_results: int = 6) -> dict:
+    """Search the web (Tavily). Returns titles, links and short extracts the agent can follow up with fetch_url."""
+    from app.config import get_settings
+
+    key = get_settings().tavily_api_key
+    if not key:
+        raise FetchError("Web search isn't set up on this server.")
+    query = (query or "").strip()
+    if not query:
+        raise FetchError("Say what to search for.")
+    resp = httpx.post(
+        "https://api.tavily.com/search",
+        json={"api_key": key, "query": query[:400], "search_depth": "basic", "max_results": max(1, min(max_results, 10)),
+              "include_answer": True},
+        timeout=25,
+    )
+    if resp.status_code == 429:
+        raise FetchError("Web search is busy. Try again in a moment.")
+    if resp.status_code >= 400:
+        raise FetchError("Web search didn't work this time.")
+    data = resp.json()
+    return {
+        "query": query,
+        "answer": (data.get("answer") or "")[:1500],
+        "results": [
+            {"title": str(r.get("title") or "")[:200], "url": r.get("url"), "snippet": str(r.get("content") or "")[:600]}
+            for r in (data.get("results") or [])[:10]
+        ],
+    }

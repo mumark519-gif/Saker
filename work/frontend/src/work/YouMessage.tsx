@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Pencil } from "lucide-react";
 
 // Your message in a conversation. The latest one can be edited, which asks again. Same in Saker and Saker Code.
-export default function YouMessage({ text, onEdit }: { text: string; onEdit?: (text: string) => void }) {
+export default function YouMessage({ text, onEdit, note }: { text: string; onEdit?: (text: string) => void; note?: string }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const [copied, setCopied] = useState(false);
@@ -26,6 +26,7 @@ export default function YouMessage({ text, onEdit }: { text: string; onEdit?: (t
   return (
     <div className="sk-you">
       <div className="sk-turn sk-turn-you"><p>{text}</p></div>
+      {note && <span className="sk-you-note">{note}</span>}
       <div className="sk-you-actions">
         <button type="button" className="sk-action" aria-label={copied ? "Copied" : "Copy message"} title={copied ? "Copied" : "Copy"}
                 onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>

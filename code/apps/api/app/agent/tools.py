@@ -12,6 +12,12 @@ from app.services.diffing import apply_replacement, unified_diff
 from app.services.sandbox import ExecResult, run_command
 
 
+def _search_ready() -> bool:
+    from app.config import get_settings
+
+    return bool(get_settings().tavily_api_key)
+
+
 def _obj(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
     schema: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
@@ -62,6 +68,11 @@ def tool_specs() -> list[dict[str, Any]]:
             "description": "Open a public web page and read its text (docs, API references, error messages, release notes)",
             "parameters": _obj({"url": {**_STR, "description": "Full http(s) address"}}, ["url"]),
         },
+        *([{
+            "name": "web_search",
+            "description": "Search the web for docs, error messages, library versions or anything current; then open a result with fetch_url",
+            "parameters": _obj({"query": {**_STR, "description": "What to search for"}}, ["query"]),
+        }] if _search_ready() else []),
         {
             "name": "git_status",
             "description": "Show the git branch and which files changed (read-only)",
@@ -230,6 +241,16 @@ def execute_tool(
             except HTTPException as exc:
                 return {"ok": False, "error": str(exc.detail)}
         return {"ok": True, **pr}
+
+    if name == "web_search":
+        from app.services import webfetch
+
+        try:
+            return {"ok": True, **webfetch.search(str(args.get("query", "")))}
+        except webfetch.FetchError as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "error": "Web search didn't work this time."}
 
     if name == "fetch_url":
         from app.services import webfetch

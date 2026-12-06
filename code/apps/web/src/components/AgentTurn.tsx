@@ -5,6 +5,7 @@ import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
 import { SakerMark } from "./SakerMark";
 import { friendlyError } from "../lib/friendlyError";
+import { notify } from "../lib/notify";
 
 type Step = { id: number; tool: string; args: Record<string, unknown>; ok?: boolean; result?: unknown };
 type Todo = { text?: string; title?: string; done?: boolean; status?: string };
@@ -26,6 +27,8 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const [files, setFiles] = useState<string[]>([]);
+  const [diffs, setDiffs] = useState<Record<string, string>>({});
+  const [openDiff, setOpenDiff] = useState<string | null>(null);
   const [approval, setApproval] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
@@ -35,7 +38,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 
   useEffect(() => {
     let alive = true;
-    setSteps([]); setTodos([]); setDraft(""); setFiles([]); setApproval(null);
+    setSteps([]); setTodos([]); setDraft(""); setFiles([]); setDiffs({}); setApproval(null);
     let n = 0;
     const es = new EventSource(api.agentEventsStreamUrl(taskId), { withCredentials: true } as EventSourceInit);
     es.onmessage = (msg) => {
@@ -70,7 +73,11 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
           setTodos(Array.isArray(p.todos) ? (p.todos as Todo[]) : []);
           break;
         case "file_change":
-          if (p.path) setFiles((f) => (f.includes(String(p.path)) ? f : [...f, String(p.path)]));
+          if (p.path) {
+            const path = String(p.path);
+            setFiles((f) => (f.includes(path) ? f : [...f, path]));
+            if (p.diff) setDiffs((d) => ({ ...d, [path]: (d[path] ? `${d[path]}\n` : "") + String(p.diff) }));
+          }
           break;
         case "awaiting_approval":
           setApproval(String(p.command || ""));
@@ -95,7 +102,15 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         if (typeof (t as { goal?: unknown }).goal === "string") setGoal((t as { goal: string }).goal);
         const r = (t.result || {}) as { summary?: string; file_changes?: { path?: string }[] };
         if (r.summary) setSummary(r.summary);
-        if (Array.isArray(r.file_changes)) setFiles(r.file_changes.map((f) => String(f.path || "")).filter(Boolean));
+        if (Array.isArray(r.file_changes)) {
+          const byPath: Record<string, string> = {};
+          for (const f of r.file_changes as { path?: string; diff?: string }[]) {
+            const path = String(f.path || "");
+            if (path) byPath[path] = (byPath[path] ? `${byPath[path]}\n` : "") + String(f.diff || "");
+          }
+          setFiles(Object.keys(byPath));
+          setDiffs(byPath);
+        }
         if (t.error) setError(t.error);
         if (RUNNING.has(t.status)) window.setTimeout(() => alive && setReload((x) => x + 1), 1500);
       } catch { /* keep what we have */ }
@@ -104,6 +119,12 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   }, [taskId, reload]);
 
   const running = RUNNING.has(status);
+  useEffect(() => {
+    const what = goal ? (goal.length > 60 ? `${goal.slice(0, 57)}…` : goal) : "Your task";
+    if (status === "completed") notify(`${taskId}:done`, "Saker finished", what);
+    else if (status === "failed") notify(`${taskId}:failed`, "Saker couldn't finish", what);
+    else if (status === "awaiting_approval") notify(`${taskId}:ask:${approval || ""}`, "Saker needs your OK", approval ? `Run: ${approval}` : what);
+  }, [status, goal, approval, taskId]);
   useEffect(() => { onRunning?.(running); }, [running, onRunning]);
   useEffect(() => {
     if (!running && status !== "awaiting_approval" && !finished.current && (summary || error || status === "cancelled")) {
@@ -182,12 +203,22 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
       {!running && files.length > 0 && (
         <div className="sk-changed">
           <span>Changed {files.length === 1 ? "1 file" : `${files.length} files`}</span>
-          {files.slice(0, 8).map((f) => <code key={f}>{f}</code>)}
+          {files.slice(0, 12).map((f) => {
+            const { add, del } = countLines(diffs[f] || "");
+            return (
+              <button key={f} type="button" className="sk-file-chip" aria-expanded={openDiff === f} disabled={!diffs[f]}
+                      onClick={() => setOpenDiff((o) => (o === f ? null : f))} title={diffs[f] ? "Show the change" : undefined}>
+                <code>{f}</code>
+                {(add > 0 || del > 0) && <span className="sk-file-counts"><i>+{add}</i><b>−{del}</b></span>}
+              </button>
+            );
+          })}
           {project?.github_repo && status === "completed" && (
             <PublishButton taskId={taskId} projectId={project.id} goal={goal} summary={summary} files={files} />
           )}
         </div>
       )}
+      {openDiff && diffs[openDiff] && <DiffBlock path={openDiff} diff={diffs[openDiff]} onClose={() => setOpenDiff(null)} />}
       {error && !running && <p className="sk-turn-error" title={error}>{friendlyError(error)}</p>}
       {status === "cancelled" && !error && <p className="sk-turn-note">Stopped.</p>}
       {!running && answer && <AnswerActions text={answer} storageKey={`task:${taskId}`} />}
@@ -289,5 +320,34 @@ function PublishButton({ taskId, projectId, goal, summary, files }: {
       </button>
       {err && <span className="sk-form-error" role="alert">{err}</span>}
     </span>
+  );
+}
+
+
+function countLines(diff: string): { add: number; del: number } {
+  let add = 0, del = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) add++;
+    else if (line.startsWith("-") && !line.startsWith("---")) del++;
+  }
+  return { add, del };
+}
+
+/** One file's change, like a pull request diff: added lines green, removed lines red. */
+function DiffBlock({ path, diff, onClose }: { path: string; diff: string; onClose: () => void }) {
+  const lines = diff.split("\n").filter((l) => !l.startsWith("+++") && !l.startsWith("---"));
+  return (
+    <div className="sk-diff" role="region" aria-label={`Changes to ${path}`}>
+      <div className="sk-diff-head">
+        <code>{path}</code>
+        <button type="button" className="sk-diff-close" onClick={onClose} aria-label="Hide the change"><X size={14} /></button>
+      </div>
+      <pre className="sk-diff-body">
+        {lines.slice(0, 600).map((l, i) => (
+          <span key={i} data-kind={l.startsWith("@@") ? "hunk" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : undefined}>{l || " "}</span>
+        ))}
+        {lines.length > 600 && <span data-kind="hunk">… {lines.length - 600} more lines</span>}
+      </pre>
+    </div>
   );
 }

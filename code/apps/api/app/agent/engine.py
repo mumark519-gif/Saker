@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
 PLAN_BLOCK_RE = re.compile(r"```plan\s*(\{.*?\})\s*```", re.S)
 
-READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "git_status", "git_diff", "update_todos")
+READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "web_search", "git_status", "git_diff", "update_todos")
 WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
 
 
@@ -156,6 +156,30 @@ def _feedback_text(feedback: list[dict]) -> str:
     return "[" + ",".join(parts) + "]"
 
 
+def _apply_steering(db: Session, task: AgentTask, messages: list[dict[str, str]]) -> None:
+    """Messages the person sent while the agent was working: read before the next step, like Claude Code."""
+    pending = (
+        db.query(AgentEvent)
+        .filter(AgentEvent.task_id == task.id, AgentEvent.kind == "steer")
+        .order_by(AgentEvent.created_at)
+        .all()
+    )
+    new = [e for e in pending if not (e.payload or {}).get("consumed")]
+    if not new:
+        return
+    texts = []
+    for e in new:
+        texts.append(str((e.payload or {}).get("text") or "").strip())
+        e.payload = {**(e.payload or {}), "consumed": True}
+    db.commit()
+    note = "The person sent this while you were working. Take it into account from now on:\n" + "\n".join(f"- {t}" for t in texts if t)
+    if messages and messages[-1]["role"] == "user":
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + note}
+    else:
+        messages.append({"role": "user", "content": note})
+    _emit(db, task, "steer_applied", {"count": len(texts)})
+
+
 def _emit(db: Session, task: AgentTask, kind: str, payload: dict[str, Any]) -> None:
     db.add(AgentEvent(task_id=task.id, kind=kind, payload=payload))
     db.commit()
@@ -257,7 +281,7 @@ async def run_agent_task(
         "Use the tools you're given to read, search, edit and run things. You can call several in one turn when they "
         "don't depend on each other. Don't write tool calls as text.\n"
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
-        "Use fetch_url to read docs or an error's explanation on the web when you need facts you don't have.\n"
+        "When you need facts you don't have (docs, an error's cause, current versions), use web_search if you have it, then fetch_url to read a page.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
     if (mode or "agent").lower() in {"agent", "debug"}:
@@ -360,6 +384,7 @@ async def run_agent_task(
                 _emit(db, task, "failed", {"error": task.error, "timeout": True})
                 return task
 
+            _apply_steering(db, task, messages)
             _emit(db, task, "model_request", {"iteration": iteration, "model_id": task.model_id})
             tool_payload = [
                 {

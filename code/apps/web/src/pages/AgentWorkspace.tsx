@@ -9,6 +9,7 @@ import YouMessage from "../components/YouMessage";
 import CloudPanel from "../components/CloudPanel";
 import BranchSelect from "../components/BranchSelect";
 import { saveModel, savedModel, usableModel } from "../lib/modelChoice";
+import { askToNotify } from "../lib/notify";
 import RepoSelect from "../components/RepoSelect";
 import { friendlyError } from "../lib/friendlyError";
 import { SakerMark } from "../components/SakerMark";
@@ -172,6 +173,17 @@ export default function AgentWorkspace() {
       return;
     }
     if (!goal.trim()) return;
+    if (active && LIVE.has(active.status)) {
+      const text = goal.trim();
+      setGoal("");
+      try {
+        await api.steerTask(active.id, text);
+        toast({ title: "Sent to Saker", body: "It reads your note before its next step.", tone: "success" });
+      } catch (e) {
+        toast({ title: "Couldn't send that", body: friendlyError(e), tone: "error" });
+      }
+      return;
+    }
     const proj = projects.find((p) => p.id === selectedProject);
     if (!trusted && proj && needsTrust(proj) && !(await trustedProjects()).has(proj.id)) {
       setPending({ kind: "trust", project: proj, text: goal });
@@ -182,6 +194,7 @@ export default function AgentWorkspace() {
     setAttachNote("");
     try {
       const text = goal.trim();
+      askToNotify();
       const task = await api.createAgentTask({
         project_id: selectedProject,
         goal: text,
@@ -270,6 +283,9 @@ export default function AgentWorkspace() {
                 busy={busy}
                 placeholder={selectedProject ? "Describe the change you want…" : "Choose a repository below, then describe the change"}
                 submitLabel={busy ? "Starting…" : "Start task"}
+                running={!!active && LIVE.has(active.status)}
+                steerable
+                onStop={() => { if (active) void api.cancelTask(active.id).then(() => refreshTasks(selectedProject)).catch(() => undefined); }}
                 onOpenMcp={() => nav("/app/customize/tools")}
                 onOpenSkills={() => nav("/app/customize/skills")}
                 mentionFiles={mentionFiles}

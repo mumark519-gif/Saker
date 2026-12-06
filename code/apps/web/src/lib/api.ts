@@ -553,6 +553,8 @@ export const api = {
   },
   githubCheckout: (projectId: string, branch: string) =>
     request<{ branch: string }>(`/api/github/projects/${projectId}/checkout`, { method: "POST", body: JSON.stringify({ branch }) }),
+  steerTask: (taskId: string, text: string) =>
+    request<{ ok: boolean }>(`/api/agent/tasks/${taskId}/steer`, { method: "POST", body: JSON.stringify({ text }) }),
   ready: () => request<Record<string, unknown>>("/ready"),
   automations: () => request<{ automations: Record<string, unknown>[] }>("/api/automations"),
   createAutomation: (body: Record<string, unknown>) =>
