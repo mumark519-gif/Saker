@@ -370,6 +370,12 @@ def run_scheduler_cycle(db, now: datetime | None = None) -> list[dict]:
             except Exception as record_exc:
                 db.rollback()
                 logger.error("Mission scheduling diagnostic failed (%s).", type(record_exc).__name__)
+    try:
+        from app.services import care
+        care.run_due(db, _utc(observed_at))
+    except Exception as exc:
+        db.rollback()
+        logger.error("Saker Care scheduling failed (%s).", type(exc).__name__)
     return results
 
 

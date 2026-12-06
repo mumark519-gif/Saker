@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
+  Film, Music,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
 import BrandIcon from "../components/BrandIcon";
 
-export type Attachment = { key: string; name: string; kind: "photo" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string };
+export type Attachment = { key: string; name: string; kind: "photo" | "video" | "audio" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string; progress?: number; thumb?: string };
 
-const ACCEPT = ".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp";
+const ACCEPT = ".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a";
 const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 500 * 1024 * 1024; // videos and audio
+const isMedia = (f: File) => f.type.startsWith("video/") || f.type.startsWith("audio/") || /\.(mp4|mov|m4v|webm|mkv|mp3|wav|m4a|gif)$/i.test(f.name);
 
 // The Saker message bar: one "+" for everything you can hand Saker, voice input,
 // the usage dial, and send. Saker Code uses the same layout.
@@ -62,14 +65,18 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
     setMenu(null);
     for (const file of Array.from(list ?? [])) {
       const key = `${file.name}-${file.size}-${Date.now()}`;
-      const kind = file.type.startsWith("image/") ? "photo" : "file";
-      if (file.size > MAX_BYTES) {
-        setAttachments(a => [...a, { key, name: file.name, kind, state: "error", error: "Larger than 20 MB" }]);
+      const kind = file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name) ? "video"
+        : file.type.startsWith("audio/") || /\.(mp3|wav|m4a)$/i.test(file.name) ? "audio"
+        : file.type.startsWith("image/") ? "photo" : "file";
+      const cap = isMedia(file) ? MAX_MEDIA_BYTES : MAX_BYTES;
+      if (file.size > cap) {
+        setAttachments(a => [...a, { key, name: file.name, kind, state: "error", error: `Larger than ${cap / (1024 * 1024)} MB` }]);
         continue;
       }
-      setAttachments(a => [...a, { key, name: file.name, kind, state: "uploading" }]);
+      const thumb = kind === "photo" || kind === "video" ? URL.createObjectURL(file) : undefined;
+      setAttachments(a => [...a, { key, name: file.name, kind, state: "uploading", progress: 0, thumb }]);
       try {
-        const doc = await workApi.upload(project.id, file);
+        const doc = await workApi.upload(project.id, file, p => setAttachments(a => a.map(x => x.key === key ? { ...x, progress: p } : x)));
         setAttachments(a => a.map(x => x.key !== key ? x : doc.status === "failed"
           ? { ...x, state: "error", error: doc.error || "Saker couldn't read this file" }
           : { ...x, state: "ready", docId: doc.id }));
@@ -107,10 +114,16 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
         <ul className="sk-attachments" aria-label="Attached">
           {attachments.map(a => (
             <li key={a.key} data-state={a.state} title={a.error || a.name}>
-              <span className="sk-att-icon" aria-hidden>
-                {a.state === "uploading" ? <Loader2 size={14} className="sk-spin" /> : a.kind === "photo" ? <ImageIcon size={14} /> : a.kind === "project" ? <FolderOpen size={14} /> : <FileText size={14} />}
-              </span>
-              <span className="sk-att-name">{a.name}</span>
+              {a.thumb && a.kind === "photo" ? <img className="sk-att-thumb" src={a.thumb} alt="" />
+                : a.thumb && a.kind === "video" ? <video className="sk-att-thumb" src={a.thumb} muted preload="metadata" />
+                : (
+                <span className="sk-att-icon" aria-hidden>
+                  {a.state === "uploading" ? <Loader2 size={14} className="sk-spin" /> : a.kind === "photo" ? <ImageIcon size={14} />
+                    : a.kind === "video" ? <Film size={14} /> : a.kind === "audio" ? <Music size={14} /> : a.kind === "project" ? <FolderOpen size={14} /> : <FileText size={14} />}
+                </span>
+              )}
+              <span className="sk-att-name">{a.name}{a.state === "uploading" && typeof a.progress === "number" && a.progress < 1
+                ? <small> · {Math.round(a.progress * 100)}%</small> : null}</span>
               {a.state === "error" && <span className="sk-att-error">{a.error}</span>}
               <button type="button" aria-label={`Remove ${a.name}`} onClick={() => setAttachments(list => list.filter(x => x.key !== a.key))}><X size={12} /></button>
             </li>
@@ -154,7 +167,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
             )}
           </div>
           <input ref={picker} type="file" multiple hidden accept={ACCEPT} onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
-          <input ref={photoPicker} type="file" multiple hidden accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
+          <input ref={photoPicker} type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,video/*" onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
         </div>
         <div className="sk-bar-right">
           {onMode && (

@@ -23,6 +23,15 @@ RUN_TIMEOUT = 180
 SETUP = ("pip install --quiet --disable-pip-version-check pandas numpy matplotlib openpyxl python-docx "
          "reportlab python-pptx 2>&1 | tail -2")
 MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_MEDIA_BYTES = 300 * 1024 * 1024  # edited videos come back as downloads too
+MEDIA_RUN_TIMEOUT = 900  # encoding a video takes longer than a data script
+INPUT_DIR = f"{WORK_DIR}/input"
+MEDIA_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".gif", ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+# ffmpeg (with ffprobe, libass for captions and fonts for titles). Falls back to a static build from pip.
+FFMPEG_SETUP = ("command -v ffmpeg >/dev/null 2>&1 || (sudo -n apt-get update -qq >/dev/null 2>&1 && "
+                "sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-noto-color-emoji >/dev/null 2>&1) "
+                "|| (pip install --quiet imageio-ffmpeg && mkdir -p ~/.local/bin && "
+                "ln -sf \"$(python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')\" ~/.local/bin/ffmpeg)")
 MAX_FILES_PER_RUN = 10
 OUTPUT_LIMIT = 12_000
 
@@ -65,22 +74,52 @@ def _box(agent: dict):
     return box
 
 
-def run_python(agent: dict, username: str, code: str) -> tuple[str, list[dict[str, Any]]]:
-    """Run ``code``; return what it printed and the files it saved (stored for download)."""
+def _put_inputs(box, agent: dict, inputs: list[tuple[str, str]]) -> bool:
+    """Copy the person's attached photos, videos and audio to the computer once. Returns True if any are media."""
+    done = set(agent.get("inputs_ready") or [])
+    has_media = bool(agent.get("ffmpeg_ready"))
+    for name, path in inputs:
+        if Path(name).suffix.lower() in MEDIA_SUFFIXES:
+            has_media = True
+        if name in done:
+            continue
+        with open(path, "rb") as fh:
+            box.files.write(f"{INPUT_DIR}/{name}", fh)
+        done.add(name)
+    agent["inputs_ready"] = sorted(done)
+    if has_media and not agent.get("ffmpeg_ready"):
+        box.commands.run(FFMPEG_SETUP, timeout=300)
+        agent["ffmpeg_ready"] = True
+    return has_media
+
+
+def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, str]] | None = None) -> tuple[str, list[dict[str, Any]]]:
+    """Run ``code``; return what it printed and the files it saved (stored for download).
+
+    ``inputs`` are (file name, local path) pairs: the person's attachments, placed in /home/user/input.
+    """
     from app.services.artifact_storage import artifact_metadata, user_artifact_root
 
     e2b = _sdk()
     box = _box(agent)
+    box.commands.run(f"mkdir -p {INPUT_DIR}", timeout=30)
+    media = _put_inputs(box, agent, inputs or []) or any(w in code for w in ("ffmpeg", "ffprobe", "moviepy"))
+    if media and not agent.get("ffmpeg_ready"):
+        box.commands.run(FFMPEG_SETUP, timeout=300)
+        agent["ffmpeg_ready"] = True
+    limit = MEDIA_RUN_TIMEOUT if media else RUN_TIMEOUT
+    if media:
+        box.set_timeout(max(IDLE_SECONDS, MEDIA_RUN_TIMEOUT + 120))
     before = {entry.path for entry in box.files.list(OUTPUT_DIR)}
     script = f"{WORK_DIR}/step_{uuid.uuid4().hex[:8]}.py"
     box.files.write(script, code)
     try:
-        result = box.commands.run(f"cd {WORK_DIR} && python3 {script}", timeout=RUN_TIMEOUT)
+        result = box.commands.run(f"cd {WORK_DIR} && PATH=$HOME/.local/bin:$PATH python3 {script}", timeout=limit)
         stdout, stderr, code_ = result.stdout, result.stderr, result.exit_code
     except e2b.CommandExitException as exc:
         stdout, stderr, code_ = exc.stdout, exc.stderr, exc.exit_code
     except e2b.TimeoutException as exc:
-        raise CodeRunError(f"The code ran longer than {RUN_TIMEOUT} seconds and was stopped.") from exc
+        raise CodeRunError(f"The code ran longer than {limit} seconds and was stopped. Try a shorter step, or a faster preset.") from exc
     files = []
     # Ask the machine itself which files are new: robust to how listings are reported.
     try:
@@ -93,7 +132,10 @@ def run_python(agent: dict, username: str, code: str) -> tuple[str, list[dict[st
                  if entry.path not in before and not str(getattr(entry, "type", "")).lower().endswith("dir")]
     for path in paths[:MAX_FILES_PER_RUN]:
         data = box.files.read(path, format="bytes")
-        if len(data) > MAX_FILE_BYTES:
+        cap = MAX_MEDIA_BYTES if Path(path).suffix.lower() in MEDIA_SUFFIXES else MAX_FILE_BYTES
+        if len(data) > cap:
+            out_note = f"\n[{Path(path).name} is larger than {cap // (1024 * 1024)} MB, so it wasn't kept. Export a smaller file.]"
+            stdout = (stdout or "") + out_note
             continue
         name = Path(path).name
         suffix = Path(name).suffix.lower()[:10]
@@ -112,6 +154,27 @@ def run_python(agent: dict, username: str, code: str) -> tuple[str, list[dict[st
         out += (f"\n[no new files in {OUTPUT_DIR}. To give the person a file, save it there, "
                 f"for example {OUTPUT_DIR}/report.xlsx]")
     return out, files
+
+
+def look_at(agent: dict, path: str) -> tuple[str, str]:
+    """An image (or video frame) on the computer, made small enough for the model to look at. Returns (media type, base64)."""
+    import base64
+    import shlex
+
+    if not path.startswith(WORK_DIR + "/") or ".." in path:
+        raise CodeRunError(f"Give a path under {WORK_DIR}, like {OUTPUT_DIR}/frame_01.jpg.")
+    box = _box(agent)
+    preview = f"/tmp/look_{uuid.uuid4().hex[:6]}.jpg"
+    script = ("from PIL import Image, ImageSequence; import sys\n"
+              "im = Image.open(sys.argv[1]); im = next(ImageSequence.Iterator(im))\n"
+              "im.thumbnail((1280, 1280)); im.convert('RGB').save(sys.argv[2], quality=82)\n")
+    box.files.write("/tmp/look.py", script)
+    try:
+        box.commands.run(f"python3 /tmp/look.py {shlex.quote(path)} {preview}", timeout=60)
+    except Exception as exc:  # noqa: BLE001
+        raise CodeRunError("Couldn't open that image. Check the path, or save the frame as JPEG or PNG first.") from exc
+    data = box.files.read(preview, format="bytes")
+    return "image/jpeg", base64.b64encode(bytes(data)).decode()
 
 
 def stop(agent: dict) -> None:

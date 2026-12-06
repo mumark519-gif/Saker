@@ -238,6 +238,25 @@ export async function resendVerification(username:string):Promise<{message:strin
 
 export const workRequest = request;
 
+/** Upload with progress (videos can be hundreds of MB). Resolves with the parsed JSON reply. */
+export function uploadWithProgress<T>(path: string, form: FormData, onProgress?: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${BASE}${path}`);
+    const token = getToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    xhr.onload = () => {
+      let body: unknown = null;
+      try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
+      else reject(new Error((body as { detail?: string } | null)?.detail || (xhr.status === 413 ? "That file is too large." : "Upload failed")));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
+    xhr.send(form);
+  });
+}
+
 // One Saker sign-in: open Saker Code already signed in, or finish a sign-in that started there.
 export async function handoffToCode(next = "/app"): Promise<string> {
   const data = await (await request("/account/handoff/code", { method: "POST", body: JSON.stringify({ next }) })).json();

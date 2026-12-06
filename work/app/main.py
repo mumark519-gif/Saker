@@ -14,6 +14,7 @@ from app.api.auth_security import router as auth_security_router
 from app.api.automations import router as automations_router
 from app.api.billing import router as billing_router
 from app.api.capabilities import router as capabilities_router
+from app.api.care import router as care_router
 from app.api.chat import router as chat_router
 from app.api.commercial import router as commercial_router
 from app.api.documents import router as document_router
@@ -201,6 +202,7 @@ app.include_router(automations_router)
 app.include_router(models_router)
 app.include_router(notifications_router)
 app.include_router(help_router)
+app.include_router(care_router)
 app.include_router(work_router)
 app.include_router(internal_memory_router)
 app.include_router(platform_search_router)

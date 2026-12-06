@@ -16,6 +16,9 @@ from sqlalchemy import (
 from sqlalchemy import (
     false as sa_false,
 )
+from sqlalchemy import (
+    true as sa_true,
+)
 
 from app.database import Base
 
@@ -1144,3 +1147,45 @@ class RuntimeHeartbeat(Base):
     phase = Column(String(32), nullable=False)
     cycles = Column(Integer, nullable=False, default=0)
     last_error_type = Column(String(120), nullable=True)
+
+
+
+class CarePlan(Base):
+    """Saker Care for one project: Saker keeps researching and brings ideas to make it better."""
+    __tablename__ = "care_plans"
+    id = Column(String(32), primary_key=True)
+    username = Column(String, ForeignKey("users.username"), nullable=False, index=True)
+    project_id = Column(String(64), nullable=False, unique=True, index=True)
+    enabled = Column(Boolean, nullable=False, default=True, server_default=sa_true())
+    about = Column(Text, nullable=False, default="")  # what it is: website, social pages, business, repo, audience
+    goals = Column(Text, nullable=False, default="")  # what "better" means to them
+    cadence = Column(String(16), nullable=False, default="weekly")  # daily | weekly | monthly
+    auto_apply = Column(Boolean, nullable=False, default=False, server_default=sa_false())  # safe, reversible ideas only
+    next_run_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    last_run_at = Column(DateTime(timezone=True), nullable=True)
+    last_job_id = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class CareIdea(Base):
+    """One idea Saker brings: why, the evidence, an example, and the task to do it once approved."""
+    __tablename__ = "care_ideas"
+    id = Column(String(32), primary_key=True)
+    plan_id = Column(String(32), ForeignKey("care_plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    username = Column(String, ForeignKey("users.username"), nullable=False, index=True)
+    project_id = Column(String(64), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    why = Column(Text, nullable=False, default="")
+    example = Column(Text, nullable=False, default="")
+    evidence_json = Column(JSON, nullable=False, default=list)
+    action = Column(Text, nullable=False, default="")
+    impact = Column(String(16), nullable=False, default="medium")
+    effort = Column(String(16), nullable=False, default="medium")
+    safe = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+    status = Column(String(16), nullable=False, default="new", index=True)  # new | approved | dismissed | auto
+    note = Column(Text, nullable=True)  # the person's changes or reason
+    job_id = Column(String(64), nullable=True)
+    source_job_id = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+    decided_at = Column(DateTime(timezone=True), nullable=True)

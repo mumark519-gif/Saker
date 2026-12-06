@@ -1,6 +1,6 @@
 // Saker Work API client. Every call goes through the shared authenticated
 // request helper so sign-in, expiry and error messages behave the same way.
-import { workRequest } from "../lib/api";
+import { uploadWithProgress, workRequest } from "../lib/api";
 
 export type WorkMode = "autonomous" | "together";
 
@@ -102,6 +102,8 @@ export interface Plugin { id: string; name: string; description: string; categor
 export interface ToolServer { name: string; tools: number }
 export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
+export interface CarePlan { project_id: string; enabled: boolean; about: string; goals: string; cadence: "daily" | "weekly" | "monthly"; auto_apply: boolean; next_run_at: string | null; last_run_at: string | null; last_job_id: string | null; exists: boolean }
+export interface CareIdea { id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto"; note: string | null; job_id: string | null; created_at: string | null }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -112,6 +114,13 @@ const id = encodeURIComponent;
 export const workApi = {
   projects: () => json<Project[]>("/projects"),
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
+  carePlan: (projectId: string) => json<CarePlan>(`/work/care/projects/${id(projectId)}`),
+  saveCarePlan: (projectId: string, plan: Pick<CarePlan, "enabled" | "about" | "goals" | "cadence" | "auto_apply">) =>
+    json<CarePlan>(`/work/care/projects/${id(projectId)}`, { method: "PUT", body: JSON.stringify(plan) }),
+  runCare: (projectId: string) => post<{ job_id: string }>(`/work/care/projects/${id(projectId)}/run`),
+  careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
+  approveIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null }),
+  dismissIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   memory: () => json<{ enabled: boolean; items: { id: number; text: string; updated_at: string | null }[] }>("/work/memory"),
   addMemory: (text: string) => post<{ id: number; text: string }>("/work/memory", { text }),
@@ -170,11 +179,12 @@ export const workApi = {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
   /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
-  upload: (projectId: string, file: File) => {
+  upload: (projectId: string, file: File, onProgress?: (fraction: number) => void) => {
     const form = new FormData();
     form.append("file", file);
-    return json<UploadedDoc>(`/files?project_id=${id(projectId)}&folder=attachments`, { method: "POST", body: form });
+    return uploadWithProgress<UploadedDoc>(`/files?project_id=${id(projectId)}&folder=attachments`, form, onProgress);
   },
+  fileBlobUrl: async (url: string) => URL.createObjectURL(await (await workRequest(url.replace(/^\/api\/v1/, ""))).blob()),
   run: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/run`),
   resume: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/resume`),
   pause: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/pause`),
