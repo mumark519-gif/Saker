@@ -106,7 +106,7 @@
 .sk-artifact-list small { color: var(--ink-3); }
 .sk-artifact-view header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .sk-artifact-view h2 { margin: 0; font-size: var(--step-1); }
-.sk-artifact-body { white-space: pre-wrap; line-height: 1.65; overflow-wrap: anywhere; max-height: 70vh; overflow: auto; }
+.sk-artifact-body { max-height: 70vh; overflow: auto; }
 
 /* Customize */
 .sk-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
@@ -231,11 +231,14 @@
 .sk-approval-done { margin: 0; color: var(--ink-3); font-size: var(--step--1); }
 .sk-approval:not([data-status="waiting"]) .sk-approval-body { margin-bottom: 8px; }
 
-.sk-artifact-chip { display: flex; align-items: center; gap: 12px; width: min(420px, 100%); padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; }
-.sk-artifact-chip:hover { border-color: var(--ink-3); }
+.sk-artifact-chip { display: flex; align-items: center; gap: 10px; width: min(460px, 100%); padding: 8px 8px 8px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
 .sk-artifact-chip > svg:first-child { flex: none; color: var(--cere); }
-.sk-artifact-chip span { flex: 1; min-width: 0; display: grid; }
+.sk-artifact-chip > a:first-of-type { flex: 1; min-width: 0; display: grid; color: var(--ink); text-decoration: none; }
+.sk-artifact-chip > a:first-of-type strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-artifact-chip small { color: var(--ink-3); }
+.sk-artifact-chip:hover { border-color: var(--ink-3); }
+.sk-artifact-actions { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.sk-artifact-actions .fw-btn { gap: 6px; }
 .sk-note { margin: 4px 0; color: var(--ink-3); font-size: var(--step--1); display: flex; align-items: center; gap: 6px; }
 .sk-note-error { color: var(--danger, #d9534f); }
 .sk-answer-actions { display: flex; gap: 4px; margin-top: -4px; }
@@ -271,3 +274,7 @@
 .sk-app-on::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .sk-apps-more { margin: 14px 0 0; color: var(--ink-3); font-size: var(--step--1); }
 .sk-apps-more a { color: var(--ink-2); }
+.sk-file-chip { font: inherit; text-align: left; cursor: pointer; color: var(--ink); padding: 10px 14px; }
+.sk-file-chip > span { flex: 1; min-width: 0; display: grid; }
+.sk-file-chip > span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-file-chip > svg:last-child { flex: none; color: var(--ink-3); }

@@ -27,6 +27,7 @@ class SettingsCompat:
             "GOOGLE_API_KEY": "google_api_key",
             "GEMINI_MODEL": "gemini_model",
             "TAVILY_API_KEY": "tavily_api_key",
+            "E2B_API_KEY": "e2b_api_key",
             "ANTHROPIC_API_KEY": "anthropic_api_key",
             "ANTHROPIC_MODEL": "anthropic_model",
             "KIMI_API_KEY": "kimi_api_key",

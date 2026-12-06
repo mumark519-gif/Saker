@@ -142,6 +142,8 @@ class MissionCreate(BaseModel):
     budget: dict[str, float] | None = None
     run_once_at: datetime | None = None
     deadline_at: datetime | None = None
+    # "agent" runs each scheduled task on Saker's autonomous agent; "pipeline" the planned run.
+    engine: str = Field(default="pipeline", pattern="^(pipeline|agent)$")
 
 
 class MissionStateChange(BaseModel):
@@ -196,7 +198,7 @@ def create_work_mission(body: MissionCreate, current_user: str = Depends(get_cur
             [item if isinstance(item, str) else item.model_dump(exclude_none=True)
              for item in body.success_criteria],
             body.schedule_cron, body.max_scheduled_runs, body.budget, run_once_at=body.run_once_at,
-            deadline_at=body.deadline_at,
+            deadline_at=body.deadline_at, engine=body.engine,
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
