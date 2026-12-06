@@ -9,6 +9,17 @@ from pydantic import BaseModel, Field, field_validator
 from app.models import AgentSurface, AgentTaskStatus, PlanTier
 
 
+def _auto_model(task: str):
+    """Field validator: turn the "auto" model choice into a real model when the request arrives."""
+
+    def check(value: str) -> str:
+        from app.ai.registry import resolve_model_id
+
+        return resolve_model_id(value, task)
+
+    return check
+
+
 def _normalize_email(value: str) -> str:
     email = value.strip().lower()
     if "@" not in email or "." not in email.split("@", 1)[-1]:
@@ -106,6 +117,8 @@ class ChatRequest(BaseModel):
     attachments: list[str] = Field(default_factory=list)
     mode: str | None = None
 
+    _model = field_validator("model_id")(_auto_model("agent"))
+
 
 class InlineEditRequest(BaseModel):
     project_id: uuid.UUID
@@ -116,6 +129,8 @@ class InlineEditRequest(BaseModel):
     end_line: int | None = None
     model_id: str = "xai:grok-4.7"
     apply: bool = False
+
+    _model = field_validator("model_id")(_auto_model("routine"))
 
 
 class InlineCompleteRequest(BaseModel):
@@ -128,6 +143,8 @@ class InlineCompleteRequest(BaseModel):
     model_id: str = "xai:grok-4.7"
     max_tokens: int = Field(default=180, ge=16, le=512)
 
+    _model = field_validator("model_id")(_auto_model("routine"))
+
 
 class AgentTaskCreate(BaseModel):
     project_id: uuid.UUID
@@ -136,6 +153,8 @@ class AgentTaskCreate(BaseModel):
     surface: AgentSurface = AgentSurface.agent
     context: dict[str, Any] = Field(default_factory=dict)
     approve_dangerous: bool = False
+
+    _model = field_validator("model_id")(_auto_model("agent"))
 
 
 class AgentTaskOut(BaseModel):

@@ -121,6 +121,16 @@ def fallback_model_ids(preferred: str) -> list[str]:
     return ordered
 
 
+AUTO = "auto"
+
+
+def resolve_model_id(model_id: str | None, task: str = "agent") -> str:
+    """'Auto' (or nothing) becomes the best model that's set up right now; any other id is kept as chosen."""
+    if not model_id or model_id.strip().lower() == AUTO:
+        return route_model_id(task)
+    return model_id
+
+
 def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
     """Route without silently charging a more expensive model than the caller selected."""
     if preferred:

@@ -9,12 +9,14 @@
 //   --dir <path>     the folder to share (default: the current folder)
 //   --read-only      Saker can read and search, but not change files or run commands
 //   --server <url>   your Saker address
+//   --yes            skip the trust question (for scripts)
 // Needs Node.js 22 or newer.
 
 import { spawn } from "node:child_process";
 import { promises as fs, constants as fsc } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import readline from "node:readline/promises";
 
 const VERSION = 1;
 const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".cache", "target"]);
@@ -24,12 +26,13 @@ const MAX_TREE = 5000;
 
 // ------------------------------------------------------------------ arguments
 const argv = process.argv.slice(2);
-const opt = { dir: process.cwd(), server: process.env.SAKER_URL || "https://code.saker.llc", readOnly: false, code: "" };
+const opt = { dir: process.cwd(), server: process.env.SAKER_URL || "https://code.saker.llc", readOnly: false, yes: false, code: "" };
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--dir") opt.dir = argv[++i];
   else if (a === "--server") opt.server = argv[++i];
   else if (a === "--read-only") opt.readOnly = true;
+  else if (a === "--yes" || a === "-y") opt.yes = true;
   else if (a === "--help" || a === "-h") { console.log("Usage: node saker-connect.mjs [--dir <folder>] [--read-only] [--server <url>] [CODE]"); process.exit(0); }
   else if (!a.startsWith("-")) opt.code = a.trim().toUpperCase();
 }
@@ -58,7 +61,7 @@ async function loadStore() {
 }
 async function saveToken(token) {
   const store = await loadStore();
-  store[ROOT] = { server: SERVER, token };
+  store[ROOT] = { ...(store[ROOT] || {}), server: SERVER, token };
   await fs.mkdir(path.dirname(STORE), { recursive: true });
   await fs.writeFile(STORE, JSON.stringify(store, null, 2), { mode: 0o600 });
 }
@@ -212,7 +215,7 @@ async function connect() {
       console.log(c.dim(opt.readOnly ? "  Read-only: Saker can read and search this folder." : "  Saker can read and edit files in this folder and run commands here. Ctrl+C to disconnect."));
     } else if (msg.type === "error") {
       console.error(c.red(msg.message || "Saker refused the connection."));
-      if (saved) { const s = await loadStore(); delete s[ROOT]; await fs.writeFile(STORE, JSON.stringify(s, null, 2), { mode: 0o600 }).catch(() => {}); }
+      if (saved) { const s = await loadStore(); if (s[ROOT]) { delete s[ROOT].token; delete s[ROOT].server; } await fs.writeFile(STORE, JSON.stringify(s, null, 2), { mode: 0o600 }).catch(() => {}); }
       process.exit(1);
     } else if (msg.type === "req") {
       const res = await handle(msg);
@@ -228,8 +231,35 @@ async function connect() {
   ws.addEventListener("error", () => { /* close follows */ });
 }
 
+// Like Claude Code: before Saker touches a folder for the first time, ask whether you trust it.
+async function confirmTrust() {
+  const store = await loadStore();
+  if (store[ROOT]?.trusted || opt.yes) return;
+  if (!process.stdin.isTTY) {
+    console.error(c.red("Run this in a terminal so you can confirm the folder, or add --yes."));
+    process.exit(1);
+  }
+  console.log("");
+  console.log(c.bold("Do you trust the files in this folder?"));
+  console.log(`  ${ROOT}`);
+  console.log(c.dim(opt.readOnly
+    ? "  Saker will be able to read and search the files here."
+    : "  Saker will be able to read and edit files here and run commands in this folder.\n  Only trust folders whose code you'd run yourself."));
+  console.log("");
+  console.log(`  ${c.bold("1.")} Yes, proceed`);
+  console.log(`  ${c.bold("2.")} No, exit`);
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question("\n› ")).trim().toLowerCase();
+  rl.close();
+  if (!["1", "y", "yes"].includes(answer)) { console.log("Nothing was shared."); process.exit(0); }
+  store[ROOT] = { ...(store[ROOT] || {}), trusted: true };
+  await fs.mkdir(path.dirname(STORE), { recursive: true });
+  await fs.writeFile(STORE, JSON.stringify(store, null, 2), { mode: 0o600 });
+}
+
 console.log(c.bold("Saker Connect"));
 console.log(c.dim(`Folder: ${ROOT}`));
-console.log(c.dim(`Connecting to ${SERVER}…`));
 process.on("SIGINT", () => { console.log("\nDisconnected."); process.exit(0); });
+await confirmTrust();
+console.log(c.dim(`Connecting to ${SERVER}…`));
 connect();

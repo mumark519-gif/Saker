@@ -128,7 +128,8 @@ export default function AgentComposer({
     return list.filter((m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q));
   }, [models, modelQuery]);
 
-  const selected = models.find((m) => m.id === modelId) || popular[0];
+  const isAuto = modelId === "auto" || !modelId;
+  const selected = isAuto ? undefined : models.find((m) => m.id === modelId) || popular[0];
   const voiceSupported = !!onVoiceToggle || (typeof window !== "undefined"
     && !!((window as unknown as { webkitSpeechRecognition?: unknown; SpeechRecognition?: unknown }).webkitSpeechRecognition
       || (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition));
@@ -415,9 +416,9 @@ export default function AgentComposer({
           <div className="sk-menu-anchor">
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model"
                     onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); }}>
-              {selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
-              <span className="sk-model-full">{selected?.name || "Model"}</span>
-              <span className="sk-model-short">{(selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Grok|Llama)\s+/i, "")}</span>
+              {isAuto ? <Sparkles size={14} className="sk-auto-icon" /> : selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
+              <span className="sk-model-full">{isAuto ? "Auto" : selected?.name || "Model"}</span>
+              <span className="sk-model-short">{isAuto ? "Auto" : (selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Grok|Llama)\s+/i, "")}</span>
               <ChevronDown size={13} />
             </button>
             {modelOpen && (
@@ -427,6 +428,17 @@ export default function AgentComposer({
                          onChange={(e) => setModelQuery(e.target.value)} autoFocus />
                 )}
                 <div className="sk-model-list">
+                  {!modelQuery.trim() && (
+                    <>
+                      <button type="button" role="menuitemradio" aria-checked={isAuto} className="sk-model-row"
+                              onClick={() => { onModelChange("auto"); setModelOpen(false); }}>
+                        <span className="sk-model-icon"><Sparkles size={16} className="sk-auto-icon" /></span>
+                        <span>Auto<small>Picks the best model for each task</small></span>
+                        {isAuto && <Check size={14} className="sk-trail sk-model-on" />}
+                      </button>
+                      <div className="sk-model-sep" />
+                    </>
+                  )}
                   {filteredModels.map((m) => (
                     <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === modelId} disabled={!m.configured}
                             className="sk-model-row" onClick={() => { onModelChange(m.id); setModelOpen(false); }}
