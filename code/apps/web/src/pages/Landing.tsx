@@ -10,7 +10,7 @@ import { Faq, FinalCta, Frame, LiveReceipt } from "./marketing/parts";
 const MODES = [
   { name: "Work", icon: Workflow, text: "Describe the outcome. Saker plans it, does it, and only stops for decisions that need you." },
   { name: "Cowork", icon: Hand, text: "See each step before it runs. Approve it, steer it, or take over, even halfway through." },
-  { name: "Code", icon: Code2, text: "Background agents in the browser and a full IDE in the desktop app. Changes count as done only when your tests prove them." },
+  { name: "Code", icon: Code2, text: "Chat and background agents in your browser. Every change comes back as a diff with a plain explanation for you to review." },
 ];
 
 const CONTROL = [
@@ -38,14 +38,14 @@ const ROLES = [
   { icon: Briefcase, role: "Founders and operators", tasks: ["Compare vendors and recommend one", "Turn meeting notes into a project brief", "Draft and send the weekly investor update"] },
   { icon: LineChart, role: "Sales and marketing", tasks: ["Research 20 target accounts with sources", "Write follow-ups and book the next call", "Summarize what customers asked for this week"] },
   { icon: CalendarClock, role: "Assistants and teams", tasks: ["Find hotels and shortlist three", "Schedule a meeting across three calendars", "Run the Monday status report every week"] },
-  { icon: Wrench, role: "Engineers", tasks: ["Fix a failing test and prove it passes", "Refactor a module with the suite green", "Review a pull request against your rules"] },
+  { icon: Wrench, role: "Engineers", tasks: ["Fix a bug and explain the change", "Refactor a module and open a pull request", "Review a pull request against your rules"] },
 ];
 
 const FAQ: [string, string][] = [
-  ["What does “proven” mean?", "Every step has evidence, such as sources, files, sent-email IDs or test results, and an independent check confirms it. Then a separate reviewer compares the result with what you asked. If something's missing, Saker fixes it before handing the work back. You still have the last word: accept the result, or mark it as not what you asked and it isn't charged."],
+  ["What does “proven” mean?", "Every step has evidence, such as sources, files or sent-email IDs, and an independent check confirms it. Then a separate reviewer compares the result with what you asked. If something's missing, Saker fixes it before handing the work back. You still have the last word: accept the result, or mark it as not what you asked and it isn't charged."],
   ["What happens when a task can't be proven?", "Saker tells you plainly that it's done but not proven, shows which check failed, and doesn't count the task against your monthly allowance."],
   ["Can Saker use Notion, Linear or Jira?", "Yes. Connect them once in Saker Code under Skills and tools, using each service's sign-in. Both products can then use them: name the tool in your task. Anything that changes something waits for you to approve the exact call."],
-  ["Is the IDE in the browser?", "No. The Saker Code IDE is a desktop app for Windows, macOS and Linux, because it needs your local folders, a real terminal and Git. Chat, background agents, projects and Saker Work all run in the browser."],
+  ["Where does Saker Code run?", "In your browser. Chat, background agents and projects all run there, with the same account and plan as Saker Work."],
   ["What's the difference between Work and Cowork?", "In Work, Saker plans and finishes on its own and only stops for decisions. In Cowork, you see each step before it runs and can approve, steer or take over. You can switch at any point in a task."],
   ["Can Saker send email or create events for me?", "Yes, once you connect Google. Saker drafts the exact email or event and waits for you to approve it before anything is sent."],
   ["Which AI models does Saker use?", "Saker routes each step to leading models from Anthropic, OpenAI, Google and xAI. In Saker Code you can pick the model, or add your own API key so those requests don't use credits."],
@@ -117,11 +117,11 @@ export default function Landing() {
           <div className="mk-product-copy">
             <span className="mk-product-tag"><Code2 size={15} /> For software</span>
             <h2>{BRAND.name}</h2>
-            <p>Chat and background agents in the browser, and the full IDE in the desktop app. Every agent change runs your tests in an isolated sandbox before it reaches you.</p>
+            <p>Chat and background agents in your browser. Describe the change, and Saker edits your code and hands it back as a diff with a plain explanation.</p>
             <ul className="mk-checks">
               <li><Check size={16} />Agents that keep working after you close the tab</li>
-              <li><Check size={16} />Failing tests get repaired, never deleted or skipped</li>
-              <li><Check size={16} />New code needs a new test before it counts as proven</li>
+              <li><Check size={16} />Every change shown as a diff you review before using</li>
+              <li><Check size={16} />Import from GitHub and open pull requests</li>
               <li><Check size={16} />Models from Anthropic, OpenAI, Google and xAI, or your own key</li>
             </ul>
             <div className="mk-cta-row">
@@ -235,7 +235,7 @@ function Cell({ value }: { value: boolean | string }) {
   return <span className="mk-partial">{value}</span>;
 }
 
-// A Saker Code agent run, drawn in the page: edit, failing test, repair, passing test, proven.
+// A Saker Code agent run, drawn in the page: plan, edit, diff ready for review.
 export function AgentRun() {
   return (
     <div className="mk-agent" aria-label="Example Saker Code agent run">
@@ -246,11 +246,11 @@ export function AgentRun() {
         <span className="mk-add">+start = start.astimezone(timezone.utc)</span>
       </pre>
       <ol className="mk-agent-log">
-        <li><span>Run tests</span><code>pytest -q</code><em className="mk-fail">1 failed</em></li>
-        <li><span>Repair</span><code>handle timezone-aware expiry</code><em /></li>
-        <li><span>Run tests</span><code>pytest -q</code><em className="mk-pass">42 passed</em></li>
+        <li><span>Plan</span><code>find where sessions expire</code><em /></li>
+        <li><span>Edit</span><code>auth/session.py</code><em className="mk-pass">2 lines</em></li>
+        <li><span>Explain</span><code>longer sessions, timezone-safe expiry</code><em /></li>
       </ol>
-      <div className="mk-agent-proof"><BadgeCheck size={16} /><span><strong>Proven.</strong> Independent final run passed; source unchanged during the check.</span></div>
+      <div className="mk-agent-proof"><BadgeCheck size={16} /><span><strong>Ready for review.</strong> The change and why it was made, for you to accept or open as a pull request.</span></div>
     </div>
   );
 }

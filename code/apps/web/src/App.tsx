@@ -23,6 +23,7 @@ import VerifyEmail from "./pages/VerifyEmail";
 import { AuthContinue, AuthSignOut, SakerSignIn } from "./pages/AuthHandoff";
 import { sharedSignIn } from "./lib/sharedSignIn";
 import ResetPassword from "./pages/ResetPassword";
+import { BRAND } from "./brand";
 
 // The editor pages bundle Monaco, so they load on demand.
 const AgentWorkspace = lazy(() => import("./pages/AgentWorkspace"));
@@ -56,10 +57,10 @@ export default function App() {
           <Route path="/features/github" element={<Navigate to="/code" replace />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
-          <Route path="/download" element={<DownloadPage />} />
-          <Route path="/download/windows" element={<DownloadPage />} />
-          <Route path="/download/macos" element={<DownloadPage />} />
-          <Route path="/download/linux" element={<DownloadPage />} />
+          <Route path="/download" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
+          <Route path="/download/windows" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
+          <Route path="/download/macos" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
+          <Route path="/download/linux" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
           <Route path="/enterprise" element={<EnterprisePage />} />
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />

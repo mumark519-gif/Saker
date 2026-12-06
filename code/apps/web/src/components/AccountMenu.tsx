@@ -68,7 +68,9 @@ export default function AccountMenu({ collapsed, desktop, usedPct, onToggleRail,
           <button role="menuitem" onClick={() => go("/app/agents")}><Bot size={14} />Background agents</button>
           {desktop
             ? <button role="menuitem" onClick={() => { setOpen(false); onOpenIde(); }}><FolderGit2 size={14} />Open a project in the IDE</button>
-            : <button role="menuitem" onClick={() => go("/download")}><Download size={14} />Download the desktop IDE</button>}
+            : BRAND.desktopApp
+              ? <button role="menuitem" onClick={() => go("/download")}><Download size={14} />Download the desktop IDE</button>
+              : null}
           <div className="acct-sep" />
           <div className="acct-theme" role="group" aria-label="Theme">
             {themes.map((t) => (

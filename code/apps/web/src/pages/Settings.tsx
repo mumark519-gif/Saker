@@ -34,7 +34,7 @@ const SECTIONS = [
   { id: "marketplace", label: "Extensions", icon: Package, group: "Saker Code" },
   { id: "mcp", label: "MCP servers", icon: Cable, group: "Saker Code" },
   { id: "github", label: "GitHub", icon: Github, group: "Saker Code" },
-  { id: "desktop", label: "Desktop app", icon: Boxes, group: "Saker Code" },
+  ...(BRAND.desktopApp ? [{ id: "desktop", label: "Desktop app", icon: Boxes, group: "Saker Code" }] : []),
   { id: "plans", label: "Plans and billing", icon: CreditCard, group: "Billing" },
   { id: "usage", label: "Usage", icon: Gauge, group: "Billing" },
   { id: "teams", label: "Teams", icon: Users, group: "Billing" },
@@ -251,8 +251,8 @@ export default function Settings() {
             </Group>
             <Group title="Where you work">
               <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
-              <Row label="Background agents" hint="Agents that work on a branch and prove the change before you merge."><Link className="set-btn" to="/app/agents">Open</Link></Row>
-              <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row>
+              <Row label="Background agents" hint="Agents that work on a branch and hand back a diff for you to review."><Link className="set-btn" to="/app/agents">Open</Link></Row>
+              {BRAND.desktopApp ? <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row> : null}
               <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><button type="button" className="set-btn" onClick={() => void openWork()}>Open</button></Row>
             </Group>
           </>

@@ -14,6 +14,10 @@ export const BRAND = {
   privacyEmail: env.VITE_SAKER_PRIVACY_EMAIL || "privacy@saker.llc",
   securityEmail: env.VITE_SAKER_SECURITY_EMAIL || "security@saker.llc",
   legalUpdated: env.VITE_SAKER_LEGAL_UPDATED || "December 2, 2026",
+  // Off until the desktop builds are code-signed: hides downloads and "open in the desktop app" prompts.
+  desktopApp: env.VITE_SAKER_DESKTOP === "on",
+  // Off where Saker Code can't run tests in a sandbox (e.g. Railway): hides proof labels on agent runs.
+  codeProofs: env.VITE_SAKER_CODE_PROOFS === "on",
   // Public social profiles, set per deployment. Empty ones are hidden.
   social: {
     x: env.VITE_SAKER_X_URL || "",

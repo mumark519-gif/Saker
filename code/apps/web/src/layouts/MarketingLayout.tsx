@@ -86,7 +86,7 @@ export default function MarketingLayout() {
             <SocialLinks />
             <p className="mk-footer-small">© {new Date().getFullYear()} {BRAND.legalName}</p>
           </div>
-          <FooterCol title="Products" links={[["/work", BRAND.workName], ["/code", BRAND.name], ["/pricing", "Pricing"], ["/download", "Download"], ["/enterprise", "Enterprise"]]} />
+          <FooterCol title="Products" links={[["/work", BRAND.workName], ["/code", BRAND.name], ["/pricing", "Pricing"], ...(BRAND.desktopApp ? ([["/download", "Download"]] as [string, string][]) : []), ["/enterprise", "Enterprise"]]} />
           <FooterCol title="Resources" links={[["/documentation", "Docs"], ["/status", "Status"], ["/changelog", "Changelog"], ["/contact", "Contact"]]} />
           <FooterCol title="Trust" links={[["/security", "Security"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds"], ["/acceptable-use", "Acceptable use"], ["/subprocessors", "Subprocessors"]]} />
         </div>
