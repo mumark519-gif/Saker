@@ -248,21 +248,15 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
     from app.services import code_workspace
 
     if name == "web_search":
-        from app.tools import tool_manager
-
-        tool_manager.register_default_tools()
         query = str(args.get("query") or "").strip()[:400]
-        result = tool_manager.registry.get("web_search").executor(query=query)
-        items = result if isinstance(result, list) else (result or {}).get("results") or []
+        items = search_web(query)
         sources = [{"title": str(i.get("title") or i.get("url") or "")[:160], "url": str(i.get("url") or "")}
-                   for i in items if isinstance(i, dict) and i.get("url")][:8]
-        return _clip(items), {"summary": query, "sources": sources}
+                   for i in items if i.get("url")][:8]
+        return _clip([{k: i.get(k) for k in ("title", "url", "content")} for i in items]), {"summary": query, "sources": sources}
     if name == "web_fetch":
-        from app.services import work_browser
-
-        page = work_browser.fetch(str(args.get("url") or ""))
-        return _clip({"url": page.url, "title": page.title, "text": page.text}), {
-            "summary": page.title or page.url, "sources": [{"title": page.title or page.url, "url": page.url}]}
+        url, title, text = read_page(str(args.get("url") or ""))
+        return _clip({"url": url, "title": title, "text": text}, MAX_PAGE_TEXT), {
+            "summary": title or url, "sources": [{"title": title or url, "url": url}]}
     if name == "list_files":
         tree = code_workspace.tree(db, job.project_id, job.username)
         files = [e["path"] for e in tree.get("entries", []) if e.get("type") == "file"]
@@ -299,7 +293,9 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         flag_modified(job, "plan_json")
         if files:
             job.artifacts_json = [*(job.artifacts_json or []), *files]
-        shown = {"summary": f"{len(files)} file{'s' if len(files) != 1 else ''} made" if files else "", "detail": text[-1500:]}
+        code = str(args.get("code") or "")
+        shown = {"summary": f"{len(files)} file{'s' if len(files) != 1 else ''} made" if files else "",
+                 "detail": text[-1500:], "code": code[:6000]}
         if files:
             shown["files"] = files
         note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
@@ -328,6 +324,60 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
     raise ValueError(f"Saker doesn't have a tool called {name}.")
 
 
+
+
+MAX_PAGE_TEXT = 9_000
+
+
+def search_web(query: str) -> list[dict]:
+    """Web results with titles, links and text (Tavily); tests replace this."""
+    from app.tools.tavily_provider import TavilyProvider
+
+    if not query:
+        raise ValueError("Search for something specific.")
+    provider = TavilyProvider()
+    if not provider.available():
+        raise RuntimeError("Web search isn't set up on this server.")
+    return list(provider.search(query, max_results=8, include_answer=False).get("results") or [])
+
+
+def read_page(url: str) -> tuple[str, str, str]:
+    """Open a page; if the site blocks direct reading, ask the search provider for its text."""
+    from app.services import work_browser
+
+    try:
+        page = work_browser.fetch(url)
+        if page.text and len(page.text.strip()) > 200:
+            return page.url, page.title, page.text
+    except Exception as exc:  # noqa: BLE001 - many sites block plain fetches; try the reader next
+        direct_error = exc
+    else:
+        direct_error = None
+    text = _extract(url)
+    if text:
+        return url, "", text
+    raise RuntimeError(f"Couldn't read that page{' (' + str(direct_error)[:80] + ')' if direct_error else ''}. "
+                       "Use the search results instead, or try a different source.")
+
+
+def _extract(url: str) -> str:
+    import os
+
+    import requests
+
+    key = os.getenv("TAVILY_API_KEY")
+    if not key:
+        return ""
+    try:
+        response = requests.post("https://api.tavily.com/extract", timeout=30,
+                                 json={"api_key": key, "urls": [url], "extract_depth": "basic"})
+        response.raise_for_status()
+        results = response.json().get("results") or []
+        return str((results[0] or {}).get("raw_content") or "") if results else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 # --------------------------------------------------------------------------- model
 
 def _system(db: Session, job: WorkJob) -> str:
@@ -342,18 +392,28 @@ def _system(db: Session, job: WorkJob) -> str:
         project_name = "Personal"
     together = (job.plan_json or {}).get("mode") == "together"
     parts = [
-        "You are Saker, an autonomous agent. You get things done for the person, end to end, using your tools.",
+        "You are Saker, a capable, warm and direct AI that gets real work done for people, end to end.",
         f"Today is {_now():%A, %B %d, %Y} (UTC). The person's current project is \"{project_name}\".",
-        "How to work:",
-        "- Decide what the finished result looks like, then work toward it. Use tools whenever they help; don't guess facts you can look up.",
-        "- For anything current (prices, news, people, products), search the web and open the best sources.",
-        "- Work in as few steps as you can. Run independent lookups together.",
-        "- If the person asked for a document, report, plan or file, save it with create_document or write_file, then summarize it.",
-        "- Only ask the person a question when you truly can't continue without the answer.",
-        "- Sending email and adding calendar events always waits for the person's OK; just call the tool.",
-        "How to answer:",
-        "- Lead with the answer. Be concise and concrete. Use short headings, lists or a table only when they help.",
-        "- Cite web sources inline as markdown links.",
+        "",
+        "How you work",
+        "- Before acting, picture what a great finished result looks like for this person, then work toward exactly that.",
+        "- For simple questions or conversation, just answer well. Don't use tools you don't need.",
+        "- For anything current (prices, products, news, people, laws), search first. Prefer 2-4 focused searches "
+        "and open the 2-4 best sources. Run independent lookups in the same step.",
+        "- If a page can't be read, don't retry the same site. Use the search results or another source.",
+        "- When the person asks for a file (spreadsheet, document, deck, PDF, chart), make a real one with run_python and "
+        "save it in /home/user/output/. For written pieces they'll keep, use create_document. Then tell them it's ready.",
+        "- Check your own work: numbers add up, links match claims, the file opens.",
+        "- Only ask a question when you truly can't make a reasonable assumption; otherwise state your assumption and go.",
+        "- Sending email, adding calendar events and changing data in connected apps wait for the person's OK. Just call the tool.",
+        "- Always end with a complete answer, even if some steps failed. Never stop silently.",
+        "",
+        "How you answer",
+        "- Lead with the answer or the result, in a sentence or two. Then the supporting detail.",
+        "- Match length to the request: short for quick questions, thorough for research and plans.",
+        "- Use headings, short lists and tables when they make things easier to scan; plain prose otherwise.",
+        "- Cite web sources inline as markdown links on the claims they support.",
+        "- Be specific and concrete. No filler, no hedging, no repeating the question.",
         "- Never claim you did something a tool didn't actually do.",
     ]
     if together:
@@ -382,7 +442,7 @@ def _rates(model: str) -> tuple[float, float]:
 
 
 def call_model(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
-               on_text: Callable[[str], None]) -> dict:
+               on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
     """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}."""
     import anthropic
 
@@ -390,8 +450,14 @@ def call_model(*, system: str, messages: list[dict], tools: list[dict], model: s
 
     if not settings.anthropic_api_key:
         raise RuntimeError("No model is connected on this server yet.")
-    client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=120, max_retries=2)
-    with client.messages.stream(model=model, max_tokens=max_tokens, system=system, messages=messages, tools=tools) as stream:
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=180, max_retries=2)
+    request: dict = {"model": model, "max_tokens": max_tokens, "messages": prepare_messages(messages),
+                     "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]}
+    if tools:
+        request["tools"] = [*tools[:-1], {**tools[-1], "cache_control": {"type": "ephemeral"}}]
+        if tool_choice:
+            request["tool_choice"] = tool_choice
+    with client.messages.stream(**request) as stream:
         for text in stream.text_stream:
             on_text(text)
         final = stream.get_final_message()
@@ -401,8 +467,45 @@ def call_model(*, system: str, messages: list[dict], tools: list[dict], model: s
             blocks.append({"type": "text", "text": block.text})
         elif block.type == "tool_use":
             blocks.append({"type": "tool_use", "id": block.id, "name": block.name, "input": block.input})
+    usage = final.usage
+    cached = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
+    written = int(getattr(usage, "cache_creation_input_tokens", 0) or 0)
+    # Cached reads cost a tenth; cache writes a quarter more. Count them as input at those rates.
+    effective_in = usage.input_tokens + cached * 0.1 + written * 1.25
     return {"content": blocks, "stop_reason": final.stop_reason,
-            "input_tokens": final.usage.input_tokens, "output_tokens": final.usage.output_tokens}
+            "input_tokens": effective_in, "output_tokens": usage.output_tokens}
+
+
+KEEP_FULL_TOOL_RESULTS = 4
+SHRUNK_TOOL_RESULT = 1_200
+
+
+def prepare_messages(messages: list[dict]) -> list[dict]:
+    """Shrink old tool results (pages already read and summarized) and mark the cache point."""
+    out = [dict(m) for m in messages]
+    seen = 0
+    for i in range(len(out) - 1, -1, -1):
+        content = out[i].get("content")
+        if out[i].get("role") != "user" or not isinstance(content, list):
+            continue
+        blocks = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                seen += 1
+                text = block.get("content")
+                if seen > KEEP_FULL_TOOL_RESULTS and isinstance(text, str) and len(text) > SHRUNK_TOOL_RESULT:
+                    block = {**block, "content": text[:SHRUNK_TOOL_RESULT] + "\n[older result shortened]"}
+            blocks.append(block)
+        out[i] = {**out[i], "content": blocks}
+    last = out[-1] if out else None
+    if last and last.get("role") == "user":
+        content = last["content"]
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        if content and isinstance(content[-1], dict):
+            content = [*content[:-1], {**content[-1], "cache_control": {"type": "ephemeral"}}]
+        out[-1] = {**last, "content": content}
+    return out
 
 
 # --------------------------------------------------------------------------- loop
@@ -524,8 +627,12 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         consumed = dict(job.consumed_json or {})
         spent = float(consumed.get("total_cost_usd") or 0)
         prompt_tokens = len(json.dumps(agent["messages"], default=str)) // 3 + 1500
-        if spent + (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000 > MAX_COST_USD:
-            _finish(db, job, agent, note="Saker reached this task's budget, so it stopped here.")
+        next_cost = (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000
+        turn_index = int(consumed.get("model_calls", 0))
+        # Leave room for the answer: near the budget or the step limit, answer with what's known.
+        wrap_up = spent + 2 * next_cost > MAX_COST_USD or turn_index >= MAX_TURNS - 2
+        if wrap_up and spent + next_cost > MAX_COST_USD * 1.15:
+            _finish(db, job, agent, note="Saker reached this task's budget, so it stopped here. Reply to keep going.")
             return job
 
         draft = {"text": "", "flushed": time.monotonic()}
@@ -538,8 +645,22 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                 current["draft"] = draft["text"]
                 _save(db, job, current)
 
-        reply = call_model(system=system, messages=agent["messages"], tools=tools, model=model,
-                           max_tokens=max_tokens, on_text=on_text)
+        if wrap_up:
+            messages = [*agent["messages"]]
+            note = ("[Saker: this task is close to its budget. Don't use more tools. Give the person your best "
+                    "complete answer now from what you've found, and say briefly what you couldn't finish.]")
+            last = messages[-1]
+            if last["role"] == "user" and isinstance(last["content"], list):
+                messages[-1] = {**last, "content": [*last["content"], {"type": "text", "text": note}]}
+            elif last["role"] == "user":
+                messages[-1] = {**last, "content": f"{last['content']}\n\n{note}"}
+            else:
+                messages.append({"role": "user", "content": note})
+            reply = call_model(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+                               on_text=on_text, tool_choice={"type": "none"})
+        else:
+            reply = call_model(system=system, messages=agent["messages"], tools=tools, model=model,
+                               max_tokens=max_tokens, on_text=on_text)
         db.refresh(job)
         agent = state(job)
         agent["draft"] = ""

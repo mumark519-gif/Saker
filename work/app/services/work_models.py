@@ -38,10 +38,10 @@ PROVIDER_NAMES = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Googl
 ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5"}
 
 EFFORTS = {
-    "low": {"label": "Low", "description": "Short and quick", "max_tokens": 1200, "complexity": "simple"},
-    "medium": {"label": "Medium", "description": "Balanced depth and speed", "max_tokens": 2048, "complexity": None},
-    "high": {"label": "High", "description": "Thinks harder, writes more", "max_tokens": 3072, "complexity": "complex"},
-    "max": {"label": "Max", "description": "Deepest work, slowest", "max_tokens": 4096, "complexity": "complex"},
+    "low": {"label": "Low", "description": "Short and quick", "max_tokens": 2048, "complexity": "simple"},
+    "medium": {"label": "Medium", "description": "Balanced depth and speed", "max_tokens": 4096, "complexity": None},
+    "high": {"label": "High", "description": "Thinks harder, writes more", "max_tokens": 8192, "complexity": "complex"},
+    "max": {"label": "Max", "description": "Deepest work, slowest", "max_tokens": 16000, "complexity": "complex"},
 }
 DEFAULT_EFFORT = "medium"
 LEGACY = {"auto", "fast", "thorough"}

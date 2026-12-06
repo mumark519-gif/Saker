@@ -823,7 +823,7 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
     decision = model_router.choose(job.goal, domain=domain, profile=profile, **routing)
     if picked.get("model") and decision.provider == picked.get("preferred"):
         decision.model = picked["model"]
-    maximum_output_tokens = int(picked.get("max_tokens", 2048))
+    maximum_output_tokens = min(4096, int(picked.get("max_tokens", 2048)))  # the planned run's per-step cap
     try:
         cost_reservation, cost_basis = model_call_reservation(
             decision.provider, decision.model, prompt, maximum_output_tokens,
