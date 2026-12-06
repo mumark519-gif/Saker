@@ -12,6 +12,8 @@ import type { Project } from "../lib/api";
 import AppSwitch from "../components/AppSwitch";
 import AccountMenu from "../components/AccountMenu";
 import ChatRow from "../components/ChatRow";
+import ShortcutsDialog from "../components/ShortcutsDialog";
+import { useToast } from "../lib/toast";
 import { useIdeDialog } from "../ide/useIdeDialog";
 
 type Conv = { id: string; title: string; snippet: string; updated_at: string | null };
@@ -39,6 +41,9 @@ export default function AppShell() {
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
   const desktop = isDesktopShell();
   const rail = useResizable("app-rail", 260, 200, 340);
+  const [starred, setStarred] = useState<Set<string>>(new Set());
+  const [keysOpen, setKeysOpen] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     localStorage.setItem("saker_rail_collapsed", collapsed ? "1" : "0");
@@ -53,7 +58,24 @@ export default function AppShell() {
     return () => window.removeEventListener("saker:chats-changed", loadChats);
   }, []);
   function loadChats() {
-    void api.conversations().then((r) => setChats(r.conversations.slice(0, 20))).catch(() => setChats([]));
+    void api.conversations().then((r) => setChats(r.conversations)).catch(() => setChats([]));
+    void api.getPreferences().then((p) => setStarred(new Set(Array.isArray(p.data.starred_chats) ? p.data.starred_chats.map(String) : []))).catch(() => undefined);
+  }
+  async function shareChat(id: string) {
+    try {
+      const r = await api.shareConversation(id);
+      const link = `${window.location.origin}${r.path}`;
+      await navigator.clipboard?.writeText(link).catch(() => undefined);
+      toast.push({ title: "Link copied", body: "Anyone with the link can read this chat. Share it again from the menu to get the same link.", tone: "success" });
+    } catch {
+      toast.push({ title: "Couldn't share this chat", tone: "error" });
+    }
+  }
+  async function starChat(id: string, on: boolean) {
+    const next = new Set(starred);
+    if (on) next.add(id); else next.delete(id);
+    setStarred(next);
+    try { await api.putPreferences({ starred_chats: [...next].slice(-200) }); } catch { /* stays starred for this visit */ }
   }
 
   useEffect(() => {
@@ -62,6 +84,8 @@ export default function AppShell() {
         e.preventDefault();
         setPaletteOpen(true);
       }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); nav("/app/chat"); }
+      if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); setKeysOpen((v) => !v); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -134,18 +158,32 @@ export default function AppShell() {
           </nav>
 
           {!collapsed && (
+            <>
+            {chats.some((c) => starred.has(c.id)) && (
+              <section className="sk-rail-recent" aria-label="Starred chats">
+                <h2>Starred</h2>
+                <ul className="sk-chats">
+                  {chats.filter((c) => starred.has(c.id)).map((c) => (
+                    <ChatRow key={c.id} title={c.title || c.snippet || "Untitled chat"} active={location.search.includes(c.id)}
+                             onOpen={() => nav(`/app/chat?c=${c.id}`)} starred onStar={(on) => starChat(c.id, on)} onShare={() => shareChat(c.id)}
+                             onRename={(title) => renameChat(c.id, title)} onDelete={() => deleteChat(c)} />
+                  ))}
+                </ul>
+              </section>
+            )}
             <section className="sk-rail-recent" aria-label="Recent chats">
               <h2>Recents</h2>
               {chats.length === 0 ? <p className="rail-empty">Your chats appear here.</p> : (
                 <ul className="sk-chats">
-                  {chats.map((c) => (
+                  {chats.filter((c) => !starred.has(c.id)).slice(0, 20).map((c) => (
                     <ChatRow key={c.id} title={c.title || c.snippet || "Untitled chat"} active={location.search.includes(c.id)}
-                             onOpen={() => nav(`/app/chat?c=${c.id}`)}
+                             onOpen={() => nav(`/app/chat?c=${c.id}`)} onStar={(on) => starChat(c.id, on)} onShare={() => shareChat(c.id)}
                              onRename={(title) => renameChat(c.id, title)} onDelete={() => deleteChat(c)} />
                   ))}
                 </ul>
               )}
             </section>
+            </>
           )}
         </div>
 
@@ -173,6 +211,11 @@ export default function AppShell() {
         title="Open in Saker Code IDE"
         onSelect={(p: Project) => nav(`/app/ide/${p.id}`)}
       />
+      {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} items={[
+        ["New chat", ["Mod", "Shift", "O"]], ["Search chats and pages", ["Mod", "K"]], ["Send", ["Enter"]], ["New line", ["Shift", "Enter"]],
+        ["Switch mode (Agent, Plan, Ask…)", ["Shift", "Tab"]], ["Mention a file", ["@"]], ["Commands and skills", ["/"]],
+        ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
+      ]} />}
     </div>
   );
 }

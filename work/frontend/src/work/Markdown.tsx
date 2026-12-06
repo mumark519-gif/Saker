@@ -1,8 +1,14 @@
 import { useMemo } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import markedKatex from "marked-katex-extension";
+import { highlightCode } from "./codeHighlight";
 
 marked.setOptions({ gfm: true, breaks: false });
+// Math like Claude: $inline$ and $$display$$, rendered as native MathML (no inline styles needed).
+marked.use(markedKatex({ throwOnError: false, output: "mathml", nonStandard: true }));
+// MathML keeps the TeX source in an <annotation> for screen readers and copying; it must not show as text.
+const withoutTexSource = (html: string) => html.replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/g, "");
 
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // Code blocks get a header with the language and a Copy button (same design as Saker Code).
@@ -11,7 +17,7 @@ marked.use({
     code({ text, lang }: { text: string; lang?: string }) {
       const language = (lang || "").split(/\s/)[0];
       return `<div class="sk-code"><div class="sk-code-head"><span>${escapeHtml(language || "code")}</span>`
-        + `<button type="button" data-copy-code>Copy</button></div><pre><code>${escapeHtml(text)}</code></pre></div>`;
+        + `<button type="button" data-copy-code>Copy</button></div><pre><code class="hljs">${highlightCode(text, language)}</code></pre></div>`;
     },
   },
 });
@@ -36,7 +42,7 @@ DOMPurify.addHook("afterSanitizeAttributes", node => {
 });
 
 export function renderMarkdown(text: string): string {
-  return DOMPurify.sanitize(marked.parse(text, { async: false }) as string, {
+  return DOMPurify.sanitize(withoutTexSource(marked.parse(text, { async: false }) as string), {
     FORBID_TAGS: ["style", "iframe", "form", "input", "img"],
     FORBID_ATTR: ["style"],
   });

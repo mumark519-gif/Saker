@@ -208,3 +208,34 @@ def test_pull_request_from_a_folder_on_the_computer(monkeypatch):
     pushed = [c for c in ran if c.startswith("git push")]
     assert pushed and "main" not in pushed[0]
     assert any(c.startswith("git commit -m 'Fix login'\"'\"'s redirect'") for c in ran)  # quoted safely
+
+
+def test_pr_checks_states_and_fix_task(monkeypatch):
+    import httpx
+
+    from app.services import github_pr
+
+    runs = {"check_runs": [{"id": 7, "name": "tests", "status": "completed", "conclusion": "failure", "html_url": "https://x"},
+                           {"id": 8, "name": "lint", "status": "completed", "conclusion": "success", "html_url": "https://y"}]}
+
+    def handler(request):
+        p = request.url.path
+        if p.endswith("/pulls/12"):
+            return httpx.Response(200, json={"head": {"sha": "abc", "ref": "saker/fix"}, "state": "open", "merged": False})
+        if p.endswith("/commits/abc/check-runs"):
+            return httpx.Response(200, json=runs)
+        if p.endswith("/check-runs/7"):
+            return httpx.Response(200, json={"output": {"title": "2 failed", "summary": "test_login FAILED"}})
+        return httpx.Response(404)
+
+    real = httpx.Client
+    monkeypatch.setattr(github_pr.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **{k: v for k, v in kw.items() if k != "transport"}))
+    info = github_pr.pr_checks(None, "https://github.com/acme/shop/pull/12")
+    assert info["state"] == "failing" and info["failed"] == 1 and info["head_branch"] == "saker/fix"
+    assert "test_login FAILED" in github_pr.failing_details(None, "https://github.com/acme/shop/pull/12")
+    runs["check_runs"][0].update(status="in_progress", conclusion=None)
+    assert github_pr.pr_checks(None, "https://github.com/acme/shop/pull/12")["state"] == "pending"
+    runs["check_runs"][0].update(status="completed", conclusion="success")
+    assert github_pr.pr_checks(None, "https://github.com/acme/shop/pull/12")["state"] == "passing"
+    with pytest.raises(HTTPException):
+        github_pr.parse_pr_url("https://evil.com/acme/shop/pull/1")

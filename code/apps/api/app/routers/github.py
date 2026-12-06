@@ -612,3 +612,59 @@ async def publish_changes(
 
     project = owned_project(db, user, project_id)
     return await asyncio.to_thread(open_pull_request, db, project, title=body.title, body=body.body, branch=body.branch)
+
+
+
+class PrBody(BaseModel):
+    url: str = Field(min_length=10, max_length=300)
+
+
+@router.post("/pr/checks")
+async def pull_request_checks(body: PrBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Whether a pull request's checks are running, passed or failed."""
+    import asyncio
+
+    from app.services.github_pr import pr_checks
+
+    return await asyncio.to_thread(pr_checks, _optional_token(db, user), body.url)
+
+
+class FixChecksBody(BaseModel):
+    url: str = Field(min_length=10, max_length=300)
+    project_id: uuid.UUID
+    model_id: str = "auto"
+
+
+@router.post("/pr/fix-checks")
+async def fix_failing_checks(body: FixChecksBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Start an agent on the same branch with what the failing checks said; it pushes the fix to the same pull request."""
+    import asyncio
+
+    from app.ai.registry import resolve_model_id
+    from app.models import AgentSurface, AgentTask, AgentTaskStatus
+    from app.services.github_pr import failing_details, pr_checks
+    from app.services.queue import assert_can_enqueue, enqueue_task
+
+    owned_project(db, user, body.project_id)
+    token = _optional_token(db, user)
+    info = await asyncio.to_thread(pr_checks, token, body.url)
+    if info["state"] != "failing":
+        raise HTTPException(status_code=409, detail="None of this pull request's checks are failing right now.")
+    details = await asyncio.to_thread(failing_details, token, body.url)
+    goal = (
+        f"The checks on pull request #{info['number']} ({body.url}) failed. Find the cause and fix it on the branch "
+        f"{info['head_branch']}, run the tests, then call create_pull_request with branch \"{info['head_branch']}\" "
+        "to push the fix to the same pull request. Don't change unrelated code.\n\nWhat GitHub reported:\n" + details
+    )
+    try:
+        assert_can_enqueue(db, user)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    task = AgentTask(user_id=user.id, project_id=body.project_id, goal=goal[:20000], model_id=resolve_model_id(body.model_id),
+                     surface=AgentSurface.agent, context={"mode": "agent", "fix_checks": body.url},
+                     status=AgentTaskStatus.queued, cloud=True)
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    enqueue_task(db, task)
+    return {"task_id": str(task.id), "failed": info["failed"]}

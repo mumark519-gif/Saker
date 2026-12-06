@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Link2, MoreHorizontal, Pencil, Star, StarOff, Trash2 } from "lucide-react";
 
 // A chat in the sidebar's Recents, with a ⋯ menu to rename or delete it. Same component in Saker and Saker Code.
-export default function ChatRow({ title, active, onOpen, href, onRename, onDelete, children }: {
+export default function ChatRow({ title, active, onOpen, href, onRename, onDelete, starred, onStar, onShare, children }: {
   title: string;
+  /** Starred chats stay at the top of the sidebar. */
+  starred?: boolean;
+  onStar?: (starred: boolean) => Promise<void> | void;
+  /** Copy a read-only link to this chat. */
+  onShare?: () => Promise<void> | void;
   active?: boolean;
   href?: string;
   onOpen?: () => void;
@@ -57,6 +62,16 @@ export default function ChatRow({ title, active, onOpen, href, onRename, onDelet
       )}
       {menu && (
         <div className="sk-chat-menu" role="menu">
+          {onStar && (
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); void onStar(!starred); }}>
+              {starred ? <StarOff size={14} /> : <Star size={14} />}<span>{starred ? "Unstar" : "Star"}</span>
+            </button>
+          )}
+          {onShare && (
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); void onShare(); }}>
+              <Link2 size={14} /><span>Share link</span>
+            </button>
+          )}
           <button type="button" role="menuitem" onClick={() => { setMenu(false); setDraft(title); setEditing(true); }}>
             <Pencil size={14} /><span>Rename</span>
           </button>

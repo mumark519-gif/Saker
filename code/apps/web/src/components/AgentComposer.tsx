@@ -48,7 +48,7 @@ type Props = {
   submitLabel?: string;
   onOpenMcp?: () => void;
   onOpenSkills?: () => void;
-  contextChips?: { id: string; label: string; onRemove?: () => void }[];
+  contextChips?: { id: string; label: string; thumb?: string; onRemove?: () => void }[];
   /** Project file paths for @-mention autocomplete (Cursor-style). */
   mentionFiles?: string[];
   permissionMode?: PermissionMode;
@@ -108,6 +108,7 @@ export default function AgentComposer({
   steerable,
 }: Props) {
   const [envOpen, setEnvOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const env = environments?.find((e) => e.id === environmentId) ?? environments?.[0];
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
@@ -225,12 +226,16 @@ export default function AgentComposer({
 
   return (
     <div className="sk-composer-wrap" ref={wrapRef}>
-    <form className={`kcomposer sk-composer ${dropDown ? "drop-down" : ""}`} onSubmit={handleSubmit} ref={barRef}>
+    <form className={`kcomposer sk-composer ${dropDown ? "drop-down" : ""}`} onSubmit={handleSubmit} ref={barRef} data-dragging={dragging || undefined}
+          onDragOver={(e) => { if (onAttachFiles && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+          onDrop={(e) => { if (!onAttachFiles || !e.dataTransfer.files.length) return; e.preventDefault(); setDragging(false); onAttachFiles(e.dataTransfer.files); }}>
+      {dragging && <div className="sk-drop-hint" aria-hidden>Drop to attach</div>}
       {contextChips.length > 0 && (
         <div className="kcomposer-chips">
           {contextChips.map((c) => (
-            <span key={c.id} className="k-chip">
-              {c.label}
+            <span key={c.id} className={`k-chip ${c.thumb ? "k-chip-img" : ""}`} title={c.label}>
+              {c.thumb ? <img src={c.thumb} alt={c.label} /> : c.label}
               {c.onRemove && (
                 <button type="button" aria-label={`Remove ${c.label}`} onClick={c.onRemove}>×</button>
               )}

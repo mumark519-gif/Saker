@@ -19,7 +19,7 @@ export interface JobEvent { id: number; type: string; message: string; payload?:
 export interface Artifact { id: string; title: string; kind: string; url: string; version?: number; superseded?: boolean }
 export interface Guidance { text: string; at: string; step_id?: string | null }
 export interface Job {
-  id: string; project_id: string; goal: string; title?: string; status: string; lifecycle?: string;
+  id: string; project_id: string; goal: string; title?: string; starred?: boolean; status: string; lifecycle?: string;
   mode: WorkMode; guidance: Guidance[]; current_step_id?: string | null; proof_available?: boolean;
   worker_active?: boolean; artifacts: Artifact[]; verification?: Record<string, unknown> | null;
   error?: string | null; version: number; created_at?: string; updated_at?: string;
@@ -120,6 +120,7 @@ export const workApi = {
   clearMemory: () => workRequest("/work/memory", { method: "DELETE" }),
   setMemoryEnabled: (enabled: boolean) => workRequest("/work/memory/settings", { method: "PUT", body: JSON.stringify({ enabled }), headers: { "Content-Type": "application/json" } }),
   renameJob: (jobId: string, title: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "PATCH", body: JSON.stringify({ title }), headers: { "Content-Type": "application/json" } }),
+  starJob: (jobId: string, starred: boolean) => json<{ id: string; starred: boolean }>(`/work/jobs/${id(jobId)}/star`, { method: "PUT", body: JSON.stringify({ starred }) }),
   deleteJob: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "DELETE" }),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>

@@ -5,6 +5,7 @@ import { tone, workApi, type Account, type Job, type Project, type WorkMode } fr
 import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import ChatRow from "./ChatRow";
+import ShortcutsDialog from "./ShortcutsDialog";
 import { useConfirm } from "./useConfirm";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
 import NotificationBell from "./NotificationBell";
@@ -110,6 +111,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => { loadAccount(); }, [loadAccount]);
   const signOut = () => { logout(); onSignOut(); };
   const [recents, setRecents] = useState<Job[] | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [needsYou, setNeedsYou] = useState<Set<string>>(new Set());
   const [navOpen, setNavOpen] = useState(false);
   // Desktop sidebar: collapse to icons, or drag its edge to resize. Both are remembered.
@@ -130,6 +132,8 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen(v => !v); }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); window.location.hash = "#/"; }
+      if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); setKeysOpen(v => !v); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -175,10 +179,14 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const chooseProject = (p: Project) => { setProject(p); localStorage.setItem(PROJECT_KEY, p.id); };
 
   const refreshPulse = useCallback(() => {
-    workApi.jobs().then(list => setRecents(list.slice(0, 20))).catch(() => undefined);
+    workApi.jobs().then(list => setRecents([...list.filter(j => j.starred), ...list.filter(j => !j.starred).slice(0, 20)])).catch(() => undefined);
     workApi.decisions().then(d => setNeedsYou(new Set(d.map(x => x.job_id)))).catch(() => undefined);
   }, []);
   const { confirm, element: confirmDialog } = useConfirm();
+  async function starTask(id: string, starred: boolean) {
+    setRecents(list => list?.map(j => j.id === id ? { ...j, starred } : j) ?? list);
+    await workApi.starJob(id, starred).catch(() => setRecents(list => list?.map(j => j.id === id ? { ...j, starred: !starred } : j) ?? list));
+  }
   async function renameTask(id: string, title: string) {
     setRecents(list => list?.map(j => j.id === id ? { ...j, title } : j) ?? list);
     try { await workApi.renameJob(id, title); } catch { refreshPulse(); }
@@ -229,17 +237,30 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
             );
           })}
         </nav>
+        {recents && recents.some(j => j.starred) && (
+          <section className="sk-recents sk-hide-collapsed" aria-labelledby="starred-title">
+            <h2 id="starred-title">Starred</h2>
+            <ul className="sk-chats">
+              {recents.filter(j => j.starred).map(job => (
+                <ChatRow key={job.id} title={job.title || job.goal} href={`#/run/${job.id}`} active={route.name === "run" && route.id === job.id}
+                         starred onStar={on => starTask(job.id, on)}
+                         onRename={title => renameTask(job.id, title)} onDelete={() => deleteTask(job)} />
+              ))}
+            </ul>
+          </section>
+        )}
         <section className="sk-recents sk-hide-collapsed" aria-labelledby="recents-title">
           <h2 id="recents-title">Recents</h2>
           {recents === null ? null : recents.length === 0
             ? <p className="sk-recents-empty">Your tasks show up here.</p>
             : <ul className="sk-chats">
-                {recents.map(job => {
+                {recents.filter(j => !j.starred).map(job => {
                   const active = route.name === "run" && route.id === job.id;
                   const waiting = needsYou.has(job.id);
                   const t = waiting ? "needs" : tone(job.status);
                   return (
                     <ChatRow key={job.id} title={job.title || job.goal} href={`#/run/${job.id}`} active={active}
+                             onStar={on => starTask(job.id, on)}
                              onRename={title => renameTask(job.id, title)} onDelete={() => deleteTask(job)}>
                       {(t === "live" || t === "needs") && <span className="fw-dot" data-tone={t} aria-label={waiting ? "Needs you" : "Working"} />}
                     </ChatRow>
@@ -258,6 +279,10 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={setDefaultMode} onTheme={setTheme} />
       {confirmDialog}
+      {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} items={[
+        ["New task", ["Mod", "Shift", "O"]], ["Search tasks and pages", ["Mod", "K"]], ["Send", ["Enter"]], ["New line", ["Shift", "Enter"]],
+        ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
+      ]} />}
       <div className="fw-main">
         <header className="fw-top sk-top">
           <button type="button" className="fw-menu" aria-label="Open navigation" onClick={() => setNavOpen(v => !v)}>

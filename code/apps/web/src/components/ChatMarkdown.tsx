@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import markedKatex from "marked-katex-extension";
+import { highlightCode } from "../lib/codeHighlight";
 
 marked.setOptions({ gfm: true, breaks: false });
+// Math like Claude: $inline$ and $$display$$, rendered as native MathML (no inline styles needed).
+marked.use(markedKatex({ throwOnError: false, output: "mathml", nonStandard: true }));
+// MathML keeps the TeX source in an <annotation> for screen readers and copying; it must not show as text.
+const withoutTexSource = (html: string) => html.replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/g, "");
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
 });
 const html = (text: string) =>
-  DOMPurify.sanitize(marked.parse(text, { async: false }) as string, { FORBID_TAGS: ["style", "iframe", "form", "input", "img"], FORBID_ATTR: ["style"] });
+  DOMPurify.sanitize(withoutTexSource(marked.parse(text, { async: false }) as string), { FORBID_TAGS: ["style", "iframe", "form", "input", "img"], FORBID_ATTR: ["style"] });
 
 /** Chat answers: full markdown (same renderer as Saker), with code blocks that have a Copy button. Sanitized. */
 
@@ -62,7 +68,7 @@ function CodeBlock({ lang, code }: { lang?: string; code: string }) {
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre><code>{code}</code></pre>
+      <pre><code className="hljs" dangerouslySetInnerHTML={{ __html: highlightCode(code, lang) }} /></pre>
     </div>
   );
 }

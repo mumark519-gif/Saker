@@ -2724,6 +2724,7 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
         "id": job.id, "project_id": job.project_id, "goal": job.goal,
         "mission_id": mission_link.mission_id if mission_link else None,
         "title": job.title or job.goal.splitlines()[0][:160],
+        "starred": bool(getattr(job, "starred", False)),
         "kind": job.kind or "general", "permissions": job.permissions_json or {},
         "mode": job_mode(job), "guidance": (job.plan_json or {}).get("guidance") or [],
         "budget": job.budget_json or {}, "consumed": job.consumed_json or {},

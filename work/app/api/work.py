@@ -447,6 +447,20 @@ def rename_work_job(job_id: str, body: JobRename, current_user: str = Depends(ge
     return {"id": job.id, "title": job.title}
 
 
+class JobStar(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    starred: bool
+
+
+@router.put("/jobs/{job_id}/star")
+def star_work_job(job_id: str, body: JobStar, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Keep a task at the top of the sidebar, like starring a chat in Claude."""
+    job = _job(db, current_user, job_id)
+    job.starred = body.starred
+    db.commit()
+    return {"id": job.id, "starred": job.starred}
+
+
 @router.delete("/jobs/{job_id}")
 def delete_work_job(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     """Delete a task and everything recorded for it. Files it made stay in Artifacts."""

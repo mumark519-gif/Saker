@@ -157,6 +157,51 @@ def rename_conversation(
     return {"id": str(conversation.id), "title": conversation.title}
 
 
+@router.post("/conversations/{conversation_id}/share")
+def share_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """A read-only link to this chat. Anyone with it can read the chat, not your files or your account."""
+    import secrets
+
+    conversation = db.get(Conversation, conversation_id)
+    if not conversation or conversation.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    if not conversation.share_token:
+        conversation.share_token = secrets.token_urlsafe(24)
+        db.commit()
+    return {"token": conversation.share_token, "path": f"/share/{conversation.share_token}"}
+
+
+@router.delete("/conversations/{conversation_id}/share")
+def unshare_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    conversation = db.get(Conversation, conversation_id)
+    if not conversation or conversation.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    conversation.share_token = None
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/shared/{token}")
+def shared_conversation(token: str, db: Session = Depends(get_db)) -> dict:
+    """The public, read-only view of a shared chat. No sign-in."""
+    if not token or len(token) > 64:
+        raise HTTPException(status_code=404, detail="This link doesn't work anymore.")
+    conversation = db.query(Conversation).filter(Conversation.share_token == token).first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="This link doesn't work anymore.")
+    rows = db.query(Message).filter(Message.conversation_id == conversation.id).order_by(Message.created_at.asc()).all()
+    messages = []
+    for m in rows:
+        if m.role not in {"user", "assistant"}:
+            continue
+        text = _history_text(db, m)
+        if m.role == "user":
+            text = text.split("\n\nAttachments:\n", 1)[0]
+        messages.append({"role": m.role, "content": text})
+    return {"title": conversation.title, "created_at": conversation.created_at.isoformat() if conversation.created_at else None,
+            "messages": messages}
+
+
 @router.post("/conversations/{conversation_id}/undo-last")
 def undo_last_turn(
     conversation_id: uuid.UUID,
@@ -306,6 +351,12 @@ async def chat(
     for m in history:
         messages.append({"role": m.role, "content": _history_text(db, m)})
 
+    if body.attachments and len(messages) > 1 and messages[-1]["role"] == "user":
+        from app.services import attachments as attach_service
+
+        extra, images = attach_service.load(user.id, body.project_id, body.attachments)
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + extra, **({"images": images} if images else {})}
+
     try:
         bind_for_user(db, user.id)
         result = await complete_with_fallback(body.model_id, messages)
@@ -436,6 +487,12 @@ async def chat_stream(
         text = _history_text(db, m)
         content = text if m != history[-1] else mode_prefix + text
         messages.append({"role": role, "content": content})
+
+    if body.attachments and len(messages) > 1 and messages[-1]["role"] == "user":
+        from app.services import attachments as attach_service
+
+        extra, images = attach_service.load(user.id, body.project_id, body.attachments)
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + extra, **({"images": images} if images else {})}
 
     conversation_id = conversation.id
     model_id = body.model_id

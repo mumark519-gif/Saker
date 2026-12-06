@@ -30,7 +30,7 @@ const CHAT_SUGGESTIONS = [
   { title: "Review", prompt: "Review my latest changes for bugs, security issues and missing tests.", mode: "review" },
 ] as const;
 
-type Entry = { role: string; content: string; taskId?: string; steer?: boolean };
+type Entry = { role: string; content: string; taskId?: string; steer?: boolean; images?: string[]; files?: string[] };
 
 export default function AppChat() {
   const [params] = useSearchParams();
@@ -55,7 +55,7 @@ export default function AppChat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conversationId, setConversationId] = useState<string | undefined>();
-  const [attachments, setAttachments] = useState<{ path: string; name: string }[]>([]);
+  const [attachments, setAttachments] = useState<{ path: string; name: string; thumb?: string }[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectIdRaw] = useState<string>(() => { try { return localStorage.getItem("saker_code_project") || ""; } catch { return ""; } });
   const setProjectId = (id: string) => { setProjectIdRaw(id); try { localStorage.setItem("saker_code_project", id); } catch { /* storage unavailable */ } };
@@ -131,13 +131,13 @@ export default function AppChat() {
     setError("");
     const attachTo = current?.id;
     try {
-      const uploaded: { path: string; name: string }[] = [];
+      const uploaded: { path: string; name: string; thumb?: string }[] = [];
       for (const file of Array.from(files)) {
         const res = await api.uploadFile(file, attachTo);
-        uploaded.push({ path: res.path, name: res.name });
+        uploaded.push({ path: res.path, name: res.name, thumb: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined });
       }
       setAttachments((prev) => [...prev, ...uploaded]);
-      toast.push({ title: "Attached", body: uploaded.map((u) => u.name).join(", "), tone: "success" });
+
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     }
@@ -206,7 +206,8 @@ export default function AppChat() {
     setMessage("");
     setLog((l) => [
       ...l,
-      { role: "user", content: userMsg + (attachPaths.length ? `\n\n[attachments: ${attachPaths.join(", ")}]` : "") },
+      { role: "user", content: userMsg, images: attachments.filter((a) => a.thumb).map((a) => a.thumb as string),
+        files: attachments.filter((a) => !a.thumb).map((a) => a.name) },
     ]);
     setAttachments([]);
     try {
@@ -336,6 +337,7 @@ export default function AppChat() {
       contextChips={attachments.map((a) => ({
         id: a.path,
         label: a.name,
+        thumb: a.thumb,
         onRemove: () => setAttachments((prev) => prev.filter((x) => x.path !== a.path)),
       }))}
       onAttachFiles={(files) => void onAttach(files)}
@@ -378,7 +380,7 @@ export default function AppChat() {
                            onRunning={m.taskId === runningTask ? setAgentRunning : undefined}
                            onFinished={() => window.dispatchEvent(new Event("saker:chats-changed"))} />
               ) : m.role === "user" ? (
-                <YouMessage key={i} text={m.content} note={m.steer ? "Sent to Saker while it worked" : undefined}
+                <YouMessage key={i} text={m.content} images={m.images} files={m.files} note={m.steer ? "Sent to Saker while it worked" : undefined}
                             onEdit={i === log.length - 2 && !log[i + 1]?.taskId && !busy && !agentRunning ? (t) => void editLast(t) : undefined} />
               ) : (
                 <div key={i} className="sk-turn sk-turn-saker">
