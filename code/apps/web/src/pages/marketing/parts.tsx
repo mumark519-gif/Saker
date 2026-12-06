@@ -84,14 +84,14 @@ export function Faq({ items }: { items: [string, string][] }) {
   );
 }
 
-export function FinalCta({ title = "Hand Saker your next task.", lead = "Start a 7-day trial. No card needed." }: { title?: string; lead?: string }) {
+export function FinalCta({ title = "Hand Saker your next task.", lead = "7 days free. No card needed." }: { title?: string; lead?: string }) {
   return (
     <section className="mk-final">
       <div className="mk-final-inner">
         <h2>{title}</h2>
         <p>{lead}</p>
         <div className="mk-cta-row">
-          <Link to="/signup" className="mk-btn mk-btn-gold mk-btn-lg">Sign up free</Link>
+          <Link to="/signup" className="mk-btn mk-btn-gold mk-btn-lg">Start your free trial</Link>
           <Link to="/contact" className="mk-btn mk-btn-ghost-light mk-btn-lg">Talk to us</Link>
         </div>
         <p className="mk-final-note">One plan for {BRAND.workName} and {BRAND.name}.</p>

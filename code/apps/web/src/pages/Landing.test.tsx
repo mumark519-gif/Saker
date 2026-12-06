@@ -4,16 +4,16 @@ import { describe, expect, it } from "vitest";
 import Landing from "./Landing";
 
 describe("Landing", () => {
-  it("presents Saker with Work, Cowork and Code, and both products", () => {
+  it("leads with the promise and shows Work, Cowork and Code", () => {
     render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>
     );
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Hand it to Saker.");
-    for (const mode of ["Work", "Cowork", "Code"]) expect(screen.getByText(mode, { selector: "strong" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Saker Work" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Saker Code" })).toBeTruthy();
-    expect(screen.getByText("Open Saker Work")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("AI that gets it done.");
+    for (const mode of ["Work", "Cowork", "Code"]) expect(screen.getByRole("tab", { name: mode })).toBeTruthy();
+    expect(screen.getByText("Explore Saker Work")).toBeTruthy();
+    expect(screen.getByText("Explore Saker Code")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /free trial/i }).length).toBeGreaterThan(0);
   });
 });

@@ -7,6 +7,7 @@ import { type ActivityEvent } from "../components/AgentActivity";
 import AgentTurn from "../components/AgentTurn";
 import YouMessage from "../components/YouMessage";
 import CloudPanel from "../components/CloudPanel";
+import RepoSelect from "../components/RepoSelect";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../components/AgentComposer";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { parseAtMentions } from "../ide/fileTree";
@@ -27,7 +28,9 @@ export default function AgentWorkspace() {
   const nav = useNavigate();
   const { push: toast } = useToast();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [selectedProject, setSelectedProject] = useState("");
+  const [selectedProject, setSelectedProjectRaw] = useState("");
+  const setSelectedProject = (id: string) => { setSelectedProjectRaw(id); try { if (id) localStorage.setItem("saker_code_project", id); } catch { /* storage unavailable */ } };
+  const [cloneSignal, setCloneSignal] = useState(0);
   const [tasks, setTasks] = useState<AgentTask[]>([]);
   const [activeId, setActiveIdRaw] = useState<string | null>(null);
   const setActiveId = (id: string | null) => {
@@ -76,7 +79,10 @@ export default function AgentWorkspace() {
       try {
         const [p, m, u] = await Promise.all([api.projects(), api.models(), api.usage()]);
         setProjects(p);
-        const preferred = routeProjectId && p.some((x) => x.id === routeProjectId) ? routeProjectId : p[0]?.id || "";
+        let stored = "";
+        try { stored = localStorage.getItem("saker_code_project") || ""; } catch { /* storage unavailable */ }
+        const preferred = routeProjectId && p.some((x) => x.id === routeProjectId) ? routeProjectId
+          : stored && p.some((x) => x.id === stored) ? stored : p[0]?.id || "";
         setSelectedProject(preferred);
         setModels(m.models);
         const preferModel = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured) || m.models[0];
@@ -160,8 +166,7 @@ export default function AgentWorkspace() {
 
   async function onRun() {
     if (!selectedProject) {
-      toast({ title: "Create a project first", tone: "info" });
-      nav("/app/projects");
+      setCloneSignal((n) => n + 1);
       return;
     }
     if (!goal.trim()) return;
@@ -209,22 +214,6 @@ export default function AgentWorkspace() {
           </span>
         </div>
         <div className="agents-window-actions">
-          {projects.length === 0 ? (
-            <a className="agents-new-project" href="/app/projects">Create a project</a>
-          ) : (
-          <select
-            className="agents-project-select"
-            value={selectedProject}
-            onChange={(e) => setSelectedProject(e.target.value)}
-            aria-label="Project"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          )}
           {selectedProject ? (
             <button type="button" className={`ghost-link agents-computer-toggle ${computerOpen ? "on" : ""}`} aria-pressed={computerOpen}
                     onClick={() => setComputerOpen(v => !v)} title="Terminal and browser">
@@ -297,13 +286,18 @@ export default function AgentWorkspace() {
                 onChange={setGoal}
                 onSubmit={onRun}
                 busy={busy}
-                placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Create a project to start an agent"}
+                placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Clone a repository to start an agent"}
                 submitLabel={busy ? "Queuing…" : "Queue"}
                 onOpenMcp={() => nav("/app/customize/tools")}
                 onOpenSkills={() => nav("/app/customize/skills")}
                 mentionFiles={mentionFiles}
                 permissionMode={permissionMode}
                 onPermissionModeChange={setPermissionMode}
+                repoSlot={
+                  <RepoSelect projects={projects} projectId={selectedProject} onSelect={setSelectedProject}
+                              autoOpenClone={cloneSignal || new URLSearchParams(window.location.search).get("repo") === "pick"}
+                              onCreated={async () => { setProjects(await api.projects()); }} />
+                }
                 onAttachFiles={(files) => {
                   void (async () => {
                     try {
@@ -333,8 +327,8 @@ export default function AgentWorkspace() {
                   {projects.length === 0 && (
                     <div className="code-first">
                       <FolderPlus size={18} aria-hidden />
-                      <span><strong>Start with a project.</strong> Agents work inside a project, from GitHub or a new workspace.</span>
-                      <a className="code-first-btn" href="/app/projects">Create a project</a>
+                      <span><strong>Start with a repository.</strong> Clone one from GitHub and the agent works on a real copy of it, then opens a pull request.</span>
+                      <button type="button" className="code-first-btn" onClick={() => setCloneSignal((n) => n + 1)}>Clone from GitHub</button>
                     </div>
                   )}
                   <div className="agents-composer-inner agents-composer-center">{composer}</div>
@@ -349,7 +343,7 @@ export default function AgentWorkspace() {
                   {active ? (
                     <article className="agents-task sk-thread">
                       <YouMessage text={active.goal} />
-                      <AgentTurn key={active.id} taskId={active.id} onFinished={() => void refreshTasks(selectedProject)} />
+                      <AgentTurn key={active.id} taskId={active.id} project={projects.find((p) => p.id === selectedProject)} onFinished={() => void refreshTasks(selectedProject)} />
                       {Array.isArray((active.plan as { steps?: unknown[] })?.steps) && (active.plan as { steps: unknown[] }).steps.length > 0
                         && (active.plan as { mode?: string }).mode === "plan" ? (
                         <div className="agents-plan-ready">

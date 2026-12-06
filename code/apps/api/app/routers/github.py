@@ -146,7 +146,7 @@ async def callback(
     conn.access_token_encrypted = encrypt_secret(access_token)
     conn.scopes = token_data.get("scope") or "repo,read:user"
     db.commit()
-    return RedirectResponse(f"{settings.app_base_url}/settings/repos?github=connected")
+    return RedirectResponse(f"{settings.app_base_url}/app/settings/github?github=connected")
 
 
 def _token_for(db: Session, user: User) -> str:
@@ -505,3 +505,111 @@ async def create_pr(
         raise HTTPException(status_code=resp.status_code, detail=resp.text[:500])
     data = resp.json()
     return {"number": data.get("number"), "url": data.get("html_url"), "state": data.get("state")}
+
+
+# ---------- Clone a repo into a new project, and publish an agent's changes as a pull request ----------
+
+class CloneBody(BaseModel):
+    repo: str = Field(min_length=3, max_length=300, description="owner/name or a github.com link")
+    branch: str | None = Field(default=None, max_length=200)
+
+
+def _optional_token(db: Session, user: User) -> str | None:
+    conn = db.query(GitHubConnection).filter(GitHubConnection.user_id == user.id).first()
+    if not conn:
+        return None
+    try:
+        return decrypt_secret(conn.access_token_encrypted)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@router.post("/clone")
+async def clone_repo(body: CloneBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Clone a GitHub repository (public, or private when GitHub is connected) into a new project."""
+    import asyncio
+
+    from app.services import gitops
+    from app.services.entitlements import limits_for
+
+    full_name = gitops.parse_github_repo(body.repo)
+    branch = gitops.valid_branch(body.branch)
+    existing = (
+        db.query(Project)
+        .filter(Project.owner_id == user.id, Project.github_repo == full_name)
+        .order_by(Project.created_at.desc())
+        .first()
+    )
+    if existing and (branch is None or existing.github_branch == branch):
+        return {"project_id": str(existing.id), "name": existing.name, "repo": full_name,
+                "branch": existing.github_branch, "existing": True}
+    if db.query(Project).filter(Project.owner_id == user.id).count() >= limits_for(user)["projects"]:
+        raise HTTPException(status_code=403, detail="You've reached the project limit on your plan.")
+
+    token = _optional_token(db, user)
+    project = Project(owner_id=user.id, name=full_name.split("/", 1)[1], description=f"Cloned from GitHub {full_name}",
+                      github_repo=full_name)
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+    try:
+        result = await asyncio.to_thread(gitops.clone, project.id, full_name, branch, token)
+    except HTTPException:
+        db.delete(project)
+        db.commit()
+        raise
+    project.default_branch = result["branch"]
+    project.github_branch = result["branch"]
+    db.commit()
+    logger.info("cloned %s into project %s (%s files)", full_name, project.id, result["files"])
+    return {"project_id": str(project.id), "name": project.name, "repo": full_name, "branch": result["branch"],
+            "files": result["files"], "existing": False}
+
+
+class PublishBody(BaseModel):
+    title: str = Field(min_length=1, max_length=250)
+    body: str = Field(default="", max_length=20000)
+    branch: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/projects/{project_id}/publish")
+async def publish_changes(
+    project_id: uuid.UUID, body: PublishBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    """Commit everything the agent changed to a branch, push it, and open (or reuse) a pull request."""
+    import asyncio
+
+    from app.services import gitops
+
+    project = owned_project(db, user, project_id)
+    if not project.github_repo:
+        raise HTTPException(status_code=400, detail="This project isn't linked to a GitHub repository.")
+    conn = db.query(GitHubConnection).filter(GitHubConnection.user_id == user.id).first()
+    if not conn:
+        raise HTTPException(status_code=400, detail="Connect GitHub to open pull requests.")
+    token = decrypt_secret(conn.access_token_encrypted)
+    base = project.github_branch or project.default_branch or "main"
+    current = gitops.status(project.id).get("branch")
+    branch = gitops.valid_branch(body.branch) or (
+        current if current and current not in {base, "HEAD"} else f"saker/{uuid.uuid4().hex[:8]}"
+    )
+    pushed = await asyncio.to_thread(gitops.publish, project.id, branch=branch, message=body.title, token=token)
+    owner, repo = project.github_repo.split("/", 1)
+    async with httpx.AsyncClient(timeout=30) as client:
+        existing = await client.get(
+            f"{_GH}/repos/{owner}/{repo}/pulls", headers=_headers(token),
+            params={"head": f"{owner}:{branch}", "state": "open"},
+        )
+        if existing.status_code < 400 and existing.json():
+            pr = existing.json()[0]
+            return {"url": pr.get("html_url"), "number": pr.get("number"), "branch": branch, "sha": pushed["sha"], "updated": True}
+        resp = await client.post(
+            f"{_GH}/repos/{owner}/{repo}/pulls", headers=_headers(token),
+            json={"title": body.title, "body": body.body or "Opened by Saker.", "head": branch, "base": base},
+        )
+    if resp.status_code >= 400:
+        logger.warning("PR create failed for %s: %s", project.github_repo, resp.text[:300])
+        return {"url": f"https://github.com/{project.github_repo}/pull/new/{branch}", "number": None,
+                "branch": branch, "sha": pushed["sha"], "updated": False, "manual": True}
+    pr = resp.json()
+    return {"url": pr.get("html_url"), "number": pr.get("number"), "branch": branch, "sha": pushed["sha"], "updated": False}

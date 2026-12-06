@@ -531,6 +531,16 @@ export const api = {
     if (branch) qs.set("branch", branch);
     return request<{ project_id: string; imported_files: number }>(`/api/github/import?${qs}`, { method: "POST", body: "{}" });
   },
+  githubClone: (repo: string, branch?: string) =>
+    request<{ project_id: string; name: string; repo: string; branch: string; files?: number; existing: boolean }>(
+      "/api/github/clone",
+      { method: "POST", body: JSON.stringify({ repo, branch: branch || null }) },
+    ),
+  githubPublish: (projectId: string, title: string, body = "", branch?: string) =>
+    request<{ url: string; number: number | null; branch: string; sha: string; updated: boolean; manual?: boolean }>(
+      `/api/github/projects/${projectId}/publish`,
+      { method: "POST", body: JSON.stringify({ title, body, branch: branch || null }) },
+    ),
   ready: () => request<Record<string, unknown>>("/ready"),
   automations: () => request<{ automations: Record<string, unknown>[] }>("/api/automations"),
   createAutomation: (body: Record<string, unknown>) =>

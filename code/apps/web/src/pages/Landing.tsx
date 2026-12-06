@@ -1,181 +1,168 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  BadgeCheck, Briefcase, CalendarClock, Check, Code2, Eye, FileCheck2, Hand, KeyRound, LineChart, Lock, Minus, Receipt, ShieldCheck,
-  Users, Workflow, Wrench,
+  ArrowRight, ArrowUp, BadgeCheck, Briefcase, CalendarClock, Check, Code2, Eye, FileCheck2, GitPullRequest, Github, Globe, Hand,
+  KeyRound, LineChart, Lock, Receipt, ShieldCheck, SquareTerminal, Workflow, Wrench,
 } from "lucide-react";
 import { BRAND } from "../brand";
 import { useThemeOptional } from "../lib/theme";
-import { Faq, FinalCta, Frame, LiveReceipt } from "./marketing/parts";
+import { Faq, FinalCta, Frame } from "./marketing/parts";
 
-const MODES = [
-  { name: "Work", icon: Workflow, text: "Describe the outcome. Saker plans it, does it, and only stops for decisions that need you." },
-  { name: "Cowork", icon: Hand, text: "See each step before it runs. Approve it, steer it, or take over, even halfway through." },
-  { name: "Code", icon: Code2, text: "Chat and background agents in your browser. Every change comes back as a diff with a plain explanation for you to review." },
+/* ------------------------------------------------------------------ */
+/* Saker home: one idea — AI that gets it done — told calmly.          */
+/* ------------------------------------------------------------------ */
+
+type Demo = { mode: "Work" | "Cowork" | "Code"; icon: typeof Workflow; prompt: string; steps: string[]; done: string };
+
+const DEMOS: Demo[] = [
+  {
+    mode: "Work", icon: Workflow,
+    prompt: "Compare the five best CRMs for a 10-person sales team and write a one-page recommendation.",
+    steps: ["Read pricing pages for 5 tools", "Checked 14 claims against sources", "Wrote the recommendation"],
+    done: "Done · proof receipt attached",
+  },
+  {
+    mode: "Cowork", icon: Hand,
+    prompt: "Draft replies to this week's customer emails. I'll approve each one before it's sent.",
+    steps: ["Found 9 unanswered emails", "Drafted 9 replies in your tone", "Waiting for your OK on each"],
+    done: "9 drafts ready for you",
+  },
+  {
+    mode: "Code", icon: Code2,
+    prompt: "Fix the flaky login test in acme/shop and open a pull request.",
+    steps: ["Cloned acme/shop", "Found a race in session setup", "Fixed it · 212 tests pass"],
+    done: "Pull request #418 opened",
+  },
+];
+
+const STEPS = [
+  { n: "01", title: "Hand it off", text: "Describe the outcome in plain words, or point Saker at a GitHub repo. Add files, links or a deadline if you like." },
+  { n: "02", title: "Saker does the work", text: "It plans, then works on its own cloud computer, with a browser, a terminal and your connected apps, while you do something else." },
+  { n: "03", title: "Get it back finished", text: "A report, a sent email, a pull request. Every step comes with evidence, and anything that acts for you waits for your OK." },
 ];
 
 const CONTROL = [
-  { icon: Hand, title: "Nothing sends without you", text: "Emails, calendar invites and anything that acts on your accounts wait for you to approve the exact content." },
-  { icon: Eye, title: "See every step", text: "The plan, the evidence behind each step and the final check are on the page, not hidden in a log." },
-  { icon: Lock, title: "Your data stays yours", text: "Saker never trains models on your work. Connected accounts use the narrowest Google permissions." },
+  { icon: Hand, title: "Nothing sends without you", text: "Emails, invites and anything that touches your accounts wait for you to approve the exact content." },
+  { icon: Eye, title: "See every step", text: "The plan, the evidence behind each step and the final check are right there, not hidden in a log." },
+  { icon: Lock, title: "Your work stays yours", text: "Saker never trains models on your tasks, files or code. Connected accounts use the narrowest permissions." },
   { icon: ShieldCheck, title: "Hard limits on every task", text: "Each task has a cap on time, model calls and cost, so nothing runs away overnight." },
-  { icon: KeyRound, title: "Secure sign-in", text: "Two-step verification, session control, and encrypted tokens and keys that never reach the browser." },
-  { icon: Receipt, title: "Receipts you can share", text: "Send anyone a link that shows what was checked, never your files or results. Turn it off any time." },
-];
-
-const COMPARE: [string, boolean | string, boolean | string][] = [
-  ["Marks a task done only after an independent check", true, false],
-  ["Shareable proof receipt for every finished task", true, false],
-  ["Tasks that fail verification don't count against your plan", true, false],
-  ["Switch between hands-off and step-by-step mid-task", true, "Rarely"],
-  ["Approval before sending email or creating events", true, "Varies"],
-  ["Checks the result against what you asked and fixes gaps first", true, false],
-  ["Reject a result that isn't what you asked, and don't pay for it", true, false],
-  ["Coding agents can't delete or skip tests to pass", true, false],
-  ["Use your own model API key for coding", true, "Some"],
+  { icon: KeyRound, title: "Secure by default", text: "Two-step verification, session control, and encrypted tokens and keys that never reach the browser." },
+  { icon: Receipt, title: "Receipts you can share", text: "Send a link that shows what was checked, never your files. Turn it off and every copy stops working." },
 ];
 
 const ROLES = [
-  { icon: Briefcase, role: "Founders and operators", tasks: ["Compare vendors and recommend one", "Turn meeting notes into a project brief", "Draft and send the weekly investor update"] },
-  { icon: LineChart, role: "Sales and marketing", tasks: ["Research 20 target accounts with sources", "Write follow-ups and book the next call", "Summarize what customers asked for this week"] },
-  { icon: CalendarClock, role: "Assistants and teams", tasks: ["Find hotels and shortlist three", "Schedule a meeting across three calendars", "Run the Monday status report every week"] },
-  { icon: Wrench, role: "Engineers", tasks: ["Fix a bug and explain the change", "Refactor a module and open a pull request", "Review a pull request against your rules"] },
+  { icon: Briefcase, role: "Founders and operators", tasks: ["Compare vendors and recommend one", "Turn meeting notes into a project brief", "Draft the weekly investor update"] },
+  { icon: LineChart, role: "Sales and marketing", tasks: ["Research 20 target accounts, with sources", "Write follow-ups and book the next call", "Summarize what customers asked for"] },
+  { icon: CalendarClock, role: "Assistants and teams", tasks: ["Shortlist three hotels near the venue", "Schedule a meeting across three calendars", "Run the Monday status report"] },
+  { icon: Wrench, role: "Engineers", tasks: ["Fix a bug and open a pull request", "Refactor a module, keep tests green", "Review a pull request against your rules"] },
 ];
 
 const FAQ: [string, string][] = [
-  ["What does “proven” mean?", "Every step has evidence, such as sources, files or sent-email IDs, and an independent check confirms it. Then a separate reviewer compares the result with what you asked. If something's missing, Saker fixes it before handing the work back. You still have the last word: accept the result, or mark it as not what you asked and it isn't charged."],
-  ["What happens when a task can't be proven?", "Saker tells you plainly that it's done but not proven, shows which check failed, and doesn't count the task against your monthly allowance."],
-  ["Can Saker use Notion, Linear or Jira?", "Yes. Connect them once in Saker Code under Skills and tools, using each service's sign-in. Both products can then use them: name the tool in your task. Anything that changes something waits for you to approve the exact call."],
-  ["Where does Saker Code run?", "In your browser. Chat, background agents and projects all run there, with the same account and plan as Saker Work."],
-  ["What's the difference between Work and Cowork?", "In Work, Saker plans and finishes on its own and only stops for decisions. In Cowork, you see each step before it runs and can approve, steer or take over. You can switch at any point in a task."],
-  ["Can Saker send email or create events for me?", "Yes, once you connect Google. Saker drafts the exact email or event and waits for you to approve it before anything is sent."],
-  ["Which AI models does Saker use?", "Saker routes each step to leading models from Anthropic, OpenAI, Google and xAI. In Saker Code you can pick the model, or add your own API key so those requests don't use credits."],
+  ["What can I hand to Saker?", "Anything you'd give a capable assistant or engineer with a computer: research and reports, documents, email and calendar work, and code changes in your GitHub repos. Saker works on its own cloud computer with a browser and a terminal, so it can actually do the steps, not just describe them."],
+  ["What does “with proof” mean?", "Every step keeps its evidence, such as sources, files or sent-email IDs, and an independent check confirms the result matches what you asked. If something's missing, Saker fixes it first. If a task can't be proven, it isn't charged."],
+  ["How does Saker Code work with GitHub?", "Pick a repo from the message bar, or paste any public repo link. Saker clones it, makes the change, runs your tests, and opens a pull request for you to review. Connect GitHub once to use private repos."],
+  ["What's the difference between Work and Cowork?", "In Work, Saker plans and finishes on its own and only stops for decisions. In Cowork, you see each step before it runs and can approve, steer or take over. Switch at any point."],
+  ["Which AI models does Saker use?", "Leading models from Anthropic, OpenAI, Google and xAI. In Saker Code you choose the model, or add your own API key so those requests use no credits."],
   ["Do you train on my data?", "No. Your tasks, files and code are never used to train models, by us or by our model providers."],
-  ["Is there a team plan?", "Yes. Team gives your team one shared workspace with admin controls and an audit log. Enterprise adds custom limits and a security review."],
+  ["How does pricing work?", "Start with a 7-day trial, then pick a plan. One plan covers Saker Work and Saker Code, at one price worldwide. You're charged only for work that actually happened."],
 ];
 
 export default function Landing() {
   const theme = useThemeOptional();
   return (
-    <div className="mk-page">
-      <section className="mk-hero">
-        <div className="mk-hero-copy">
-          <h1>Hand it to Saker.<br />Get it back done, with proof.</h1>
-          <p className="mk-lead">
-            Saker does real tasks and real code changes, then checks its own work before it tells you it's finished.
-            You only pay for work that passes.
-          </p>
-          <div className="mk-cta-row">
-            <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Sign up free</Link>
-            <a href="#how" className="mk-btn mk-btn-secondary mk-btn-lg">See how it works</a>
-          </div>
-          <p className="mk-hero-note">Works with Gmail, Google Calendar, Google Drive and GitHub, plus Notion, Linear, Jira and more through tool servers.</p>
+    <div className="mk-page lp">
+      {/* Hero */}
+      <section className="lp-hero">
+        <Link to="/code" className="lp-eyebrow"><span className="lp-eyebrow-new">New</span> Saker Code now clones your repo and opens the pull request <ArrowRight size={14} /></Link>
+        <h1 className="lp-display">AI that gets it <em>done</em>.</h1>
+        <p className="lp-lead">
+          Hand Saker the task — research, a report, your inbox, a code change. It works on its own cloud computer,
+          checks its work, and hands it back finished.
+        </p>
+        <div className="lp-cta">
+          <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start your free trial</Link>
+          <a href="#how" className="mk-btn mk-btn-secondary mk-btn-lg">See how it works</a>
         </div>
-        <div className="mk-hero-visual"><LiveReceipt /></div>
+        <p className="lp-fine">7 days free, no card needed. One plan for {BRAND.workName} and {BRAND.name}.</p>
+        <TaskDemo />
+        <p className="lp-models">Runs on leading models from <strong>Anthropic</strong>, <strong>OpenAI</strong>, <strong>Google</strong> and <strong>xAI</strong></p>
       </section>
 
-      <section className="mk-showcase" aria-label="Saker Work">
-        <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker Work home, with the Work and Cowork switch and recent proven tasks" url="work.saker.llc" />
-      </section>
-
-      <section className="mk-section" id="how">
-        <div className="mk-section-head">
-          <h2>One AI, three ways to work.</h2>
-          <p>Let Saker run on its own, work through it step by step together, or hand it your code. Switch whenever you like.</p>
-        </div>
-        <div className="mk-modes">
-          {MODES.map(({ name, icon: Icon, text }) => (
-            <div key={name} className="mk-mode">
-              <span className="mk-icon-tile"><Icon size={20} /></span>
-              <strong>{name}</strong>
-              <p>{text}</p>
-            </div>
+      {/* How it works */}
+      <section className="lp-section" id="how">
+        <header className="lp-head">
+          <span className="lp-kicker">How it works</span>
+          <h2 className="lp-h2">You decide what. Saker handles how.</h2>
+        </header>
+        <ol className="lp-steps">
+          {STEPS.map((s) => (
+            <li key={s.n}>
+              <span className="lp-step-n">{s.n}</span>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </li>
           ))}
+        </ol>
+        <div className="lp-shot">
+          <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker home, ready for a task" url="saker.llc" />
         </div>
       </section>
 
-      <section className="mk-section mk-products">
-        <article className="mk-product-card">
-          <div className="mk-product-copy">
-            <span className="mk-product-tag"><Workflow size={15} /> For everyday work</span>
-            <h2>{BRAND.workName}</h2>
-            <p>Research, reports, documents, email and calendar work. Saker plans it, does it, and hands it back with a receipt.</p>
-            <ul className="mk-checks">
-              <li><Check size={16} />Work and Cowork, switchable mid-task</li>
-              <li><Check size={16} />An independent review checks the result matches your request, and Saker fixes gaps first</li>
-              <li><Check size={16} />Approve every email and event before it goes</li>
-              <li><Check size={16} />Routines that run on a schedule, with proof each time</li>
-            </ul>
-            <div className="mk-cta-row">
-              <a href={BRAND.workUrl} className="mk-btn mk-btn-primary">Open {BRAND.workName}</a>
-              <Link to="/work" className="mk-btn mk-btn-text">Learn more</Link>
-            </div>
-          </div>
-          <Frame src="/screens/work-proven.webp" alt="A finished Saker Work task with every step checked and its proof receipt" />
-        </article>
-
-        <article className="mk-product-card mk-product-card-code">
-          <div className="mk-product-copy">
-            <span className="mk-product-tag"><Code2 size={15} /> For software</span>
-            <h2>{BRAND.name}</h2>
-            <p>Chat and background agents in your browser. Describe the change, and Saker edits your code and hands it back as a diff with a plain explanation.</p>
-            <ul className="mk-checks">
-              <li><Check size={16} />Agents that keep working after you close the tab</li>
-              <li><Check size={16} />Every change shown as a diff you review before using</li>
-              <li><Check size={16} />Import from GitHub and open pull requests</li>
-              <li><Check size={16} />Models from Anthropic, OpenAI, Google and xAI, or your own key</li>
-            </ul>
-            <div className="mk-cta-row">
-              <Link to="/signup" className="mk-btn mk-btn-primary">Start coding</Link>
-              <Link to="/code" className="mk-btn mk-btn-text">Learn more</Link>
-            </div>
-          </div>
-          <AgentRun />
-        </article>
-      </section>
-
-      <section className="mk-band">
-        <div className="mk-band-inner">
-          <div className="mk-band-copy">
-            <h2>Only pay for verified work.</h2>
-            <p>
-              Your plan counts only tasks that finished with proof and do what you asked. If a task can't be verified, or you mark it as not what you asked, it's free.
-              Credits match what models really cost, and your own API key uses none.
-            </p>
-            <Link to="/pricing" className="mk-btn mk-btn-gold">See pricing</Link>
-          </div>
-          <dl className="mk-band-facts">
-            <div><dt>0</dt><dd>charged for tasks that fail verification</dd></div>
-            <div><dt>60</dt><dd>verified tasks a month on Pro, for $20</dd></div>
-            <div><dt>$9</dt><dd>Key plan: bring your own model key, zero credits</dd></div>
-          </dl>
-        </div>
-      </section>
-
-      <section className="mk-section mk-split">
-        <div className="mk-split-copy">
-          <h2>Proof you can forward.</h2>
-          <p>
-            Every finished task comes with a receipt: the steps Saker took, the evidence behind each one, and the independent check.
-            Share it with your manager or a client as a link they can open without an account.
-          </p>
-          <ul className="mk-checks">
-            <li><FileCheck2 size={16} />Shows what was checked, never your files</li>
-            <li><BadgeCheck size={16} />A fingerprint ties the receipt to the exact proof</li>
-            <li><Lock size={16} />Turn a link off and every copy stops working</li>
+      {/* Work */}
+      <section className="lp-section lp-feature">
+        <div className="lp-feature-copy">
+          <span className="lp-kicker"><Workflow size={14} /> {BRAND.workName}</span>
+          <h2 className="lp-h2">The busywork, finished while you do the real work.</h2>
+          <p>Research, reports, documents, email and calendar. Saker plans it, does it in its own browser, and hands it back with a receipt showing exactly what it did.</p>
+          <ul className="lp-checks">
+            <li><Check size={16} />Hands-off, or step by step in Cowork — switch any time</li>
+            <li><Check size={16} />Approve every email and invite before it goes</li>
+            <li><Check size={16} />Routines that run every week, with proof each time</li>
           </ul>
+          <Link to="/work" className="lp-more">Explore {BRAND.workName} <ArrowRight size={15} /></Link>
         </div>
-        <Frame src={`/screens/work-receipt-${theme}.webp`} alt="A shared Saker proof receipt opened without an account" url="saker.llc/receipt" width={1220} height={1210} />
+        <Frame src="/screens/work-proven.webp" alt="A finished Saker Work task, every step checked" />
       </section>
 
-      <section className="mk-section">
-        <div className="mk-section-head">
-          <h2>You stay in control.</h2>
-          <p>Saker does the work. You decide what leaves your accounts.</p>
+      {/* Code */}
+      <section className="lp-section lp-feature lp-feature-flip">
+        <div className="lp-feature-copy">
+          <span className="lp-kicker"><Code2 size={14} /> {BRAND.name}</span>
+          <h2 className="lp-h2">From issue to pull request, without babysitting.</h2>
+          <p>Pick a repo, describe the change, close the tab. Saker clones it, writes the code, runs your tests in a sandbox and opens a pull request you can review from your phone.</p>
+          <ul className="lp-checks">
+            <li><Github size={16} />Clone any public repo, or your private ones</li>
+            <li><SquareTerminal size={16} />Its own terminal and browser in the cloud</li>
+            <li><GitPullRequest size={16} />Every change lands as a reviewable pull request</li>
+          </ul>
+          <Link to="/code" className="lp-more">Explore {BRAND.name} <ArrowRight size={15} /></Link>
         </div>
-        <div className="mk-grid-3">
+        <AgentRun />
+      </section>
+
+      {/* Pricing promise */}
+      <section className="lp-band">
+        <div className="lp-band-inner">
+          <h2 className="lp-display lp-display-sm">Pay for work that's done.<br />Not for attempts.</h2>
+          <div className="lp-band-grid">
+            <div><strong>$0</strong><span>for tasks that can't be proven</span></div>
+            <div><strong>1 price</strong><span>everywhere in the world</span></div>
+            <div><strong>0 credits</strong><span>when you bring your own model key</span></div>
+          </div>
+          <Link to="/pricing" className="mk-btn mk-btn-gold mk-btn-lg">See plans</Link>
+        </div>
+      </section>
+
+      {/* Control */}
+      <section className="lp-section">
+        <header className="lp-head">
+          <span className="lp-kicker">Trust</span>
+          <h2 className="lp-h2">Autonomous, never out of your hands.</h2>
+        </header>
+        <div className="lp-grid">
           {CONTROL.map(({ icon: Icon, title, text }) => (
-            <div key={title} className="mk-feature">
-              <span className="mk-icon-tile"><Icon size={18} /></span>
+            <div key={title} className="lp-card">
+              <Icon size={18} />
               <h3>{title}</h3>
               <p>{text}</p>
             </div>
@@ -183,44 +170,39 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="mk-section">
-        <div className="mk-section-head">
-          <h2>How Saker compares.</h2>
-          <p>Most AI agents tell you they're done. Saker shows you.</p>
+      {/* Proof */}
+      <section className="lp-section lp-feature">
+        <div className="lp-feature-copy">
+          <span className="lp-kicker"><BadgeCheck size={14} /> Proof</span>
+          <h2 className="lp-h2">Proof you can forward.</h2>
+          <p>Every finished task comes with a receipt: the steps, the evidence behind each one, and the independent check. Share it as a link anyone can open.</p>
+          <ul className="lp-checks">
+            <li><FileCheck2 size={16} />Shows what was checked, never your files</li>
+            <li><Globe size={16} />Opens without an account</li>
+            <li><Lock size={16} />Turn a link off and every copy stops working</li>
+          </ul>
         </div>
-        <div className="mk-compare-wrap">
-          <table className="mk-compare">
-            <thead><tr><th scope="col"><span className="mk-sr">Feature</span></th><th scope="col">{BRAND.ai}</th><th scope="col">Typical AI agents</th></tr></thead>
-            <tbody>
-              {COMPARE.map(([row, ours, theirs]) => (
-                <tr key={row}>
-                  <th scope="row">{row}</th>
-                  <td><Cell value={ours} /></td>
-                  <td><Cell value={theirs} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Frame src={`/screens/work-receipt-${theme}.webp`} alt="A shared Saker proof receipt" url="saker.llc/receipt" width={1220} height={1210} />
       </section>
 
-      <section className="mk-section">
-        <div className="mk-section-head">
-          <h2>What people hand to Saker.</h2>
-        </div>
-        <div className="mk-roles">
+      {/* Use cases */}
+      <section className="lp-section">
+        <header className="lp-head">
+          <span className="lp-kicker">Use cases</span>
+          <h2 className="lp-h2">What people hand to Saker.</h2>
+        </header>
+        <div className="lp-roles">
           {ROLES.map(({ icon: Icon, role, tasks }) => (
-            <div key={role} className="mk-role">
-              <h3><Icon size={17} />{role}</h3>
+            <div key={role} className="lp-role">
+              <h3><Icon size={16} />{role}</h3>
               <ul>{tasks.map((t) => <li key={t}>{t}</li>)}</ul>
             </div>
           ))}
         </div>
-        <p className="mk-roles-note"><Users size={15} /> Teams share one workspace on the Business plan.</p>
       </section>
 
-      <section className="mk-section mk-section-narrow">
-        <div className="mk-section-head"><h2>Questions</h2></div>
+      <section className="lp-section lp-narrow">
+        <header className="lp-head"><h2 className="lp-h2">Questions</h2></header>
         <Faq items={FAQ} />
       </section>
 
@@ -229,13 +211,64 @@ export default function Landing() {
   );
 }
 
-function Cell({ value }: { value: boolean | string }) {
-  if (value === true) return <span className="mk-yes"><Check size={16} strokeWidth={2.6} /><span className="mk-sr">Yes</span></span>;
-  if (value === false) return <span className="mk-no"><Minus size={16} /><span className="mk-sr">No</span></span>;
-  return <span className="mk-partial">{value}</span>;
+/** The hero: a message bar that types real tasks and shows them getting done. */
+function TaskDemo() {
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [i, setI] = useState(0);
+  const [typed, setTyped] = useState(reduce ? DEMOS[0].prompt.length : 0);
+  const [step, setStep] = useState(reduce ? DEMOS[0].steps.length + 1 : 0);
+  const [paused, setPaused] = useState(false);
+  const demo = DEMOS[i];
+
+  useEffect(() => {
+    if (reduce || paused) return;
+    let t: number;
+    if (typed < demo.prompt.length) t = window.setTimeout(() => setTyped((n) => Math.min(demo.prompt.length, n + 2)), 22);
+    else if (step <= demo.steps.length) t = window.setTimeout(() => setStep((s) => s + 1), step === 0 ? 500 : 750);
+    else t = window.setTimeout(() => { setI((n) => (n + 1) % DEMOS.length); setTyped(0); setStep(0); }, 2600);
+    return () => window.clearTimeout(t);
+  }, [typed, step, demo, reduce, paused]);
+
+  function pick(n: number) {
+    setI(n);
+    setTyped(reduce ? DEMOS[n].prompt.length : 0);
+    setStep(reduce ? DEMOS[n].steps.length + 1 : 0);
+  }
+
+  const finished = step > demo.steps.length;
+  return (
+    <div className="lp-demo" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <div className="lp-demo-tabs" role="tablist" aria-label="Ways to work">
+        {DEMOS.map((d, n) => (
+          <button key={d.mode} type="button" role="tab" aria-selected={n === i} onClick={() => pick(n)}>
+            <d.icon size={14} />{d.mode}
+          </button>
+        ))}
+      </div>
+      <div className="lp-demo-box">
+        <p className="lp-demo-prompt" aria-live="polite">
+          {demo.prompt.slice(0, typed)}<span className="lp-caret" data-on={typed < demo.prompt.length || undefined} aria-hidden />
+        </p>
+        <div className="lp-demo-bar">
+          <span className="lp-demo-chip">{demo.mode === "Code" ? <><Github size={13} /> acme/shop</> : <><Workflow size={13} /> {demo.mode}</>}</span>
+          <span className="lp-demo-send" data-on={typed >= demo.prompt.length || undefined}><ArrowUp size={16} /></span>
+        </div>
+      </div>
+      <div className="lp-demo-run" data-show={typed >= demo.prompt.length || undefined}>
+        {demo.steps.map((s, n) => (
+          <div key={s} className="lp-demo-step" data-state={n < step ? "done" : n === step ? "active" : "todo"}>
+            <span className="lp-demo-dot">{n < step && <Check size={11} strokeWidth={3} />}</span>{s}
+          </div>
+        ))}
+        <div className="lp-demo-done" data-on={finished || undefined}>
+          {demo.mode === "Code" ? <GitPullRequest size={15} /> : <BadgeCheck size={15} />}{demo.done}
+        </div>
+      </div>
+    </div>
+  );
 }
 
-// A Saker Code agent run, drawn in the page: plan, edit, diff ready for review.
+/** A Saker Code run, drawn in the page: clone, change, tests, pull request. */
 export function AgentRun() {
   return (
     <div className="mk-agent" aria-label="Example Saker Code agent run">
@@ -246,11 +279,11 @@ export function AgentRun() {
         <span className="mk-add">+start = start.astimezone(timezone.utc)</span>
       </pre>
       <ol className="mk-agent-log">
-        <li><span>Plan</span><code>find where sessions expire</code><em /></li>
+        <li><span>Clone</span><code>acme/shop · main</code><em /></li>
         <li><span>Edit</span><code>auth/session.py</code><em className="mk-pass">2 lines</em></li>
-        <li><span>Explain</span><code>longer sessions, timezone-safe expiry</code><em /></li>
+        <li><span>Test</span><code>pytest · 212 passed</code><em className="mk-pass">pass</em></li>
       </ol>
-      <div className="mk-agent-proof"><BadgeCheck size={16} /><span><strong>Ready for review.</strong> The change and why it was made, for you to accept or open as a pull request.</span></div>
+      <div className="mk-agent-proof"><GitPullRequest size={16} /><span><strong>Pull request #418 opened.</strong> The change, the test run and why it was made — ready for your review.</span></div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { BRAND } from "../brand";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { SakerMark } from "../components/SakerMark";
+import "@fontsource-variable/newsreader";
 export { SakerMark };
 
 export default function MarketingLayout() {

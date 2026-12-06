@@ -11,7 +11,8 @@ import { displayName, greeting } from "../../lib/greeting";
 import { friendlyError } from "../../lib/friendlyError";
 import { useAuth } from "../../lib/auth";
 import { parseAtMentions } from "../../ide/fileTree";
-import { api, type CloudEnvironment } from "../../lib/api";
+import { api, type CloudEnvironment, type Project } from "../../lib/api";
+import RepoSelect from "../../components/RepoSelect";
 import { modeFromSlash, parseSlashInvokes } from "../../lib/slash";
 import { useToast } from "../../lib/toast";
 
@@ -49,7 +50,11 @@ export default function AppChat() {
   const [error, setError] = useState("");
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [attachments, setAttachments] = useState<{ path: string; name: string }[]>([]);
-  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectIdRaw] = useState<string>(() => { try { return localStorage.getItem("saker_code_project") || ""; } catch { return ""; } });
+  const setProjectId = (id: string) => { setProjectIdRaw(id); try { localStorage.setItem("saker_code_project", id); } catch { /* storage unavailable */ } };
+  const current = projects.find((p) => p.id === projectId) ?? projects[0];
+  const reloadProjects = useCallback(async () => { const p = await api.projects(); setProjects(p); return p; }, []);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const onOpenFired = useRef<string | null>(null);
 
@@ -64,21 +69,21 @@ export default function AppChat() {
   }, []);
 
   useEffect(() => {
-    const pid = projects[0]?.id;
+    const pid = current?.id;
     if (pid) void api.projectEnvironment(pid).then((r) => setEnvironmentId(r.environment_id)).catch(() => undefined);
-  }, [projects]);
+  }, [current?.id]);
 
   async function chooseEnvironment(id: string) {
     setEnvironmentId(id);
     try {
-      const project = projects[0] ?? (await api.createProject({ name: "My project" }));
-      if (!projects[0]) setProjects([project]);
+      const project = current ?? (await api.createProject({ name: "My project" }));
+      if (!current) { setProjects([project]); setProjectId(project.id); }
       await api.chooseEnvironment(project.id, id);
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn't switch environment."); }
   }
 
   useEffect(() => {
-    const pid = projects[0]?.id;
+    const pid = current?.id;
     if (!pid) {
       setMentionFiles([]);
       return;
@@ -91,7 +96,7 @@ export default function AppChat() {
       onOpenFired.current = pid;
       void api.fireAutomations("on_open", pid).catch(() => undefined);
     }
-  }, [projects]);
+  }, [current?.id]);
 
   useEffect(() => {
     const cid = params.get("c");
@@ -119,11 +124,11 @@ export default function AppChat() {
 
   async function onAttach(files: FileList) {
     setError("");
-    const projectId = projects[0]?.id;
+    const attachTo = current?.id;
     try {
       const uploaded: { path: string; name: string }[] = [];
       for (const file of Array.from(files)) {
-        const res = await api.uploadFile(file, projectId);
+        const res = await api.uploadFile(file, attachTo);
         uploaded.push({ path: res.path, name: res.name });
       }
       setAttachments((prev) => [...prev, ...uploaded]);
@@ -152,8 +157,8 @@ export default function AppChat() {
       if (effectiveMode !== mode) setMode(effectiveMode);
       if (effectiveMode === "agent" || effectiveMode === "debug") {
         // Work starts right here in the chat. A first project is made for you if you don't have one yet.
-        const project = projects[0] ?? (await api.createProject({ name: "My project" }));
-        if (!projects[0]) setProjects([project]);
+        const project = current ?? (await api.createProject({ name: "My project" }));
+        if (!current) { setProjects([project]); setProjectId(project.id); }
         const prefixed = effectiveMode === "debug" ? `DEBUG MODE. Diagnose carefully.\n${userMsg}` : userMsg;
         const task = await api.createAgentTask({
           project_id: project.id,
@@ -189,7 +194,7 @@ export default function AppChat() {
           surface: "agent",
           mode: effectiveMode,
           attachments: attachPaths,
-          project_id: projects[0]?.id,
+          project_id: current?.id,
           mentions: parseAtMentions(userMsg),
         },
         {
@@ -281,6 +286,10 @@ export default function AppChat() {
       environmentId={environmentId}
       onEnvironmentChange={(id) => void chooseEnvironment(id)}
       onManageEnvironments={() => nav("/app/customize/environments")}
+      repoSlot={
+        <RepoSelect projects={projects} projectId={current?.id || ""} onSelect={setProjectId}
+                    onCreated={async () => { await reloadProjects(); }} autoOpenClone={params.get("repo") === "pick"} />
+      }
     />
   );
 
@@ -303,7 +312,7 @@ export default function AppChat() {
             <div className="sk-thread-inner" ref={setContentEl}>
             {log.map((m, i) =>
               m.taskId ? (
-                <AgentTurn key={m.taskId} taskId={m.taskId}
+                <AgentTurn key={m.taskId} taskId={m.taskId} project={current}
                            onRunning={i === log.length - 1 ? setAgentRunning : undefined}
                            onFinished={() => window.dispatchEvent(new Event("saker:chats-changed"))} />
               ) : m.role === "user" ? (
