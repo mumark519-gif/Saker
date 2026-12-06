@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import McpServer, Subscription, User
+from app.models import McpServer, PlanTier, Subscription, User
 
 router = APIRouter(prefix="/api/internal", tags=["internal"])
 
@@ -35,7 +35,13 @@ def _require_token(x_saker_internal_token: str = Header(default="")) -> None:
 
 @router.get("/entitlements", dependencies=[Depends(_require_token)])
 def entitlements(email: str = Query(min_length=3, max_length=320), db: Session = Depends(get_db)) -> dict:
+    from app.services.complimentary import complimentary_plan
+
     user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+    comp = complimentary_plan(email)
+    if comp is not None and (user is None or user.plan in (PlanTier.free, PlanTier.key)):
+        # Work verified this email itself before asking.
+        return {"plan": comp.value, "status": "complimentary"}
     if user is None or not user.email_verified:
         return {"plan": "free", "status": "none"}
     sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()

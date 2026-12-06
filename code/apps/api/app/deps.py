@@ -47,7 +47,9 @@ def get_current_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User missing")
     request.state.session_row = row
-    return user
+    from app.services.complimentary import apply as apply_complimentary
+
+    return apply_complimentary(db, user)
 
 
 def get_optional_user(
