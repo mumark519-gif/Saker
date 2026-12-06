@@ -18,12 +18,15 @@ import hashlib
 import json
 import logging
 import os
+import shlex
 import threading
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
 from app.config import get_settings
+from app.db import SessionLocal
+from app.services import environments
 from app.services.files import project_root
 
 logger = logging.getLogger(__name__)
@@ -79,6 +82,17 @@ def _open(project_id: uuid.UUID | str, *, create: bool = True):
     with _lock:
         state = _load()
         entry = state.get(key)
+        env = _environment(project_id)
+        wanted = environments.fingerprint(env)
+        if entry and entry.get("env") not in (None, wanted):
+            # The project switched environment (or it changed): start a fresh computer that matches.
+            try:
+                e2b.Sandbox.kill(entry["sandbox_id"], api_key=settings.e2b_api_key)
+            except Exception:  # noqa: BLE001 - already gone
+                pass
+            state.pop(key, None)
+            _save(state)
+            entry = None
         if entry:
             try:
                 box = e2b.Sandbox.connect(entry["sandbox_id"], api_key=settings.e2b_api_key)
@@ -90,18 +104,62 @@ def _open(project_id: uuid.UUID | str, *, create: bool = True):
                 _save(state)
         if not create:
             raise CloudBoxError("This project's cloud computer isn't running. Run a command to start it.")
+        create_args = dict(
+            template=settings.e2b_template or None, timeout=settings.e2b_idle_seconds,
+            metadata={"saker_project": key, "saker_environment": str(env.get("id"))}, api_key=settings.e2b_api_key,
+            envs=dict(env.get("env") or {}),
+        )
+        if env.get("network") == "off":
+            create_args["allow_internet_access"] = False
         try:
-            box = e2b.Sandbox.create(
-                template=settings.e2b_template or None, timeout=settings.e2b_idle_seconds,
-                metadata={"saker_project": key}, api_key=settings.e2b_api_key,
-            )
+            box = e2b.Sandbox.create(**create_args)
+        except TypeError:  # an older SDK without these options
+            create_args.pop("allow_internet_access", None)
+            create_args.pop("envs", None)
+            try:
+                box = e2b.Sandbox.create(**create_args)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("cloud box start failed for %s: %s", key, type(exc).__name__)
+                raise CloudBoxError("Couldn't start a cloud computer. Try again in a moment.") from exc
         except Exception as exc:  # noqa: BLE001
             logger.warning("cloud box start failed for %s: %s", key, type(exc).__name__)
             raise CloudBoxError("Couldn't start a cloud computer. Try again in a moment.") from exc
-        entry = {"sandbox_id": box.sandbox_id, "synced": {}}
+        entry = {"sandbox_id": box.sandbox_id, "synced": {}, "env": wanted, "setup_pending": bool((env.get("setup") or "").strip())}
         state[key] = entry
         _save(state)
         return box, entry
+
+
+def _environment(project_id) -> dict:
+    try:
+        with SessionLocal() as db:
+            return environments.for_project(db, project_id)
+    except Exception:  # noqa: BLE001 - fall back to the default computer
+        return environments.DEFAULT
+
+
+def setup_once(project_id, box, entry: dict) -> str | None:
+    """Run the environment's setup script the first time the computer is used. Returns its output on failure."""
+    if not entry.get("setup_pending"):
+        return None
+    script = (_environment(project_id).get("setup") or "").strip()
+    entry["setup_pending"] = False
+    with _lock:
+        state = _load()
+        if str(project_id) in state:
+            state[str(project_id)]["setup_pending"] = False
+            _save(state)
+    if not script:
+        return None
+    try:
+        box.commands.run(f"mkdir -p {PROJECT_DIR}", timeout=30)
+        result = box.commands.run(f"bash -lc {shlex.quote(script)}", cwd=PROJECT_DIR, timeout=600)
+        if getattr(result, "exit_code", 0):
+            return (getattr(result, "stderr", "") or getattr(result, "stdout", ""))[-2000:]
+    except Exception as exc:  # noqa: BLE001 - a non-zero exit raises in the SDK
+        detail = (getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or type(exc).__name__)
+        return f"The environment's setup script failed:\n{str(detail)[-2000:]}"
+    return None
 
 
 def _local_files(project_id: uuid.UUID | str) -> dict[str, Path]:
@@ -162,7 +220,10 @@ def run(project_id: uuid.UUID | str, command: str, *, timeout: int | None = None
     settings = get_settings()
     box, entry = _open(project_id)
     sync(project_id, box, entry)
+    setup_error = setup_once(project_id, box, entry)
     e2b = _sdk()
+    if setup_error:
+        return {"ok": False, "exit_code": -1, "stdout": "", "stderr": setup_error, "sandbox_id": box.sandbox_id}
     try:
         result = box.commands.run(command, cwd=PROJECT_DIR, timeout=timeout or settings.cloud_command_timeout)
         stdout, stderr, code = result.stdout, result.stderr, result.exit_code
@@ -210,6 +271,7 @@ class Terminal:
         e2b = _sdk()
         self.box, entry = _open(project_id)
         sync(project_id, self.box, entry)
+        setup_once(project_id, self.box, entry)
         self.handle = self.box.pty.create(e2b.PtySize(rows=rows, cols=cols), cwd=PROJECT_DIR, timeout=0)
         self.pid = self.handle.pid
         self.alive = True

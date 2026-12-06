@@ -113,12 +113,23 @@ export const workApi = {
   projects: () => json<Project[]>("/projects"),
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
+  memory: () => json<{ enabled: boolean; items: { id: number; text: string; updated_at: string | null }[] }>("/work/memory"),
+  addMemory: (text: string) => post<{ id: number; text: string }>("/work/memory", { text }),
+  editMemory: (memoryId: number, text: string) => workRequest(`/work/memory/${memoryId}`, { method: "PATCH", body: JSON.stringify({ text }), headers: { "Content-Type": "application/json" } }),
+  deleteMemory: (memoryId: number) => workRequest(`/work/memory/${memoryId}`, { method: "DELETE" }),
+  clearMemory: () => workRequest("/work/memory", { method: "DELETE" }),
+  setMemoryEnabled: (enabled: boolean) => workRequest("/work/memory/settings", { method: "PUT", body: JSON.stringify({ enabled }), headers: { "Content-Type": "application/json" } }),
+  renameJob: (jobId: string, title: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "PATCH", body: JSON.stringify({ title }), headers: { "Content-Type": "application/json" } }),
+  deleteJob: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "DELETE" }),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>
     post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
   agentDecide: (jobId: string, approve: boolean, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/decision`, { approve, ...(note ? { note } : {}) }),
-  agentReply: (jobId: string, text: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/reply`, { text }),
+  agentReply: (jobId: string, text: string, opts: { model?: string; documentIds?: string[]; mode?: WorkMode } = {}) =>
+    post<Job>(`/work/jobs/${id(jobId)}/agent/reply`, {
+      text, ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
+      ...(opts.documentIds?.length ? { document_ids: opts.documentIds } : {}), ...(opts.mode ? { mode: opts.mode } : {}) }),
   agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
     post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
   agentRetry: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`),

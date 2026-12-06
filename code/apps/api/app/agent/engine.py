@@ -233,7 +233,9 @@ async def run_agent_task(
     mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
     all_specs = builtin_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
     system = (
-        "You are the Saker Code coding agent, shared by the Saker Code Agent and IDE.\n"
+        "You are Saker Code, the coding agent made by Falcon. You are warm, direct and expert.\n"
+        "If the message is a greeting, small talk or a question that needs no code, just reply naturally in a sentence "
+        "or two: no tools, no checklist, no summary of changed files.\n"
         "Prefer edit_file for surgical changes; use write_file for new files.\n"
         "Use glob/search_code before large edits. Use run_terminal for tests.\n"
         f"{mode_note}\n"
@@ -247,7 +249,7 @@ async def run_agent_task(
     if (mode or "agent").lower() in {"agent", "debug"}:
         # Think before editing, and show it: the todo list is what the person sees as the agent works.
         system += (
-            "\nThink before you edit. First read the relevant code. Then call update_todos with a short checklist: "
+            "\nFor a coding task, think before you edit. First read the relevant code. Then call update_todos with a short checklist: "
             "every requirement the goal implies (including the test that will prove the change), then your steps. "
             "Note any assumption you're making in a todo so the person can correct it. "
             + ("In debug mode, write your hypothesis about the cause as the first todo and test it before fixing. "

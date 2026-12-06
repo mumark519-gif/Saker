@@ -1,21 +1,27 @@
-import { Bug, Compass, ListChecks, ScanSearch } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../../components/AgentComposer";
 import ChatMarkdown from "../../components/ChatMarkdown";
+import AgentTurn from "../../components/AgentTurn";
+import AnswerActions from "../../components/AnswerActions";
+import { SakerMark } from "../../components/SakerMark";
+import { displayName, greeting } from "../../lib/greeting";
+import { useAuth } from "../../lib/auth";
 import { parseAtMentions } from "../../ide/fileTree";
-import { api } from "../../lib/api";
+import { api, type CloudEnvironment } from "../../lib/api";
 import { modeFromSlash, parseSlashInvokes } from "../../lib/slash";
 import { useToast } from "../../lib/toast";
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string };
 
 const CHAT_SUGGESTIONS = [
-  { icon: Compass, title: "Explain this project", prompt: "Explain how this project is structured and where the main logic lives.", mode: "ask" },
-  { icon: Bug, title: "Fix a failing test", prompt: "Find the failing test, fix the cause, and prove the suite passes.", mode: "agent" },
-  { icon: ListChecks, title: "Plan a feature", prompt: "Plan how to add rate limiting to the API, step by step, before changing anything.", mode: "plan" },
-  { icon: ScanSearch, title: "Review my changes", prompt: "Review my latest changes for bugs, security issues and missing tests.", mode: "review" },
+  { title: "Explain", prompt: "Explain how this project is structured and where the main logic lives.", mode: "ask" },
+  { title: "Fix a bug", prompt: "Find the failing test, fix the cause, and prove the suite passes.", mode: "agent" },
+  { title: "Plan", prompt: "Plan how to add rate limiting to the API, step by step, before changing anything.", mode: "plan" },
+  { title: "Review", prompt: "Review my latest changes for bugs, security issues and missing tests.", mode: "review" },
 ] as const;
+
+type Entry = { role: string; content: string; taskId?: string };
 
 export default function AppChat() {
   const [params] = useSearchParams();
@@ -27,7 +33,13 @@ export default function AppChat() {
   const [mode, setMode] = useState<AgentMode>("agent");
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   const [message, setMessage] = useState("");
-  const [log, setLog] = useState<{ role: string; content: string }[]>([]);
+  const [log, setLog] = useState<Entry[]>([]);
+  const [agentRunning, setAgentRunning] = useState(false);
+  const [environments, setEnvironments] = useState<CloudEnvironment[]>([]);
+  const [environmentId, setEnvironmentId] = useState("default");
+  const abort = useRef<AbortController | null>(null);
+  const { user } = useAuth();
+  const hello = useMemo(() => greeting(displayName(user?.name || user?.email)), [user?.name, user?.email]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conversationId, setConversationId] = useState<string | undefined>();
@@ -43,7 +55,22 @@ export default function AppChat() {
       if (preferred) setModelId(preferred.id);
     });
     void api.projects().then((p) => setProjects(p)).catch(() => setProjects([]));
+    void api.environments().then(setEnvironments).catch(() => setEnvironments([]));
   }, []);
+
+  useEffect(() => {
+    const pid = projects[0]?.id;
+    if (pid) void api.projectEnvironment(pid).then((r) => setEnvironmentId(r.environment_id)).catch(() => undefined);
+  }, [projects]);
+
+  async function chooseEnvironment(id: string) {
+    setEnvironmentId(id);
+    try {
+      const project = projects[0] ?? (await api.createProject({ name: "My project" }));
+      if (!projects[0]) setProjects([project]);
+      await api.chooseEnvironment(project.id, id);
+    } catch (e) { setError(e instanceof Error ? e.message : "Couldn't switch environment."); }
+  }
 
   useEffect(() => {
     const pid = projects[0]?.id;
@@ -72,7 +99,8 @@ export default function AppChat() {
       .conversation(cid)
       .then((c) => {
         setConversationId(c.id);
-        setLog(c.messages.map((m) => ({ role: m.role, content: m.content })));
+        setLog(c.messages.map((m) => ({ role: m.role, content: m.content,
+          taskId: typeof m.meta?.agent_task_id === "string" ? m.meta.agent_task_id : undefined })));
         if (c.model_id) setModelId(c.model_id);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load chat"));
@@ -116,11 +144,12 @@ export default function AppChat() {
       const effectiveMode = slashMode || mode;
       if (effectiveMode !== mode) setMode(effectiveMode);
       if (effectiveMode === "agent" || effectiveMode === "debug") {
-        if (!projects[0]) throw new Error("Create a project first to run Agent/Debug modes");
+        // Work starts right here in the chat. A first project is made for you if you don't have one yet.
+        const project = projects[0] ?? (await api.createProject({ name: "My project" }));
+        if (!projects[0]) setProjects([project]);
         const prefixed = effectiveMode === "debug" ? `DEBUG MODE. Diagnose carefully.\n${userMsg}` : userMsg;
-        const mentions = parseAtMentions(userMsg);
         const task = await api.createAgentTask({
-          project_id: projects[0].id,
+          project_id: project.id,
           goal: prefixed,
           model_id: modelId,
           surface: "agent",
@@ -130,18 +159,17 @@ export default function AppChat() {
             permission_mode: permissionMode,
             attachments: attachPaths,
             skills: parseSlashInvokes(userMsg),
-            mentions,
+            mentions: parseAtMentions(userMsg),
           },
         });
-        setLog((l) => [
-          ...l,
-          {
-            role: "assistant",
-            content: `Queued cloud agent \`${task.id}\` (${task.status}). Continues if you close this tab. [Open Agents](/app/agents/${projects[0].id})`,
-          },
-        ]);
-        toast.push({ title: "Agent queued", body: task.status, tone: "info" });
-        nav(`/app/agents/${projects[0].id}`);
+        setAgentRunning(true);
+        setLog((l) => [...l, { role: "assistant", content: "", taskId: task.id }]);
+        try {
+          const turn = await api.recordAgentTurn({ task_id: task.id, text: userMsg, conversation_id: conversationId });
+          setConversationId(turn.conversation_id);
+          if (!params.get("c")) nav(`/app/chat?c=${turn.conversation_id}`, { replace: true });
+          window.dispatchEvent(new Event("saker:chats-changed"));
+        } catch { /* the run still works; it just won't be listed in Recents */ }
         return;
       }
 
@@ -180,9 +208,12 @@ export default function AppChat() {
             });
           },
           onError: (msg) => setError(msg),
+          signal: (abort.current = new AbortController()).signal,
         },
       );
+      window.dispatchEvent(new Event("saker:chats-changed"));
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Chat failed");
       setLog((l) => (l.length && l[l.length - 1].role === "assistant" && !l[l.length - 1].content ? l.slice(0, -1) : l));
     } finally {
@@ -191,6 +222,11 @@ export default function AppChat() {
   }
 
   const empty = log.length === 0;
+  const runningTask = [...log].reverse().find((m) => m.taskId)?.taskId;
+  const stop = useCallback(() => {
+    if (busy && abort.current) { abort.current.abort(); setBusy(false); return; }
+    if (agentRunning && runningTask) void api.cancelTask(runningTask).catch(() => undefined);
+  }, [busy, agentRunning, runningTask]);
 
   const composer = (
     <AgentComposer
@@ -216,6 +252,12 @@ export default function AppChat() {
         onRemove: () => setAttachments((prev) => prev.filter((x) => x.path !== a.path)),
       }))}
       onAttachFiles={(files) => void onAttach(files)}
+      running={agentRunning}
+      onStop={stop}
+      environments={environments}
+      environmentId={environmentId}
+      onEnvironmentChange={(id) => void chooseEnvironment(id)}
+      onManageEnvironments={() => nav("/app/customize/environments")}
     />
   );
 
@@ -223,34 +265,33 @@ export default function AppChat() {
     <div className={`agents-window chat-surface ${empty ? "is-empty" : "has-thread"}`}>
       {empty ? (
         <div className="agents-center-stage">
-          <h1 className="code-hello">What should we build?</h1>
-          <p className="muted agents-center-sub">Ask about your code, plan a change, or hand it to an agent. Changes are tested before they reach you.</p>
+          <h1 className="sk-greeting"><SakerMark size={34} className="sk-greeting-mark" /><span>{hello}</span></h1>
           <div className="agents-composer-inner agents-composer-center">{composer}</div>
           {error ? <div className="error agents-error">{error}</div> : null}
-          <div className="code-suggest" aria-label="Suggestions">
-            {CHAT_SUGGESTIONS.map(({ icon: Icon, title, prompt, mode: m }) => (
-              <button key={title} type="button" onClick={() => { setMode(m); setMessage(prompt); }}>
-                <Icon size={16} aria-hidden />
-                <span><strong>{title}</strong><span>{prompt}</span></span>
-              </button>
+          <div className="sk-starters" aria-label="Ideas to start with">
+            {CHAT_SUGGESTIONS.map(({ title, prompt, mode: m }) => (
+              <button key={title} type="button" title={prompt} onClick={() => { setMode(m); setMessage(prompt); }}>{title}</button>
             ))}
           </div>
         </div>
       ) : (
         <>
-          <div className="agents-thread">
-            {log.map((m, i) => (
-              <div key={i} className={`agents-msg ${m.role}`}>
-                <div className="agents-msg-role">{m.role === "user" ? "You" : "Saker"}</div>
-                <div className="agents-msg-body">
-                  {m.role === "assistant" ? (
-                    <ChatMarkdown text={m.content || (busy && i === log.length - 1 ? "…" : "")} />
-                  ) : (
-                    <pre>{m.content}</pre>
-                  )}
+          <div className="agents-thread sk-thread">
+            {log.map((m, i) =>
+              m.taskId ? (
+                <AgentTurn key={m.taskId} taskId={m.taskId}
+                           onRunning={i === log.length - 1 ? setAgentRunning : undefined}
+                           onFinished={() => window.dispatchEvent(new Event("saker:chats-changed"))} />
+              ) : m.role === "user" ? (
+                <div key={i} className="sk-turn sk-turn-you"><p>{m.content}</p></div>
+              ) : (
+                <div key={i} className="sk-turn sk-turn-saker">
+                  {m.content ? <ChatMarkdown text={m.content} />
+                    : busy && i === log.length - 1 ? <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div> : null}
+                  {m.content && !(busy && i === log.length - 1) && <AnswerActions text={m.content} storageKey={`chat:${conversationId}:${i}`} />}
                 </div>
-              </div>
-            ))}
+              ),
+            )}
             <div ref={bottomRef} />
           </div>
           {error ? <div className="error agents-error">{error}</div> : null}

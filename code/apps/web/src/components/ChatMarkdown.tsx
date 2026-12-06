@@ -1,4 +1,14 @@
-/** Lightweight markdown-ish renderer for chat (code fences + inline code + paragraphs). No HTML injection. */
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+
+marked.setOptions({ gfm: true, breaks: false });
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
+});
+const html = (text: string) =>
+  DOMPurify.sanitize(marked.parse(text, { async: false }) as string, { FORBID_TAGS: ["style", "iframe", "form", "input", "img"], FORBID_ATTR: ["style"] });
+
+/** Chat answers: full markdown (same renderer as Saker), with code blocks that have a Copy button. Sanitized. */
 
 export default function ChatMarkdown({ text }: { text: string }) {
   const blocks = splitFences(text);
@@ -19,7 +29,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
             <code>{b.content}</code>
           </pre>
         ) : (
-          <p key={i}>{inlineCode(b.content)}</p>
+          <div key={i} className="sk-md" dangerouslySetInnerHTML={{ __html: html(b.content) }} />
         )
       )}
     </div>

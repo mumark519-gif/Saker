@@ -17,9 +17,9 @@
 .sk-recents { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 18px; }
 .sk-recents h2 { margin: 0 0 4px; padding: 0 11px; font-size: 0.75rem; font-weight: 600; color: #8b8a84; letter-spacing: 0; }
 .sk-recents ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
-.sk-recents li a { display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 8px; color: var(--nav-ink); text-decoration: none; font-size: var(--step--1); }
-.sk-recents li a:hover { background: rgba(255,255,255,.05); color: #fff; }
-.sk-recents li a.is-active { background: rgba(255,255,255,.09); color: #fff; }
+.sk-recents li a:not(.sk-chat-open) { display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 8px; color: var(--nav-ink); text-decoration: none; font-size: var(--step--1); }
+.sk-recents li a:not(.sk-chat-open):hover { background: rgba(255,255,255,.05); color: #fff; }
+.sk-recents li a:not(.sk-chat-open).is-active { background: rgba(255,255,255,.09); color: #fff; }
 .sk-recent-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-recents .fw-dot { width: 7px; height: 7px; box-shadow: none; }
 .sk-recents .fw-dot[data-tone="live"] { background: #eeede7; animation: sk-breathe 1.8s ease-in-out infinite; }
@@ -36,7 +36,7 @@
 
 /* Home: the greeting is the one bold thing on the page */
 .sk-home { min-height: calc(100vh - 140px); display: grid; align-items: start; }
-.sk-hero { width: min(740px, 100%); margin: 0 auto; padding-top: clamp(24px, 15vh, 160px); display: grid; gap: 16px; }
+.sk-hero { width: min(var(--sk-bar-w, 740px), 100%); margin: 0 auto; padding-top: clamp(24px, 15vh, 160px); display: grid; gap: 16px; }
 .sk-greeting { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 14px; text-align: center;
   font-size: clamp(1.75rem, 3.3vw, 2.6rem); font-weight: 540; letter-spacing: -0.035em; line-height: 1.12; color: var(--ink); text-wrap: balance; }
 .sk-greeting-mark { flex: none; transform-origin: 50% 50%; animation: sk-stoop .9s cubic-bezier(.2,.9,.25,1.05) both; }
@@ -149,7 +149,7 @@
 .sk-trial-note a { color: var(--ink-2); }
 
 /* ---------- Agent task: a conversation with visible steps ---------- */
-.sk-run { width: min(760px, 100%); margin: 0 auto; padding-bottom: 140px; }
+.sk-run { width: min(var(--sk-bar-w, 740px), 100%); margin: 0 auto; padding-bottom: 190px; }
 .sk-run-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 22px; }
 .sk-run-head h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--step-1); font-weight: 620; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-run-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--line-soft); color: var(--ink-2); font-size: var(--step--1); font-weight: 600; white-space: nowrap; }
@@ -234,16 +234,7 @@
 .sk-artifact-actions .fw-btn { gap: 6px; }
 .sk-note { margin: 4px 0; color: var(--ink-3); font-size: var(--step--1); display: flex; align-items: center; gap: 6px; }
 .sk-note-error { color: var(--danger, #d9534f); }
-/* Under each finished reply: small round icons, quiet until hovered, the active rating filled in green. */
-.sk-actions { display: flex; align-items: center; gap: 2px; margin: -6px 0 6px -6px; opacity: .72; transition: opacity .15s; }
-.sk-actions:hover, .sk-actions:focus-within, .sk-thread > :last-child .sk-actions { opacity: 1; }
-.sk-action { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 999px;
-  background: transparent; color: var(--fw-muted, #9a978f); cursor: pointer; }
-.sk-action:hover:not(:disabled) { background: color-mix(in srgb, var(--saker-accent, #20b486) 12%, transparent); color: var(--fw-text, inherit); }
-.sk-action:focus-visible { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 1px; }
-.sk-action[data-on] { color: var(--saker-accent, #20b486); background: color-mix(in srgb, var(--saker-accent, #20b486) 14%, transparent); }
-.sk-action:disabled { opacity: .4; cursor: default; }
-@media (hover: none) { .sk-actions { opacity: 1; } .sk-action { width: 36px; height: 36px; } }
+
 
 .sk-shared { max-width: 760px; display: flex; flex-direction: column; gap: 14px; }
 .sk-shared-title { font-size: 1.35rem; margin: 8px 0 4px; }
@@ -254,17 +245,17 @@
 .sk-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
 .sk-icon-btn:hover { background: var(--line-soft); color: var(--ink); }
 
-.sk-reply { position: fixed; bottom: 18px; left: calc(var(--rail-w, 248px) + (100vw - var(--rail-w, 248px)) / 2); transform: translateX(-50%);
-  width: min(760px, calc(100vw - var(--rail-w, 248px) - 48px)); display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px;
-  border-radius: 22px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 10px 30px rgba(20,20,19,.18); z-index: 5; }
-.sk-reply textarea { flex: 1; min-height: 24px; max-height: 180px; padding: 8px 0; border: 0; background: none; color: var(--ink); font: inherit; resize: none; outline: none; field-sizing: content; }
-.sk-reply textarea:disabled { color: var(--ink-3); }
-.sk-send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; }
-.sk-send:disabled { opacity: .3; cursor: default; }
-.sk-reply:focus-within { border-color: var(--ink-3); }
+/* The message bar in a conversation: the same Composer as the home screen, pinned to the bottom. */
+.sk-reply { position: fixed; bottom: 0; left: calc(var(--rail-w, 248px) + (100vw - var(--rail-w, 248px)) / 2); transform: translateX(-50%);
+  width: min(var(--sk-bar-w, 740px), calc(100vw - var(--rail-w, 248px) - 48px)); padding: 10px 0 12px; z-index: 5;
+  background: linear-gradient(to bottom, transparent, var(--paper) 22px); }
+.sk-reply .sk-composer textarea { min-height: 28px; }
+.sk-reply .sk-menu { top: auto; bottom: calc(100% + 10px); }
+.sk-reply .sk-dial-pop { top: auto; bottom: calc(100% + 12px); }
+.sk-reply-loading { height: 104px; }
 
 @media (max-width: 820px) {
-  .sk-reply { left: 50%; width: calc(100vw - 24px); bottom: 10px; }
+  .sk-reply { left: 50%; width: calc(100vw - 20px); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .sk-turn-you { max-width: 92%; }
 }
 
@@ -335,3 +326,19 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .fw-main, .sk-run, .sk-thread, .sk-turn-saker { min-width: 0; }
 .sk-turn-saker { max-width: 100%; overflow-wrap: anywhere; }
 .sk-turn-saker pre { max-width: 100%; overflow-x: auto; }
+
+/* Recents rows use the shared ChatRow (conversation.css); just set the sidebar colour. */
+.sk-recents .sk-chat { color: var(--nav-ink); font-size: var(--step--1); }
+.sk-recents .sk-chat:hover, .sk-recents .sk-chat[data-active] { color: #fff; }
+[data-theme="light"] .sk-recents .sk-chat:hover, [data-theme="light"] .sk-recents .sk-chat[data-active] { color: inherit; }
+
+/* Settings → Memory */
+.fw-memory { list-style: none; margin: 0; padding: 0; display: grid; }
+.fw-memory li { display: flex; align-items: center; gap: 6px; padding: 9px 4px; border-bottom: 1px solid var(--line-soft); }
+.fw-memory li > span { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.fw-memory li .fw-input { flex: 1; }
+.fw-memory-empty { margin: 4px 0 10px; }
+.fw-memory-add { display: flex; gap: 8px; margin-top: 12px; }
+.fw-memory-add .fw-input { flex: 1; }
+.fw-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
+.fw-icon:hover { background: var(--line-soft); color: var(--ink); }

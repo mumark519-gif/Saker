@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import User, UserPreference
+from app.services.environments import KEY as ENV_KEY, PROJECT_KEY as ENV_PROJECT_KEY, hide_from_preferences
 
 router = APIRouter(prefix="/api/preferences", tags=["preferences"])
 
@@ -18,19 +19,21 @@ class PrefsBody(BaseModel):
 @router.get("")
 def get_prefs(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     row = db.query(UserPreference).filter(UserPreference.user_id == user.id).one_or_none()
-    return {"data": (row.data if row else {})}
+    return {"data": hide_from_preferences(row.data if row else {})}
 
 
 @router.put("")
 def put_prefs(body: PrefsBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    # Environments are managed through their own endpoints (values stay on the server).
+    incoming = {k: v for k, v in (body.data or {}).items() if k not in {ENV_KEY, ENV_PROJECT_KEY}}
     row = db.query(UserPreference).filter(UserPreference.user_id == user.id).one_or_none()
     if not row:
-        row = UserPreference(user_id=user.id, data=body.data or {})
+        row = UserPreference(user_id=user.id, data=incoming)
         db.add(row)
     else:
         merged = dict(row.data or {})
-        merged.update(body.data or {})
+        merged.update(incoming)
         row.data = merged
     db.commit()
     db.refresh(row)
-    return {"data": row.data}
+    return {"data": hide_from_preferences(row.data)}

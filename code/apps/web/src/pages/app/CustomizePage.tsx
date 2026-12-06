@@ -8,13 +8,15 @@ import { api } from "../../lib/api";
 import { useToast } from "../../lib/toast";
 import { useIdeDialog } from "../../ide/useIdeDialog";
 import { Empty, Group, Page, PageHeader, Row, Segmented, Tag } from "../../components/ui/Page";
+import EnvironmentsPanel from "../../components/EnvironmentsPanel";
 
-type Section = "extensions" | "skills" | "tools" | "rules";
+type Section = "extensions" | "skills" | "tools" | "rules" | "environments";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "extensions", label: "Extensions" },
   { id: "skills", label: "Skills" },
   { id: "tools", label: "Tools (MCP)" },
   { id: "rules", label: "Project rules" },
+  { id: "environments", label: "Environments" },
 ];
 // Older links used these names.
 const ALIASES: Record<string, Section> = { plugins: "extensions", mcp: "tools", marketplace: "extensions" };
@@ -445,6 +447,8 @@ export default function CustomizePage() {
           </Group>
         </>
       )}
+
+      {section === "environments" && <EnvironmentsPanel />}
 
       {section === "rules" && (
         projects.length === 0 ? (

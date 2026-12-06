@@ -4,6 +4,7 @@ import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -13,7 +14,7 @@ from app.services.provider_keys import bind_for_user, user_keys
 from app.ai.registry import list_models, provider_health
 from app.db import SessionLocal, get_db
 from app.deps import get_optional_user, get_current_user, owned_project
-from app.models import Conversation, Message, UsageEvent, User
+from app.models import AgentSurface, AgentTask, Conversation, Message, UsageEvent, User
 from app.schemas import ChatRequest, InlineCompleteRequest, InlineEditRequest
 from app.services import files as file_service
 from app.services.diffing import unified_diff
@@ -33,6 +34,19 @@ def _message_out(m: Message) -> dict:
         "meta": m.meta or {},
         "created_at": m.created_at.isoformat() if m.created_at else None,
     }
+
+
+def _history_text(db: Session, m: Message) -> str:
+    """An agent run kept in a chat stands in for its summary when the chat continues."""
+    task_id = (m.meta or {}).get("agent_task_id")
+    if not task_id:
+        return m.content
+    try:
+        task = db.get(AgentTask, uuid.UUID(str(task_id)))
+    except ValueError:
+        task = None
+    summary = str(((task.result or {}).get("summary") if task else "") or "").strip()
+    return summary or "(The agent run did not finish.)"
 
 
 def _conversation_updated_at(db: Session, conversation_id: uuid.UUID, created_at):
@@ -124,6 +138,56 @@ def delete_conversation(
     return {"ok": True}
 
 
+class ConversationRename(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+@router.patch("/conversations/{conversation_id}")
+def rename_conversation(
+    conversation_id: uuid.UUID,
+    body: ConversationRename,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    conversation = db.get(Conversation, conversation_id)
+    if not conversation or conversation.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    conversation.title = body.title.strip()[:200]
+    db.commit()
+    return {"id": str(conversation.id), "title": conversation.title}
+
+
+class AgentTurn(BaseModel):
+    task_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=20_000)
+    conversation_id: uuid.UUID | None = None
+
+
+@router.post("/conversations/agent-turn")
+def record_agent_turn(
+    body: AgentTurn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Keep an agent run inside the chat it started from, so it shows in Recents and reopens with the chat."""
+    task = db.get(AgentTask, body.task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if body.conversation_id:
+        conversation = db.get(Conversation, body.conversation_id)
+        if not conversation or conversation.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+    else:
+        conversation = Conversation(user_id=user.id, project_id=task.project_id, surface=AgentSurface.agent,
+                                    title=body.text.strip()[:80] or "New chat", model_id=task.model_id)
+        db.add(conversation)
+        db.flush()
+    db.add(Message(conversation_id=conversation.id, role="user", content=body.text))
+    db.add(Message(conversation_id=conversation.id, role="assistant", content="", meta={"agent_task_id": str(task.id)}))
+    db.commit()
+    return {"conversation_id": str(conversation.id)}
+
+
 @router.get("/models")
 def models(db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)) -> dict:
     # Signed-in users see models as available when they've added their own key.
@@ -213,7 +277,7 @@ async def chat(
     if context_bits:
         messages.append({"role": "user", "content": "\n\n".join(context_bits)})
     for m in history:
-        messages.append({"role": m.role, "content": m.content})
+        messages.append({"role": m.role, "content": _history_text(db, m)})
 
     try:
         bind_for_user(db, user.id)
@@ -338,7 +402,8 @@ async def chat_stream(
         messages.append({"role": "user", "content": "\n\n".join(context_bits)})
     for m in history:
         role = m.role if m.role in {"user", "assistant", "system"} else "user"
-        content = m.content if m != history[-1] else mode_prefix + m.content
+        text = _history_text(db, m)
+        content = text if m != history[-1] else mode_prefix + text
         messages.append({"role": role, "content": content})
 
     conversation_id = conversation.id
