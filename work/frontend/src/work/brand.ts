@@ -3,7 +3,7 @@ const env = ((import.meta as any).env ?? {}) as Record<string, string | undefine
 
 export const BRAND = {
   ai: "Saker",
-  company: "Falcon",
+  company: "Saker",
   workName: "Saker Work",
   codeName: "Saker Code",
   // Saker Code is deployed separately; set VITE_SAKER_CODE_URL per environment.

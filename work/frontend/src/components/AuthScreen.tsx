@@ -220,7 +220,7 @@ export default function AuthScreen({
         <main className="auth-premium-stage" aria-labelledby={titleId}>
           <header className="auth-premium-brand">
             <div className="auth-premium-mark" aria-hidden="true">S</div>
-            <div><strong>Saker</strong><span>by Falcon</span></div>
+            <div><strong>Saker</strong><span>Work</span></div>
           </header>
           <section className="auth-premium-panel">
             <div className="auth-premium-copy">
@@ -275,7 +275,7 @@ export default function AuthScreen({
           <div className="auth-premium-mark" aria-hidden="true">S</div>
           <div>
             <strong>Saker</strong>
-            <span>by Falcon</span>
+            <span>Work</span>
           </div>
         </header>
 
