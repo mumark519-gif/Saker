@@ -8,6 +8,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from fastapi import HTTPException
+
 from app.config import get_settings
 from app.services.files import project_root
 
@@ -76,7 +78,22 @@ def run_command(
     approved: bool = False,
 ) -> ExecResult:
     settings = get_settings()
-    from app.services import cloud_box
+    from app.services import bridge, cloud_box
+
+    if bridge.is_local(project_id):
+        # A folder on the person's computer: the same approval rule, then it runs there.
+        if needs_approval(command) and not approved:
+            return ExecResult(ok=False, exit_code=-1, stdout="", stderr="", blocked=True,
+                              reason="Command requires explicit approval",
+                              audited={"command": command, "needs_approval": True, "local": True})
+        try:
+            out = bridge.call(project_id, "exec", {"command": command, "timeout": 240}, timeout=bridge.EXEC_TIMEOUT)
+        except HTTPException as exc:
+            return ExecResult(ok=False, exit_code=-1, stdout="", stderr=str(exc.detail), blocked=True, reason=str(exc.detail))
+        out = out or {}
+        code = int(out.get("exit_code", -1))
+        return ExecResult(ok=code == 0, exit_code=code, stdout=str(out.get("stdout", "")), stderr=str(out.get("stderr", "")),
+                          audited={"command": command, "local": True, "exit": code})
 
     if cloud_box.enabled():
         if needs_approval(command) and not approved:

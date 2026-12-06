@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Loader2, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Globe, Loader2, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -197,7 +197,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 
 const ICON: Record<string, typeof Search> = {
   read_file: FileCode2, list_files: FolderSearch, glob: FolderSearch, search_code: Search,
-  write_file: FilePen, edit_file: FilePen, run_terminal: Terminal,
+  write_file: FilePen, edit_file: FilePen, run_terminal: Terminal, fetch_url: Globe,
 };
 
 function stepLabel(s: Step, live: boolean): string {
@@ -212,6 +212,8 @@ function stepLabel(s: Step, live: boolean): string {
     case "edit_file": return `${live ? "Editing" : "Edited"} ${short(path)}`;
     case "run_terminal": return `${live ? "Running" : "Ran"} ${short(cmd)}`;
     case "update_todos": return live ? "Planning the work" : "Planned the work";
+    case "fetch_url": { const u = String(s.args.url || ""); let host = u; try { host = new URL(u).hostname; } catch { /* keep as typed */ }
+      return `${live ? "Reading" : "Read"} ${short(host)}`; }
     default: return `${live ? "Using" : "Used"} ${s.tool.replace(/^mcp[_:]*/, "").replace(/__/g, " ")}`;
   }
 }
@@ -224,11 +226,13 @@ function describe(steps: Step[]): string {
   const searched = count(["glob", "search_code", "list_files"]);
   const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool)).map((s) => String(s.args.path))).size;
   const ran = count(["run_terminal"]);
+  const pages = count(["fetch_url"]);
   const apps = steps.filter((s) => !ICON[s.tool] && s.tool !== "update_todos").length;
   if (read) parts.push(`read ${read === 1 ? "1 file" : `${read} files`}`);
   if (searched) parts.push("searched the code");
   if (edited) parts.push(`edited ${edited === 1 ? "1 file" : `${edited} files`}`);
   if (ran) parts.push(`ran ${ran === 1 ? "1 command" : `${ran} commands`}`);
+  if (pages) parts.push(`read ${pages === 1 ? "1 web page" : `${pages} web pages`}`);
   if (apps) parts.push(`used ${apps === 1 ? "1 app" : `${apps} apps`}`);
   const text = parts.join(", ");
   return text ? text[0].toUpperCase() + text.slice(1) : "";

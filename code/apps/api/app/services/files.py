@@ -11,6 +11,28 @@ from app.config import get_settings
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", "dist", "build", ".next"}
 
 
+# ---- Projects on the person's computer (Saker Connect): the same calls, answered by their machine.
+
+def _bridge():  # imported lazily to keep this module light
+    from app.services import bridge
+
+    return bridge
+
+
+def _local(project_id: uuid.UUID) -> bool:
+    return _bridge().is_local(project_id)
+
+
+def _clean(rel_path: str) -> str:
+    """Same path rules as on the server: relative, inside the folder, no '..'."""
+    if not rel_path or rel_path.strip() != rel_path:
+        raise HTTPException(status_code=400, detail="Invalid path")
+    normalized = rel_path.replace("\\", "/").lstrip("/")
+    if ".." in Path(normalized).parts or normalized.startswith("~") or ":" in normalized.split("/")[0]:
+        raise HTTPException(status_code=400, detail="Path traversal blocked")
+    return normalized
+
+
 def project_root(project_id: uuid.UUID) -> Path:
     root = get_settings().workspace_path / str(project_id)
     root.mkdir(parents=True, exist_ok=True)
@@ -73,6 +95,8 @@ def ensure_seed_files(project_id: uuid.UUID, name: str) -> None:
 
 
 def list_tree(project_id: uuid.UUID) -> list[dict]:
+    if _local(project_id):
+        return _bridge().call(project_id, "tree", {})
     base = project_root(project_id)
     entries: list[dict] = []
     for dirpath, dirnames, filenames in os.walk(base):
@@ -90,6 +114,8 @@ def list_tree(project_id: uuid.UUID) -> list[dict]:
 
 
 def read_file(project_id: uuid.UUID, rel_path: str) -> str:
+    if _local(project_id):
+        return _bridge().call(project_id, "read", {"path": _clean(rel_path)})
     target = resolve_safe(project_id, rel_path)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="File not found")
@@ -99,12 +125,18 @@ def read_file(project_id: uuid.UUID, rel_path: str) -> str:
 
 
 def write_file(project_id: uuid.UUID, rel_path: str, content: str) -> None:
+    if _local(project_id):
+        _bridge().call(project_id, "write", {"path": _clean(rel_path), "content": content})
+        return
     target = resolve_safe(project_id, rel_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
 
 
 def delete_path(project_id: uuid.UUID, rel_path: str) -> None:
+    if _local(project_id):
+        _bridge().call(project_id, "delete", {"path": _clean(rel_path)})
+        return
     target = resolve_safe(project_id, rel_path)
     if target.is_file():
         target.unlink()
@@ -117,6 +149,9 @@ def delete_path(project_id: uuid.UUID, rel_path: str) -> None:
 
 
 def mkdir(project_id: uuid.UUID, rel_path: str) -> None:
+    if _local(project_id):
+        _bridge().call(project_id, "mkdir", {"path": _clean(rel_path)})
+        return
     target = resolve_safe(project_id, rel_path)
     if target.exists() and not target.is_dir():
         raise HTTPException(status_code=400, detail="Path exists and is not a directory")
@@ -124,6 +159,9 @@ def mkdir(project_id: uuid.UUID, rel_path: str) -> None:
 
 
 def rename_path(project_id: uuid.UUID, from_path: str, to_path: str) -> None:
+    if _local(project_id):
+        _bridge().call(project_id, "rename", {"from": _clean(from_path), "to": _clean(to_path)})
+        return
     src = resolve_safe(project_id, from_path)
     dst = resolve_safe(project_id, to_path)
     if not src.exists():
@@ -135,6 +173,8 @@ def rename_path(project_id: uuid.UUID, from_path: str, to_path: str) -> None:
 
 
 def search_files(project_id: uuid.UUID, query: str, limit: int = 50) -> list[dict]:
+    if _local(project_id):
+        return _bridge().call(project_id, "search", {"query": query, "limit": limit})
     base = project_root(project_id)
     hits: list[dict] = []
     q = query.lower()

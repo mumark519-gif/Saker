@@ -15,6 +15,7 @@ from app.routers import (
     ai,
     auth,
     automations,
+    bridge,
     billing,
     debug,
     environments,
@@ -145,6 +146,7 @@ app.include_router(environments.router)
 app.include_router(provider_keys.router)
 app.include_router(organizations.router)
 app.include_router(scim.router)
+app.include_router(bridge.router)
 if hasattr(models, "McpServer"):
     from app.routers import mcp
 
