@@ -82,6 +82,8 @@ class Settings(BaseSettings):
     billing_provider: str = "none"
     # List the desktop app on pricing only once its downloads are published (code-signed).
     desktop_app_available: bool = False
+    # "email:plan,email:plan": people who get a plan without paying (owner, testers).
+    complimentary_plans: str = ""
     paddle_environment: str = "production"  # or "sandbox" for testing
     paddle_api_key: str = ""
     paddle_client_token: str = ""  # public token for Paddle.js on the /checkout page
