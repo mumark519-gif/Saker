@@ -1509,3 +1509,21 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .pg-var code { flex: 1; font-size: 0.82rem; }
 .pg-vars > .set-btn { justify-self: start; }
 .sk-env > span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.agents-thread.sk-thread > .sk-thread-inner { display: grid; align-content: start; gap: 10px; min-width: 0; }
+
+/* Agents page: one task as a conversation (same look as chat) */
+.agents-task.sk-thread { width: min(var(--sk-bar-w, 740px), 100%); margin: 0 auto; }
+.agents-plan-ready { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.agents-plan-ready ol { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: .9rem; }
+.agents-plan-ready span { color: var(--ink-2); }
+.agents-plan-ready .set-btn { justify-self: start; }
+.agents-task-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+
+/* Phones: keep the message bar inside the screen */
+@media (max-width: 560px) {
+  .kcomposer.sk-composer .sk-env > span { display: none; }
+  .kcomposer.sk-composer .sk-model > span { max-width: 80px; }
+  .kcomposer.sk-composer .kcomposer-bar { flex-wrap: nowrap; min-width: 0; }
+  .kcomposer.sk-composer .kcomposer-left, .kcomposer.sk-composer .kcomposer-right { min-width: 0; gap: 2px; }
+  .kcomposer.sk-composer .sk-mode { padding: 0 5px; }
+}

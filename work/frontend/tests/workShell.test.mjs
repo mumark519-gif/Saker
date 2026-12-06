@@ -180,7 +180,9 @@ test("finished answers have copy, read aloud, rating, retry and share", () => {
 
 test("Saker and Saker Code share the same conversation styles and chat rows", () => {
   const same = [["src/work/conversation.css", "../../code/apps/web/src/styles/conversation.css"],
-                ["src/work/ChatRow.tsx", "../../code/apps/web/src/components/ChatRow.tsx"]];
+                ["src/work/ChatRow.tsx", "../../code/apps/web/src/components/ChatRow.tsx"],
+                ["src/work/FollowLatest.tsx", "../../code/apps/web/src/components/FollowLatest.tsx"],
+                ["src/work/YouMessage.tsx", "../../code/apps/web/src/components/YouMessage.tsx"]];
   for (const [a, b] of same) assert.equal(read(a), read(b), `${a} and ${b} must stay identical`);
   const composer = read("src/work/Composer.tsx");
   assert.match(composer, /sk-stop/);          // Send turns into Stop while working

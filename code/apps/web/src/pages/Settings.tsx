@@ -17,6 +17,7 @@ import {
   Wand2,
   Bell,
   Users,
+  Brain,
 } from "lucide-react";
 import type React from "react";
 import { api, type ProviderKey } from "../lib/api";
@@ -27,6 +28,7 @@ const SECTIONS = [
   { id: "general", label: "General", icon: Monitor, group: "You" },
   { id: "account", label: "Account", icon: User, group: "You" },
   { id: "notifications", label: "Notifications", icon: Bell, group: "You" },
+  { id: "memory", label: "Memory", icon: Brain, group: "You" },
   { id: "security", label: "Privacy", icon: Shield, group: "You" },
   { id: "sessions", label: "Sessions", icon: KeyRound, group: "You" },
   { id: "models", label: "Models", icon: Sparkles, group: "Saker Code" },
@@ -443,6 +445,14 @@ export default function Settings() {
         {active === "sessions" && (
           <Group title="This device" note="You stay signed in with a secure, http-only cookie.">
             <Row label="Current browser" hint="Signed in now"><button type="button" className="set-btn" onClick={() => void logout()}>Sign out</button></Row>
+          </Group>
+        )}
+
+        {active === "memory" && (
+          <Group title="Memory" note="Saker and Saker Code share one memory: short, lasting facts you share, like your role, your stack and how you like answers. Ask either one to remember or forget something.">
+            <Row label="See and edit what Saker remembers" hint="View, edit, delete or clear memories, or turn memory off. It opens in Saker.">
+              <a className="set-btn" href={`${BRAND.workUrl.replace(/\/$/, "")}/#/settings/memory`} target="_blank" rel="noopener noreferrer">Open memory</a>
+            </Row>
           </Group>
         )}
 

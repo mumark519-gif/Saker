@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
@@ -16,18 +17,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
     <div className="chat-md">
       {blocks.map((b, i) =>
         b.type === "code" ? (
-          <pre key={i} className="chat-md-code">
-            <div className="chat-md-code-head">
-              <span>{b.lang || "code"}</span>
-              <button
-                type="button"
-                onClick={() => void navigator.clipboard.writeText(b.content)}
-              >
-                Copy
-              </button>
-            </div>
-            <code>{b.content}</code>
-          </pre>
+          <CodeBlock key={i} lang={b.lang} code={b.content} />
         ) : (
           <div key={i} className="sk-md" dangerouslySetInnerHTML={{ __html: html(b.content) }} />
         )
@@ -59,5 +49,20 @@ function inlineCode(text: string) {
     ) : (
       <span key={i}>{p}</span>
     )
+  );
+}
+
+function CodeBlock({ lang, code }: { lang?: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="sk-code">
+      <div className="sk-code-head">
+        <span>{lang || "code"}</span>
+        <button type="button" onClick={() => void navigator.clipboard.writeText(code).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre><code>{code}</code></pre>
+    </div>
   );
 }

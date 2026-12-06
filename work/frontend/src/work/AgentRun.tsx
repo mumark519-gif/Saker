@@ -8,6 +8,8 @@ import { BRAND } from "./brand";
 import Markdown from "./Markdown";
 import AnswerActions from "./AnswerActions";
 import Composer from "./Composer";
+import FollowLatest from "./FollowLatest";
+import YouMessage from "./YouMessage";
 import { useUsage } from "./UsageMeter";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
@@ -38,6 +40,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const live = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +75,15 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  // The browser tab shows which chat this is.
+  const tabTitle = job ? (job.title || job.goal).slice(0, 70) : "";
+  useEffect(() => {
+    if (!tabTitle) return;
+    const before = document.title;
+    document.title = `${tabTitle} · ${BRAND.workName}`;
+    return () => { document.title = before; };
+  }, [tabTitle]);
+
   // The message bar needs the task's project (for files) — load it once per project.
   const projectId = job?.project_id;
   useEffect(() => {
@@ -96,6 +108,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const waitingQuestion = job.status === "waiting_input";
   const canReply = !working && job.status !== "waiting_approval";
   const ratings = { ...(agent.feedback ?? {}), ...localRatings };
+  const lastUserIndex = agent.transcript.map(e => e.type).lastIndexOf("user");
   // Where each reply ends (its last text before the person writes again), and that reply's full text.
   const turnEnds = new Map<number, { entry: string; text: string; last: boolean }>();
   {
@@ -138,7 +151,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
         )}
       </header>
 
-      <div className="sk-thread" aria-live="polite">
+      <div className="sk-thread" aria-live="polite" ref={setThreadEl}>
         {blocks(agent.transcript).map(block => {
           const actionsAt = block.indexes.map(i => turnEnds.get(i)).find(Boolean);
           const end = actionsAt;
@@ -146,6 +159,10 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
             <Fragment key={block.key}>
               {block.kind === "steps"
                 ? <Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} />
+                : block.entries[0].type === "user"
+                ? <YouMessage text={block.entries[0].text}
+                              onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
+                                ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined} />
                 : <Entry entry={block.entries[0]} first={block.indexes[0] === 0} waiting={agent.waiting?.entry === block.entries[0].id} busy={busy}
                          onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))} />}
               {end && !(end.last && working) && (
@@ -166,6 +183,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
 
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
 
+      <FollowLatest content={threadEl} />
       <div className="sk-reply">
         {project ? (
           <Composer project={project} value={reply} onChange={setReply} inputRef={replyInput} busy={busy}

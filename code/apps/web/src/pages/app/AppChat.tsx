@@ -4,6 +4,8 @@ import AgentComposer, { type AgentMode, type PermissionMode } from "../../compon
 import ChatMarkdown from "../../components/ChatMarkdown";
 import AgentTurn from "../../components/AgentTurn";
 import AnswerActions from "../../components/AnswerActions";
+import FollowLatest from "../../components/FollowLatest";
+import YouMessage from "../../components/YouMessage";
 import { SakerMark } from "../../components/SakerMark";
 import { displayName, greeting } from "../../lib/greeting";
 import { useAuth } from "../../lib/auth";
@@ -35,6 +37,8 @@ export default function AppChat() {
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<Entry[]>([]);
   const [agentRunning, setAgentRunning] = useState(false);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
   const [environments, setEnvironments] = useState<CloudEnvironment[]>([]);
   const [environmentId, setEnvironmentId] = useState("default");
   const abort = useRef<AbortController | null>(null);
@@ -99,6 +103,7 @@ export default function AppChat() {
       .conversation(cid)
       .then((c) => {
         setConversationId(c.id);
+        if (c.title) document.title = `${c.title} · Saker Code`;
         setLog(c.messages.map((m) => ({ role: m.role, content: m.content,
           taskId: typeof m.meta?.agent_task_id === "string" ? m.meta.agent_task_id : undefined })));
         if (c.model_id) setModelId(c.model_id);
@@ -127,11 +132,12 @@ export default function AppChat() {
     }
   }
 
-  async function onSend() {
-    if (!message.trim()) return;
+  async function onSend(again?: string) {
+    const text = again ?? message;
+    if (!text.trim()) return;
     setBusy(true);
     setError("");
-    const userMsg = message;
+    const userMsg = text;
     const attachPaths = attachments.map((a) => a.path);
     setMessage("");
     setLog((l) => [
@@ -222,6 +228,22 @@ export default function AppChat() {
   }
 
   const empty = log.length === 0;
+
+  // Edit your last message: replace that exchange and ask again.
+  async function editLast(text: string) {
+    try { if (conversationId) await api.undoLastTurn(conversationId); } catch { /* ask again anyway */ }
+    setLog((l) => l.slice(0, Math.max(0, l.length - 2)));
+    void onSend(text);
+  }
+
+  // "Try again" on the last plain answer: drop that exchange (here and in the saved chat) and ask again.
+  async function retry() {
+    const lastUser = [...log].reverse().find((m) => m.role === "user");
+    if (!lastUser || busy || agentRunning) return;
+    try { if (conversationId) await api.undoLastTurn(conversationId); } catch { /* fall back to asking again */ }
+    setLog((l) => l.slice(0, Math.max(0, l.length - 2)));
+    void onSend(lastUser.content.replace(/\n\n\[attachments: [^\]]*\]$/, ""));
+  }
   const runningTask = [...log].reverse().find((m) => m.taskId)?.taskId;
   const stop = useCallback(() => {
     if (busy && abort.current) { abort.current.abort(); setBusy(false); return; }
@@ -238,7 +260,7 @@ export default function AppChat() {
       models={models}
       value={message}
       onChange={setMessage}
-      onSubmit={onSend}
+      onSubmit={() => void onSend()}
       busy={busy}
       placeholder="Describe what you want…  Use @ to add files, / for commands"
       onOpenMcp={() => nav("/app/customize/tools")}
@@ -276,24 +298,31 @@ export default function AppChat() {
         </div>
       ) : (
         <>
-          <div className="agents-thread sk-thread">
+          <div className="agents-thread sk-thread" ref={setScrollEl}>
+            <div className="sk-thread-inner" ref={setContentEl}>
             {log.map((m, i) =>
               m.taskId ? (
                 <AgentTurn key={m.taskId} taskId={m.taskId}
                            onRunning={i === log.length - 1 ? setAgentRunning : undefined}
                            onFinished={() => window.dispatchEvent(new Event("saker:chats-changed"))} />
               ) : m.role === "user" ? (
-                <div key={i} className="sk-turn sk-turn-you"><p>{m.content}</p></div>
+                <YouMessage key={i} text={m.content}
+                            onEdit={i === log.length - 2 && !log[i + 1]?.taskId && !busy && !agentRunning ? (t) => void editLast(t) : undefined} />
               ) : (
                 <div key={i} className="sk-turn sk-turn-saker">
                   {m.content ? <ChatMarkdown text={m.content} />
                     : busy && i === log.length - 1 ? <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div> : null}
-                  {m.content && !(busy && i === log.length - 1) && <AnswerActions text={m.content} storageKey={`chat:${conversationId}:${i}`} />}
+                  {m.content && !(busy && i === log.length - 1) && (
+                    <AnswerActions text={m.content} storageKey={`chat:${conversationId}:${i}`}
+                                   onRetry={i === log.length - 1 && !agentRunning ? () => void retry() : undefined} />
+                  )}
                 </div>
               ),
             )}
             <div ref={bottomRef} />
+            </div>
           </div>
+          <FollowLatest scroller={scrollEl} content={contentEl} />
           {error ? <div className="error agents-error">{error}</div> : null}
           <div className="agents-composer-dock">
             <div className="agents-composer-inner">{composer}</div>

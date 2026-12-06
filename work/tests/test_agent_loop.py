@@ -454,3 +454,33 @@ def test_memory_saved_by_saker_and_managed_in_settings(client, monkeypatch):
     assert client.get("/work/memory", headers=headers).json()["enabled"] is False
     assert client.delete(f"/work/memory/{mid}", headers=headers).status_code == 200
     assert client.get("/work/memory", headers=headers).json()["items"] == []
+
+
+def test_code_shares_saker_memory_through_the_internal_api(client, monkeypatch):
+    from app.api import internal_memory
+    from app.models import User
+    monkeypatch.setattr(internal_memory, "_expected_token", lambda: "t" * 40)
+    username, headers = _auth(client)
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.username == username).first()
+        user.email, user.email_verified = "dev@example.com", 1
+        db.commit()
+    token = {"X-Saker-Internal-Token": "t" * 40}
+    assert client.get("/internal/memory", params={"email": "dev@example.com"}).status_code == 401
+    ok = client.post("/internal/memory/remember", headers=token, json={"email": "dev@example.com", "fact": "Prefers TypeScript"})
+    assert ok.json()["ok"] is True
+    got = client.get("/internal/memory", headers=token, params={"email": "dev@example.com"}).json()
+    assert got["items"] == ["Prefers TypeScript"] and "Prefers TypeScript" in got["prompt"]
+    assert client.get("/work/memory", headers=headers).json()["items"][0]["text"] == "Prefers TypeScript"  # same memory in Saker
+    assert client.post("/internal/memory/forget", headers=token, json={"email": "dev@example.com", "about": "typescript"}).json()["forgotten"] == 1
+
+
+def test_edit_last_message_and_answer_again(client, monkeypatch):
+    model = FakeModel([[_text("Blue.")], [_text("Red.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Name a color")
+    edited = client.post(f"/work/jobs/{job['id']}/agent/retry", headers=headers, json={"text": "Name a warm color"}).json()
+    assert [e.get("text") for e in edited["agent"]["transcript"]] == ["Name a warm color", "Red."]
+    assert model.calls[1]["messages"] == [{"role": "user", "content": "Name a warm color"}]
