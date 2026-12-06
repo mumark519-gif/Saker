@@ -82,6 +82,15 @@ class Settings(BaseSettings):
     billing_provider: str = "none"
     # List the desktop app on pricing only once its downloads are published (code-signed).
     desktop_app_available: bool = False
+    # A terminal or debugger on the API host itself. Only for local development:
+    # in production every shell runs inside an isolated sandbox.
+    allow_host_shell: bool = False
+    # A cloud computer per project (E2B). When the key is set, commands, the terminal and
+    # previews run there; when the project sits idle this long, it shuts down.
+    e2b_api_key: str = ""
+    e2b_template: str = ""
+    e2b_idle_seconds: int = 900
+    cloud_command_timeout: int = 300
     # "email:plan,email:plan": people who get a plan without paying (owner, testers).
     complimentary_plans: str = ""
     paddle_environment: str = "production"  # or "sandbox" for testing
@@ -173,6 +182,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
+
+    @property
+    def host_shell_allowed(self) -> bool:
+        """Whether a shell may run on this API host (never in production unless explicitly allowed)."""
+        return self.allow_host_shell or not self.is_production
 
 
 @lru_cache

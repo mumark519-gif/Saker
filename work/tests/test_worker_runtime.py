@@ -26,7 +26,7 @@ class FakeSession:
 
 
 def test_dispatch_failure_does_not_starve_other_queues(monkeypatch, caplog):
-    sessions = [FakeSession() for _ in range(3)]
+    sessions = [FakeSession() for _ in range(4)]
     available = iter(sessions)
     visited = []
     monkeypatch.setattr(worker, "SessionLocal", lambda: next(available))
@@ -37,23 +37,24 @@ def test_dispatch_failure_does_not_starve_other_queues(monkeypatch, caplog):
 
     def task(db):
         visited.append("task")
-        assert db is sessions[2] and sessions[1] is not db
+        assert db is sessions[3] and sessions[2] is not db
         return object()
 
     monkeypatch.setattr(worker, "reconcile_cancelled_run", lambda db: visited.append("cancellation"))
+    monkeypatch.setattr(worker, "process_next_agent_run", lambda db: visited.append("agent"))
     monkeypatch.setattr(worker, "process_next_work_run", failed)
     monkeypatch.setattr(worker, "process_next", task)
     result = worker.run_worker_cycle()
-    assert visited == ["cancellation", "work", "task"]
+    assert visited == ["cancellation", "agent", "work", "task"]
     assert result.progressed and result.errors == ("RuntimeError",)
-    assert sessions[1].rolled_back
+    assert sessions[2].rolled_back
     assert all(db.closed for db in sessions)
     assert "RuntimeError" in caplog.text
     assert "private-token-and-user-data" not in caplog.text
 
 
 def test_session_creation_error_still_attempts_other_dispatches(monkeypatch):
-    sessions = [FakeSession(), FakeSession()]
+    sessions = [FakeSession(), FakeSession(), FakeSession()]
     calls = []
 
     def factory():
@@ -64,16 +65,17 @@ def test_session_creation_error_still_attempts_other_dispatches(monkeypatch):
 
     monkeypatch.setattr(worker, "SessionLocal", factory)
     monkeypatch.setattr(worker, "reconcile_cancelled_run", lambda db: None)
+    monkeypatch.setattr(worker, "process_next_agent_run", lambda db: None)
     monkeypatch.setattr(worker, "process_next_work_run", lambda db: None)
     monkeypatch.setattr(worker, "process_next", lambda db: None)
     result = worker.run_worker_cycle()
     assert result.errors == ("ConnectionError",) and not result.progressed
-    assert len(calls) == 3 and all(db.closed for db in sessions)
+    assert len(calls) == 4 and all(db.closed for db in sessions)
 
 
 @pytest.mark.parametrize("operation", ["rollback", "close"])
 def test_session_cleanup_failure_does_not_skip_later_queues(monkeypatch, caplog, operation):
-    sessions = [FakeSession() for _ in range(3)]
+    sessions = [FakeSession() for _ in range(4)]
     available = iter(sessions)
     visited = []
 
@@ -92,10 +94,11 @@ def test_session_cleanup_failure_does_not_skip_later_queues(monkeypatch, caplog,
         return None
 
     monkeypatch.setattr(worker, "reconcile_cancelled_run", work)
+    monkeypatch.setattr(worker, "process_next_agent_run", later)
     monkeypatch.setattr(worker, "process_next_work_run", later)
     monkeypatch.setattr(worker, "process_next", later)
     result = worker.run_worker_cycle()
-    assert visited == ["work", "later", "later"]
+    assert visited == ["work", "later", "later", "later"]
     assert result.errors == ("RuntimeError", "ConnectionError")
     assert all(session.closed for session in sessions[1:])
     assert "private" not in caplog.text

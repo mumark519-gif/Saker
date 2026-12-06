@@ -16,12 +16,15 @@ CMD = shlex.join([sys.executable, FAKE])
 H = {"X-Saker-Internal-Token": "tok"}
 
 
-def _setup(monkeypatch, plan=PlanTier.pro):
+def _setup(monkeypatch, plan=PlanTier.pro, age_days=0):
     s = get_settings()
     monkeypatch.setattr(s, "saker_internal_token", "tok")
     monkeypatch.setattr(s, "mcp_stdio_mode", "open")
     with db_mod.SessionLocal() as db:
-        user = User(email="w@example.com", password_hash="x", name="W", email_verified=True, plan=plan)
+        from datetime import datetime, timedelta, timezone
+
+        user = User(email="w@example.com", password_hash="x", name="W", email_verified=True, plan=plan,
+                    created_at=datetime.now(timezone.utc) - timedelta(days=age_days))
         db.add(user)
         db.flush()
         db.add(McpServer(user_id=user.id, name="notes", transport="stdio", command=CMD, enabled=True, status="connected",
@@ -53,10 +56,16 @@ def test_read_runs_write_needs_approval(monkeypatch):
     assert approved["ok"]
 
 
-def test_free_plan_gets_nothing(monkeypatch):
-    _setup(monkeypatch, plan=PlanTier.free)
+def test_an_ended_trial_gets_nothing(monkeypatch):
+    _setup(monkeypatch, plan=PlanTier.free, age_days=8)
     c = TestClient(app)
     assert c.get("/api/internal/mcp/servers", params={"email": "w@example.com"}, headers=H).json() == {"servers": []}
+
+
+def test_an_active_trial_gets_its_servers(monkeypatch):
+    _setup(monkeypatch, plan=PlanTier.free, age_days=1)
+    c = TestClient(app)
+    assert c.get("/api/internal/mcp/servers", params={"email": "w@example.com"}, headers=H).json()["servers"][0]["name"] == "notes"
 
 
 def test_read_only_rules():

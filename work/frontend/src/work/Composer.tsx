@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
+  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
-import { workApi, type FileEntry, type GoogleStatus, type ModelChoice, type Project, type Usage } from "./api";
+import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
+import BrandIcon from "../components/BrandIcon";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string };
 
@@ -13,18 +14,24 @@ const MAX_BYTES = 20 * 1024 * 1024;
 
 // The Saker message bar: one "+" for everything you can hand Saker, voice input,
 // the usage dial, and send. Saker Code uses the same layout.
-export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef }: {
-  project: Project; value: string; onChange: (v: string) => void;
+export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder }: {
+  project: Project; value: string; onChange: (v: string) => void; mode?: WorkMode; onMode?: (m: WorkMode) => void; placeholder?: string;
   onSubmit: (attachments: Attachment[], model: string) => void; busy: boolean; submitLabel: string;
   usage: Usage | null; plan: string | null; inputRef: React.RefObject<HTMLTextAreaElement>;
 }) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [menu, setMenu] = useState<null | "main" | "files" | "model">(null);
-  const [models, setModels] = useState<ModelChoice[]>([]);
-  const [model, setModel] = useState(() => { try { return localStorage.getItem("saker_work_model") || "auto"; } catch { return "auto"; } });
-  useEffect(() => { workApi.models().then(r => setModels(r.choices)).catch(() => setModels([])); }, []);
-  useEffect(() => { try { localStorage.setItem("saker_work_model", model); } catch { /* storage unavailable */ } }, [model]);
-  const current = models.find(m => m.id === model) || { id: "auto", label: "Auto" };
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  const [model, setModel] = useState(() => stored("saker_model_id", "claude-sonnet-5-5"));
+  const [effort, setEffort] = useState(() => stored("saker_effort", "medium"));
+  useEffect(() => { workApi.models().then(setCatalog).catch(() => setCatalog(null)); }, []);
+  useEffect(() => { try { localStorage.setItem("saker_model_id", model); localStorage.setItem("saker_effort", effort); } catch { /* storage unavailable */ } }, [model, effort]);
+  const models = catalog?.models ?? [];
+  const efforts = catalog?.efforts ?? [];
+  // If the saved model isn't offered on this server, fall back to the first one that is.
+  const current = models.find(m => m.id === model && m.available) || models.find(m => m.available)
+    || { id: model, label: "Claude Sonnet 5.5", description: "", provider: "anthropic", provider_name: "Anthropic", available: true, reason: null };
+  const currentEffort = efforts.find(e => e.id === effort) || { id: "medium", label: "Medium", description: "" };
   const [projectFiles, setProjectFiles] = useState<FileEntry[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -81,7 +88,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const canSend = !!value.trim() && !busy && !uploading;
   const send = () => {
     if (!canSend) return;
-    onSubmit(attachments.filter(a => a.state === "ready"), model);
+    onSubmit(attachments.filter(a => a.state === "ready"), `${current.id}:${currentEffort.id}`);
   };
   const googleOn = google?.connected;
 
@@ -104,7 +111,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
       )}
       <label htmlFor="fw-goal" className="fw-sr">Describe the task</label>
       <textarea id="fw-goal" ref={inputRef} value={value} rows={2} maxLength={20000}
-                placeholder={dictation.listening ? "Listening…" : "Describe the outcome you want. Saker will plan it, do it, and prove it's done."}
+                placeholder={dictation.listening ? "Listening…" : placeholder ?? "What should Saker do?"}
                 onChange={e => onChange(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
                 onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); void upload(e.clipboardData.files); } }} />
@@ -118,12 +125,18 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                 <button role="menuitem" onClick={() => picker.current?.click()}><Paperclip size={15} /><span>Add files<small>PDF, Word, text or CSV</small></span></button>
                 <button role="menuitem" onClick={() => photoPicker.current?.click()}><ImageIcon size={15} /><span>Add photos<small>Saker reads what's in them</small></span></button>
                 <button role="menuitem" onClick={() => setMenu("files")}><FolderOpen size={15} /><span>From your Files</span><ChevronRight size={14} className="sk-trail" /></button>
+                {onMode && (
+                  <button role="menuitemcheckbox" aria-checked={mode === "together"} onClick={() => onMode(mode === "together" ? "autonomous" : "together")}>
+                    <Hand size={15} /><span>Ask before acting<small>{mode === "together" ? "Saker checks with you at each step" : "Saker works on its own and asks only for risky steps"}</small></span>
+                    <i className="sk-switch" data-on={mode === "together" || undefined} aria-hidden />
+                  </button>
+                )}
                 <hr />
-                <a role="menuitem" href="#/connections" onClick={() => setMenu(null)}>
-                  <Plug size={15} /><span>Gmail, Calendar and Drive<small>{google ? (googleOn ? "Connected" : "Not connected") : " "}</small></span>
+                <a role="menuitem" href="#/customize" onClick={() => setMenu(null)}>
+                  <Plug size={15} /><span>Connectors<small>{google ? (googleOn ? "Connected" : "Not connected") : " "}</small></span>
                   <i className="sk-state" data-on={googleOn || undefined} aria-hidden />
                 </a>
-                <a role="menuitem" href="#/routines" onClick={() => setMenu(null)}><CalendarClock size={15} /><span>Run on a schedule</span></a>
+                <a role="menuitem" href="#/scheduled" onClick={() => setMenu(null)}><CalendarClock size={15} /><span>Run on a schedule</span></a>
                 <a role="menuitem" href="#/settings/personalization" onClick={() => setMenu(null)}><SlidersHorizontal size={15} /><span>Personal instructions</span></a>
               </div>
             )}
@@ -144,24 +157,32 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
         <div className="sk-bar-right">
           <div className="sk-menu-anchor">
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={menu === "model"}
-                    title={"description" in current ? current.description : "Saker picks the best model"}
+                    title="Choose the model and how hard it works"
                     onClick={() => setMenu(m => m === "model" ? null : "model")}>
-              {current.label}<ChevronDown size={13} />
+              <BrandIcon brand={current.provider} size={14} />{current.label}<span className="sk-model-effort">{currentEffort.label}</span><ChevronDown size={13} />
             </button>
             {menu === "model" && (
-              <div className="sk-menu sk-menu-right" role="menu" aria-label="Model">
-                {models.filter(m => !m.id.startsWith("provider:")).map(m => (
-                  <button key={m.id} role="menuitemradio" aria-checked={m.id === model} onClick={() => { setModel(m.id); setMenu(null); }}>
-                    <span>{m.label}<small>{m.description}</small></span>{m.id === model && <Check size={14} className="sk-trail" />}
-                  </button>
-                ))}
-                <hr />
-                {models.filter(m => m.id.startsWith("provider:")).map(m => (
-                  <button key={m.id} role="menuitemradio" aria-checked={m.id === model} disabled={!m.available}
-                          onClick={() => { setModel(m.id); setMenu(null); }}>
-                    <span>{m.label}<small>{m.available ? m.description : "Not connected on this server"}</small></span>{m.id === model && <Check size={14} className="sk-trail" />}
-                  </button>
-                ))}
+              <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">
+                <p className="sk-menu-head">Model</p>
+                <div className="sk-model-list">
+                  {models.map(m => (
+                    <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
+                            className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
+                      <span className="sk-model-icon"><BrandIcon brand={m.provider} size={16} /></span>
+                      <span>{m.label}<small>{m.available ? m.description : m.reason}</small></span>
+                      {m.id === current.id ? <Check size={14} className="sk-trail sk-model-on" />
+                        : !m.available ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
+                    </button>
+                  ))}
+                </div>
+                <p className="sk-menu-head">Effort</p>
+                <div className="sk-effort" role="radiogroup" aria-label="Effort">
+                  {efforts.map(e => (
+                    <button key={e.id} role="radio" aria-checked={e.id === currentEffort.id} title={e.description}
+                            onClick={() => setEffort(e.id)}>{e.label}</button>
+                  ))}
+                </div>
+                <p className="sk-effort-note">{currentEffort.description}</p>
               </div>
             )}
           </div>
@@ -182,4 +203,8 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
     <div className="sk-below"><UsageDial usage={usage} plan={plan} /></div>
     </div>
   );
+}
+
+function stored(key: string, fallback: string) {
+  try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
 }

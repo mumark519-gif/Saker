@@ -21,7 +21,7 @@ from app.models import WorkJob
 # Verified tasks per month. Each task also has its own hard compute cap
 # (see work_v1_budget.DEFAULT_BUDGET), so a single task can't run away.
 # Sized so a fully used plan still covers model costs (see code/apps/api/app/services/plans.py).
-TASK_ALLOWANCE = {"free": 0, "pro": 60, "max": 250, "business": 100, "enterprise": 10000}
+TASK_ALLOWANCE = {"free": 0, "trial": 5, "pro": 60, "max": 250, "business": 100, "enterprise": 10000}
 FAIR_USE_MULTIPLIER = 2
 TASK_UNIT_USD = 0.15
 MAX_UNITS_PER_TASK = 5
@@ -34,7 +34,7 @@ def task_units(job: WorkJob) -> int:
     except (TypeError, ValueError):
         cost = 0.0
     return min(MAX_UNITS_PER_TASK, max(1, math.ceil(round(cost / TASK_UNIT_USD, 6))))
-ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "paused"}
+ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "waiting_input", "paused"}
 
 
 def _month_start(now: datetime | None = None) -> datetime:
@@ -65,6 +65,10 @@ def summary(db: Session, username: str) -> dict:
     for job in jobs:
         if job.status in ACTIVE:
             in_progress += 1
+        elif job.status == "completed" and job.kind == "agent":
+            # Agent tasks count when they finish, by what they actually used.
+            verified += 1
+            used += task_units(job)
         elif job.status == "completed" and completion_proof_available(db, job) and counts_toward_plan(job):
             verified += 1
             used += task_units(job)

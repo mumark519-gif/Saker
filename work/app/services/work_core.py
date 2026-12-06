@@ -812,15 +812,18 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
         )
     prompt += instructions_prompt(db, job.username) + guidance_prompt(job)
     # The person's model choice from the message bar (Auto leaves routing to Saker).
+    from app.services.work_models import routing_for
+
     choice = (job.plan_json or {}).get("model_choice")
-    if choice == "fast":
-        routing["complexity"] = "simple"
-    elif choice == "thorough":
-        routing["complexity"] = "complex"
-    elif isinstance(choice, str) and choice.startswith("provider:"):
-        routing["preferred"] = choice.split(":", 1)[1]
+    picked = routing_for(choice if isinstance(choice, str) else None)
+    if "complexity" in picked:
+        routing["complexity"] = picked["complexity"]
+    if "preferred" in picked:
+        routing["preferred"] = picked["preferred"]
     decision = model_router.choose(job.goal, domain=domain, profile=profile, **routing)
-    maximum_output_tokens = 2048
+    if picked.get("model") and decision.provider == picked.get("preferred"):
+        decision.model = picked["model"]
+    maximum_output_tokens = int(picked.get("max_tokens", 2048))
     try:
         cost_reservation, cost_basis = model_call_reservation(
             decision.provider, decision.model, prompt, maximum_output_tokens,
@@ -834,7 +837,8 @@ def _budgeted_generate(db: Session, job: WorkJob, prompt: str, *,
     _reserve_budget(db, job, model_calls=1, model_cost_usd=cost_reservation, cost_basis=cost_basis)
     return generate_work_model(
         job.goal, prompt, decision.provider, decision.model,
-        maximum_output_tokens, timeout, domain=domain, profile=profile, **routing,
+        maximum_output_tokens, timeout, domain=domain, profile=profile,
+        **{key: value for key, value in routing.items() if key != "preferred"},
     )
 
 
@@ -2706,7 +2710,9 @@ def cancel_job(db: Session, job: WorkJob) -> WorkJob:
 def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str, Any]:
     from app.services.work_proof import completion_proof_available
 
-    proof_available = (bool(job.proof_json) if job.kind == "coding_v1" and job.status != "completed"
+    agent_job = job.kind == "agent"
+    proof_available = (False if agent_job
+                       else bool(job.proof_json) if job.kind == "coding_v1" and job.status != "completed"
                        else completion_proof_available(db, job))
     mission_link = db.query(WorkMissionRun).join(
         WorkMission, WorkMission.id == WorkMissionRun.mission_id,
@@ -2723,10 +2729,10 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
         "budget": job.budget_json or {}, "consumed": job.consumed_json or {},
         "criterion": job.criterion_json, "repair_cycles": job.repair_cycles or 0,
         "proof_available": proof_available,
-        "status": "needs_attention" if job.status == "completed" and not proof_available else job.status,
+        "status": "needs_attention" if job.status == "completed" and not proof_available and not agent_job else job.status,
         **lifecycle_payload(
             {
-                "status": "needs_attention" if job.status == "completed" and not proof_available else job.status,
+                "status": "needs_attention" if job.status == "completed" and not proof_available and not agent_job else job.status,
                 "worker_active": work_runner.is_active(job),
                 "pause_requested": bool(job.pause_requested),
                 "artifacts": job.artifacts_json or [],
@@ -2745,6 +2751,11 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
         "created_at": job.created_at, "updated_at": job.updated_at,
         "started_at": job.started_at, "completed_at": job.completed_at,
     }
+    if agent_job:
+        from app.services import agent_loop
+
+        data["plan"] = {"mode": (job.plan_json or {}).get("mode"), "model_choice": (job.plan_json or {}).get("model_choice")}
+        data["agent"] = agent_loop.view(job)
     if not detail:
         return data
     data["execution_service"] = worker_availability(db)

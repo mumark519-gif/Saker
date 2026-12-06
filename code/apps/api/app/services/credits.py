@@ -93,6 +93,10 @@ def debit_usage(
     if existing:
         return ensure_wallet(db, user)
 
+    from app.services.plans import trial_active
+
+    if user.plan == PlanTier.free and not trial_active(user):
+        raise PermissionError("Your Saker trial has ended. Choose a plan to keep going.")
     wallet = ensure_wallet(db, user)
     from app.services.provider_keys import has_own_key
 

@@ -70,6 +70,9 @@ def _local_plan(db: Session, username: str, organization_id: str | None = None) 
 
 def require_feature(db: Session, username: str, feature: str, organization_id: str | None = None) -> None:
     if not feature_allowed(effective_plan(db, username, organization_id), feature):
+        plan = effective_plan(db, username, organization_id)
+        if plan == "free":
+            raise PermissionError("Your Saker trial has ended. Choose a plan to keep going.")
         raise PermissionError(f"A paid plan with {feature} access is required.")
 
 

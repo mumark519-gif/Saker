@@ -7,23 +7,48 @@ const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8"
 const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
   entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
 
-test("one brand file names both products and both modes", () => {
+test("one brand file names both products and both ways of working", () => {
   const brand = read("src/work/brand.ts");
   assert.match(brand, /ai: "Saker"/);
   assert.match(brand, /codeName: "Saker Code"/);
-  assert.match(brand, /label: "Work"/);
-  assert.match(brand, /label: "Cowork"/);
+  assert.match(brand, /label: "On its own"/);
+  assert.match(brand, /label: "Ask before acting"/);
+  assert.doesNotMatch(brand, /Cowork|Falcon/);
 });
 
-test("the mode switch is a keyboard-operable radio group in the top bar", () => {
-  const sw = read("src/work/ModeSwitch.tsx");
-  assert.match(sw, /role="radiogroup"/);
-  assert.match(sw, /role="radio"/);
-  assert.match(sw, /ArrowLeft/);
+test("the sidebar is New task, the five sections and recent tasks; the top bar has no mode switch", () => {
   const shell = read("src/work/WorkApp.tsx");
-  assert.match(shell, /fw-top-center[\s\S]*<ModeSwitch/);
-  // On a run page the switch steers that run instead of the default for new tasks.
-  assert.match(shell, /route\.name === "run" && runMode \? runMode\.mode : defaultMode/);
+  for (const label of ["Projects", "Automations", "Artifacts", "Scheduled", "Customize"]) {
+    assert.match(shell, new RegExp(`label: "${label}"`));
+  }
+  assert.match(shell, /New task/);
+  assert.match(shell, /Recents/);
+  assert.doesNotMatch(shell, /<ModeSwitch/);
+  assert.doesNotMatch(shell, /proven<br \/>success/);
+  // Older links still land somewhere sensible.
+  assert.match(shell, /first === "connections"\) return \{ name: "customize"/);
+  assert.match(shell, /first === "routines"\) return \{ name: "scheduled" \}/);
+});
+
+test("asking before acting lives in the message bar's + menu", () => {
+  const composer = read("src/work/Composer.tsx");
+  assert.match(composer, /role="menuitemcheckbox" aria-checked=\{mode === "together"\}/);
+  assert.match(composer, /Ask before acting/);
+});
+
+test("the message bar picks a model and an effort level", () => {
+  const composer = read("src/work/Composer.tsx");
+  assert.match(composer, /role="radiogroup" aria-label="Effort"/);
+  assert.match(composer, /`\$\{current\.id\}:\$\{currentEffort\.id\}`/);
+  assert.doesNotMatch(composer, /"auto"/);
+});
+
+test("home greets by time of day with the Saker mark", () => {
+  const home = read("src/work/Home.tsx");
+  assert.match(home, /<SakerMark size=\{34\}/);
+  assert.match(home, /greeting\(displayName\(username\)\)/);
+  const greet = read("src/work/greeting.ts");
+  for (const part of ["dawn", "morning", "afternoon", "evening", "night"]) assert.match(greet, new RegExp(`${part}: \\[`));
 });
 
 test("runs send their mode and can be switched or steered mid-run", () => {
@@ -120,4 +145,23 @@ test("a task that ran out of time offers Run again instead of a Resume that can'
   assert.match(run, /canResume = \[[^\]]+\]\.includes\(job\.status\) && !outOfTime/);
   assert.match(run, /Run again/);
   assert.match(run, /ran out of time/);
+});
+
+test("new tasks run on the agent and open as a conversation", () => {
+  const home = read("src/work/Home.tsx");
+  assert.match(home, /workApi\.create\(project\.id, text, mode, docs, model, "agent"\)/);
+  const page = read("src/work/TaskPage.tsx");
+  assert.match(page, /kind === "agent"\s*\?\s*<AgentRun/);
+  const run = read("src/work/AgentRun.tsx");
+  assert.match(run, /workApi\.agentDecide\(job\.id, approve, note\)/);
+  assert.match(run, /workApi\.agentReply\(job\.id, text\)/);
+  assert.match(run, /agent\.draft/);
+  assert.match(run, /Approve<\/button>/);
+});
+
+test("answers render as sanitized markdown with safe links", () => {
+  const md = read("src/work/Markdown.tsx");
+  assert.match(md, /DOMPurify\.sanitize/);
+  assert.match(md, /rel", "noopener noreferrer"/);
+  assert.match(md, /FORBID_TAGS: \["style", "iframe", "form", "input", "img"\]/);
 });

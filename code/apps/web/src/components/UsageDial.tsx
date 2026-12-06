@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BRAND } from "../brand";
+import { BRAND, planLabel } from "../brand";
 import { api } from "../lib/api";
 
 // Saker's usage dial: ten segments that empty as the month's credits are used,
@@ -59,7 +59,7 @@ export default function UsageDial() {
   const pct = Math.round(left * 100);
   const resets = credits.period_end ? new Date(credits.period_end).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
   const label = `${pct}% of this month's credits left`;
-  const plan = credits.plan ? credits.plan[0].toUpperCase() + credits.plan.slice(1) : "Free";
+  const plan = planLabel(credits.plan);
 
   return (
     <div className="sk-dial-wrap" ref={root}>

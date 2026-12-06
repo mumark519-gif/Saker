@@ -40,7 +40,7 @@ export default function Signup() {
       <div className="auth-panel">
         <Link className="brand" to="/">Saker <span>Code</span></Link>
         <h1>Create your Saker Code account</h1>
-        <p className="muted">Free plan includes limited Agent, IDE, skills, and credit wallet. Upgrade when billing is configured.</p>
+        <p className="muted">Every account starts with a 7-day trial. No card needed; pick a plan when you're ready.</p>
         <div className="cta-row">
           <button type="button" className={audience === "individual" ? "primary" : ""} onClick={() => setAudience("individual")}>Individual</button>
           <button type="button" className={audience === "business" ? "primary" : ""} onClick={() => setAudience("business")}>Business</button>

@@ -18,6 +18,7 @@ from app.enterprise.billing.service import require_feature_http
 from app.intelligence.computer_use import Action, computer_use_policy
 from app.models import Project, WorkAction, WorkApproval, WorkJob, WorkJobEvent, WorkMission, WorkSession, WorkStep
 from app.services import (
+    agent_loop,
     code_workspace,
     interactive_browser,
     proof_share,
@@ -88,6 +89,19 @@ class JobCreate(BaseModel):
     # Files and photos attached in the composer; the task searches only these.
     document_ids: list[str] | None = Field(default=None, max_length=100)
     model: str | None = Field(default=None, max_length=40)
+    # "agent" runs Saker's autonomous tool loop; "pipeline" the older planned run.
+    engine: str = Field(default="pipeline", pattern="^(pipeline|agent)$")
+
+
+class AgentDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approve: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AgentReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=20_000)
 
 
 class ModeChange(BaseModel):
@@ -342,6 +356,15 @@ def create_work_job(
         work_usage.require_task_available(db, current_user)
     except PermissionError as exc:
         raise HTTPException(402, str(exc)) from exc
+    if body.engine == "agent":
+        _require_work_access(db, current_user)
+        try:
+            return serialize_job(db, agent_loop.create(db, current_user, body.project_id, body.goal, mode=body.mode,
+                                                       model_choice=body.model, document_ids=body.document_ids))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     try:
         return serialize_job(db, create_job(db, current_user, body.project_id, body.goal,
                                            budget=body.budget, mode=body.mode,
@@ -359,7 +382,20 @@ def create_work_job(
 def work_models(current_user: str = Depends(get_current_user)):
     from app.services.work_models import list_choices
 
-    return {"choices": list_choices()}
+    return list_choices()
+
+
+@router.get("/tool-servers")
+def work_tool_servers(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The person's connected MCP tool servers, by name and tool count."""
+    from app.services import mcp_bridge
+
+    rows = mcp_bridge.servers(db, current_user)
+    return {
+        "available": mcp_bridge.enabled(),
+        "servers": [{"name": str(row.get("name") or row.get("id") or "Tool server"),
+                     "tools": len(row.get("tools") or [])} for row in rows],
+    }
 
 
 @router.get("/usage")
@@ -548,7 +584,45 @@ def run_work_job(
     _require_work_access(db, current_user)
     if job.status != "pending":
         raise HTTPException(409, f"A {job.status} job cannot be started.")
+    if job.kind == agent_loop.KIND:
+        # The worker picks it up within a second; tests run it right here.
+        return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
     return serialize_job(db, run_job(db, job) if _inline_requests_allowed() else queue_job(db, job))
+
+
+@router.post("/jobs/{job_id}/agent/decision")
+def decide_agent_action(job_id: str, body: AgentDecision, current_user: str = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    """Approve or decline the action Saker is waiting on."""
+    job = _job(db, current_user, job_id)
+    _require_work_access(db, current_user)
+    if job.kind != agent_loop.KIND:
+        raise HTTPException(409, "This task doesn't take approvals this way.")
+    try:
+        agent_loop.decide(db, job, approve=body.approve, note=body.note)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
+
+
+@router.post("/jobs/{job_id}/agent/reply")
+def reply_to_agent(job_id: str, body: AgentReply, current_user: str = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    """Answer Saker's question, or continue a finished task."""
+    job = _job(db, current_user, job_id)
+    _require_work_access(db, current_user)
+    if job.kind != agent_loop.KIND:
+        raise HTTPException(409, "Start a new task to continue this one.")
+    if job.status in {"completed", "failed", "cancelled"}:
+        try:
+            work_usage.require_task_available(db, current_user)
+        except PermissionError as exc:
+            raise HTTPException(402, str(exc)) from exc
+    try:
+        agent_loop.reply(db, job, body.text)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
 
 
 @router.post("/jobs/{job_id}/resume")
@@ -676,6 +750,8 @@ def cancel_work_job(
     job = _job(db, current_user, job_id)
     if job.status in {"completed", "cancelled"}:
         raise HTTPException(409, f"A {job.status} job cannot be cancelled.")
+    if job.kind == agent_loop.KIND:
+        return serialize_job(db, agent_loop.cancel(db, job))
     return serialize_job(db, cancel_job(db, job))
 
 

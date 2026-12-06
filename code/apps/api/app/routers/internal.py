@@ -45,9 +45,20 @@ def entitlements(email: str = Query(min_length=3, max_length=320), db: Session =
     if user is None or not user.email_verified:
         return {"plan": "free", "status": "none"}
     sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if sub is not None and sub.status not in ACTIVE:
-        return {"plan": "free", "status": sub.status}
+    if user.plan == PlanTier.free or (sub is not None and sub.status not in ACTIVE):
+        return _trial_entitlement(user, sub)
     return {"plan": user.plan.value, "status": sub.status if sub else "active"}
+
+
+def _trial_entitlement(user: User, sub: Subscription | None) -> dict:
+    """Accounts without a paid plan: a trial while it lasts, then nothing until they choose one."""
+    from app.services.plans import trial_active, trial_ends_at
+
+    ends = trial_ends_at(user)
+    if ends is not None and trial_active(user):
+        return {"plan": "trial", "status": "trialing", "trial_ends_at": ends.isoformat()}
+    status = "trial_ended" if ends is not None else (sub.status if sub else "none")
+    return {"plan": "free", "status": status, **({"trial_ends_at": ends.isoformat()} if ends is not None else {})}
 
 
 # ---- Tool servers for Saker Work -------------------------------------------------------------
@@ -60,7 +71,7 @@ def _mcp_user(db: Session, email: str) -> User | None:
     from app.services.mcp_policy import plan_allows_mcp
 
     user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
-    if user is None or not user.email_verified or not plan_allows_mcp(user.plan):
+    if user is None or not user.email_verified or not plan_allows_mcp(user):
         return None
     return user
 

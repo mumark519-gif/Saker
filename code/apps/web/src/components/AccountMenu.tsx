@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Bot, ChevronsUpDown, CreditCard, Download, ExternalLink, FolderGit2, Gauge, LifeBuoy, LogOut, Monitor, Moon, PanelLeft, Settings, Sun,
 } from "lucide-react";
-import { BRAND } from "../brand";
+import { BRAND, planLabel } from "../brand";
 import { useAuth } from "../lib/auth";
 import { useTheme, type ThemePref } from "../lib/theme";
 import { SakerMark } from "./AppSwitch";
@@ -17,7 +17,7 @@ type Props = {
   onOpenIde: () => void;
 };
 
-const plan = (p?: string | null) => (p ? p[0].toUpperCase() + p.slice(1) : "Free");
+const plan = (p?: string | null) => planLabel(p);
 
 export default function AccountMenu({ collapsed, desktop, usedPct, onToggleRail, onOpenIde }: Props) {
   const { user, logout } = useAuth();

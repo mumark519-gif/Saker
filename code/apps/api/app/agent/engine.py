@@ -62,7 +62,7 @@ def _mcp_allowed_for(db: Session, user_id: uuid.UUID) -> bool:
     from app.services.mcp_policy import plan_allows_mcp
 
     user = db.get(User, user_id)
-    return bool(user and plan_allows_mcp(user.plan))
+    return bool(user and plan_allows_mcp(user))
 
 
 def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:

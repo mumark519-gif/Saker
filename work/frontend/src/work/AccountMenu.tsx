@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronsUpDown, CreditCard, ExternalLink, LifeBuoy, LogOut, Monitor, Moon, Plug, Settings, Sun } from "lucide-react";
 import { logout } from "../lib/api";
-import { BRAND } from "./brand";
+import { BRAND, planLabel } from "./brand";
 import UsageMeter, { useUsage } from "./UsageMeter";
 import type { Account } from "./api";
 
@@ -42,7 +42,7 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
               <strong>{name}</strong>
               <span>{account?.email ?? "Signed in"}</span>
             </span>
-            {account && <em className="fw-plan-chip">{account.plan === "free" ? "Free" : account.plan[0].toUpperCase() + account.plan.slice(1)}</em>}
+            {account && <em className="fw-plan-chip">{planLabel(account.plan)}</em>}
           </div>
           {usage && account?.plan !== "free" && (
             <button role="menuitem" className="fw-menu-usage" onClick={() => go("#/settings/billing")}><UsageMeter usage={usage} compact /></button>
@@ -69,7 +69,7 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
         <span className="fw-avatar" aria-hidden>{name.slice(0, 1).toUpperCase()}</span>
         <span className="fw-user-text">
           <strong>{name}</strong>
-          <span>{account ? (account.plan === "free" ? "Free plan" : `${account.plan[0].toUpperCase()}${account.plan.slice(1)} plan`) : " "}</span>
+          <span>{account ? (account.plan === "free" ? "No plan" : `${planLabel(account.plan)}${account.plan === "trial" ? "" : " plan"}`) : " "}</span>
         </span>
         <ChevronsUpDown size={15} aria-hidden />
       </button>

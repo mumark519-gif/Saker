@@ -1,0 +1,713 @@
+"""Saker's autonomous agent: a model-driven tool loop.
+
+Instead of a fixed plan, the model reads the request, picks a tool, looks at the
+result and decides the next step, until it can answer. Its reply streams into
+the task as it is written. Anything that changes the world outside Saker (an
+email, a calendar event) pauses for the owner's OK; in "Ask before acting" mode
+file and document writes pause too. The person can reply in the same task to
+continue it, like a conversation.
+
+State lives on the job (``plan_json["agent"]``) so a task survives restarts and
+can resume after an approval or an answer:
+
+- ``messages``: the model conversation (Anthropic message format)
+- ``transcript``: what the task page shows (user turns, text, tool activity,
+  approvals, questions, documents)
+- ``draft``: the reply being written right now
+- ``pending``: an approval or question waiting on the owner
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Any, Callable
+from uuid import uuid4
+
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.models import WorkJob
+
+log = logging.getLogger(__name__)
+
+KIND = "agent"
+MAX_TURNS = 24
+MAX_TOOL_TEXT = 12_000
+MAX_COST_USD = 0.75  # same cap as a 5-unit task (see work_usage)
+DRAFT_FLUSH_SECONDS = 0.4
+WAITING = {"waiting_approval", "waiting_input"}
+
+# What each tool looks like on the task page.
+LABELS = {
+    "web_search": "Searched the web",
+    "web_fetch": "Read a page",
+    "list_files": "Looked at your files",
+    "read_file": "Read a file",
+    "write_file": "Saved a file",
+    "create_document": "Created a document",
+    "search_attachments": "Searched your attachments",
+    "gmail_search": "Searched Gmail",
+    "calendar_list": "Checked your calendar",
+    "drive_search": "Searched Drive",
+    "send_email": "Send an email",
+    "create_calendar_event": "Add a calendar event",
+    "ask_user": "Asked you",
+}
+# Actions that change something outside Saker always wait for the owner.
+EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
+# In "Ask before acting" mode these wait too.
+TOGETHER_ACTIONS = {"write_file", "create_document"}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# --------------------------------------------------------------------------- state
+
+def state(job: WorkJob) -> dict:
+    return dict((job.plan_json or {}).get("agent") or {})
+
+
+def _save(db: Session, job: WorkJob, agent: dict, **fields: Any) -> None:
+    plan = dict(job.plan_json or {})
+    plan["agent"] = agent
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
+    for key, value in fields.items():
+        setattr(job, key, value)
+    job.updated_at = _now()
+    db.commit()
+
+
+def _add(agent: dict, entry: dict) -> dict:
+    entry = {"id": entry.get("id") or uuid4().hex[:12], "at": _now().isoformat(), **entry}
+    agent.setdefault("transcript", []).append(entry)
+    return entry
+
+
+def _update_entry(agent: dict, entry_id: str, **fields: Any) -> None:
+    for entry in agent.get("transcript", []):
+        if entry.get("id") == entry_id:
+            entry.update(fields)
+
+
+def create(db: Session, username: str, project_id: str, goal: str, *, mode: str = "autonomous",
+           model_choice: str | None = None, document_ids: list[str] | None = None) -> WorkJob:
+    from app.services import code_workspace
+    from app.services.work_models import DEFAULT_EFFORT, DEFAULT_MODEL, validate_choice
+
+    code_workspace.owned_project(db, project_id, username)  # raises LookupError if not theirs
+    goal = goal.strip()
+    if not goal:
+        raise ValueError("Tell Saker what to do.")
+    choice = validate_choice(model_choice) if model_choice and model_choice != "auto" else f"{DEFAULT_MODEL}:{DEFAULT_EFFORT}"
+    agent = {"version": 1, "model_choice": choice, "messages": [{"role": "user", "content": goal}],
+             "transcript": [], "draft": "", "pending": None, "document_ids": list(document_ids or [])[:100]}
+    _add(agent, {"type": "user", "text": goal})
+    job = WorkJob(
+        id=uuid4().hex, username=username, project_id=project_id, goal=goal,
+        title=goal.splitlines()[0][:160], kind=KIND, status="pending",
+        plan_json={"agent": agent, "mode": mode, "model_choice": choice},
+        permissions_json={}, budget_json={"max_model_cost_usd": MAX_COST_USD, "max_turns": MAX_TURNS},
+        consumed_json={}, tools_used_json=[], artifacts_json=[],
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+# --------------------------------------------------------------------------- tools
+
+def _schema(props: dict, required: list[str]) -> dict:
+    return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+
+
+def tool_specs(db: Session, job: WorkJob) -> list[dict]:
+    specs = [
+        {"name": "web_search", "description": "Search the web for current information. Returns results with titles, URLs and text.",
+         "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
+        {"name": "web_fetch", "description": "Open a public web page and read its text.",
+         "input_schema": _schema({"url": {"type": "string"}}, ["url"])},
+        {"name": "list_files", "description": "List the files in the person's current project.",
+         "input_schema": _schema({}, [])},
+        {"name": "read_file", "description": "Read one file from the person's project.",
+         "input_schema": _schema({"path": {"type": "string"}}, ["path"])},
+        {"name": "write_file", "description": "Create or replace a file in the person's project.",
+         "input_schema": _schema({"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"])},
+        {"name": "create_document", "description": "Save a finished document, report, memo, code file or web page for the person. It appears in their Artifacts.",
+         "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": ["document", "report", "memo", "code", "website"]},
+                                  "content": {"type": "string"}}, ["title", "kind", "content"])},
+        {"name": "ask_user", "description": "Ask the person a question when you truly can't continue without their answer.",
+         "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
+    ]
+    if state(job).get("document_ids"):
+        specs.append({"name": "search_attachments", "description": "Search the files the person attached to this task.",
+                      "input_schema": _schema({"query": {"type": "string"}}, ["query"])})
+    granted = _google_capabilities(db, job.username)
+    google = [
+        ("gmail.search", {"name": "gmail_search", "description": "Search the person's Gmail. Uses Gmail search syntax.",
+                          "input_schema": _schema({"query": {"type": "string"}}, ["query"])}),
+        ("calendar.list", {"name": "calendar_list", "description": "List the person's upcoming calendar events.",
+                           "input_schema": _schema({"days": {"type": "integer", "minimum": 1, "maximum": 60}}, [])}),
+        ("drive.search", {"name": "drive_search", "description": "Search the person's Google Drive files.",
+                          "input_schema": _schema({"query": {"type": "string"}}, ["query"])}),
+        ("gmail.send", {"name": "send_email", "description": "Send an email from the person's Gmail. The person approves it first.",
+                        "input_schema": _schema({"to": {"type": "array", "items": {"type": "string"}}, "subject": {"type": "string"},
+                                                 "body": {"type": "string"}}, ["to", "subject", "body"])}),
+        ("calendar.create", {"name": "create_calendar_event", "description": "Add an event to the person's Google Calendar. Times are ISO 8601 with a time zone. The person approves it first.",
+                             "input_schema": _schema({"summary": {"type": "string"}, "start": {"type": "string"}, "end": {"type": "string"},
+                                                      "attendees": {"type": "array", "items": {"type": "string"}},
+                                                      "description": {"type": "string"}}, ["summary", "start", "end"])}),
+    ]
+    specs.extend(spec for capability, spec in google if capability in granted)
+    specs.extend(_app_tool_specs(db, job))
+    return specs
+
+
+MCP_PREFIX = "app__"
+MAX_APP_TOOLS = 60
+
+
+def _alias(server: str, tool: str) -> str:
+    raw = re.sub(r"[^A-Za-z0-9_-]", "_", f"{MCP_PREFIX}{server}__{tool}")
+    return raw[:64]
+
+
+def _app_tool_specs(db: Session, job: WorkJob) -> list[dict]:
+    """Tools from apps the person connected (Notion, Linear, ...), via Saker Code."""
+    try:
+        from app.services import mcp_bridge
+
+        if not mcp_bridge.enabled():
+            return []
+        servers = mcp_bridge.servers(db, job.username)
+    except Exception:  # noqa: BLE001 - apps are optional; the task carries on without them
+        return []
+    specs, mapping = [], {}
+    for server in servers:
+        name = str(server.get("name") or "")
+        for tool in server.get("tools") or []:
+            if not isinstance(tool, dict) or not tool.get("name") or len(specs) >= MAX_APP_TOOLS:
+                continue
+            alias = _alias(name, str(tool["name"]))
+            schema = tool.get("inputSchema") if isinstance(tool.get("inputSchema"), dict) else {"type": "object", "properties": {}}
+            mapping[alias] = {"server": name, "tool": str(tool["name"]), "read_only": bool(tool.get("read_only"))}
+            specs.append({"name": alias, "description": f"[{name}] {str(tool.get('description') or tool['name'])[:900]}",
+                          "input_schema": {"type": "object", **schema}})
+    plan = dict(job.plan_json or {})
+    agent = dict(plan.get("agent") or {})
+    agent["app_tools"] = mapping
+    plan["agent"] = agent
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
+    return specs
+
+
+def app_tool(job: WorkJob, name: str) -> dict | None:
+    return (state(job).get("app_tools") or {}).get(name)
+
+
+def _google_capabilities(db: Session, username: str) -> set[str]:
+    try:
+        from app.services import google_connector
+
+        info = google_connector.status(db, username)
+        return set(info.get("capabilities") or []) if info.get("connected") else set()
+    except Exception:  # noqa: BLE001 - a broken connector must not stop the task
+        return set()
+
+
+def _clip(value: Any, limit: int = MAX_TOOL_TEXT) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
+    return text if len(text) <= limit else text[:limit] + "\n[cut short]"
+
+
+def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dict]:
+    """Run one tool. Returns the text the model sees and what the task page shows."""
+    from app.services import code_workspace
+
+    if name == "web_search":
+        from app.tools import tool_manager
+
+        tool_manager.register_default_tools()
+        query = str(args.get("query") or "").strip()[:400]
+        result = tool_manager.registry.get("web_search").executor(query=query)
+        items = result if isinstance(result, list) else (result or {}).get("results") or []
+        sources = [{"title": str(i.get("title") or i.get("url") or "")[:160], "url": str(i.get("url") or "")}
+                   for i in items if isinstance(i, dict) and i.get("url")][:8]
+        return _clip(items), {"summary": query, "sources": sources}
+    if name == "web_fetch":
+        from app.services import work_browser
+
+        page = work_browser.fetch(str(args.get("url") or ""))
+        return _clip({"url": page.url, "title": page.title, "text": page.text}), {
+            "summary": page.title or page.url, "sources": [{"title": page.title or page.url, "url": page.url}]}
+    if name == "list_files":
+        tree = code_workspace.tree(db, job.project_id, job.username)
+        files = [e["path"] for e in tree.get("entries", []) if e.get("type") == "file"]
+        return _clip(files or "The project has no files yet."), {"summary": f"{len(files)} files"}
+    if name == "read_file":
+        data = code_workspace.read_file(db, job.project_id, job.username, str(args.get("path") or ""))
+        return _clip(data.get("content", "")), {"summary": data.get("path")}
+    if name == "write_file":
+        path = code_workspace.validate_path(str(args.get("path") or ""))
+        workspace = code_workspace.workspace(db, job.project_id, job.username)
+        existing = {e["path"] for e in code_workspace.tree(db, job.project_id, job.username)["entries"] if e["type"] == "file"}
+        proposal = code_workspace.create_proposal(
+            db, job.project_id, job.username, f"Saker: {path}", workspace.revision,
+            [{"operation": "edit" if path in existing else "create", "path": path, "content": str(args.get("content") or "")}])
+        code_workspace.decide_proposal(db, job.project_id, job.username, proposal["id"], accept=True,
+                                       expected_revision=workspace.revision)
+        return f"Saved {path}.", {"summary": path}
+    if name == "create_document":
+        from app.services import editable_artifact_service
+
+        row = editable_artifact_service.create(
+            db, job.username, title=str(args.get("title") or "Untitled")[:200], kind=str(args.get("kind") or "document"),
+            content=str(args.get("content") or ""), project_id=job.project_id)
+        return f"Saved the document \"{row.title}\". The person can open it in Artifacts.", {
+            "summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
+    if name == "search_attachments":
+        from app.tools.tool_manager import execute_tool
+
+        result = execute_tool(job.username, "document_search", str(args.get("query") or ""), attempt_limit=1,
+                              tool_context={"document_ids": state(job).get("document_ids") or []})
+        return _clip(result), {"summary": str(args.get("query") or "")}
+    if name in {"gmail_search", "calendar_list", "drive_search"}:
+        from app.services import google_connector
+
+        tool = {"gmail_search": "gmail.search", "calendar_list": "calendar.list", "drive_search": "drive.search"}[name]
+        result = google_connector.read(db, job.username, tool, args)
+        items = result.get("items") or []
+        sources = [{"title": i.get("name") or "", "url": i["link"]} for i in items if isinstance(i, dict) and i.get("link")][:8]
+        return _clip(result), {"summary": f"{len(items)} found", "sources": sources}
+    target = app_tool(job, name)
+    if target:
+        from app.services import mcp_bridge
+
+        out = mcp_bridge.call(db, job.username, target["server"], target["tool"], args,
+                              allow_write=not target["read_only"])
+        return _clip(out.get("result")), {"summary": target["tool"].replace("_", " ")}
+    raise ValueError(f"Saker doesn't have a tool called {name}.")
+
+
+# --------------------------------------------------------------------------- model
+
+def _system(db: Session, job: WorkJob) -> str:
+    from app.services.work_modes import guidance_prompt, instructions_prompt
+
+    try:
+        from app.models import Project
+
+        project = db.get(Project, job.project_id)
+        project_name = project.name if project else "Personal"
+    except Exception:  # noqa: BLE001
+        project_name = "Personal"
+    together = (job.plan_json or {}).get("mode") == "together"
+    parts = [
+        "You are Saker, an autonomous agent. You get things done for the person, end to end, using your tools.",
+        f"Today is {_now():%A, %B %d, %Y} (UTC). The person's current project is \"{project_name}\".",
+        "How to work:",
+        "- Decide what the finished result looks like, then work toward it. Use tools whenever they help; don't guess facts you can look up.",
+        "- For anything current (prices, news, people, products), search the web and open the best sources.",
+        "- Work in as few steps as you can. Run independent lookups together.",
+        "- If the person asked for a document, report, plan or file, save it with create_document or write_file, then summarize it.",
+        "- Only ask the person a question when you truly can't continue without the answer.",
+        "- Sending email and adding calendar events always waits for the person's OK; just call the tool.",
+        "How to answer:",
+        "- Lead with the answer. Be concise and concrete. Use short headings, lists or a table only when they help.",
+        "- Cite web sources inline as markdown links.",
+        "- Never claim you did something a tool didn't actually do.",
+    ]
+    if together:
+        parts.append("- The person asked to approve each change, so file and document saves wait for their OK too.")
+    extra = instructions_prompt(db, job.username) + guidance_prompt(job)
+    if extra.strip():
+        parts.append(extra.strip())
+    return "\n".join(parts)
+
+
+def _routing(job: WorkJob) -> tuple[str, int]:
+    from app.services.work_models import BY_ID, DEFAULT_MODEL, routing_for
+
+    routing = routing_for(state(job).get("model_choice"))
+    model = routing.get("model") or DEFAULT_MODEL
+    if BY_ID.get(model, {}).get("provider") != "anthropic":
+        model = DEFAULT_MODEL  # the agent loop speaks Anthropic's tool format today
+    return model, int(routing.get("max_tokens") or 2048)
+
+
+def _rates(model: str) -> tuple[float, float]:
+    from app.services.work_v1_budget import DEFAULT_MODEL_COST_CEILINGS
+
+    rate = DEFAULT_MODEL_COST_CEILINGS.get(f"anthropic:{model}") or {"input_usd_per_million": 4, "output_usd_per_million": 20}
+    return float(rate["input_usd_per_million"]), float(rate["output_usd_per_million"])
+
+
+def call_model(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
+               on_text: Callable[[str], None]) -> dict:
+    """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}."""
+    import anthropic
+
+    from app.core.settings import settings
+
+    if not settings.anthropic_api_key:
+        raise RuntimeError("No model is connected on this server yet.")
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=120, max_retries=2)
+    with client.messages.stream(model=model, max_tokens=max_tokens, system=system, messages=messages, tools=tools) as stream:
+        for text in stream.text_stream:
+            on_text(text)
+        final = stream.get_final_message()
+    blocks = []
+    for block in final.content:
+        if block.type == "text":
+            blocks.append({"type": "text", "text": block.text})
+        elif block.type == "tool_use":
+            blocks.append({"type": "tool_use", "id": block.id, "name": block.name, "input": block.input})
+    return {"content": blocks, "stop_reason": final.stop_reason,
+            "input_tokens": final.usage.input_tokens, "output_tokens": final.usage.output_tokens}
+
+
+# --------------------------------------------------------------------------- loop
+
+MAX_PARALLEL = 4
+_active: set[str] = set()
+_active_lock = threading.Lock()
+
+
+def process_next(db: Session) -> WorkJob | None:
+    """Worker dispatch: start the oldest waiting agent task on its own thread."""
+    from fastapi import HTTPException
+    from sqlalchemy import or_
+
+    from app.services import work_runner
+
+    with _active_lock:
+        if len(_active) >= MAX_PARALLEL:
+            return None
+        busy = set(_active)
+    moment = work_runner.observed_at()
+    query = db.query(WorkJob).filter(
+        WorkJob.kind == KIND, WorkJob.status.in_(("pending", "running")), WorkJob.cancel_requested == 0,
+        or_(WorkJob.runner_token.is_(None), WorkJob.runner_lease_expires_at <= moment),
+    )
+    if busy:
+        query = query.filter(WorkJob.id.notin_(busy))
+    job = query.order_by(WorkJob.created_at.asc()).first()
+    if job is None:
+        return None
+    try:
+        token = work_runner.claim(db, job, states={"pending", "running"})
+    except HTTPException:
+        return None
+    with _active_lock:
+        _active.add(job.id)
+    threading.Thread(target=_run_claimed, args=(job.id, token), daemon=True, name=f"saker-agent-{job.id[:8]}").start()
+    return job
+
+
+def _run_claimed(job_id: str, token: str) -> None:
+    try:
+        _run_safely(job_id, token)
+    finally:
+        with _active_lock:
+            _active.discard(job_id)
+
+
+def _run_safely(job_id: str, token: str | None = None) -> None:
+    from app.database import SessionLocal
+
+    with SessionLocal() as db:
+        job = db.get(WorkJob, job_id)
+        if job is None:
+            return
+        try:
+            run(db, job, token=token)
+        except Exception as exc:  # noqa: BLE001 - the task page must always show what happened
+            log.exception("Saker agent failed for %s", job_id)
+            db.rollback()
+            job = db.get(WorkJob, job_id)
+            agent = state(job)
+            agent["draft"] = ""
+            _add(agent, {"type": "error", "text": "Saker hit a problem and stopped. Reply to try again."})
+            _save(db, job, agent, status="failed", error=str(exc)[:500], completed_at=_now())
+
+
+def run(db: Session, job: WorkJob, *, token: str | None = None) -> WorkJob:
+    from app.services import work_runner
+
+    token = token or work_runner.claim(db, job, states={"pending", "running"})
+    stop = threading.Event()
+    beat = threading.Thread(target=work_runner.renew, args=(db.get_bind(), job.id, token, stop), daemon=True)
+    beat.start()
+    try:
+        return _loop(db, job)
+    finally:
+        stop.set()
+        beat.join(timeout=2)
+        work_runner.release(db, job.id, token)
+
+
+def _repair(agent: dict) -> None:
+    """After a crash mid-turn, close any tool calls that never got results."""
+    messages = agent.get("messages") or []
+    if messages and messages[-1].get("role") == "assistant":
+        uses = [b for b in messages[-1].get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if uses:
+            messages.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": u["id"], "is_error": True,
+                 "content": "Interrupted before this ran. Call it again if it's still needed."} for u in uses]})
+    for entry in agent.get("transcript", []):
+        if entry.get("type") == "tool" and entry.get("status") == "running":
+            entry["status"] = "error"
+            entry["detail"] = "Interrupted"
+
+
+def _loop(db: Session, job: WorkJob) -> WorkJob:
+    db.refresh(job)
+    agent = state(job)
+    _repair(agent)
+    agent["draft"] = ""
+    _save(db, job, agent, status="running", started_at=job.started_at or _now(), error=None)
+    model, max_tokens = _routing(job)
+    rate_in, rate_out = _rates(model)
+    tools = tool_specs(db, job)
+    db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below
+    system = _system(db, job)
+    together = (job.plan_json or {}).get("mode") == "together"
+
+    for _ in range(MAX_TURNS):
+        db.refresh(job)
+        agent = state(job)
+        if job.cancel_requested:
+            agent["draft"] = ""
+            _add(agent, {"type": "note", "text": "You stopped the task."})
+            _save(db, job, agent, status="cancelled", completed_at=_now())
+            return job
+        consumed = dict(job.consumed_json or {})
+        spent = float(consumed.get("total_cost_usd") or 0)
+        prompt_tokens = len(json.dumps(agent["messages"], default=str)) // 3 + 1500
+        if spent + (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000 > MAX_COST_USD:
+            _finish(db, job, agent, note="Saker reached this task's budget, so it stopped here.")
+            return job
+
+        draft = {"text": "", "flushed": time.monotonic()}
+
+        def on_text(chunk: str) -> None:
+            draft["text"] += chunk
+            if time.monotonic() - draft["flushed"] >= DRAFT_FLUSH_SECONDS:
+                draft["flushed"] = time.monotonic()
+                current = state(job)
+                current["draft"] = draft["text"]
+                _save(db, job, current)
+
+        reply = call_model(system=system, messages=agent["messages"], tools=tools, model=model,
+                           max_tokens=max_tokens, on_text=on_text)
+        db.refresh(job)
+        agent = state(job)
+        agent["draft"] = ""
+        cost = (reply["input_tokens"] * rate_in + reply["output_tokens"] * rate_out) / 1_000_000
+        consumed = dict(job.consumed_json or {})
+        consumed["model_calls"] = int(consumed.get("model_calls", 0)) + 1
+        consumed["model_cost_usd"] = round(float(consumed.get("model_cost_usd", 0)) + cost, 6)
+        consumed["total_cost_usd"] = round(float(consumed.get("total_cost_usd", 0)) + cost, 6)
+        job.consumed_json = consumed
+
+        agent["messages"].append({"role": "assistant", "content": reply["content"]})
+        for block in reply["content"]:
+            if block["type"] == "text" and block["text"].strip():
+                _add(agent, {"type": "text", "text": block["text"]})
+        uses = [b for b in reply["content"] if b["type"] == "tool_use"]
+        if not uses:
+            _finish(db, job, agent)
+            return job
+
+        results = []
+        for use in uses:
+            name, args = use["name"], dict(use.get("input") or {})
+            if name == "ask_user":
+                entry = _add(agent, {"type": "question", "tool_use_id": use["id"], "text": str(args.get("question") or ""), "status": "waiting"})
+                agent["pending"] = {"kind": "question", "entry": entry["id"], "tool_use_id": use["id"], "results": results}
+                _save(db, job, agent, status="waiting_input")
+                return job
+            target = app_tool(job, name)
+            app_write = bool(target and not target["read_only"])
+            if name in EXTERNAL_ACTIONS or app_write or (together and name in TOGETHER_ACTIONS):
+                try:
+                    params = _validated(name, args)
+                except ValueError as exc:
+                    results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
+                    continue
+                label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
+                         else LABELS.get(name, name))
+                entry = _add(agent, {"type": "approval", "tool": name, "label": label,
+                                     "app": target["server"] if target else None,
+                                     "params": params, "status": "waiting", "tool_use_id": use["id"]})
+                agent["pending"] = {"kind": "approval", "entry": entry["id"], "tool_use_id": use["id"],
+                                    "tool": name, "params": params, "results": results,
+                                    "rest": [u for u in uses if u is not use and u["id"] not in {r["tool_use_id"] for r in results}]}
+                _save(db, job, agent, status="waiting_approval")
+                return job
+            results.append(_execute(db, job, agent, use))
+            _save(db, job, agent)
+        agent["messages"].append({"role": "user", "content": results})
+        _save(db, job, agent)
+
+    _finish(db, job, state(job), note="Saker took as many steps as one task allows and stopped here. Reply to keep going.")
+    return job
+
+
+def _validated(name: str, args: dict) -> dict:
+    if name.startswith(MCP_PREFIX):
+        return dict(args)
+    if name in EXTERNAL_ACTIONS:
+        from app.services import google_connector
+
+        try:
+            return google_connector.validate_action(EXTERNAL_ACTIONS[name], args)
+        except google_connector.GoogleConnectorError as exc:
+            raise ValueError(str(exc)) from exc
+    return {k: v for k, v in args.items() if isinstance(v, (str, int, float, list))}
+
+
+def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
+    name, args = use["name"], dict(use.get("input") or {})
+    target = app_tool(job, name)
+    entry = _add(agent, {"type": "tool", "tool": name, "label": f"Used {target['server']}" if target else LABELS.get(name, name),
+                         "app": target["server"] if target else None, "status": "running",
+                         "summary": str(args.get("query") or args.get("url") or args.get("path") or args.get("title") or "")[:200]})
+    _save(db, job, agent)
+    consumed = dict(job.consumed_json or {})
+    consumed["tool_calls"] = int(consumed.get("tool_calls", 0)) + 1
+    job.consumed_json = consumed
+    tools_used = list(job.tools_used_json or [])
+    if name not in tools_used:
+        tools_used.append(name)
+        job.tools_used_json = tools_used
+    try:
+        text, shown = run_tool(db, job, name, args)
+    except Exception as exc:  # noqa: BLE001 - the model sees the error and can try another way
+        message = str(exc)[:300] or "That didn't work."
+        _update_entry(agent, entry["id"], status="error", detail=message)
+        return {"type": "tool_result", "tool_use_id": use["id"], "content": f"Error: {message}", "is_error": True}
+    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k != "artifact"})
+    if shown.get("artifact"):
+        _add(agent, {"type": "artifact", **shown["artifact"]})
+    return {"type": "tool_result", "tool_use_id": use["id"], "content": text}
+
+
+def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) -> None:
+    agent["draft"] = ""
+    agent["pending"] = None
+    if note:
+        _add(agent, {"type": "note", "text": note})
+    _save(db, job, agent, status="completed", completed_at=_now(), result_json={"answer": latest_answer(agent)})
+
+
+def latest_answer(agent: dict) -> str:
+    """Saker's text since the person last wrote."""
+    texts: list[str] = []
+    for entry in agent.get("transcript", []):
+        if entry.get("type") == "user":
+            texts = []
+        elif entry.get("type") == "text":
+            texts.append(entry.get("text") or "")
+    return "\n\n".join(t for t in texts if t.strip())
+
+
+# --------------------------------------------------------------------------- the person's side
+
+def decide(db: Session, job: WorkJob, *, approve: bool, note: str | None = None) -> WorkJob:
+    """Approve or decline the action Saker is waiting on, then carry on."""
+    agent = state(job)
+    pending = agent.get("pending") or {}
+    if job.status != "waiting_approval" or pending.get("kind") != "approval":
+        raise ValueError("Saker isn't waiting for an approval on this task.")
+    results = list(pending.get("results") or [])
+    name, params = pending["tool"], dict(pending.get("params") or {})
+    if approve:
+        if name in EXTERNAL_ACTIONS:
+            from app.services import google_connector
+
+            try:
+                done = google_connector.execute_action(db, job.username, EXTERNAL_ACTIONS[name], params)
+                content, status = f"Done. {json.dumps(done, default=str)[:600]}", "approved"
+            except Exception as exc:  # noqa: BLE001
+                content, status = f"Error: {str(exc)[:300]}", "failed"
+            results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "content": content,
+                            **({"is_error": True} if status == "failed" else {})})
+        else:
+            results.append(_execute(db, job, agent, {"id": pending["tool_use_id"], "name": name, "input": params}))
+            status = "approved"
+    else:
+        reason = (note or "").strip()[:500]
+        results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "is_error": True,
+                        "content": "The person declined this." + (f" They said: {reason}" if reason else "")})
+        status = "declined"
+    _update_entry(agent, pending["entry"], status=status)
+    for other in pending.get("rest") or []:
+        results.append({"type": "tool_result", "tool_use_id": other["id"], "is_error": True,
+                        "content": "Not run yet: it was waiting behind an approval. Call it again if it's still needed."})
+    agent["messages"].append({"role": "user", "content": results})
+    agent["pending"] = None
+    _save(db, job, agent, status="pending")
+    return job
+
+
+def reply(db: Session, job: WorkJob, text: str) -> WorkJob:
+    """The person writes back: answer a question, or continue a finished task."""
+    text = text.strip()
+    if not text:
+        raise ValueError("Write a reply first.")
+    if job.status in {"running", "pending"}:
+        raise ValueError("Saker is still working. Wait for it to finish, or stop it first.")
+    agent = state(job)
+    pending = agent.get("pending") or {}
+    _add(agent, {"type": "user", "text": text})
+    if job.status == "waiting_input" and pending.get("kind") == "question":
+        results = list(pending.get("results") or [])
+        results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "content": text})
+        _update_entry(agent, pending["entry"], status="answered")
+        agent["messages"].append({"role": "user", "content": results})
+    elif job.status == "waiting_approval":
+        raise ValueError("Approve or decline the waiting action first.")
+    else:
+        agent["messages"].append({"role": "user", "content": text})
+    agent["pending"] = None
+    _save(db, job, agent, status="pending", completed_at=None, cancel_requested=0)
+    return job
+
+
+def view(job: WorkJob) -> dict:
+    """What the task page needs: the transcript, the live draft and anything waiting on the person."""
+    agent = state(job)
+    pending = agent.get("pending") or None
+    return {
+        "transcript": agent.get("transcript") or [],
+        "draft": agent.get("draft") or "",
+        "waiting": {"kind": pending["kind"], "entry": pending["entry"]} if pending else None,
+        "model_choice": agent.get("model_choice"),
+    }
+
+
+def cancel(db: Session, job: WorkJob) -> WorkJob:
+    """Stop the task. A running turn stops at its next step; a waiting task stops now."""
+    agent = state(job)
+    if job.status in {"running"} and job.runner_token:
+        job.cancel_requested = 1
+        db.commit()
+        return job
+    agent["draft"] = ""
+    agent["pending"] = None
+    for entry in agent.get("transcript", []):
+        if entry.get("status") == "waiting":
+            entry["status"] = "cancelled"
+    _add(agent, {"type": "note", "text": "You stopped the task."})
+    _save(db, job, agent, status="cancelled", completed_at=_now())
+    return job

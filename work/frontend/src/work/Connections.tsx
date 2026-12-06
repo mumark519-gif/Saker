@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import BrandIcon from "../components/BrandIcon";
+import { CONNECTOR_APPS } from "../lib/connectors";
+import { handoffToCode } from "../lib/api";
 import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
 import { when, workApi, type GoogleStatus } from "./api";
@@ -17,7 +20,17 @@ const RESULT: Record<string, string> = {
   failed: "Google couldn't be connected. Start again; the link is valid for 10 minutes.",
 };
 
-export default function Connections() {
+export default function Connections({ embedded = false }: { embedded?: boolean }) {
+  const [servers, setServers] = useState<string[] | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+  useEffect(() => { workApi.toolServers().then(r => setServers(r.servers.map(x => x.name))).catch(() => setServers([])); }, []);
+  // Apps sign in through Saker Code, which keeps the keys; both products can then use them.
+  async function connectApp(id: string) {
+    setOpening(id);
+    const path = `/app/customize/tools?connect=${encodeURIComponent(id)}&from=saker`;
+    try { window.location.assign(await handoffToCode(path)); }
+    catch { window.location.assign(`${BRAND.codeUrl.replace(/\/$/, "")}${path}`); }
+  }
   const { confirm, element: confirmDialog } = useConfirm();
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,17 +52,18 @@ export default function Connections() {
   }
 
   return (
-    <div className="fw-page">
+    <div className={embedded ? "sk-embedded" : "fw-page"}>
       {confirmDialog}
-      <header className="fw-page-head"><h1>Connections</h1></header>
+      {!embedded && <header className="fw-page-head"><h1>Connections</h1></header>}
       <p className="fw-lede">Connect the accounts {BRAND.ai} may use in your tasks. Anything that sends or creates something always waits for your approval.</p>
       {outcome && RESULT[outcome] && <p className={`fw-banner ${outcome === "connected" ? "" : "fw-banner-error"}`} role="status">{RESULT[outcome]}</p>}
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
       <section className="fw-card fw-connection" aria-labelledby="google-title">
         <div className="fw-connection-head">
-          <span className="fw-connection-logo" aria-hidden>G</span>
+          <span className="sk-app-icon" aria-hidden><BrandIcon brand="google" size={22} /></span>
           <div>
-            <h2 id="google-title">Google Workspace</h2>
+            <h2 id="google-title">Google Workspace <span className="sk-app-subicons" aria-hidden>
+              <BrandIcon brand="gmail" size={14} /><BrandIcon brand="calendar" size={14} /><BrandIcon brand="drive" size={14} /></span></h2>
             <p>{google?.connected ? `Connected as ${google.account}${google.connected_at ? `, ${when(google.connected_at)}` : ""}` : "Gmail, Google Calendar and Google Drive"}</p>
           </div>
           {google?.connected
@@ -73,19 +87,27 @@ export default function Connections() {
           })}
         </ul>
       </section>
-      <section className="fw-card fw-connection" aria-labelledby="tools-title">
-        <div className="fw-connection-head">
-          <span className="fw-connection-logo" aria-hidden>+</span>
-          <div>
-            <h2 id="tools-title">Notion, Linear, Jira and more</h2>
-            <p>Connect tool servers once in {BRAND.codeName} under Skills and tools. {BRAND.workName} can use them too: just name the tool in your task, like “check Linear for open bugs”.</p>
-          </div>
-          <a className="fw-btn" href={`${BRAND.codeUrl}/app/customize/tools`}>Open tools</a>
+      <section aria-labelledby="apps-title" className="sk-apps">
+        <div className="sk-apps-head">
+          <h2 id="apps-title" className="fw-section-title">Apps</h2>
+          <p>Sign in once and {BRAND.ai} can use the app in any task. Looking things up runs on its own; anything that changes data waits for your OK.</p>
         </div>
-        <ul className="fw-abilities">
-          <li><span className="fw-ability-dot" aria-hidden /><span><strong>Look things up</strong><span>Read-only tools run as part of the task.</span></span></li>
-          <li><span className="fw-ability-dot" aria-hidden /><span><strong>Make changes</strong><span>Anything that creates or changes something waits for you to approve the exact call.</span></span></li>
+        <ul className="sk-apps-grid">
+          {CONNECTOR_APPS.map(app => {
+            const connected = servers?.some(name => name === app.id);
+            return (
+              <li key={app.id} className="sk-app-card">
+                <span className="sk-app-icon" aria-hidden><BrandIcon brand={app.brand} size={22} /></span>
+                <span className="sk-app-main"><strong>{app.name}</strong><small>{app.blurb}</small></span>
+                {connected
+                  ? <span className="sk-app-on">Connected</span>
+                  : <button className="fw-btn fw-btn-small" disabled={opening === app.id} onClick={() => void connectApp(app.id)}>
+                      {opening === app.id ? "Opening…" : "Connect"}</button>}
+              </li>
+            );
+          })}
         </ul>
+        <p className="sk-apps-more">Need something else? Add any MCP server under <a href={`${BRAND.codeUrl.replace(/\/$/, "")}/app/customize/tools`}>Tool servers</a>.</p>
       </section>
     </div>
   );

@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 
 from app.database import SessionLocal
+from app.services.agent_loop import process_next as process_next_agent_run
 from app.services.runtime_heartbeat import HeartbeatLoop, new_instance_id
 from app.services.task_service import process_next
 from app.services.work_core import process_next_work_run
@@ -26,6 +27,7 @@ def run_worker_cycle() -> WorkerCycle:
     errors: list[str] = []
     for name, dispatch in (
         ("mission_cancellation", reconcile_cancelled_run),
+        ("agent", process_next_agent_run),
         ("work", process_next_work_run),
         ("task", process_next),
     ):

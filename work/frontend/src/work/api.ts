@@ -26,7 +26,20 @@ export interface Job {
   started_at?: string | null; completed_at?: string | null; budget?: Record<string, number>;
   consumed?: Record<string, unknown>; steps?: Step[]; approvals?: Approval[]; events?: JobEvent[];
   criterion?: { outcome_review?: OutcomeReview; user_review?: { verdict: "accepted" | "rejected"; note?: string | null; at: string } } | null;
+  kind?: string; result?: { answer?: string } | null; agent?: AgentView;
 }
+export interface Source { title: string; url: string }
+export type AgentEntry = { id: string; at: string } & (
+  | { type: "user"; text: string }
+  | { type: "text"; text: string }
+  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null }
+  | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null }
+  | { type: "question"; text: string; status: "waiting" | "answered" | "cancelled" }
+  | { type: "artifact"; title: string; kind: string }
+  | { type: "note"; text: string }
+  | { type: "error"; text: string }
+);
+export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question"; entry: string } | null; model_choice?: string }
 export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string;
   requirements?: { text: string; met: boolean }[] }
 export interface Brief { understanding: string; requirements: string[]; assumptions: string[]; approach: string; risks: string[] }
@@ -77,7 +90,13 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
-export interface ModelChoice { id: string; label: string; description: string; available: boolean }
+export interface ModelChoice { id: string; label: string; description: string; available: boolean; provider: string; provider_name: string; reason: string | null }
+export interface EffortChoice { id: string; label: string; description: string }
+export interface ModelCatalog { models: ModelChoice[]; efforts: EffortChoice[]; default_model: string; default_effort: string }
+export interface Skill { id: string; name: string; description: string; category: string; enabled: boolean }
+export interface Plugin { id: string; name: string; description: string; category: string; publisher: string; enabled: boolean; permissions: string[] }
+export interface ToolServer { name: string; tools: number }
+export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
@@ -91,9 +110,20 @@ export const workApi = {
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
-  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto") =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
-  models: () => json<{ choices: ModelChoice[] }>("/work/models"),
+  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
+  agentDecide: (jobId: string, approve: boolean, note?: string) =>
+    post<Job>(`/work/jobs/${id(jobId)}/agent/decision`, { approve, ...(note ? { note } : {}) }),
+  agentReply: (jobId: string, text: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/reply`, { text }),
+  models: () => json<ModelCatalog>("/work/models"),
+  skills: () => json<{ skills: Skill[] }>("/skills").then(r => r.skills),
+  setSkill: (skillId: string, enabled: boolean) =>
+    json<unknown>(`/skills/${id(skillId)}/installation`, { method: "PUT", body: JSON.stringify({ enabled }) }),
+  plugins: () => json<{ plugins: Plugin[] }>("/plugins").then(r => r.plugins),
+  installPlugin: (pluginId: string) => json<unknown>(`/plugins/${id(pluginId)}/installation`, { method: "PUT" }),
+  removePlugin: (pluginId: string) => workRequest(`/plugins/${id(pluginId)}/installation`, { method: "DELETE" }),
+  toolServers: () => json<{ available: boolean; servers: ToolServer[] }>("/work/tool-servers"),
+  editableArtifacts: () => json<{ artifacts: EditableArtifact[] }>("/artifacts/editable").then(r => r.artifacts),
   /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
   upload: (projectId: string, file: File) => {
     const form = new FormData();
@@ -171,19 +201,20 @@ export const workApi = {
 };
 
 export const TERMINAL = new Set(["completed", "cancelled", "failed", "needs_attention"]);
+export const WAITING_ON_YOU = new Set(["waiting_approval", "waiting_input"]);
 
 export function statusLabel(status: string): string {
   return ({
-    pending: "Ready to start", queued: "Queued", running: "Working", waiting_approval: "Needs you",
+    pending: "Starting", queued: "Queued", running: "Working", waiting_approval: "Needs your OK", waiting_input: "Needs your answer",
     paused: "Paused", blocked: "Blocked", failed: "Could not finish", cancelled: "Stopped",
-    completed: "Done and proven", needs_attention: "Done, not proven",
+    completed: "Done", needs_attention: "Done, not proven",
   } as Record<string, string>)[status] ?? status.replace(/_/g, " ");
 }
 
 export function tone(status: string): "live" | "needs" | "proven" | "stopped" | "idle" {
   if (status === "completed") return "proven";
-  if (status === "waiting_approval" || status === "blocked" || status === "needs_attention") return "needs";
-  if (status === "running" || status === "queued") return "live";
+  if (status === "waiting_approval" || status === "waiting_input" || status === "blocked" || status === "needs_attention") return "needs";
+  if (status === "running" || status === "queued" || status === "pending") return "live";
   if (status === "failed" || status === "cancelled") return "stopped";
   return "idle";
 }

@@ -76,6 +76,19 @@ def run_command(
     approved: bool = False,
 ) -> ExecResult:
     settings = get_settings()
+    from app.services import cloud_box
+
+    if cloud_box.enabled():
+        if needs_approval(command) and not approved:
+            return ExecResult(ok=False, exit_code=-1, stdout="", stderr="", blocked=True,
+                              reason="Command requires explicit approval",
+                              audited={"command": command, "needs_approval": True})
+        try:
+            out = cloud_box.run(project_id, command)
+        except cloud_box.CloudBoxError as exc:
+            return ExecResult(ok=False, exit_code=-1, stdout="", stderr=str(exc), blocked=True, reason=str(exc))
+        return ExecResult(ok=out["ok"], exit_code=out["exit_code"], stdout=out["stdout"], stderr=out["stderr"],
+                          audited={"command": command, "cloud": True, "exit": out["exit_code"], "sandbox": out.get("sandbox_id")})
     if not settings.sandbox_enabled:
         return ExecResult(
             ok=False,
@@ -186,6 +199,12 @@ def run_command(
 
 def sandbox_status() -> dict[str, Any]:
     settings = get_settings()
+    from app.services import cloud_box
+
+    if cloud_box.enabled():
+        return {"enabled": True, "docker_available": False, "cloud": True, "image": settings.e2b_template or "base",
+                "timeout_seconds": settings.cloud_command_timeout, "production_blocker": False,
+                "message": "Commands run on a cloud computer for each project"}
     available = docker_available()
     return {
         "enabled": settings.sandbox_enabled,

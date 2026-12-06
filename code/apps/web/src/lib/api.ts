@@ -79,6 +79,8 @@ export type User = {
   name: string;
   email_verified: boolean;
   plan: string;
+  trial_ends_at?: string | null;
+  trial_active?: boolean;
 };
 
 export type Project = {
@@ -117,7 +119,13 @@ export type AgentTask = {
 
 export type ProviderKey = { provider: string; name: string; connected: boolean; last4: string | null; added_at: string | null };
 
+export type CloudStatus = { enabled: boolean; running: boolean; sandbox_id: string | null; idle_seconds: number };
+
 export const api = {
+  projectCloud: (projectId: string) => request<CloudStatus>(`/api/projects/${projectId}/files/cloud`),
+  cloudPreview: (projectId: string, port: number) =>
+    request<{ url: string; port: number }>(`/api/projects/${projectId}/files/preview?port=${encodeURIComponent(String(port))}`),
+  cloudStop: (projectId: string) => request<{ stopped: boolean }>(`/api/projects/${projectId}/files/cloud/stop`, { method: "POST", body: "{}" }),
   register: (body: { email: string; password: string; name: string }) =>
     request<User>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>

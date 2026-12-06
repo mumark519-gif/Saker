@@ -30,6 +30,7 @@ DEFAULT_MODEL_COST_CEILINGS = {
     "anthropic:claude-sonnet-5-5": {"input_usd_per_million": 2, "output_usd_per_million": 10},
     # Haiku's long-prompt rate, so the ceiling holds for any prompt length.
     "anthropic:claude-haiku-5-5": {"input_usd_per_million": 0.5, "output_usd_per_million": 2.5},
+    "xai:grok-4.6": {"input_usd_per_million": 2, "output_usd_per_million": 6},
 }
 
 
