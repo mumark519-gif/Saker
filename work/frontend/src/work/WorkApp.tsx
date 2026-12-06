@@ -10,7 +10,7 @@ import CommandPalette from "./CommandPalette";
 import Settings, { SECTIONS, type SectionId } from "./Settings";
 import Home from "./Home";
 import RunsView from "./RunsView";
-import RunView from "./RunView";
+import TaskPage from "./TaskPage";
 import ProofLibrary from "./ProofLibrary";
 import Routines from "./Routines";
 import FilesView from "./FilesView";
@@ -231,7 +231,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           )}
           {project && route.name === "runs" && <RunsView />}
           {project && route.name === "run" && (
-            <RunView key={route.id} jobId={route.id} registerMode={() => undefined} onChange={refreshPulse} />
+            <TaskPage key={route.id} jobId={route.id} onChange={refreshPulse} />
           )}
           {project && route.name === "proof" && <ProofLibrary metrics={null} />}
           {project && route.name === "projects" && <Projects active={project} onActive={chooseProject} />}

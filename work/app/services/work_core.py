@@ -2710,7 +2710,9 @@ def cancel_job(db: Session, job: WorkJob) -> WorkJob:
 def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str, Any]:
     from app.services.work_proof import completion_proof_available
 
-    proof_available = (bool(job.proof_json) if job.kind == "coding_v1" and job.status != "completed"
+    agent_job = job.kind == "agent"
+    proof_available = (False if agent_job
+                       else bool(job.proof_json) if job.kind == "coding_v1" and job.status != "completed"
                        else completion_proof_available(db, job))
     mission_link = db.query(WorkMissionRun).join(
         WorkMission, WorkMission.id == WorkMissionRun.mission_id,
@@ -2727,10 +2729,10 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
         "budget": job.budget_json or {}, "consumed": job.consumed_json or {},
         "criterion": job.criterion_json, "repair_cycles": job.repair_cycles or 0,
         "proof_available": proof_available,
-        "status": "needs_attention" if job.status == "completed" and not proof_available else job.status,
+        "status": "needs_attention" if job.status == "completed" and not proof_available and not agent_job else job.status,
         **lifecycle_payload(
             {
-                "status": "needs_attention" if job.status == "completed" and not proof_available else job.status,
+                "status": "needs_attention" if job.status == "completed" and not proof_available and not agent_job else job.status,
                 "worker_active": work_runner.is_active(job),
                 "pause_requested": bool(job.pause_requested),
                 "artifacts": job.artifacts_json or [],
@@ -2749,6 +2751,11 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
         "created_at": job.created_at, "updated_at": job.updated_at,
         "started_at": job.started_at, "completed_at": job.completed_at,
     }
+    if agent_job:
+        from app.services import agent_loop
+
+        data["plan"] = {"mode": (job.plan_json or {}).get("mode"), "model_choice": (job.plan_json or {}).get("model_choice")}
+        data["agent"] = agent_loop.view(job)
     if not detail:
         return data
     data["execution_service"] = worker_availability(db)

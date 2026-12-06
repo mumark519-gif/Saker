@@ -146,3 +146,22 @@ test("a task that ran out of time offers Run again instead of a Resume that can'
   assert.match(run, /Run again/);
   assert.match(run, /ran out of time/);
 });
+
+test("new tasks run on the agent and open as a conversation", () => {
+  const home = read("src/work/Home.tsx");
+  assert.match(home, /workApi\.create\(project\.id, text, mode, docs, model, "agent"\)/);
+  const page = read("src/work/TaskPage.tsx");
+  assert.match(page, /kind === "agent"\s*\?\s*<AgentRun/);
+  const run = read("src/work/AgentRun.tsx");
+  assert.match(run, /workApi\.agentDecide\(job\.id, approve, note\)/);
+  assert.match(run, /workApi\.agentReply\(job\.id, text\)/);
+  assert.match(run, /agent\.draft/);
+  assert.match(run, /Approve<\/button>/);
+});
+
+test("answers render as sanitized markdown with safe links", () => {
+  const md = read("src/work/Markdown.tsx");
+  assert.match(md, /DOMPurify\.sanitize/);
+  assert.match(md, /rel", "noopener noreferrer"/);
+  assert.match(md, /FORBID_TAGS: \["style", "iframe", "form", "input", "img"\]/);
+});

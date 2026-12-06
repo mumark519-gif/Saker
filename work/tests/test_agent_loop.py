@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import pytest
+from auth_support import _auth
+
+from app.services import agent_loop
+
+
+def _project(client, headers):
+    from billing_support import grant_paid_code
+
+    grant_paid_code(client, headers)
+    response = client.post("/projects", headers=headers, json={"name": "Agent project", "description": ""})
+    assert response.status_code in {200, 201}, response.text
+    return response.json()
+
+
+class FakeModel:
+    """Plays back scripted model turns and records what Saker sent."""
+
+    def __init__(self, turns):
+        self.turns = list(turns)
+        self.calls = []
+
+    def __call__(self, *, system, messages, tools, model, max_tokens, on_text):
+        self.calls.append({"messages": [dict(m) for m in messages], "tools": [t["name"] for t in tools], "model": model})
+        content = self.turns.pop(0)
+        for block in content:
+            if block["type"] == "text":
+                on_text(block["text"])
+        return {"content": content, "stop_reason": "end_turn", "input_tokens": 1000, "output_tokens": 200}
+
+
+def _tool(name, args, use_id="tu_1"):
+    return {"type": "tool_use", "id": use_id, "name": name, "input": args}
+
+
+def _text(text):
+    return {"type": "text", "text": text}
+
+
+def _start(client, headers, goal, **extra):
+    project = _project(client, headers)
+    created = client.post("/work/jobs", headers=headers, json={
+        "project_id": project["id"], "goal": goal, "engine": "agent", **extra})
+    assert created.status_code == 201, created.text
+    job = created.json()
+    assert job["kind"] == "agent" and job["status"] == "pending"
+    return client.post(f"/work/jobs/{job['id']}/run", headers=headers).json()
+
+
+@pytest.fixture
+def web(monkeypatch):
+    from app.tools import tool_manager
+
+    tool_manager.register_default_tools()
+    monkeypatch.setattr(tool_manager.registry.get("web_search"), "executor", lambda **_: [
+        {"title": "Trello pricing", "url": "https://trello.com/pricing", "content": "Free for up to 10 collaborators."}])
+
+
+def test_agent_searches_then_answers_with_sources(client, monkeypatch, web):
+    model = FakeModel([
+        [_text("Let me check current plans."), _tool("web_search", {"query": "free project management tools"})],
+        [_text("**Trello** is the pick: free for up to 10 people ([Trello](https://trello.com/pricing)).")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Recommend a free project tool for 5 people", model="claude-opus-5-5:high")
+
+    assert job["status"] == "completed", job.get("error")
+    entries = job["agent"]["transcript"]
+    assert [e["type"] for e in entries] == ["user", "text", "tool", "text"]
+    tool = entries[2]
+    assert tool["status"] == "done" and tool["label"] == "Searched the web"
+    assert tool["sources"] == [{"title": "Trello pricing", "url": "https://trello.com/pricing"}]
+    assert job["result"]["answer"].startswith("Let me check") and "Trello" in job["result"]["answer"]
+    assert job["agent"]["draft"] == ""
+    assert job["consumed"]["model_calls"] == 2 and job["consumed"]["total_cost_usd"] > 0
+    # The picked model is the one that ran, and the tool result went back to it.
+    assert model.calls[0]["model"] == "claude-opus-5-5"
+    assert model.calls[1]["messages"][-1]["content"][0]["type"] == "tool_result"
+
+
+def test_sending_email_waits_for_approval(client, monkeypatch):
+    from app.services import google_connector
+
+    sent = []
+    monkeypatch.setattr(agent_loop, "_google_capabilities", lambda db, user: {"gmail.send"})
+    monkeypatch.setattr(google_connector, "execute_action", lambda db, user, action, params: sent.append((action, params)) or {"id": "m1"})
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([
+        [_tool("send_email", {"to": ["sam@example.com"], "subject": "Hi", "body": "Following up."})],
+        [_text("Sent your follow-up to Sam.")],
+    ]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "Email Sam a follow-up")
+    assert job["status"] == "waiting_approval"
+    approval = job["agent"]["transcript"][-1]
+    assert approval["type"] == "approval" and approval["status"] == "waiting"
+    assert approval["params"]["to"] == ["sam@example.com"]
+    assert job["agent"]["waiting"] == {"kind": "approval", "entry": approval["id"]}
+    assert sent == []  # nothing leaves until the person says yes
+
+    done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
+    assert done["status"] == "completed"
+    assert sent == [("gmail.send", {"to": ["sam@example.com"], "subject": "Hi", "body": "Following up."})]
+    assert next(e for e in done["agent"]["transcript"] if e["type"] == "approval")["status"] == "approved"
+
+
+def test_declining_tells_the_model_and_nothing_is_sent(client, monkeypatch):
+    from app.services import google_connector
+
+    model = FakeModel([
+        [_tool("send_email", {"to": ["sam@example.com"], "subject": "Hi", "body": "x"})],
+        [_text("Okay, I won't send it.")],
+    ])
+    monkeypatch.setattr(agent_loop, "_google_capabilities", lambda db, user: {"gmail.send"})
+    monkeypatch.setattr(google_connector, "execute_action", lambda *a, **k: pytest.fail("must not send"))
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Email Sam")
+    done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers,
+                       json={"approve": False, "note": "Not today"}).json()
+    assert done["status"] == "completed"
+    result = model.calls[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "Not today" in result["content"]
+
+
+def test_question_then_answer_then_follow_up(client, monkeypatch):
+    model = FakeModel([
+        [_tool("ask_user", {"question": "Which city?"})],
+        [_text("Here are three hotels in Lahore.")],
+        [_text("Here are cheaper ones.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Find me a hotel")
+    assert job["status"] == "waiting_input"
+    assert job["agent"]["transcript"][-1] == {**job["agent"]["transcript"][-1], "type": "question", "text": "Which city?"}
+
+    answered = client.post(f"/work/jobs/{job['id']}/agent/reply", headers=headers, json={"text": "Lahore"}).json()
+    assert answered["status"] == "completed"
+    assert answered["result"]["answer"] == "Here are three hotels in Lahore."
+
+    more = client.post(f"/work/jobs/{job['id']}/agent/reply", headers=headers, json={"text": "Cheaper please"}).json()
+    assert more["status"] == "completed"
+    assert more["result"]["answer"] == "Here are cheaper ones."
+    assert model.calls[2]["messages"][-1] == {"role": "user", "content": "Cheaper please"}
+
+
+def test_documents_land_in_artifacts(client, monkeypatch):
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([
+        [_tool("create_document", {"title": "Launch plan", "kind": "document", "content": "# Launch plan\n\nShip it."})],
+        [_text("I saved the launch plan.")],
+    ]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "Write a launch plan")
+    assert job["status"] == "completed"
+    artifact = next(e for e in job["agent"]["transcript"] if e["type"] == "artifact")
+    assert artifact["title"] == "Launch plan"
+    listed = client.get("/artifacts/editable", headers=headers).json()["artifacts"]
+    assert any(a["id"] == artifact["id"] for a in listed)
+
+
+def test_a_tool_error_goes_back_to_the_model(client, monkeypatch):
+    model = FakeModel([
+        [_tool("read_file", {"path": "missing.md"})],
+        [_text("That file doesn't exist yet.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Summarize missing.md")
+    assert job["status"] == "completed"
+    tool = next(e for e in job["agent"]["transcript"] if e["type"] == "tool")
+    assert tool["status"] == "error"
+    assert model.calls[1]["messages"][-1]["content"][0]["is_error"] is True
+
+
+def test_stopping_a_waiting_task(client, monkeypatch):
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_tool("ask_user", {"question": "Which one?"})]]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "Pick one")
+    stopped = client.post(f"/work/jobs/{job['id']}/cancel", headers=headers).json()
+    assert stopped["status"] == "cancelled"
+    assert stopped["agent"]["transcript"][-1]["text"] == "You stopped the task."
+
+
+def test_repair_closes_tool_calls_cut_off_by_a_crash():
+    agent = {"messages": [{"role": "user", "content": "x"},
+                          {"role": "assistant", "content": [_tool("web_search", {"query": "x"}, "tu_9")]}],
+             "transcript": [{"type": "tool", "status": "running"}]}
+    agent_loop._repair(agent)
+    assert agent["messages"][-1]["content"][0]["tool_use_id"] == "tu_9"
+    assert agent["transcript"][0]["status"] == "error"
+
+
+def test_finished_agent_tasks_count_toward_the_plan(client, monkeypatch):
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("Done.")]]))
+    _, headers = _auth(client)
+    _start(client, headers, "Say done")
+    usage = client.get("/work/usage", headers=headers).json()
+    assert usage["verified"] == 1 and usage["used"] == 1

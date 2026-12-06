@@ -34,7 +34,7 @@ def task_units(job: WorkJob) -> int:
     except (TypeError, ValueError):
         cost = 0.0
     return min(MAX_UNITS_PER_TASK, max(1, math.ceil(round(cost / TASK_UNIT_USD, 6))))
-ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "paused"}
+ACTIVE = {"pending", "planning", "running", "verifying", "waiting_approval", "waiting_input", "paused"}
 
 
 def _month_start(now: datetime | None = None) -> datetime:
@@ -65,6 +65,10 @@ def summary(db: Session, username: str) -> dict:
     for job in jobs:
         if job.status in ACTIVE:
             in_progress += 1
+        elif job.status == "completed" and job.kind == "agent":
+            # Agent tasks count when they finish, by what they actually used.
+            verified += 1
+            used += task_units(job)
         elif job.status == "completed" and completion_proof_available(db, job) and counts_toward_plan(job):
             verified += 1
             used += task_units(job)

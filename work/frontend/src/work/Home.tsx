@@ -34,7 +34,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
     return () => { live = false; };
   }, []);
 
-  async function start(attachments: Attachment[] = [], model = "saker:medium") {
+  async function start(attachments: Attachment[] = [], model = "claude-sonnet-5-5:medium") {
     let text = goal.trim();
     if (!text || busy) return;
     const fromFiles = attachments.filter(a => a.kind === "project").map(a => a.name);
@@ -42,8 +42,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
     const docs = attachments.flatMap(a => a.docId ? [a.docId] : []);
     setBusy(true); setError(null);
     try {
-      const job = await workApi.create(project.id, text, mode, docs, model);
-      await workApi.run(job.id).catch(() => undefined); // the task page shows any start problem
+      const job = await workApi.create(project.id, text, mode, docs, model, "agent");
       onStarted();
       go(`/run/${job.id}`);
     } catch (e) {
