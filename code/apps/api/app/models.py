@@ -139,6 +139,8 @@ class Conversation(Base):
     surface: Mapped[AgentSurface] = mapped_column(Enum(AgentSurface), default=AgentSurface.ide, nullable=False)
     title: Mapped[str] = mapped_column(String(200), default="New chat", nullable=False)
     model_id: Mapped[str] = mapped_column(String(120), default="xai:grok-4.7", nullable=False)
+    # Set while the chat is shared as a read-only link; cleared to stop sharing (every copy of the link stops working).
+    share_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     project: Mapped[Project | None] = relationship(back_populates="conversations")

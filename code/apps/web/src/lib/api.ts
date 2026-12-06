@@ -555,6 +555,15 @@ export const api = {
     request<{ branch: string }>(`/api/github/projects/${projectId}/checkout`, { method: "POST", body: JSON.stringify({ branch }) }),
   steerTask: (taskId: string, text: string) =>
     request<{ ok: boolean }>(`/api/agent/tasks/${taskId}/steer`, { method: "POST", body: JSON.stringify({ text }) }),
+  prChecks: (url: string) =>
+    request<{ state: "pending" | "passing" | "failing" | "none"; failed: number; merged: boolean; pr_state: string;
+      checks: { name: string; status: string; conclusion: string | null; url: string }[] }>("/api/github/pr/checks", { method: "POST", body: JSON.stringify({ url }) }),
+  fixChecks: (url: string, projectId: string) =>
+    request<{ task_id: string; failed: number }>("/api/github/pr/fix-checks", { method: "POST", body: JSON.stringify({ url, project_id: projectId, model_id: "auto" }) }),
+  shareConversation: (id: string) => request<{ token: string; path: string }>(`/api/ai/conversations/${id}/share`, { method: "POST", body: "{}" }),
+  unshareConversation: (id: string) => request<{ ok: boolean }>(`/api/ai/conversations/${id}/share`, { method: "DELETE" }),
+  sharedConversation: (token: string) =>
+    request<{ title: string; created_at: string | null; messages: { role: string; content: string }[] }>(`/api/ai/shared/${encodeURIComponent(token)}`),
   ready: () => request<Record<string, unknown>>("/ready"),
   automations: () => request<{ automations: Record<string, unknown>[] }>("/api/automations"),
   createAutomation: (body: Record<string, unknown>) =>

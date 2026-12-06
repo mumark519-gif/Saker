@@ -683,3 +683,7 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
   box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 1px 2px rgb(0 0 0 / .25); }
 .sk-composer .sk-send:disabled { opacity: .3; box-shadow: none; }
 .sk-composer .sk-send svg { stroke-width: 2.4; }
+.sk-composer { position: relative; }
+.sk-composer[data-dragging] { border-color: var(--cere); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cere) 22%, transparent); }
+.sk-drop-hint { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--surface, #fff) 88%, transparent); color: var(--cere); font-weight: 650; font-size: .92rem; }

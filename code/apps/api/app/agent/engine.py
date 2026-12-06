@@ -337,7 +337,17 @@ async def run_agent_task(
             f"{approved_command}\n"
         )
 
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user_msg}]
+    first: dict[str, Any] = {"role": "user", "content": user_msg}
+    attach_paths = [str(a) for a in (attachments or []) if a]
+    if attach_paths:
+        # Screenshots and files the person attached: the model sees the images and reads the text.
+        from app.services import attachments as attach_service
+
+        extra, images = attach_service.load(task.user_id, task.project_id, attach_paths)
+        first["content"] += extra
+        if images:
+            first["images"] = images
+    messages = [{"role": "system", "content": system}, first]
     task.plan = {
         "steps": [],
         "mode": mode,

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Pencil } from "lucide-react";
 
 // Your message in a conversation. The latest one can be edited, which asks again. Same in Saker and Saker Code.
-export default function YouMessage({ text, onEdit, note }: { text: string; onEdit?: (text: string) => void; note?: string }) {
+export default function YouMessage({ text, onEdit, note, images, files }: {
+  text: string; onEdit?: (text: string) => void; note?: string; images?: string[]; files?: string[];
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const [copied, setCopied] = useState(false);
@@ -25,6 +27,12 @@ export default function YouMessage({ text, onEdit, note }: { text: string; onEdi
   }
   return (
     <div className="sk-you">
+      {((images && images.length > 0) || (files && files.length > 0)) && (
+        <div className="sk-you-attach">
+          {images?.map((src) => <img key={src} src={src} alt="Attached image" />)}
+          {files?.map((f) => <span key={f} className="sk-you-file">{f}</span>)}
+        </div>
+      )}
       <div className="sk-turn sk-turn-you"><p>{text}</p></div>
       {note && <span className="sk-you-note">{note}</span>}
       <div className="sk-you-actions">

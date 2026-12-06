@@ -57,6 +57,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
     }
   }, [menu, google, projectFiles, project.id]);
 
+  const [dragging, setDragging] = useState(false);
   async function upload(list: FileList | null) {
     setMenu(null);
     for (const file of Array.from(list ?? [])) {
@@ -97,7 +98,11 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
 
   return (
     <div className="sk-composer-wrap">
-    <div className="sk-composer" ref={root}>
+    <div className="sk-composer" ref={root} data-dragging={dragging || undefined}
+         onDragOver={e => { if (!locked && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+         onDrop={e => { if (locked || !e.dataTransfer.files.length) return; e.preventDefault(); setDragging(false); void upload(e.dataTransfer.files); }}>
+      {dragging && <div className="sk-drop-hint" aria-hidden>Drop to attach</div>}
       {attachments.length > 0 && (
         <ul className="sk-attachments" aria-label="Attached">
           {attachments.map(a => (

@@ -103,3 +103,58 @@ def _from_computer(db: Session, project: Project, *, title: str, body: str, bran
     pr = _create_or_reuse(token, repo, branch, base, title, body) if token else {
         "url": f"https://github.com/{repo}/pull/new/{branch}", "number": None, "manual": True}
     return {**pr, "branch": branch, "sha": sha, "repo": repo}
+
+
+# ---------- After the pull request: its checks, and what failed ----------
+
+_PR_URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)/?$")
+
+
+def parse_pr_url(url: str) -> tuple[str, int]:
+    m = _PR_URL.match((url or "").strip())
+    if not m:
+        raise HTTPException(status_code=400, detail="That isn't a GitHub pull request link.")
+    return m.group(1), int(m.group(2))
+
+
+def _gh_headers(token: str | None) -> dict[str, str]:
+    return _headers(token) if token else {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+
+def pr_checks(token: str | None, url: str) -> dict[str, Any]:
+    """The state of a pull request's checks: pending, passing, failing or none."""
+    repo, number = parse_pr_url(url)
+    with httpx.Client(timeout=30) as client:
+        pr = client.get(f"{_GH}/repos/{repo}/pulls/{number}", headers=_gh_headers(token))
+        if pr.status_code >= 400:
+            raise HTTPException(status_code=404, detail="Couldn't open that pull request on GitHub.")
+        data = pr.json()
+        sha = data["head"]["sha"]
+        runs = client.get(f"{_GH}/repos/{repo}/commits/{sha}/check-runs", headers=_gh_headers(token), params={"per_page": 100})
+        checks = []
+        if runs.status_code < 400:
+            for r in runs.json().get("check_runs", []):
+                checks.append({"id": r.get("id"), "name": r.get("name"), "status": r.get("status"),
+                               "conclusion": r.get("conclusion"), "url": r.get("html_url")})
+    failed = [c for c in checks if c["conclusion"] in {"failure", "timed_out", "cancelled", "action_required"}]
+    pending = [c for c in checks if c["status"] != "completed"]
+    state = "none" if not checks else "failing" if failed else "pending" if pending else "passing"
+    return {"state": state, "checks": checks, "failed": len(failed), "merged": bool(data.get("merged")),
+            "pr_state": data.get("state"), "head_branch": data["head"]["ref"], "repo": repo, "number": number}
+
+
+def failing_details(token: str | None, url: str, *, max_chars: int = 12_000) -> str:
+    """What the failing checks said: their summaries and the end of each job's log, for the agent to fix."""
+    info = pr_checks(token, url)
+    repo = info["repo"]
+    parts = []
+    with httpx.Client(timeout=30, follow_redirects=True) as client:
+        for c in [c for c in info["checks"] if c["conclusion"] in {"failure", "timed_out"}][:4]:
+            run = client.get(f"{_GH}/repos/{repo}/check-runs/{c['id']}", headers=_gh_headers(token))
+            out = (run.json().get("output") or {}) if run.status_code < 400 else {}
+            text = "\n".join(x for x in [out.get("title"), out.get("summary"), out.get("text")] if x)
+            log = client.get(f"{_GH}/repos/{repo}/actions/jobs/{c['id']}/logs", headers=_gh_headers(token)) if token else None
+            if log is not None and log.status_code < 400:
+                text += "\n--- end of the log ---\n" + log.text[-6000:]
+            parts.append(f"## Check: {c['name']}\n{text.strip() or '(no details from GitHub)'}")
+    return "\n\n".join(parts)[:max_chars]

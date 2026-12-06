@@ -119,6 +119,49 @@ def normalize_tool_schema(params: Any) -> dict[str, Any]:
     return _object_schema(params)
 
 
+# ---- Images in messages: a message may carry "images": [{"media_type", "data" (base64)}] next to its text.
+
+def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for m in messages:
+        imgs = m.get("images") or []
+        if imgs and m["role"] == "user":
+            content: Any = [{"type": "text", "text": m["content"]}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{i['media_type']};base64,{i['data']}"}} for i in imgs
+            ]
+        else:
+            content = m["content"]
+        out.append({"role": m["role"], "content": content})
+    return out
+
+
+def _anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for m in messages:
+        if m["role"] == "system":
+            continue
+        imgs = m.get("images") or []
+        if imgs and m["role"] == "user":
+            content: Any = [
+                {"type": "image", "source": {"type": "base64", "media_type": i["media_type"], "data": i["data"]}} for i in imgs
+            ] + [{"type": "text", "text": m["content"] or "(image)"}]
+        else:
+            content = m["content"]
+        out.append({"role": m["role"], "content": content})
+    return out
+
+
+def _google_contents(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    contents = []
+    for m in messages:
+        role = "user" if m["role"] != "assistant" else "model"
+        parts: list[dict[str, Any]] = [{"text": m["content"]}]
+        for i in (m.get("images") or []) if role == "user" else []:
+            parts.append({"inline_data": {"mime_type": i["media_type"], "data": i["data"]}})
+        contents.append({"role": role, "parts": parts})
+    return contents
+
+
 def _build_name_map(tools: list[dict[str, Any]] | None) -> dict[str, str]:
     reverse: dict[str, str] = {}
     for t in tools or []:
@@ -303,7 +346,7 @@ async def _openai_compatible_stream(
     else:
         url = "https://api.x.ai/v1/chat/completions"
         key = provider_key("xai")
-    body = {"model": name, "messages": messages, "stream": True}
+    body = {"model": name, "messages": _openai_messages(messages), "stream": True}
     async with httpx.AsyncClient(timeout=120) as client:
         async with client.stream(
             "POST",
@@ -337,7 +380,7 @@ async def _openai_compatible_stream(
 async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
     settings = get_settings()
     system = "\n".join(m["content"] for m in messages if m["role"] == "system")
-    converted = [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]
+    converted = _anthropic_messages(messages)
     body = {
         "model": name,
         "max_tokens": 4096,
@@ -378,10 +421,7 @@ async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, s
 
 async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
     settings = get_settings()
-    contents = []
-    for m in messages:
-        role = "user" if m["role"] != "assistant" else "model"
-        contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    contents = _google_contents(messages)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:streamGenerateContent"
     async with httpx.AsyncClient(timeout=120) as client:
         async with client.stream(
@@ -422,7 +462,7 @@ async def _openai_chat(
 ) -> CompletionResult:
     settings = get_settings()
     reverse = _build_name_map(tools)
-    body: dict[str, Any] = {"model": name, "messages": messages}
+    body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages)}
     payload_tools = _openai_tools_payload(tools)
     if payload_tools:
         body["tools"] = payload_tools
@@ -461,7 +501,7 @@ async def _anthropic_chat(
     settings = get_settings()
     reverse = _build_name_map(tools)
     system = "\n".join(m["content"] for m in messages if m["role"] == "system")
-    converted = [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]
+    converted = _anthropic_messages(messages)
     body: dict[str, Any] = {
         "model": name,
         "max_tokens": 4096,
@@ -537,10 +577,7 @@ async def _google_chat(
 ) -> CompletionResult:
     settings = get_settings()
     reverse = _build_name_map(tools)
-    contents = []
-    for m in messages:
-        role = "user" if m["role"] != "assistant" else "model"
-        contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    contents = _google_contents(messages)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:generateContent"
     body: dict[str, Any] = {"contents": contents}
     gtools = _google_tools_payload(tools)
@@ -578,7 +615,7 @@ async def _xai_chat(
 ) -> CompletionResult:
     settings = get_settings()
     reverse = _build_name_map(tools)
-    body: dict[str, Any] = {"model": name, "messages": messages}
+    body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages)}
     payload_tools = _openai_tools_payload(tools)
     if payload_tools:
         body["tools"] = payload_tools

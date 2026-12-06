@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -11,6 +12,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+)
+from sqlalchemy import (
+    false as sa_false,
 )
 
 from app.database import Base
@@ -773,6 +777,7 @@ class WorkJob(Base):
     project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
     goal = Column(Text, nullable=False)
     title = Column(String(200), nullable=False, default="")
+    starred = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     kind = Column(String, nullable=False, default="general", index=True)
     status = Column(String, nullable=False, default="pending", index=True)
     plan_json = Column(JSON, nullable=False, default=dict)

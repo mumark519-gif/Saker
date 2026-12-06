@@ -1,3 +1,4 @@
+import SharedChat from "./pages/SharedChat";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import { useAuth } from "./lib/auth";
@@ -80,6 +81,7 @@ export default function App() {
         <Route path="/verify-email" element={sharedSignIn ? <SakerSignIn mode="login" /> : <VerifyEmail />} />
         <Route path="/reset-password" element={sharedSignIn ? <SakerSignIn mode="login" /> : <ResetPassword />} />
         <Route path="/auth/continue" element={<AuthContinue />} />
+        <Route path="/share/:token" element={<SharedChat />} />
         <Route path="/auth/signout" element={<AuthSignOut />} />
         <Route path="/docs" element={<Navigate to="/documentation" replace />} />
 

@@ -432,6 +432,17 @@ def test_rename_and_delete_task(client, monkeypatch):
     assert all(j["id"] != job["id"] for j in client.get("/work/jobs", headers=headers).json()["jobs"])
 
 
+def test_star_a_task(client, monkeypatch):
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("Hello!")]]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "hi")
+    assert client.put(f"/work/jobs/{job['id']}/star", headers=headers, json={"starred": True}).json()["starred"] is True
+    listed = {j["id"]: j for j in client.get("/work/jobs", headers=headers).json()["jobs"]}
+    assert listed[job["id"]]["starred"] is True
+    assert client.put(f"/work/jobs/{job['id']}/star", headers=headers, json={"starred": False}).json()["starred"] is False
+    assert client.put("/work/jobs/nope/star", headers=headers, json={"starred": True}).status_code == 404
+
+
 def test_memory_saved_by_saker_and_managed_in_settings(client, monkeypatch):
     model = FakeModel([
         [_tool("remember", {"fact": "Runs a 10-person sales team at Acme"})],

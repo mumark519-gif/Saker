@@ -1791,3 +1791,37 @@ button.code-first-btn { border: 0; cursor: pointer; font: inherit; font-size: 0.
 @media (max-width: 560px) {
   .agents-center-stage .sk-greeting { flex-direction: column; gap: 14px; text-align: center; font-size: 1.6rem; line-height: 1.15; text-wrap: balance; }
 }
+.k-chip.k-chip-img { padding: 2px; gap: 2px; position: relative; }
+.k-chip.k-chip-img img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; display: block; }
+.k-chip.k-chip-img button { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); line-height: 1; font-size: 12px; }
+.kcomposer.sk-composer[data-dragging] { border-color: var(--cere); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cere) 22%, transparent); }
+.sk-drop-hint { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--cere); font-weight: 650; font-size: .92rem; }
+
+/* ---------- Shared chat (public, read-only) ---------- */
+.shared-page { min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--ink); }
+.shared-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 20px;
+  border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); }
+.shared-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 700; text-decoration: none; }
+.shared-cta { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 650; font-size: .88rem; text-decoration: none; }
+.shared-main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+.shared-title { margin: 0; font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -0.02em; }
+.shared-meta { margin: 6px 0 28px; color: var(--ink-3); font-size: .88rem; }
+.shared-thread { display: grid; gap: 14px; }
+.shared-foot { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; gap: 14px; justify-items: start; color: var(--ink-3); font-size: .88rem; }
+.shared-foot p { margin: 0; }
+.shared-missing { padding: 80px 0; text-align: center; }
+.shared-missing p, .shared-loading { color: var(--ink-3); }
+
+/* ---------- Toasts: title and detail on the left, close on the right ---------- */
+.k-toasts { gap: 8px; }
+.k-toast { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: start; width: min(360px, calc(100vw - 32px));
+  padding: 12px 10px 12px 14px; border-radius: 14px; background: var(--surface, var(--bg-elev)); border: 1px solid var(--line); text-align: left;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / .45); animation: sk-sheet-in .18s ease-out; }
+.k-toast strong { grid-column: 1; grid-row: 1; font-size: .9rem; font-weight: 650; color: var(--ink, var(--text)); }
+.k-toast span { grid-column: 1; grid-row: 2; font-size: .8rem; line-height: 1.45; color: var(--ink-3, var(--muted)); }
+.k-toast button { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px;
+  background: none; color: var(--ink-3, var(--muted)); font-size: 16px; line-height: 1; cursor: pointer; }
+.k-toast button:hover { background: var(--line-soft, var(--bg-hover)); color: var(--ink, var(--text)); }
+.k-toast.tone-success { border-left: 3px solid var(--cere, #20b486); }
+.k-toast.tone-error { border-left: 3px solid var(--danger, #e0765a); }

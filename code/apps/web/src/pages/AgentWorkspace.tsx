@@ -54,6 +54,7 @@ export default function AgentWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attachNote, setAttachNote] = useState("");
+  const [attached, setAttached] = useState<{ path: string; name: string; thumb?: string }[]>([]);
   const [fileChanges, setFileChanges] = useState<
     Array<{
       path: string;
@@ -205,11 +206,13 @@ export default function AgentWorkspace() {
         context: {
           mode,
           permission_mode: permissionMode,
+          attachments: attached.map((a) => a.path),
           mentions: parseAtMentions(text),
           skills: parseSlashInvokes(text),
         },
       });
       setGoal("");
+      setAttached([]);
       await refreshTasks(selectedProject);
       setActiveId(task.id);
       toast({ title: "Saker is on it", body: "It keeps working if you close this tab.", tone: "success" });
@@ -283,6 +286,8 @@ export default function AgentWorkspace() {
                 busy={busy}
                 placeholder={selectedProject ? "Describe the change you want…" : "Choose a repository below, then describe the change"}
                 submitLabel={busy ? "Starting…" : "Start task"}
+                contextChips={attached.map((a) => ({ id: a.path, label: a.name, thumb: a.thumb,
+                  onRemove: () => setAttached((x) => x.filter((y) => y.path !== a.path)) }))}
                 running={!!active && LIVE.has(active.status)}
                 steerable
                 onStop={() => { if (active) void api.cancelTask(active.id).then(() => refreshTasks(selectedProject)).catch(() => undefined); }}
@@ -301,14 +306,10 @@ export default function AgentWorkspace() {
                 onAttachFiles={(files) => {
                   void (async () => {
                     try {
-                      const uploaded: string[] = [];
                       for (const file of Array.from(files)) {
                         const res = await api.uploadFile(file, selectedProject || undefined);
-                        uploaded.push(res.path);
+                        setAttached((a) => [...a, { path: res.path, name: res.name, thumb: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined }]);
                       }
-                      setAttachNote(`Uploaded: ${uploaded.join(", ")}`);
-                      setGoal((g) => `${g}${g ? "\n" : ""}Attachments: ${uploaded.join(", ")}`);
-                      toast({ title: "Uploaded", body: `${uploaded.length} file(s)`, tone: "success" });
                     } catch (e) {
                       const msg = e instanceof Error ? e.message : "Upload failed";
                       setError(msg);

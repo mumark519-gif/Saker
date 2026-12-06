@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Globe, Loader2, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Globe, Loader2, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -213,8 +213,9 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
               </button>
             );
           })}
-          {project?.github_repo && status === "completed" && (
-            <PublishButton taskId={taskId} projectId={project.id} goal={goal} summary={summary} files={files} />
+          {project && (project.github_repo || agentPrUrl(steps)) && status === "completed" && (
+            <PublishButton taskId={taskId} projectId={project.id} goal={goal} summary={summary} files={files}
+                           opened={agentPrUrl(steps)} />
           )}
         </div>
       )}
@@ -282,11 +283,12 @@ function terminalOut(result: unknown): string {
 
 
 /** Turn a finished run into a GitHub pull request: new branch, one commit, push, open the PR. */
-function PublishButton({ taskId, projectId, goal, summary, files }: {
-  taskId: string; projectId: string; goal: string; summary: string; files: string[];
+function PublishButton({ taskId, projectId, goal, summary, files, opened }: {
+  taskId: string; projectId: string; goal: string; summary: string; files: string[]; opened?: string | null;
 }) {
   const key = `saker_pr:${taskId}`;
-  const [url, setUrl] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  const [saved, setUrl] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  const url = saved || opened || null;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   async function publish() {
@@ -308,9 +310,12 @@ function PublishButton({ taskId, projectId, goal, summary, files }: {
   }
   if (url) {
     return (
-      <a className="sk-pr-btn sk-pr-done" href={url} target="_blank" rel="noreferrer">
-        <GitPullRequest size={14} /> View pull request <ExternalLink size={12} />
-      </a>
+      <span className="sk-pr-wrap">
+        <a className="sk-pr-btn sk-pr-done" href={url} target="_blank" rel="noreferrer">
+          <GitPullRequest size={14} /> View pull request <ExternalLink size={12} />
+        </a>
+        {url.includes("/pull/") && <PrChecks url={url} projectId={projectId} />}
+      </span>
     );
   }
   return (
@@ -350,4 +355,54 @@ function DiffBlock({ path, diff, onClose }: { path: string; diff: string; onClos
       </pre>
     </div>
   );
+}
+
+
+/** The pull request's checks on GitHub, live; when some fail, Saker can fix them on the same branch. */
+function PrChecks({ url, projectId }: { url: string; projectId: string }) {
+  const [info, setInfo] = useState<{ state: string; failed: number; merged: boolean; checks: { name: string; conclusion: string | null; url: string }[] } | null>(null);
+  const [fixing, setFixing] = useState<"no" | "busy" | "started">("no");
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    let timer = 0;
+    let rounds = 0;
+    const load = () => api.prChecks(url).then((r) => {
+      if (!live) return;
+      setInfo(r);
+      rounds += 1;
+      if ((r.state === "pending" || (r.state === "none" && rounds < 6)) && !r.merged) timer = window.setTimeout(load, 20000);
+    }).catch(() => undefined);
+    void load();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [url]);
+  if (!info || info.state === "none") return null;
+  if (info.merged) return <span className="sk-checks" data-state="passing"><Check size={13} /> Merged</span>;
+  if (info.state === "pending") return <span className="sk-checks" data-state="pending"><Loader2 size={13} className="sk-spin" /> Checks running</span>;
+  if (info.state === "passing") return <span className="sk-checks" data-state="passing"><Check size={13} /> All checks passed</span>;
+  const first = info.checks.find((c) => c.conclusion && c.conclusion !== "success" && c.conclusion !== "skipped" && c.conclusion !== "neutral");
+  return (
+    <span className="sk-checks-wrap">
+      <a className="sk-checks" data-state="failing" href={first?.url || url} target="_blank" rel="noreferrer">
+        <X size={13} /> {info.failed === 1 ? "1 check failed" : `${info.failed} checks failed`}
+      </a>
+      {fixing === "started" ? <span className="sk-checks" data-state="pending"><Loader2 size={13} className="sk-spin" /> Saker is fixing it</span> : (
+        <button type="button" className="sk-pr-btn" disabled={fixing === "busy"} onClick={() => {
+          setFixing("busy"); setErr("");
+          void api.fixChecks(url, projectId).then(() => setFixing("started")).catch((e) => { setFixing("no"); setErr(friendlyError(e)); });
+        }}>{fixing === "busy" ? <Loader2 size={14} className="sk-spin" /> : <Wrench size={14} />} Fix failing checks</button>
+      )}
+      {err && <span className="sk-form-error">{err}</span>}
+    </span>
+  );
+}
+
+
+/** The pull request the agent opened itself with create_pull_request, if any. */
+function agentPrUrl(steps: Step[]): string | null {
+  for (const s of [...steps].reverse()) {
+    const r = s.result as { ok?: boolean; url?: string } | undefined;
+    if (s.tool === "create_pull_request" && r?.ok && typeof r.url === "string") return r.url;
+  }
+  return null;
 }
