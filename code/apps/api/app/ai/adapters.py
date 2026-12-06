@@ -237,7 +237,7 @@ async def _openai_compatible_stream(
     else:
         url = "https://api.x.ai/v1/chat/completions"
         key = provider_key("xai")
-    body = {"model": name, "messages": messages, "temperature": 0.2, "stream": True}
+    body = {"model": name, "messages": messages, "stream": True}
     async with httpx.AsyncClient(timeout=120) as client:
         async with client.stream(
             "POST",
@@ -275,7 +275,6 @@ async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, s
     body = {
         "model": name,
         "max_tokens": 4096,
-        "temperature": 0.2,
         "system": system or "You are Saker Code, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
         "stream": True,
@@ -323,7 +322,7 @@ async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]
             "POST",
             url,
             params={"key": provider_key("google"), "alt": "sse"},
-            json={"contents": contents, "generationConfig": {"temperature": 0.2}},
+            json={"contents": contents},
         ) as resp:
             if resp.status_code >= 400:
                 text = (await resp.aread()).decode("utf-8", errors="replace")[:300]
@@ -357,7 +356,7 @@ async def _openai_chat(
 ) -> CompletionResult:
     settings = get_settings()
     reverse = _build_name_map(tools)
-    body: dict[str, Any] = {"model": name, "messages": messages, "temperature": temperature}
+    body: dict[str, Any] = {"model": name, "messages": messages}
     payload_tools = _openai_tools_payload(tools)
     if payload_tools:
         body["tools"] = payload_tools
@@ -400,7 +399,6 @@ async def _anthropic_chat(
     body: dict[str, Any] = {
         "model": name,
         "max_tokens": 4096,
-        "temperature": temperature,
         "system": system or "You are Saker Code, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
     }
@@ -478,7 +476,7 @@ async def _google_chat(
         role = "user" if m["role"] != "assistant" else "model"
         contents.append({"role": role, "parts": [{"text": m["content"]}]})
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:generateContent"
-    body: dict[str, Any] = {"contents": contents, "generationConfig": {"temperature": temperature}}
+    body: dict[str, Any] = {"contents": contents}
     gtools = _google_tools_payload(tools)
     if gtools:
         body["tools"] = gtools
@@ -514,7 +512,7 @@ async def _xai_chat(
 ) -> CompletionResult:
     settings = get_settings()
     reverse = _build_name_map(tools)
-    body: dict[str, Any] = {"model": name, "messages": messages, "temperature": temperature}
+    body: dict[str, Any] = {"model": name, "messages": messages}
     payload_tools = _openai_tools_payload(tools)
     if payload_tools:
         body["tools"] = payload_tools
