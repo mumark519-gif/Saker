@@ -3,10 +3,12 @@ import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
 } from "lucide-react";
-import { TERMINAL, WAITING_ON_YOU, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job } from "./api";
+import { TERMINAL, WAITING_ON_YOU, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
 import Markdown from "./Markdown";
 import AnswerActions from "./AnswerActions";
+import Composer from "./Composer";
+import { useUsage } from "./UsageMeter";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
@@ -22,11 +24,15 @@ const TOOL_BRANDS: Record<string, string> = {
 };
 
 // A task with Saker's autonomous agent: a conversation where each step shows as it happens.
-export default function AgentRun({ jobId, onChange }: { jobId: string; onChange: () => void }) {
+export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onChange: () => void; plan: string | null }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
+  const [project, setProject] = useState<Project | null>(null);
+  const [mode, setMode] = useState<WorkMode | null>(null);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
+  const usage = useUsage(job?.status);
   const [pollKey, setPollKey] = useState(0);
   const [localRatings, setLocalRatings] = useState<Record<string, "up" | "down">>({});
   const live = useRef(true);
@@ -66,6 +72,15 @@ export default function AgentRun({ jobId, onChange }: { jobId: string; onChange:
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  // The message bar needs the task's project (for files) — load it once per project.
+  const projectId = job?.project_id;
+  useEffect(() => {
+    if (!projectId) return;
+    let alive = true;
+    workApi.projects().then(list => { if (alive) setProject(list.find(p => p.id === projectId) ?? null); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [projectId]);
+
   useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: "end" }); }, [job?.agent?.draft, job?.agent?.transcript.length]);
 
   async function act(run: () => Promise<Job>) {
@@ -115,20 +130,24 @@ export default function AgentRun({ jobId, onChange }: { jobId: string; onChange:
           {working ? <Loader2 size={13} className="sk-spin" aria-hidden /> : <span className="fw-dot" data-tone={tone(job.status)} />}
           {statusLabel(job.status)}
         </span>
-        {(working || WAITING_ON_YOU.has(job.status)) && (
+        {/* While working, Stop lives in the message bar. While waiting on you, you can still end the task here. */}
+        {WAITING_ON_YOU.has(job.status) && (
           <button className="fw-btn fw-btn-quiet sk-run-stop" disabled={busy} onClick={() => void act(() => workApi.cancel(job.id))}>
-            <Square size={12} aria-hidden />Stop
+            <Square size={12} aria-hidden />End task
           </button>
         )}
       </header>
 
       <div className="sk-thread" aria-live="polite">
-        {agent.transcript.map((entry, index) => {
-          const end = turnEnds.get(index);
+        {blocks(agent.transcript).map(block => {
+          const actionsAt = block.indexes.map(i => turnEnds.get(i)).find(Boolean);
+          const end = actionsAt;
           return (
-            <Fragment key={entry.id}>
-              <Entry entry={entry} first={index === 0} waiting={agent.waiting?.entry === entry.id} busy={busy}
-                     onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))} />
+            <Fragment key={block.key}>
+              {block.kind === "steps"
+                ? <Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} />
+                : <Entry entry={block.entries[0]} first={block.indexes[0] === 0} waiting={agent.waiting?.entry === block.entries[0].id} busy={busy}
+                         onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))} />}
               {end && !(end.last && working) && (
                 <AnswerActions text={end.text} rating={ratings[end.entry]} busy={busy || working}
                                onRate={rating => void rate(end.entry, rating)}
@@ -147,16 +166,74 @@ export default function AgentRun({ jobId, onChange }: { jobId: string; onChange:
 
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
 
-      <form className="sk-reply" onSubmit={e => { e.preventDefault(); const text = reply.trim(); if (text && canReply) { setReply(""); void act(() => workApi.agentReply(job.id, text)); } }}>
-        <textarea rows={1} value={reply} onChange={e => setReply(e.target.value)} disabled={!canReply || busy}
-                  placeholder={working ? `${BRAND.ai} is working…` : job.status === "waiting_approval" ? "Approve or decline above to continue"
-                    : waitingQuestion ? `Answer ${BRAND.ai}…` : `Reply to ${BRAND.ai}…`}
-                  aria-label="Reply"
-                  onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit(); } }} />
-        <button type="submit" className="sk-send" disabled={!canReply || busy || !reply.trim()} aria-label="Send reply"><ArrowUp size={17} /></button>
-      </form>
+      <div className="sk-reply">
+        {project ? (
+          <Composer project={project} value={reply} onChange={setReply} inputRef={replyInput} busy={busy}
+                    submitLabel="Send" usage={usage} plan={plan} mode={mode ?? job.mode} onMode={setMode}
+                    running={working} onStop={() => void act(() => workApi.cancel(job.id))} locked={!canReply}
+                    placeholder={working ? `${BRAND.ai} is working…` : job.status === "waiting_approval" ? "Approve or decline above to continue"
+                      : waitingQuestion ? `Answer ${BRAND.ai}…` : `Reply to ${BRAND.ai}…`}
+                    onSubmit={(files, model) => {
+                      const text = reply.trim();
+                      if (!text || !canReply) return;
+                      setReply("");
+                      void act(() => workApi.agentReply(job.id, text, { model, mode: mode ?? undefined, documentIds: files.flatMap(f => f.docId ? [f.docId] : []) }));
+                    }} />
+        ) : <div className="sk-reply-loading" />}
+      </div>
     </div>
   );
+}
+
+// Runs of work steps (searches, reads, code) fold into one line; everything else shows as it is.
+type Block = { key: string; kind: "steps" | "entry"; entries: AgentEntry[]; indexes: number[] };
+function blocks(transcript: AgentEntry[]): Block[] {
+  const out: Block[] = [];
+  transcript.forEach((entry, i) => {
+    const step = entry.type === "tool" || entry.type === "note";
+    const last = out[out.length - 1];
+    if (step && last?.kind === "steps") { last.entries.push(entry); last.indexes.push(i); return; }
+    out.push({ key: entry.id, kind: step ? "steps" : "entry", entries: [entry], indexes: [i] });
+  });
+  return out;
+}
+
+function Steps({ entries, live }: { entries: AgentEntry[]; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  const tools = entries.filter((e): e is Extract<AgentEntry, { type: "tool" }> => e.type === "tool");
+  const running = tools.find(t => t.status === "running");
+  const failed = tools.filter(t => t.status === "error").length;
+  return (
+    <div className="sk-worklog" data-open={open || undefined}>
+      <button type="button" className="sk-worklog-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        {live && running ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} className="sk-worklog-done" />}
+        <span>{live && running ? thinkingLabel([running]) : stepsSummary(tools)}{!live && failed ? ` · ${failed} didn't work` : ""}</span>
+        <ChevronRight size={14} className="sk-worklog-chev" />
+      </button>
+      {open && (
+        <div className="sk-worklog-body">
+          {entries.map(e => <Entry key={e.id} entry={e} first={false} waiting={false} busy={false} onDecide={() => undefined} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "Searched the web 3 times, read 2 pages, ran code"
+function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
+  const n = (names: string[]) => tools.filter(t => names.includes(t.tool)).length;
+  const parts: string[] = [];
+  const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python"]);
+  const docs = n(["create_document", "write_file"]); const files = n(["list_files", "read_file", "search_attachments"]);
+  const apps = tools.filter(t => t.app || ["gmail_search", "calendar_list", "drive_search"].includes(t.tool)).length;
+  if (searches) parts.push(searches === 1 ? "searched the web" : `searched the web ${searches} times`);
+  if (pages) parts.push(`read ${pages === 1 ? "1 page" : `${pages} pages`}`);
+  if (files) parts.push(`looked at ${files === 1 ? "1 file" : `${files} files`}`);
+  if (code) parts.push(code === 1 ? "ran code" : `ran code ${code} times`);
+  if (docs) parts.push(`saved ${docs === 1 ? "1 document" : `${docs} documents`}`);
+  if (apps) parts.push(`used ${apps === 1 ? "1 app" : `${apps} apps`}`);
+  const text = parts.join(", ") || (tools.length === 1 ? tools[0].label : `${tools.length} steps`);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function thinkingLabel(transcript: AgentEntry[]): string {

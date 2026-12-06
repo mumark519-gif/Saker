@@ -1,5 +1,8 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Cloud,
+  CloudOff,
+  Settings2,
   ArrowUp,
   AtSign,
   Check,
@@ -15,6 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
+import type { CloudEnvironment } from "../lib/api";
 import BrandIcon from "./BrandIcon";
 import { SLASH_HINTS, parseSlashInvokes } from "../lib/slash";
 
@@ -49,6 +53,14 @@ type Props = {
   mentionFiles?: string[];
   permissionMode?: PermissionMode;
   onPermissionModeChange?: (m: PermissionMode) => void;
+  /** While the agent works, Send turns into Stop. */
+  running?: boolean;
+  onStop?: () => void;
+  /** Where the agent's cloud computer runs. */
+  environments?: CloudEnvironment[];
+  environmentId?: string;
+  onEnvironmentChange?: (id: string) => void;
+  onManageEnvironments?: () => void;
 };
 
 const MODE_HINT: Record<AgentMode, string> = {
@@ -82,7 +94,15 @@ export default function AgentComposer({
   mentionFiles = [],
   permissionMode = "default",
   onPermissionModeChange,
+  running,
+  onStop,
+  environments,
+  environmentId,
+  onEnvironmentChange,
+  onManageEnvironments,
 }: Props) {
+  const [envOpen, setEnvOpen] = useState(false);
+  const env = environments?.find((e) => e.id === environmentId) ?? environments?.[0];
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const [localListening, setLocalListening] = useState(false);
@@ -312,6 +332,32 @@ export default function AgentComposer({
               </div>
             )}
           </div>
+          {environments && environments.length > 0 && onEnvironmentChange && (
+            <div className="sk-menu-anchor">
+              <button type="button" className="sk-mode sk-env" aria-haspopup="menu" aria-expanded={envOpen}
+                      title="Where the agent's cloud computer runs" onClick={() => { setEnvOpen((v) => !v); setModelOpen(false); setModeOpen(false); setPlusOpen(false); }}>
+                {env?.network === "off" ? <CloudOff size={14} /> : <Cloud size={14} />}<span>{env?.name ?? "Default"}</span><ChevronDown size={13} />
+              </button>
+              {envOpen && (
+                <div className="sk-menu" role="menu" aria-label="Cloud environment">
+                  {environments.map((e) => (
+                    <button key={e.id} type="button" role="menuitemradio" aria-checked={e.id === env?.id}
+                            onClick={() => { onEnvironmentChange(e.id); setEnvOpen(false); }}>
+                      {e.network === "off" ? <CloudOff size={15} /> : <Cloud size={15} />}
+                      <span>{e.name}<small>{[e.network === "off" ? "No internet" : "Internet on", e.variables.length ? `${e.variables.length} variable${e.variables.length === 1 ? "" : "s"}` : "", e.setup.trim() ? "setup script" : ""].filter(Boolean).join(" · ")}</small></span>
+                      {e.id === env?.id && <Check size={14} className="sk-trail sk-model-on" />}
+                    </button>
+                  ))}
+                  {onManageEnvironments && (
+                    <>
+                      <hr />
+                      <button type="button" role="menuitem" onClick={() => { setEnvOpen(false); onManageEnvironments(); }}><Settings2 size={15} /><span>Manage environments</span></button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <input ref={fileRef} type="file" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
           <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
         </div>
@@ -321,7 +367,7 @@ export default function AgentComposer({
           <div className="k-menu-anchor">
             <button
               type="button"
-              className="k-pill"
+              className="sk-mode"
               aria-haspopup="menu"
               aria-expanded={modeOpen}
               title={`${MODE_HINT[mode]}${onPermissionModeChange ? (permissionMode === "yolo" ? " · runs commands without asking" : " · asks before running commands") : ""} · Shift+Tab`}
@@ -396,9 +442,15 @@ export default function AgentComposer({
               {isListening ? <Square size={13} /> : <Mic size={17} />}
             </button>
           )}
-          <button className="sk-send" type="submit" disabled={busy || !value.trim()} aria-label={submitLabel || "Send"} title={`${submitLabel || "Send"} (Enter)`}>
-            {busy ? <Square size={13} /> : <ArrowUp size={18} />}
-          </button>
+          {(running || busy) && onStop ? (
+            <button className="sk-send sk-stop" type="button" onClick={onStop} aria-label="Stop" title="Stop">
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : (
+            <button className="sk-send" type="submit" disabled={busy || running || !value.trim()} aria-label={submitLabel || "Send"} title={`${submitLabel || "Send"} (Enter)`}>
+              <ArrowUp size={18} />
+            </button>
+          )}
         </div>
       </div>
     </form>

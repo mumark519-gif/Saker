@@ -57,6 +57,8 @@ LABELS = {
     "create_calendar_event": "Add a calendar event",
     "ask_user": "Asked you",
     "run_python": "Ran code",
+    "remember": "Updated memory",
+    "forget": "Updated memory",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
@@ -161,6 +163,20 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     ]
     if not agent_code.enabled():
         specs = [spec for spec in specs if spec["name"] != "run_python"]
+    from app.services import agent_memory
+    if agent_memory.enabled(db, job.username):
+        specs += [
+            {"name": "remember", "description": (
+                "Save one short, lasting fact about the person for future chats: who they are, their work, their "
+                "preferences for how you answer, ongoing projects. Use it when they ask you to remember something, or "
+                "when they clearly state something durable about themselves. Not for one-off task details, things you "
+                "looked up, your own advice, or sensitive details (health, money, religion, politics, passwords, "
+                "ID or card numbers) unless they explicitly ask you to remember that. Write it in third person, e.g. "
+                "'Runs a 10-person sales team at Acme'."),
+             "input_schema": _schema({"fact": {"type": "string"}}, ["fact"])},
+            {"name": "forget", "description": "Remove what you remember about something when the person asks you to forget it or it's no longer true.",
+             "input_schema": _schema({"about": {"type": "string", "description": "A few words naming what to forget."}}, ["about"])},
+        ]
     if state(job).get("document_ids"):
         specs.append({"name": "search_attachments", "description": "Search the files the person attached to this task.",
                       "input_schema": _schema({"query": {"type": "string"}}, ["query"])})
@@ -247,6 +263,18 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
     """Run one tool. Returns the text the model sees and what the task page shows."""
     from app.services import code_workspace
 
+    if name in {"remember", "forget"}:
+        from app.services import agent_memory
+        if not agent_memory.enabled(db, job.username):
+            return "Memory is turned off in Settings.", {"summary": "Memory is off"}
+        if name == "forget":
+            gone = agent_memory.forget_matching(db, job.username, str(args.get("about") or ""))
+            return (f"Forgot {gone} memory item(s)." if gone else "Nothing matching was remembered."), {"summary": "Forgot it" if gone else "Nothing to forget"}
+        try:
+            saved = agent_memory.add(db, job.username, str(args.get("fact") or ""))
+        except ValueError as exc:
+            return str(exc), {"summary": str(exc)}
+        return f"Remembered: {saved['text']}", {"summary": saved["text"]}
     if name == "web_search":
         query = str(args.get("query") or "").strip()[:400]
         items = search_web(query)
@@ -392,12 +420,14 @@ def _system(db: Session, job: WorkJob) -> str:
         project_name = "Personal"
     together = (job.plan_json or {}).get("mode") == "together"
     parts = [
-        "You are Saker, a capable, warm and direct AI that gets real work done for people, end to end.",
+        "You are Saker, made by Falcon. You are warm, direct and genuinely helpful, and you can get real work done end to end.",
         f"Today is {_now():%A, %B %d, %Y} (UTC). The person's current project is \"{project_name}\".",
         "",
         "How you work",
         "- Before acting, picture what a great finished result looks like for this person, then work toward exactly that.",
-        "- For simple questions or conversation, just answer well. Don't use tools you don't need.",
+        "- For greetings, small talk and simple questions, reply naturally like a thoughtful person would: a sentence or two, "
+        "no tools, no list of what you can do, no introducing yourself unless asked. \"hi\" gets a friendly hello and an "
+        "offer to help, nothing more.",
         "- For anything current (prices, products, news, people, laws), search first. Prefer 2-4 focused searches "
         "and open the 2-4 best sources. Run independent lookups in the same step.",
         "- If a page can't be read, don't retry the same site. Use the search results or another source.",
@@ -418,7 +448,8 @@ def _system(db: Session, job: WorkJob) -> str:
     ]
     if together:
         parts.append("- The person asked to approve each change, so file and document saves wait for their OK too.")
-    extra = instructions_prompt(db, job.username) + guidance_prompt(job)
+    from app.services import agent_memory
+    extra = instructions_prompt(db, job.username) + agent_memory.prompt(db, job.username) + guidance_prompt(job)
     if extra.strip():
         parts.append(extra.strip())
     return "\n".join(parts)
@@ -820,14 +851,21 @@ def decide(db: Session, job: WorkJob, *, approve: bool, note: str | None = None)
     return job
 
 
-def reply(db: Session, job: WorkJob, text: str) -> WorkJob:
-    """The person writes back: answer a question, or continue a finished task."""
+def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = None,
+          document_ids: list[str] | None = None, mode: str | None = None) -> WorkJob:
+    """The person writes back: answer a question, or continue a finished task (optionally on another model, with files)."""
     text = text.strip()
     if not text:
         raise ValueError("Write a reply first.")
     if job.status in {"running", "pending"}:
         raise ValueError("Saker is still working. Wait for it to finish, or stop it first.")
     agent = state(job)
+    if mode:
+        job.plan_json = {**(job.plan_json or {}), "mode": mode}
+    if model_choice:
+        agent["model_choice"] = model_choice
+    if document_ids:
+        agent["document_ids"] = list(dict.fromkeys([*(agent.get("document_ids") or []), *document_ids]))[:100]
     pending = agent.get("pending") or {}
     _add(agent, {"type": "user", "text": text})
     if job.status == "waiting_input" and pending.get("kind") == "question":

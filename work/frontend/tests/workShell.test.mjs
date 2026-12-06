@@ -30,10 +30,11 @@ test("the sidebar is New task, the five sections and recent tasks; the top bar h
   assert.match(shell, /first === "routines"\) return \{ name: "scheduled" \}/);
 });
 
-test("asking before acting lives in the message bar's + menu", () => {
+test("Auto or Ask first is chosen right in the message bar, next to the model", () => {
   const composer = read("src/work/Composer.tsx");
-  assert.match(composer, /role="menuitemcheckbox" aria-checked=\{mode === "together"\}/);
-  assert.match(composer, /Ask before acting/);
+  assert.match(composer, /className="sk-mode"/);
+  assert.match(composer, /role="menuitemradio" aria-checked=\{mode === "together"\}/);
+  assert.doesNotMatch(composer, /Ask before acting/);
 });
 
 test("the message bar picks a model and an effort level", () => {
@@ -155,7 +156,7 @@ test("new tasks run on the agent and open as a conversation", () => {
   assert.match(page, /kind === "agent"\s*\?\s*<AgentRun/);
   const run = read("src/work/AgentRun.tsx");
   assert.match(run, /workApi\.agentDecide\(job\.id, approve, note\)/);
-  assert.match(run, /workApi\.agentReply\(job\.id, text\)/);
+  assert.match(run, /workApi\.agentReply\(job\.id, text, \{ model, mode/);
   assert.match(run, /agent\.draft/);
   assert.match(run, /Approve<\/button>/);
 });
@@ -175,4 +176,15 @@ test("finished answers have copy, read aloud, rating, retry and share", () => {
   assert.match(run, /<AnswerActions/);
   assert.match(run, /agentRetry/);
   assert.match(read("src/app/App.tsx"), /SharedConversation/);
+});
+
+test("Saker and Saker Code share the same conversation styles and chat rows", () => {
+  const same = [["src/work/conversation.css", "../../code/apps/web/src/styles/conversation.css"],
+                ["src/work/ChatRow.tsx", "../../code/apps/web/src/components/ChatRow.tsx"]];
+  for (const [a, b] of same) assert.equal(read(a), read(b), `${a} and ${b} must stay identical`);
+  const composer = read("src/work/Composer.tsx");
+  assert.match(composer, /sk-stop/);          // Send turns into Stop while working
+  assert.match(composer, /Ask first/);        // mode sits in the bar, not hidden in a menu
+  assert.match(read("src/work/AgentRun.tsx"), /<Composer/); // same bar in a conversation
+  assert.match(read("src/work/Settings.tsx"), /MemorySettings/);
 });

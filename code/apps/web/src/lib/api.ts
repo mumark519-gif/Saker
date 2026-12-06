@@ -121,7 +121,16 @@ export type ProviderKey = { provider: string; name: string; connected: boolean; 
 
 export type CloudStatus = { enabled: boolean; running: boolean; sandbox_id: string | null; idle_seconds: number };
 
+export type CloudEnvironment = { id: string; name: string; network: "on" | "off"; variables: string[]; setup: string; builtin: boolean };
+
 export const api = {
+  environments: () => request<{ environments: CloudEnvironment[] }>("/api/environments").then((r) => r.environments),
+  saveEnvironment: (body: { name: string; network: "on" | "off"; setup: string; variables: Record<string, string | null> }, id?: string) =>
+    request<CloudEnvironment>(id ? `/api/environments/${id}` : "/api/environments", { method: id ? "PUT" : "POST", body: JSON.stringify(body) }),
+  deleteEnvironment: (id: string) => request<{ ok: boolean }>(`/api/environments/${id}`, { method: "DELETE" }),
+  projectEnvironment: (projectId: string) => request<{ environment_id: string }>(`/api/environments/projects/${projectId}`),
+  chooseEnvironment: (projectId: string, environmentId: string) =>
+    request<{ environment_id: string }>(`/api/environments/projects/${projectId}`, { method: "PUT", body: JSON.stringify({ environment_id: environmentId }) }),
   projectCloud: (projectId: string) => request<CloudStatus>(`/api/projects/${projectId}/files/cloud`),
   cloudPreview: (projectId: string, port: number) =>
     request<{ url: string; port: number }>(`/api/projects/${projectId}/files/preview?port=${encodeURIComponent(String(port))}`),
@@ -285,6 +294,7 @@ export const api = {
       onToken?: (text: string) => void;
       onDone?: (d: { conversation_id: string; content: string; model_id: string }) => void;
       onError?: (message: string) => void;
+      signal?: AbortSignal;
     },
   ) => {
     const headers = new Headers({ "Content-Type": "application/json" });
@@ -295,6 +305,7 @@ export const api = {
       headers,
       credentials: "include",
       body: JSON.stringify(body),
+      signal: handlers.signal,
     });
     const csrf = res.headers.get("X-CSRF-Token");
     if (csrf) setCsrf(csrf);
@@ -444,6 +455,10 @@ export const api = {
     const q = qs.toString();
     return request<AgentTask[]>(`/api/agent/tasks${q ? `?${q}` : ""}`);
   },
+  recordAgentTurn: (body: { task_id: string; text: string; conversation_id?: string }) =>
+    request<{ conversation_id: string }>("/api/ai/conversations/agent-turn", { method: "POST", body: JSON.stringify(body) }),
+  renameConversation: (id: string, title: string) =>
+    request<{ id: string; title: string }>(`/api/ai/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   agentTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}`),
   agentEvents: (taskId: string) => request<{ id: string; kind: string; payload: Record<string, unknown>; created_at: string }[]>(`/api/agent/tasks/${taskId}/events`),
   cancelTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}/cancel`, { method: "POST", body: "{}" }),

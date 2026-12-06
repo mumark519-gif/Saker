@@ -1163,8 +1163,8 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-rail { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px 10px; background: var(--bg-sidebar); border-right: 1px solid var(--line); }
 .sk-rail .rail-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .sk-rail .rail-top .app-switch { flex: 1; }
-.sk-rail-search { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; margin-bottom: 8px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 0.86rem; cursor: pointer; }
-.sk-rail-search:hover { color: var(--text); border-color: var(--line-strong); }
+.sk-rail-search { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; margin-bottom: 8px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.86rem; cursor: pointer; }
+.sk-rail-search:hover { color: var(--text); background: var(--bg-hover); }
 .sk-rail-search span { flex: 1; text-align: left; }
 .sk-rail-search kbd { font: inherit; font-size: 0.7rem; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); }
 .sk-rail-nav { display: grid; gap: 1px; }
@@ -1178,8 +1178,6 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-rail-recent { margin-top: 18px; }
 .sk-rail-recent h2 { margin: 0 0 4px; padding: 0 10px; font-size: 0.76rem; font-weight: 600; color: var(--muted); }
 .sk-rail-recent ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; }
-.sk-rail-recent button { width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.86rem; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.sk-rail-recent button:hover, .sk-rail-recent button.is-active { background: var(--bg-hover); color: var(--text); }
 .sk-rail .rail-empty { padding: 4px 10px; color: var(--muted); font-size: 0.84rem; }
 .sk-rail.collapsed { align-items: center; padding-inline: 6px; }
 .sk-rail.collapsed .sk-rail-nav a { justify-content: center; padding: 9px; }
@@ -1188,7 +1186,7 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .app-rail nav a.active::before, .app-rail .rail-link.active::before { display: none; }
 
 /* ---------- Message bar (same design as Saker Work) ---------- */
-.sk-composer, .sk-composer-wrap, .sk-rail {
+:root, [data-theme], .sk-composer, .sk-composer-wrap, .sk-rail {
   --surface: var(--bg-composer); --paper: var(--bg); --ink: var(--text); --ink-2: var(--text-secondary); --ink-3: var(--muted);
   --line-soft: var(--bg-hover); --proof: var(--success); --cere: var(--accent); --alert: var(--danger);
   --error-line: color-mix(in srgb, var(--danger) 40%, transparent); --alert-soft: color-mix(in srgb, var(--danger) 12%, transparent); --error-ink: var(--danger);
@@ -1495,3 +1493,19 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-menu .sk-model-row:disabled .sk-model-icon { filter: grayscale(1); opacity: .55; }
 .sk-model-on { color: var(--saker-accent, #20b486); }
 @media (max-width: 560px) { .sk-model > span { max-width: 96px; overflow: hidden; text-overflow: ellipsis; } .sk-model-menu { width: min(320px, 88vw); } }
+
+/* Chat thread: full-width scroll area, content in the same column as the message bar (like Saker). */
+.agents-thread.sk-thread { display: grid; align-content: start; gap: 10px; width: 100%; max-width: none;
+  padding: 1.5rem max(1rem, calc((100% - var(--sk-bar-w, 740px)) / 2)) 1rem; }
+.agents-center-stage .sk-greeting { margin-bottom: 18px; }
+
+/* Customize → Environments */
+.pg-form label.pg-check { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text); }
+.pg-form label.pg-check input { width: auto; accent-color: var(--saker-accent, #20b486); }
+.pg-vars { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.pg-vars legend { padding: 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+.pg-var { display: flex; align-items: center; gap: 8px; }
+.pg-var input { flex: 1; min-width: 0; }
+.pg-var code { flex: 1; font-size: 0.82rem; }
+.pg-vars > .set-btn { justify-self: start; }
+.sk-env > span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }

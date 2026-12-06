@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X,
+  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
@@ -14,13 +14,15 @@ const MAX_BYTES = 20 * 1024 * 1024;
 
 // The Saker message bar: one "+" for everything you can hand Saker, voice input,
 // the usage dial, and send. Saker Code uses the same layout.
-export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder }: {
+export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder, running, onStop, locked }: {
   project: Project; value: string; onChange: (v: string) => void; mode?: WorkMode; onMode?: (m: WorkMode) => void; placeholder?: string;
+  /** While Saker works, the send button becomes Stop. */ running?: boolean; onStop?: () => void;
+  /** Typing is paused (e.g. waiting on an approval above). */ locked?: boolean;
   onSubmit: (attachments: Attachment[], model: string) => void; busy: boolean; submitLabel: string;
   usage: Usage | null; plan: string | null; inputRef: React.RefObject<HTMLTextAreaElement>;
 }) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [menu, setMenu] = useState<null | "main" | "files" | "model">(null);
+  const [menu, setMenu] = useState<null | "main" | "files" | "model" | "mode">(null);
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [model, setModel] = useState(() => stored("saker_model_id", "claude-sonnet-5-5"));
   const [effort, setEffort] = useState(() => stored("saker_effort", "medium"));
@@ -85,10 +87,11 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   }
 
   const uploading = attachments.some(a => a.state === "uploading");
-  const canSend = !!value.trim() && !busy && !uploading;
+  const canSend = !!value.trim() && !busy && !uploading && !locked && !running;
   const send = () => {
     if (!canSend) return;
     onSubmit(attachments.filter(a => a.state === "ready"), `${current.id}:${currentEffort.id}`);
+    setAttachments([]);
   };
   const googleOn = google?.connected;
 
@@ -125,12 +128,6 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                 <button role="menuitem" onClick={() => picker.current?.click()}><Paperclip size={15} /><span>Add files<small>PDF, Word, text or CSV</small></span></button>
                 <button role="menuitem" onClick={() => photoPicker.current?.click()}><ImageIcon size={15} /><span>Add photos<small>Saker reads what's in them</small></span></button>
                 <button role="menuitem" onClick={() => setMenu("files")}><FolderOpen size={15} /><span>From your Files</span><ChevronRight size={14} className="sk-trail" /></button>
-                {onMode && (
-                  <button role="menuitemcheckbox" aria-checked={mode === "together"} onClick={() => onMode(mode === "together" ? "autonomous" : "together")}>
-                    <Hand size={15} /><span>Ask before acting<small>{mode === "together" ? "Saker checks with you at each step" : "Saker works on its own and asks only for risky steps"}</small></span>
-                    <i className="sk-switch" data-on={mode === "together" || undefined} aria-hidden />
-                  </button>
-                )}
                 <hr />
                 <a role="menuitem" href="#/customize" onClick={() => setMenu(null)}>
                   <Plug size={15} /><span>Connectors<small>{google ? (googleOn ? "Connected" : "Not connected") : " "}</small></span>
@@ -155,6 +152,27 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
           <input ref={photoPicker} type="file" multiple hidden accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
         </div>
         <div className="sk-bar-right">
+          {onMode && (
+            <div className="sk-menu-anchor">
+              <button type="button" className="sk-mode" aria-haspopup="menu" aria-expanded={menu === "mode"}
+                      title={mode === "together" ? "Saker asks before each change" : "Saker works on its own and asks only before sending or changing things"}
+                      onClick={() => setMenu(m => m === "mode" ? null : "mode")}>
+                {mode === "together" ? <Hand size={14} /> : <Zap size={14} />}<span>{mode === "together" ? "Ask first" : "Auto"}</span><ChevronDown size={13} />
+              </button>
+              {menu === "mode" && (
+                <div className="sk-menu sk-menu-right" role="menu" aria-label="How Saker works">
+                  <button role="menuitemradio" aria-checked={mode !== "together"} onClick={() => { onMode("autonomous"); setMenu(null); }}>
+                    <Zap size={15} /><span>Auto<small>Works on its own. Asks before sending email or changing your apps.</small></span>
+                    {mode !== "together" && <Check size={14} className="sk-trail sk-model-on" />}
+                  </button>
+                  <button role="menuitemradio" aria-checked={mode === "together"} onClick={() => { onMode("together"); setMenu(null); }}>
+                    <Hand size={15} /><span>Ask first<small>Checks with you before every change.</small></span>
+                    {mode === "together" && <Check size={14} className="sk-trail sk-model-on" />}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <div className="sk-menu-anchor">
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={menu === "model"}
                     title="Choose the model and how hard it works"
@@ -193,10 +211,16 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
               {dictation.listening ? <Square size={13} /> : <Mic size={17} />}
             </button>
           )}
-          <button type="button" className="sk-send" aria-label={busy ? "Starting…" : submitLabel} title={`${submitLabel} (Enter)`}
-                  disabled={!canSend} onClick={send}>
-            {busy ? <Loader2 size={17} className="sk-spin" /> : <ArrowUp size={18} />}
-          </button>
+          {running && onStop ? (
+            <button type="button" className="sk-send sk-stop" aria-label="Stop" title="Stop Saker" onClick={onStop}>
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : (
+            <button type="button" className="sk-send" aria-label={busy ? "Sending…" : submitLabel} title={`${submitLabel} (Enter)`}
+                    disabled={!canSend || locked} onClick={send}>
+              {busy ? <Loader2 size={17} className="sk-spin" /> : <ArrowUp size={18} />}
+            </button>
+          )}
         </div>
       </div>
     </div>

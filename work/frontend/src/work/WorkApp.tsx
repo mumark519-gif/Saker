@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { tone, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
-import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, PenSquare, Search, Zap } from "lucide-react";
+import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
+import ChatRow from "./ChatRow";
+import { useConfirm } from "./useConfirm";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
 import NotificationBell from "./NotificationBell";
 import CommandPalette from "./CommandPalette";
@@ -105,7 +107,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [navOpen, setNavOpen] = useState(false);
   // Desktop sidebar: collapse to icons, or drag its edge to resize. Both are remembered.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");
-  const [railWidth, setRailWidth] = useState(() => Math.min(340, Math.max(200, Number(localStorage.getItem("saker_rail_width")) || 248)));
+  const [railWidth, setRailWidth] = useState(() => Math.min(340, Math.max(200, Number(localStorage.getItem("saker_rail_width")) || 260)));
   useEffect(() => { localStorage.setItem("saker_rail_collapsed", collapsed ? "1" : "0"); }, [collapsed]);
   useEffect(() => { localStorage.setItem("saker_rail_width", String(railWidth)); }, [railWidth]);
   const startResize = (e: React.PointerEvent) => {
@@ -166,9 +168,26 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const chooseProject = (p: Project) => { setProject(p); localStorage.setItem(PROJECT_KEY, p.id); };
 
   const refreshPulse = useCallback(() => {
-    workApi.jobs().then(list => setRecents(list.slice(0, 12))).catch(() => undefined);
+    workApi.jobs().then(list => setRecents(list.slice(0, 20))).catch(() => undefined);
     workApi.decisions().then(d => setNeedsYou(new Set(d.map(x => x.job_id)))).catch(() => undefined);
   }, []);
+  const { confirm, element: confirmDialog } = useConfirm();
+  async function renameTask(id: string, title: string) {
+    setRecents(list => list?.map(j => j.id === id ? { ...j, title } : j) ?? list);
+    try { await workApi.renameJob(id, title); } catch { refreshPulse(); }
+  }
+  async function deleteTask(job: Job) {
+    const ok = await confirm("Delete this chat?", {
+      body: `“${(job.title || job.goal).slice(0, 80)}” and its steps will be deleted. Files it made stay in Artifacts.`,
+      confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    try {
+      if (job.status === "running" || job.status === "pending") await workApi.cancel(job.id);
+      await workApi.deleteJob(job.id);
+      setRecents(list => list?.filter(j => j.id !== job.id) ?? list);
+      if (window.location.hash.includes(job.id)) window.location.hash = "#/";
+    } catch { refreshPulse(); }
+  }
   useEffect(() => {
     refreshPulse();
     const timer = window.setInterval(refreshPulse, 15000);
@@ -176,7 +195,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   }, [refreshPulse, route]);
 
   return (
-    <div className={`fw-app sk-app ${collapsed ? "is-collapsed" : ""}`} style={{ ["--rail-w" as string]: `${collapsed ? 60 : railWidth}px` }}>
+    <div className={`fw-app sk-app ${collapsed ? "is-collapsed" : ""}`} style={{ ["--rail-w" as string]: `${collapsed ? 56 : railWidth}px` }}>
       <aside className={`fw-nav sk-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.ai}>
         <div className="sk-rail-top">
           <AppSwitch compact={collapsed} />
@@ -185,8 +204,8 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         </div>
-        <a href="#/" className="sk-new" aria-current={route.name === "home" ? "page" : undefined} title="New task">
-          <PenSquare size={16} aria-hidden /><span className="sk-hide-collapsed">New task</span>
+        <a href="#/" className="sk-new-row" aria-current={route.name === "home" ? "page" : undefined} title="New task">
+          <span className="sk-new-plus"><Plus size={15} aria-hidden /></span><span className="sk-hide-collapsed">New task</span>
         </a>
         <button type="button" className="sk-nav-search" onClick={() => setPaletteOpen(true)} title="Search">
           <Search size={15} aria-hidden /><span className="sk-hide-collapsed">Search</span><kbd className="sk-hide-collapsed">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
@@ -207,19 +226,16 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           <h2 id="recents-title">Recents</h2>
           {recents === null ? null : recents.length === 0
             ? <p className="sk-recents-empty">Your tasks show up here.</p>
-            : <ul>
+            : <ul className="sk-chats">
                 {recents.map(job => {
                   const active = route.name === "run" && route.id === job.id;
                   const waiting = needsYou.has(job.id);
                   const t = waiting ? "needs" : tone(job.status);
                   return (
-                    <li key={job.id}>
-                      <a href={`#/run/${job.id}`} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}
-                         title={job.title || job.goal}>
-                        <span className="sk-recent-title">{job.title || job.goal}</span>
-                        {(t === "live" || t === "needs") && <span className="fw-dot" data-tone={t} aria-label={waiting ? "Needs you" : "Working"} />}
-                      </a>
-                    </li>
+                    <ChatRow key={job.id} title={job.title || job.goal} href={`#/run/${job.id}`} active={active}
+                             onRename={title => renameTask(job.id, title)} onDelete={() => deleteTask(job)}>
+                      {(t === "live" || t === "needs") && <span className="fw-dot" data-tone={t} aria-label={waiting ? "Needs you" : "Working"} />}
+                    </ChatRow>
                   );
                 })}
               </ul>}
@@ -229,11 +245,12 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           <AccountMenu account={account} fallbackName={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
         </div>
         {!collapsed && <div className="sk-rail-splitter" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"
-                            onPointerDown={startResize} onDoubleClick={() => setRailWidth(248)} />}
+                            onPointerDown={startResize} onDoubleClick={() => setRailWidth(260)} />}
       </aside>
       {navOpen && <button type="button" className="sk-scrim" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={setDefaultMode} onTheme={setTheme} />
+      {confirmDialog}
       <div className="fw-main">
         <header className="fw-top sk-top">
           <button type="button" className="fw-menu" aria-label="Open navigation" onClick={() => setNavOpen(v => !v)}>
@@ -253,7 +270,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           )}
           {project && route.name === "runs" && <RunsView />}
           {project && route.name === "run" && (
-            <TaskPage key={route.id} jobId={route.id} onChange={refreshPulse} />
+            <TaskPage key={route.id} jobId={route.id} onChange={refreshPulse} plan={plan} />
           )}
           {project && route.name === "proof" && <ProofLibrary metrics={null} />}
           {project && route.name === "projects" && <Projects active={project} onActive={chooseProject} />}

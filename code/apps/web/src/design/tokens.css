@@ -47,7 +47,7 @@
   --rail-w: 220px;
   --titlebar-h: 34px;
   --statusbar-h: 22px;
-  --composer-max: 680px;
+  --composer-max: 740px; /* same as Saker (--sk-bar-w) */
   --focus: 0 0 0 1px var(--accent);
   --text-xs: 0.7rem;
   --text-sm: 0.78rem;

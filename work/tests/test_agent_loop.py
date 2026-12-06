@@ -23,7 +23,7 @@ class FakeModel:
         self.calls = []
 
     def __call__(self, *, system, messages, tools, model, max_tokens, on_text, tool_choice=None):
-        self.calls.append({"messages": [dict(m) for m in messages], "tools": [t["name"] for t in tools], "model": model,
+        self.calls.append({"system": system, "messages": [dict(m) for m in messages], "tools": [t["name"] for t in tools], "model": model,
                            "tool_choice": tool_choice})
         content = self.turns.pop(0)
         for block in content:
@@ -419,3 +419,38 @@ def test_near_the_budget_saker_answers_instead_of_stopping(client, monkeypatch, 
     assert job["status"] == "completed"
     assert model.calls[-1]["tool_choice"] == {"type": "none"}
     assert job["result"]["answer"].startswith("Pick HubSpot")
+
+
+def test_rename_and_delete_task(client, monkeypatch):
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("Hello! How can I help?")]]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "hi")
+    renamed = client.patch(f"/work/jobs/{job['id']}", headers=headers, json={"title": "Saying hello"})
+    assert renamed.status_code == 200 and renamed.json()["title"] == "Saying hello"
+    assert client.delete(f"/work/jobs/{job['id']}", headers=headers).json() == {"ok": True}
+    assert client.get(f"/work/jobs/{job['id']}", headers=headers).status_code == 404
+    assert all(j["id"] != job["id"] for j in client.get("/work/jobs", headers=headers).json()["jobs"])
+
+
+def test_memory_saved_by_saker_and_managed_in_settings(client, monkeypatch):
+    model = FakeModel([
+        [_tool("remember", {"fact": "Runs a 10-person sales team at Acme"})],
+        [_text("Got it, I'll keep that in mind.")],
+        [_text("Hi! How can I help today?")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    _start(client, headers, "Remember that I run a 10-person sales team at Acme")
+    listed = client.get("/work/memory", headers=headers).json()
+    assert listed["enabled"] is True and [m["text"] for m in listed["items"]] == ["Runs a 10-person sales team at Acme"]
+
+    _start(client, headers, "hi")  # the next chat knows it
+    assert "Runs a 10-person sales team at Acme" in str(model.calls[-1]["system"])
+
+    mid = listed["items"][0]["id"]
+    assert client.patch(f"/work/memory/{mid}", headers=headers, json={"text": "Runs a 12-person sales team"}).status_code == 200
+    assert client.post("/work/memory", headers=headers, json={"text": "My card is 4111 1111 1111 1111"}).status_code == 422
+    assert client.put("/work/memory/settings", headers=headers, json={"enabled": False}).json() == {"enabled": False}
+    assert client.get("/work/memory", headers=headers).json()["enabled"] is False
+    assert client.delete(f"/work/memory/{mid}", headers=headers).status_code == 200
+    assert client.get("/work/memory", headers=headers).json()["items"] == []

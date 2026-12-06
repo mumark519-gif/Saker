@@ -1,0 +1,141 @@
+/* Conversation look shared by Saker and Saker Code. Keep this file identical in both apps:
+   work/frontend/src/work/conversation.css and code/apps/web/src/styles/conversation.css. */
+
+/* Greeting and starters on the home screen */
+.sk-greeting { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 18px; text-align: center;
+  font-size: clamp(1.7rem, 3.4vw, 2.35rem); font-weight: 560; letter-spacing: -0.025em; line-height: 1.15; color: var(--ink); }
+.sk-greeting-mark { flex: none; }
+.sk-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.sk-starters button { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-2);
+  font: inherit; font-size: .86rem; font-weight: 500; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.sk-starters button:hover { color: var(--ink); border-color: var(--ink-3); background: var(--surface); }
+
+/* One width for the message bar everywhere: home, conversation, both apps */
+:root { --sk-bar-w: 740px; }
+
+/* The thread */
+.sk-thread { display: grid; gap: 10px; width: min(var(--sk-bar-w), 100%); margin: 0 auto; }
+.sk-turn { min-width: 0; }
+.sk-turn-you { justify-self: end; max-width: 82%; margin: 14px 0 4px; padding: 10px 15px; border-radius: 18px 18px 6px 18px;
+  background: var(--surface); border: 1px solid var(--line); }
+.sk-turn-you p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.sk-turn-saker { max-width: 100%; overflow-wrap: anywhere; line-height: 1.62; }
+.sk-turn-saker table { display: block; max-width: 100%; overflow-x: auto; }
+.sk-turn-saker pre { max-width: 100%; overflow-x: auto; }
+.sk-thinking { display: flex; align-items: center; gap: 10px; padding: 6px 2px; color: var(--ink-3); font-size: .88rem; }
+.sk-thinking-mark { animation: sk-spin 2.4s cubic-bezier(.6,.1,.4,.9) infinite; }
+.sk-turn-error { margin: 6px 0; color: var(--danger, #d9534f); font-size: .9rem; }
+.sk-turn-note { margin: 6px 0; color: var(--ink-3); font-size: .88rem; }
+@keyframes sk-spin { to { transform: rotate(360deg); } }
+.sk-spin { animation: sk-spin .9s linear infinite; }
+
+/* The work, folded into one line you can open */
+.sk-worklog { margin: 2px 0 8px; }
+.sk-worklog-head { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 10px 5px 8px; margin-left: -8px;
+  border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+.sk-worklog-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-worklog-head:hover { background: var(--line-soft); color: var(--ink); }
+.sk-worklog-head:focus-visible { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 1px; }
+.sk-worklog-done { color: var(--saker-accent, #20b486); flex: none; }
+.sk-worklog-chev { flex: none; color: var(--ink-3); transition: transform .15s; }
+.sk-worklog[data-open] .sk-worklog-chev { transform: rotate(90deg); }
+.sk-worklog-list, .sk-worklog-body { list-style: none; margin: 4px 0 6px 4px; padding: 4px 0 4px 14px; border-left: 2px solid var(--line); display: grid; gap: 2px; }
+.sk-step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; color: var(--ink-2); font-size: .86rem; }
+.sk-step > svg { flex: none; color: var(--ink-3); }
+.sk-step > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sk-step[data-failed] { color: var(--danger, #d9534f); }
+.sk-step-out { flex-basis: 100%; margin: 4px 0 2px 21px; max-height: 220px; overflow: auto; padding: 8px 10px; border-radius: 8px;
+  background: var(--line-soft); font-size: .78rem; line-height: 1.45; white-space: pre-wrap; }
+.sk-step-todos { display: grid; gap: 4px; }
+.sk-step-todos > span { display: flex; align-items: center; gap: 8px; }
+.sk-step-todos i { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--ink-3); flex: none; }
+.sk-step-todos [data-done] { color: var(--ink-3); text-decoration: line-through; }
+.sk-step-todos [data-done] svg { color: var(--saker-accent, #20b486); }
+
+/* A command waiting for your OK */
+.sk-approval { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--saker-accent, #20b486) 40%, var(--line)); background: color-mix(in srgb, var(--saker-accent, #20b486) 7%, transparent); }
+.sk-approval > svg { color: var(--saker-accent, #20b486); flex: none; }
+.sk-approval > div:first-of-type { flex: 1; min-width: 200px; display: grid; gap: 4px; }
+.sk-approval code { font-size: .82rem; overflow-wrap: anywhere; }
+.sk-approval-actions { display: flex; gap: 8px; margin-left: auto; }
+.sk-btn-quiet, .sk-btn-go { height: 32px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.sk-btn-quiet { border: 1px solid var(--line); background: transparent; color: var(--ink); }
+.sk-btn-go { border: 0; background: var(--saker-accent, #20b486); color: #fff; }
+.sk-btn-quiet:disabled, .sk-btn-go:disabled { opacity: .5; cursor: default; }
+
+/* Files the agent changed */
+.sk-changed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: .84rem; color: var(--ink-3); }
+.sk-changed code { padding: 2px 8px; border-radius: 6px; background: var(--line-soft); color: var(--ink-2); font-size: .78rem; }
+
+/* Under each finished reply */
+.sk-actions { display: flex; align-items: center; gap: 2px; margin: 4px 0 6px -6px; opacity: .72; transition: opacity .15s; }
+.sk-actions:hover, .sk-actions:focus-within, .sk-thread > :last-child .sk-actions { opacity: 1; }
+.sk-action { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.sk-action:hover:not(:disabled) { background: color-mix(in srgb, var(--saker-accent, #20b486) 12%, transparent); color: var(--ink); }
+.sk-action:focus-visible { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 1px; }
+.sk-action[data-on] { color: var(--saker-accent, #20b486); background: color-mix(in srgb, var(--saker-accent, #20b486) 14%, transparent); }
+.sk-action:disabled { opacity: .4; cursor: default; }
+@media (hover: none) { .sk-actions { opacity: 1; } .sk-action { width: 36px; height: 36px; } }
+
+/* Message bar: how it works (Auto / Ask first, or the coding mode) and Stop */
+.sk-mode { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--ink-2); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sk-mode:hover, .sk-mode[aria-expanded="true"] { background: var(--line-soft); color: var(--ink); }
+.sk-send.sk-stop { background: var(--ink); color: var(--paper, var(--bg, #262624)); }
+.sk-send.sk-stop:hover { background: var(--ink-2); }
+
+@media (max-width: 560px) {
+  .sk-mode { padding: 0 6px; gap: 4px; }
+  .sk-greeting { font-size: 1.55rem; gap: 10px; }
+  .sk-turn-you { max-width: 92%; }
+}
+
+/* ---------- Sidebar pieces shared by both apps ---------- */
+/* New task / New chat: a row with a round accent plus, like the rest of the list but first. */
+.sk-new-row { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); margin: 2px 2px 2px; padding: 7px 9px; border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; font-size: .92rem; font-weight: 600; text-decoration: none; text-align: left; cursor: pointer; }
+.sk-new-row:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sk-new-row .sk-new-plus { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 999px;
+  background: var(--saker-accent, #20b486); color: #fff; }
+.sk-new-row[aria-current="page"] { background: color-mix(in srgb, currentColor 9%, transparent); }
+
+/* Recents with a ⋯ menu on each */
+.sk-chats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; width: 100%; min-width: 0; }
+.sk-chat { position: relative; display: flex; align-items: center; min-width: 0; border-radius: 8px; }
+.sk-chat:hover, .sk-chat[data-menu], .sk-chat[data-active] { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sk-chat-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 9px; border: 0; background: none;
+  color: inherit; font: inherit; font-size: .86rem; text-align: left; text-decoration: none; cursor: pointer; }
+.sk-chat-open > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-chat-more { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-right: 3px; border: 0; border-radius: 7px;
+  background: none; color: inherit; opacity: 0; cursor: pointer; }
+.sk-chat:hover .sk-chat-more, .sk-chat[data-menu] .sk-chat-more, .sk-chat-more:focus-visible { opacity: .75; }
+.sk-chat-more:hover { opacity: 1 !important; background: color-mix(in srgb, currentColor 10%, transparent); }
+@media (hover: none) { .sk-chat-more { opacity: .6; } }
+.sk-chat-edit { flex: 1; min-width: 0; margin: 2px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--saker-accent, #20b486);
+  background: transparent; color: inherit; font: inherit; font-size: .86rem; outline: none; }
+.sk-chat-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; min-width: 150px; padding: 5px; border-radius: 12px;
+  background: var(--menu-bg, #30302e); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 16px 40px -12px rgba(0,0,0,.55); }
+[data-theme="light"] .sk-chat-menu { --menu-bg: #fff; border-color: rgba(0,0,0,.1); color: #1f1e1d; }
+.sk-chat-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; font-size: .86rem; text-align: left; cursor: pointer; }
+.sk-chat-menu button:hover { background: rgba(127,127,127,.14); }
+.sk-chat-menu .is-danger { color: #e5675f; }
+
+/* Answer text (markdown) */
+.sk-md { line-height: 1.68; overflow-wrap: anywhere; color: var(--ink); }
+.sk-md > :first-child { margin-top: 0; }
+.sk-md > :last-child { margin-bottom: 0; }
+.sk-md p, .sk-md ul, .sk-md ol, .sk-md table, .sk-md pre, .sk-md blockquote { margin: 0 0 0.9em; }
+.sk-md h1, .sk-md h2, .sk-md h3 { margin: 1.3em 0 0.5em; line-height: 1.25; letter-spacing: -0.015em; }
+.sk-md h1 { font-size: 1.35rem; } .sk-md h2 { font-size: 1.15rem; } .sk-md h3 { font-size: 1rem; }
+.sk-md ul, .sk-md ol { padding-left: 1.35em; }
+.sk-md li + li { margin-top: 0.25em; }
+.sk-md a { color: inherit; text-decoration: underline; text-decoration-color: var(--cere); text-underline-offset: 3px; }
+.sk-md code { font-family: var(--mono, ui-monospace, monospace); font-size: 0.88em; padding: 1px 5px; border-radius: 5px; background: var(--line-soft); }
+.sk-md pre { padding: 12px 14px; border-radius: 12px; background: var(--line-soft); overflow-x: auto; }
+.sk-md pre code { padding: 0; background: none; }
+.sk-md table { width: 100%; border-collapse: collapse; font-size: var(--step--1); display: block; overflow-x: auto; }
+.sk-md th, .sk-md td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.sk-md th { font-weight: 650; }
+.sk-md blockquote { padding-left: 12px; border-left: 3px solid var(--line); color: var(--ink-2); }

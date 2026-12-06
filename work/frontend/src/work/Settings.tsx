@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Bell, CreditCard, KeyRound, Palette, Plug, Shield, Sparkles, Trash2, User } from "lucide-react";
+import { Bell, Brain, Check, CreditCard, KeyRound, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
+import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
 import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
@@ -10,6 +11,7 @@ import { displayName, saveDisplayName } from "./greeting";
 export const SECTIONS = [
   { id: "general", label: "General", icon: User },
   { id: "personalization", label: "Personalization", icon: Sparkles },
+  { id: "memory", label: "Memory", icon: Brain },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "security", label: "Security", icon: Shield },
@@ -44,6 +46,7 @@ export default function Settings(props: Props) {
         <h2 className="fw-settings-title">{current.label}</h2>
         {current.id === "general" && <General {...props} />}
         {current.id === "personalization" && <Personalization />}
+        {current.id === "memory" && <MemorySettings />}
         {current.id === "appearance" && <Appearance {...props} />}
         {current.id === "notifications" && <Notifications />}
         {current.id === "security" && <Security account={props.account} onAccount={props.onAccount} onSignOut={props.onSignOut} />}
@@ -130,6 +133,70 @@ function Personalization() {
         {state && <Notice tone={state.tone}>{state.msg}</Notice>}
       </div>
     </Group>
+  );
+}
+
+function MemorySettings() {
+  const [data, setData] = useState<{ enabled: boolean; items: { id: number; text: string }[] } | null>(null);
+  const [adding, setAdding] = useState("");
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+  const [state, setState] = useState<{ tone: "ok" | "error"; msg: string } | null>(null);
+  const { confirm, element } = useConfirm();
+  const load = () => workApi.memory().then(setData).catch(e => setState({ tone: "error", msg: errorText(e, "Couldn't load memory.") }));
+  useEffect(() => { void load(); }, []);
+  async function run(fn: () => Promise<unknown>, done?: string) {
+    try { await fn(); await load(); setState(done ? { tone: "ok", msg: done } : null); }
+    catch (e) { setState({ tone: "error", msg: errorText(e, "That didn't work.") }); }
+  }
+  if (!data) return <p className="fw-row-hint">Loading…</p>;
+  return (
+    <>
+      <Group>
+        <Row label={`Let ${BRAND.ai} remember`} hint={`${BRAND.ai} keeps short, lasting facts you share (your role, projects, how you like answers) and uses them in new chats. Ask it to remember or forget anything.`}>
+          <Switch checked={data.enabled} label="Memory" onChange={on => void run(() => workApi.setMemoryEnabled(on), on ? "Memory is on." : "Memory is off. Nothing new is saved and saved memories aren't used.")} />
+        </Row>
+      </Group>
+      <Group title={`What ${BRAND.ai} remembers`}>
+        {data.items.length === 0 && <p className="fw-row-hint fw-memory-empty">Nothing yet. Tell {BRAND.ai} something like “Remember that I lead a 10-person sales team.”</p>}
+        <ul className="fw-memory">
+          {data.items.map(m => (
+            <li key={m.id}>
+              {editing?.id === m.id ? (
+                <>
+                  <input className="fw-input" value={editing.text} maxLength={500} autoFocus aria-label="Edit memory"
+                         onChange={e => setEditing({ id: m.id, text: e.target.value })}
+                         onKeyDown={e => { if (e.key === "Enter") void run(() => workApi.editMemory(m.id, editing.text)).then(() => setEditing(null)); if (e.key === "Escape") setEditing(null); }} />
+                  <button className="fw-icon" aria-label="Save" onClick={() => void run(() => workApi.editMemory(m.id, editing.text)).then(() => setEditing(null))}><Check size={15} /></button>
+                  <button className="fw-icon" aria-label="Cancel" onClick={() => setEditing(null)}><X size={15} /></button>
+                </>
+              ) : (
+                <>
+                  <span>{m.text}</span>
+                  <button className="fw-icon" aria-label={`Edit “${m.text}”`} onClick={() => setEditing({ id: m.id, text: m.text })}><Pencil size={14} /></button>
+                  <button className="fw-icon" aria-label={`Delete “${m.text}”`} onClick={() => void run(() => workApi.deleteMemory(m.id))}><Trash2 size={14} /></button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+        <form className="fw-memory-add" onSubmit={e => { e.preventDefault(); if (adding.trim()) void run(() => workApi.addMemory(adding.trim())).then(() => setAdding("")); }}>
+          <input className="fw-input" value={adding} maxLength={500} onChange={e => setAdding(e.target.value)} placeholder="Add something to remember" aria-label="Add a memory" />
+          <button className="fw-btn" disabled={!adding.trim()}>Add</button>
+        </form>
+      </Group>
+      {data.items.length > 0 && (
+        <Group danger>
+          <Row label="Clear all memories" hint={`${BRAND.ai} forgets everything above. This can't be undone.`}>
+            <button className="fw-btn fw-btn-danger" onClick={async () => {
+              if (await confirm("Clear all memories?", { body: `${BRAND.ai} will forget everything it remembers about you.`, confirmLabel: "Clear all", danger: true }))
+                void run(() => workApi.clearMemory(), "Memory cleared.");
+            }}>Clear all</button>
+          </Row>
+        </Group>
+      )}
+      {state && <Notice tone={state.tone}>{state.msg}</Notice>}
+      {element}
+    </>
   );
 }
 

@@ -10,6 +10,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 import "./styles/marketing.css";
 import "./styles/dialog.css";
+import "./styles/conversation.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

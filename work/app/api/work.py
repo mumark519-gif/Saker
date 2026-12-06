@@ -108,6 +108,9 @@ class AgentFeedback(BaseModel):
 class AgentReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=20_000)
+    model: str | None = Field(default=None, max_length=80)
+    document_ids: list[str] = Field(default_factory=list, max_length=20)
+    mode: str | None = Field(default=None, pattern="^(autonomous|together)$")
 
 
 class ModeChange(BaseModel):
@@ -430,6 +433,96 @@ def list_work_jobs(
     return {"jobs": [serialize_job(db, row, detail=False) for row in rows]}
 
 
+class JobRename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=200)
+
+
+@router.patch("/jobs/{job_id}")
+def rename_work_job(job_id: str, body: JobRename, current_user: str = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    job = _job(db, current_user, job_id)
+    job.title = body.title.strip()[:200]
+    db.commit()
+    return {"id": job.id, "title": job.title}
+
+
+@router.delete("/jobs/{job_id}")
+def delete_work_job(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Delete a task and everything recorded for it. Files it made stay in Artifacts."""
+    job = _job(db, current_user, job_id)
+    if job.status in {"running", "pending"}:
+        raise HTTPException(409, "Stop the task before deleting it.")
+    if job.kind == agent_loop.KIND:
+        try:
+            from app.services import agent_code
+            agent_code.stop(agent_loop.state(job))
+        except Exception:  # noqa: BLE001 - a sandbox that's already gone is fine
+            pass
+    db.query(WorkJob).filter(WorkJob.id == job.id).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True}
+
+
+class MemoryText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=500)
+
+
+class MemorySwitch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+@router.get("/memory")
+def list_memory(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_memory
+    return {"enabled": agent_memory.enabled(db, current_user), "items": agent_memory.items(db, current_user)}
+
+
+@router.post("/memory")
+def add_memory(body: MemoryText, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_memory
+    try:
+        return agent_memory.add(db, current_user, body.text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.put("/memory/settings")
+def switch_memory(body: MemorySwitch, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_memory
+    agent_memory.set_enabled(db, current_user, body.enabled)
+    return {"enabled": agent_memory.enabled(db, current_user)}
+
+
+@router.patch("/memory/{memory_id}")
+def edit_memory(memory_id: int, body: MemoryText, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_memory
+    try:
+        return agent_memory.update(db, current_user, memory_id, body.text)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.delete("/memory/{memory_id}")
+def delete_memory(memory_id: int, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_memory
+    try:
+        agent_memory.delete(db, current_user, memory_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
+
+
+@router.delete("/memory")
+def clear_memory(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_memory
+    return {"deleted": agent_memory.clear(db, current_user)}
+
+
 @router.get("/decisions")
 def list_work_decisions(
     project_id: str | None = None,
@@ -681,7 +774,9 @@ def reply_to_agent(job_id: str, body: AgentReply, current_user: str = Depends(ge
         except PermissionError as exc:
             raise HTTPException(402, str(exc)) from exc
     try:
-        agent_loop.reply(db, job, body.text)
+        from app.services.work_models import validate_choice
+        agent_loop.reply(db, job, body.text, model_choice=validate_choice(body.model) if body.model else None,
+                         document_ids=body.document_ids, mode=body.mode)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)

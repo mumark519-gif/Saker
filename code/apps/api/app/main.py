@@ -17,6 +17,7 @@ from app.routers import (
     automations,
     billing,
     debug,
+    environments,
     extensions,
     files,
     fleet,
@@ -140,6 +141,7 @@ app.include_router(github.router)
 app.include_router(marketplace.router)
 app.include_router(automations.router)
 app.include_router(preferences.router)
+app.include_router(environments.router)
 app.include_router(provider_keys.router)
 app.include_router(organizations.router)
 app.include_router(scim.router)

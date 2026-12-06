@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { Menu, X, Bot, Trash2, FolderGit2, PanelLeftClose, PanelLeftOpen, Puzzle, Search, Sparkles, Workflow, SquarePen } from "lucide-react";
+import { Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Puzzle, Search, Sparkles, Workflow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { isDesktopShell } from "../lib/desktop";
@@ -11,11 +11,12 @@ import ProjectPicker from "../components/ProjectPicker";
 import type { Project } from "../lib/api";
 import AppSwitch from "../components/AppSwitch";
 import AccountMenu from "../components/AccountMenu";
+import ChatRow from "../components/ChatRow";
+import { useIdeDialog } from "../ide/useIdeDialog";
 
 type Conv = { id: string; title: string; snippet: string; updated_at: string | null };
 
 const NAV = [
-  { to: "/app/chat", label: "New chat", hint: "Ask, plan or review", icon: SquarePen, match: (p: string) => p === "/app" || p.startsWith("/app/chat") },
   { to: "/app/agents", label: "Agents", hint: "Background agents that prove their changes", icon: Bot, match: (p: string) => p.startsWith("/app/agents") },
   { to: "/app/projects", label: "Projects", hint: "Your repositories and workspaces", icon: FolderGit2, match: (p: string) => p.startsWith("/app/projects") },
   { to: "/app/automations", label: "Automations", hint: "Agents that run on a schedule or trigger", icon: Workflow, match: (p: string) => p.startsWith("/app/automations") },
@@ -37,7 +38,7 @@ export default function AppShell() {
   // On phones the sidebar is a drawer; close it whenever the page changes.
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
   const desktop = isDesktopShell();
-  const rail = useResizable("app-rail", 220, 180, 300);
+  const rail = useResizable("app-rail", 260, 200, 340);
 
   useEffect(() => {
     localStorage.setItem("saker_rail_collapsed", collapsed ? "1" : "0");
@@ -45,9 +46,15 @@ export default function AppShell() {
 
   useEffect(() => {
     void api.credits().then((c) => setCredits({ balance: c.balance, monthly_grant: c.monthly_grant })).catch(() => setCredits(null));
-    void api.conversations().then((r) => setChats(r.conversations.slice(0, 14))).catch(() => setChats([]));
+    loadChats();
     void api.agentTasks(undefined, undefined, "running").then((t) => setRunning(t.length)).catch(() => setRunning(0));
+    // A chat started or finished elsewhere on the page: refresh Recents.
+    window.addEventListener("saker:chats-changed", loadChats);
+    return () => window.removeEventListener("saker:chats-changed", loadChats);
   }, []);
+  function loadChats() {
+    void api.conversations().then((r) => setChats(r.conversations.slice(0, 20))).catch(() => setChats([]));
+  }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -60,15 +67,18 @@ export default function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const [confirming, setConfirming] = useState<string | null>(null);
-  async function deleteChat(id: string) {
-    // First click asks, second click deletes.
-    if (confirming !== id) { setConfirming(id); window.setTimeout(() => setConfirming((c) => (c === id ? null : c)), 3000); return; }
-    setConfirming(null);
+  const dialog = useIdeDialog();
+  async function renameChat(id: string, title: string) {
+    setChats((list) => list.map((c) => (c.id === id ? { ...c, title } : c)));
+    try { await api.renameConversation(id, title); } catch { loadChats(); }
+  }
+  async function deleteChat(c: Conv) {
+    const ok = await dialog.confirm({ title: "Delete this chat?", description: `“${(c.title || c.snippet || "Untitled chat").slice(0, 80)}” will be deleted.`, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
     try {
-      await api.deleteConversation(id);
-      setChats((list) => list.filter((c) => c.id !== id));
-      if (location.search.includes(id)) nav("/app/chat");
+      await api.deleteConversation(c.id);
+      setChats((list) => list.filter((x) => x.id !== c.id));
+      if (location.search.includes(c.id)) nav("/app/chat");
     } catch { /* the chat stays listed if deletion failed */ }
   }
 
@@ -76,7 +86,7 @@ export default function AppShell() {
     ? Math.min(100, Math.round(((credits.monthly_grant - credits.balance) / Math.max(1, credits.monthly_grant)) * 100))
     : 0;
 
-  const width = collapsed ? 48 : rail.size;
+  const width = collapsed ? 56 : rail.size;
 
   return (
     <div className={`app-shell premium-shell ${mobileOpen ? "is-nav-open" : ""}`} style={{ ["--rail-w" as string]: `${width}px` }}>
@@ -97,9 +107,12 @@ export default function AppShell() {
             </IconButton>
           )}
         </div>
-        {collapsed ? (
-          <IconButton label="Expand sidebar" onClick={() => setCollapsed(false)}><PanelLeftOpen size={15} /></IconButton>
-        ) : (
+        {collapsed && <IconButton label="Expand sidebar" onClick={() => setCollapsed(false)}><PanelLeftOpen size={15} /></IconButton>}
+        <NavLink to="/app/chat" className="sk-new-row" title="New chat"
+                 aria-current={location.pathname === "/app" || (location.pathname.startsWith("/app/chat") && !location.search) ? "page" : undefined}>
+          <span className="sk-new-plus"><Plus size={15} aria-hidden /></span>{!collapsed && <span>New chat</span>}
+        </NavLink>
+        {!collapsed && (
           <button type="button" className="sk-rail-search" onClick={() => setPaletteOpen(true)}>
             <Search size={14} aria-hidden /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
           </button>
@@ -122,20 +135,13 @@ export default function AppShell() {
 
           {!collapsed && (
             <section className="sk-rail-recent" aria-label="Recent chats">
-              <h2>Recent</h2>
+              <h2>Recents</h2>
               {chats.length === 0 ? <p className="rail-empty">Your chats appear here.</p> : (
-                <ul>
+                <ul className="sk-chats">
                   {chats.map((c) => (
-                    <li key={c.id} className="sk-rail-chat">
-                      <button type="button" onClick={() => nav(`/app/chat?c=${c.id}`)} title={c.title}
-                              className={location.search.includes(c.id) ? "is-active" : ""}>
-                        {c.title || c.snippet || "Untitled chat"}
-                      </button>
-                      <button type="button" className={`sk-rail-del ${confirming === c.id ? "is-confirming" : ""}`}
-                              aria-label={confirming === c.id ? "Click again to delete" : `Delete ${c.title || "chat"}`}
-                              title={confirming === c.id ? "Click again to delete" : "Delete chat"}
-                              onClick={() => void deleteChat(c.id)}>{confirming === c.id ? "Delete" : <Trash2 size={13} />}</button>
-                    </li>
+                    <ChatRow key={c.id} title={c.title || c.snippet || "Untitled chat"} active={location.search.includes(c.id)}
+                             onOpen={() => nav(`/app/chat?c=${c.id}`)}
+                             onRename={(title) => renameChat(c.id, title)} onDelete={() => deleteChat(c)} />
                   ))}
                 </ul>
               )}
@@ -159,6 +165,7 @@ export default function AppShell() {
           <Outlet />
         </div>
       </main>
+      {dialog.element}
       <AppCommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ProjectPicker
         open={pickerOpen}
