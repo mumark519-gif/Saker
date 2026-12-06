@@ -2,9 +2,11 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   AtSign,
+  Check,
   ChevronDown,
   ChevronRight,
   Image as ImageIcon,
+  Lock,
   Mic,
   Paperclip,
   Plus,
@@ -13,10 +15,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
+import BrandIcon from "./BrandIcon";
 import { SLASH_HINTS, parseSlashInvokes } from "../lib/slash";
 
 export type AgentMode = "ask" | "plan" | "agent" | "debug" | "review";
 export type PermissionMode = "default" | "yolo";
+
+const TIER: Record<string, string> = { frontier: "Most capable", standard: "Fast and capable", legacy: "Older model" };
+const brandOf = (provider?: string) => (provider === "google" ? "gemini" : provider || "");
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string };
 
@@ -355,51 +361,31 @@ export default function AgentComposer({
             )}
           </div>
 
-          <div className="k-menu-anchor">
-            <button
-              type="button"
-              className="k-pill model"
-              title="Model"
-              onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); }}
-            >
-              <span>{selected?.name || "Model"}</span>
-              <ChevronDown size={12} />
+          {/* Same model picker as Saker: provider icon, name, and why a model can't be used yet. */}
+          <div className="sk-menu-anchor">
+            <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model"
+                    onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); }}>
+              {selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
+              <span>{selected?.name || "Model"}</span><ChevronDown size={13} />
             </button>
             {modelOpen && (
-              <div className="k-menu-drop right model-drop">
-                <input
-                  className="k-menu-search"
-                  placeholder="Search models…"
-                  value={modelQuery}
-                  onChange={(e) => setModelQuery(e.target.value)}
-                  autoFocus
-                />
-                <div className="k-menu-section">Popular</div>
-                {popular.map((m) => (
-                  <button
-                    key={`pop-${m.id}`}
-                    type="button"
-                    disabled={!m.configured}
-                    className={m.id === modelId ? "active" : ""}
-                    onClick={() => { onModelChange(m.id); setModelOpen(false); }}
-                  >
-                    <strong>{m.name}</strong>
-                    <span className="muted">{m.configured ? (m.tier || m.provider || "") : "unavailable"}</span>
-                  </button>
-                ))}
-                <div className="k-menu-section">All</div>
-                {filteredModels.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={!m.configured}
-                    className={m.id === modelId ? "active" : ""}
-                    onClick={() => { onModelChange(m.id); setModelOpen(false); }}
-                  >
-                    <strong>{m.name}</strong>
-                    <span className="muted">{m.configured ? (m.provider || "") : "unavailable"}</span>
-                  </button>
-                ))}
+              <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model">
+                {models.length > 8 && (
+                  <input className="sk-model-search" placeholder="Search models" value={modelQuery}
+                         onChange={(e) => setModelQuery(e.target.value)} autoFocus />
+                )}
+                <div className="sk-model-list">
+                  {filteredModels.map((m) => (
+                    <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === modelId} disabled={!m.configured}
+                            className="sk-model-row" onClick={() => { onModelChange(m.id); setModelOpen(false); }}
+                            title={m.configured ? undefined : "Add a key for this provider in Settings to use it"}>
+                      <span className="sk-model-icon"><BrandIcon brand={brandOf(m.provider)} size={16} /></span>
+                      <span>{m.name}<small>{m.configured ? TIER[m.tier || ""] ?? "" : "Needs a key"}</small></span>
+                      {m.id === modelId ? <Check size={14} className="sk-trail sk-model-on" />
+                        : !m.configured ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>

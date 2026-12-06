@@ -347,3 +347,28 @@ def test_run_python_is_hidden_without_a_cloud_computer(client, monkeypatch):
     _, headers = _auth(client)
     _start(client, headers, "anything")
     assert "run_python" not in model.calls[0]["tools"]
+
+
+def test_like_retry_and_share(client, monkeypatch):
+    model = FakeModel([[_text("First answer.")], [_text("Second answer.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Name a color")
+    answer = next(e for e in job["agent"]["transcript"] if e["type"] == "text")
+
+    liked = client.post(f"/work/jobs/{job['id']}/agent/feedback", headers=headers, json={"entry": answer["id"], "rating": "up"})
+    assert liked.json()["feedback"] == {answer["id"]: "up"}
+    assert client.post(f"/work/jobs/{job['id']}/agent/feedback", headers=headers,
+                       json={"entry": "nope", "rating": "down"}).status_code == 422
+
+    retried = client.post(f"/work/jobs/{job['id']}/agent/retry", headers=headers).json()
+    assert retried["status"] == "completed" and retried["result"]["answer"] == "Second answer."
+    assert [e["type"] for e in retried["agent"]["transcript"]] == ["user", "text"]
+    assert model.calls[1]["messages"] == [{"role": "user", "content": "Name a color"}]
+
+    token = client.post(f"/work/jobs/{job['id']}/agent/share", headers=headers).json()["token"]
+    shared = client.get(f"/work/shared/{token}")  # no sign-in
+    assert shared.status_code == 200
+    assert shared.json()["transcript"] == [{"type": "user", "text": "Name a color"}, {"type": "text", "text": "Second answer."}]
+    client.delete(f"/work/jobs/{job['id']}/agent/share", headers=headers)
+    assert client.get(f"/work/shared/{token}").status_code == 404

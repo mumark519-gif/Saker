@@ -4,6 +4,7 @@ import { ApiError, exchangeHandoff, getToken, handoffToCode, logout } from "../l
 import { clearIncoming, hasPendingCode, readIncoming, savePendingCode, sharedSignIn, takePendingCode } from "../lib/sharedSignIn";
 import WorkApp from "../work/WorkApp";
 import PublicReceipt from "../work/PublicReceipt";
+import SharedConversation from "../work/SharedConversation";
 import { BRAND } from "../work/brand";
 
 // Apply the saved or system theme before first paint of any screen, including sign-in.
@@ -12,14 +13,16 @@ document.documentElement.dataset.theme = savedTheme === "dark" || savedTheme ===
   : window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 
 const receiptToken = () => window.location.hash.match(/^#\/receipt\/([\w.-]+)$/)?.[1] ?? null;
+const sharedToken = () => window.location.hash.match(/^#\/shared\/([\w.-]+)$/)?.[1] ?? null;
 
 // Read once, before anything rewrites the address.
 const incoming = readIncoming();
 
 export default function App() {
   const [receipt, setReceipt] = useState(receiptToken);
+  const [shared, setShared] = useState(sharedToken);
   useEffect(() => {
-    const onHash = () => setReceipt(receiptToken());
+    const onHash = () => { setReceipt(receiptToken()); setShared(sharedToken()); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -89,6 +92,7 @@ export default function App() {
   useEffect(() => { if (!receipt) document.title = authed ? "Saker Work" : "Sign in to Saker"; }, [authed, receipt]);
   // Shared receipts are public: they open with or without an account.
   if (receipt) return <PublicReceipt token={receipt} />;
+  if (shared) return <SharedConversation token={shared} />;
   if (busy) return <div className="auth-premium-wait" role="status"><span className="auth-premium-spinner" aria-hidden="true" />{busy}</div>;
   if (!authed) {
     return (

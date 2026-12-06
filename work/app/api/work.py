@@ -99,6 +99,12 @@ class AgentDecision(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class AgentFeedback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry: str = Field(min_length=1, max_length=64)
+    rating: str | None = Field(default=None, pattern="^(up|down)$")
+
+
 class AgentReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=20_000)
@@ -605,6 +611,60 @@ def decide_agent_action(job_id: str, body: AgentDecision, current_user: str = De
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
+
+
+@router.post("/jobs/{job_id}/agent/feedback")
+def rate_agent_answer(job_id: str, body: AgentFeedback, current_user: str = Depends(get_current_user),
+                      db: Session = Depends(get_db)):
+    job = _job(db, current_user, job_id)
+    try:
+        return {"feedback": agent_loop.feedback(db, job, body.entry, body.rating)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/jobs/{job_id}/agent/retry")
+def retry_agent_answer(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Answer the last request again, from scratch."""
+    job = _job(db, current_user, job_id)
+    _require_work_access(db, current_user)
+    try:
+        work_usage.require_task_available(db, current_user)
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    try:
+        agent_loop.retry(db, job)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
+
+
+@router.post("/jobs/{job_id}/agent/share")
+def share_agent_task(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """A read-only link to this conversation. Anyone with it can read it until you turn it off."""
+    job = _job(db, current_user, job_id)
+    if job.kind != agent_loop.KIND:
+        raise HTTPException(409, "Only Saker conversations can be shared this way.")
+    token = proof_share.enable(db, job, require_proof=False)
+    db.commit()
+    return {"token": token}
+
+
+@router.delete("/jobs/{job_id}/agent/share")
+def unshare_agent_task(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = _job(db, current_user, job_id)
+    proof_share.revoke(job)
+    db.commit()
+    return {"token": None}
+
+
+@router.get("/shared/{token}")
+def shared_agent_task(token: str, db: Session = Depends(get_db)):
+    """Public: a conversation someone chose to share."""
+    job = proof_share.resolve(db, token, require_proof=False)
+    if not job or job.kind != agent_loop.KIND:
+        raise HTTPException(404, "This link isn't valid or was turned off.")
+    return agent_loop.public_view(job)
 
 
 @router.post("/jobs/{job_id}/agent/reply")

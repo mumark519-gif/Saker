@@ -42,8 +42,8 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       theme: {
         background: v("--bg-sidebar", "#1f1e1d"),
         foreground: v("--text", "#faf9f5"),
-        cursor: v("--accent", "#f0b323"),
-        selectionBackground: "rgba(240, 179, 35, 0.28)",
+        cursor: v("--accent", "#20b486"),
+        selectionBackground: "rgba(32, 180, 134, 0.28)",
       },
     });
     const fit = new FitAddon();

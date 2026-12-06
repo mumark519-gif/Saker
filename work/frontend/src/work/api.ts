@@ -40,7 +40,10 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "note"; text: string }
   | { type: "error"; text: string }
 );
-export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question"; entry: string } | null; model_choice?: string }
+export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question"; entry: string } | null;
+  model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean }
+export interface SharedTask { title: string; created_at: string | null;
+  transcript: ({ type: "user" | "text"; text: string } | { type: "tool"; label: string; sources: Source[] } | { type: "artifact"; title: string })[] }
 export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string;
   requirements?: { text: string; met: boolean }[] }
 export interface Brief { understanding: string; requirements: string[]; assumptions: string[]; approach: string; risks: string[] }
@@ -116,6 +119,11 @@ export const workApi = {
   agentDecide: (jobId: string, approve: boolean, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/decision`, { approve, ...(note ? { note } : {}) }),
   agentReply: (jobId: string, text: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/reply`, { text }),
+  agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
+    post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
+  agentRetry: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`),
+  agentShare: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/agent/share`),
+  agentUnshare: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}/agent/share`, { method: "DELETE" }),
   models: () => json<ModelCatalog>("/work/models"),
   skills: () => json<{ skills: Skill[] }>("/skills").then(r => r.skills),
   setSkill: (skillId: string, enabled: boolean) =>
@@ -174,6 +182,7 @@ export const workApi = {
   shareState: (jobId: string) => json<{ token: string | null }>(`/work/jobs/${id(jobId)}/proof/share`),
   share: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/proof/share`),
   unshare: (jobId: string) => json<{ token: null }>(`/work/jobs/${id(jobId)}/proof/share`, { method: "DELETE" }),
+  sharedTask: (token: string) => json<SharedTask>(`/work/shared/${encodeURIComponent(token)}`),
   publicReceipt: (token: string) => json<PublicReceipt>(`/work/receipts/${encodeURIComponent(token)}`),
   proofLibrary: () => json<{ proof: ProofReceiptRow[] }>("/work/proof?limit=50").then(r => r.proof),
   decisions: () => json<{ decisions: Decision[] }>("/work/decisions").then(r => r.decisions),
@@ -258,3 +267,5 @@ export function when(value?: string | null): string {
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+export const shareUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/shared/${token}`;

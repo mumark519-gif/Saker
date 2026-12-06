@@ -2,7 +2,7 @@
 export function SakerMark({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="5.5 5.5 21 21" aria-hidden className={className ? `saker-mark ${className}` : "saker-mark"}>
-      <g fill="var(--saker-gold, #f0b323)">
+      <g fill="var(--saker-accent, #20b486)">
         <path d="M16 6.5A9.5 9.5 0 0 0 6.5 16h4.7a4.8 4.8 0 0 1 4.8-4.8h9.5V6.5z" />
         <path d="M16 25.5A9.5 9.5 0 0 0 25.5 16h-4.7a4.8 4.8 0 0 1-4.8 4.8H6.5v4.7z" />
       </g>
