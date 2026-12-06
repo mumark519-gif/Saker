@@ -2,13 +2,6 @@
 
 /* Sidebar */
 .sk-nav { padding: 12px 10px; gap: 0; overflow: hidden; }
-.sk-brand { display: grid; gap: 10px; margin: 2px 2px 14px; }
-.sk-brand-name { display: flex; align-items: center; gap: 9px; padding: 4px 6px; color: #fff; text-decoration: none; font-weight: 680; font-size: 1.05rem; letter-spacing: -0.02em; }
-.sk-switch-apps { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.07); }
-.sk-switch-apps a { display: grid; place-items: center; height: 30px; border-radius: 8px; color: #a3a29c; text-decoration: none; font-size: var(--step--1); font-weight: 600; }
-.sk-switch-apps a[aria-current="page"] { background: rgba(255,255,255,.11); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
-.sk-switch-apps a:not([aria-current]):hover { color: #fff; }
-.sk-switch-apps a[aria-busy="true"] { opacity: .6; }
 
 .sk-new { display: flex; align-items: center; gap: 10px; margin: 0 2px 6px; padding: 9px 11px; border-radius: 10px; color: #fff; text-decoration: none; font-weight: 600; font-size: var(--step-0);
   background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); transition: background .15s, border-color .15s; }
@@ -241,12 +234,28 @@
 .sk-artifact-actions .fw-btn { gap: 6px; }
 .sk-note { margin: 4px 0; color: var(--ink-3); font-size: var(--step--1); display: flex; align-items: center; gap: 6px; }
 .sk-note-error { color: var(--danger, #d9534f); }
-.sk-answer-actions { display: flex; gap: 4px; margin-top: -4px; }
+/* Under each finished reply: small round icons, quiet until hovered, the active rating filled in green. */
+.sk-actions { display: flex; align-items: center; gap: 2px; margin: -6px 0 6px -6px; opacity: .72; transition: opacity .15s; }
+.sk-actions:hover, .sk-actions:focus-within, .sk-thread > :last-child .sk-actions { opacity: 1; }
+.sk-action { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--fw-muted, #9a978f); cursor: pointer; }
+.sk-action:hover:not(:disabled) { background: color-mix(in srgb, var(--saker-accent, #20b486) 12%, transparent); color: var(--fw-text, inherit); }
+.sk-action:focus-visible { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 1px; }
+.sk-action[data-on] { color: var(--saker-accent, #20b486); background: color-mix(in srgb, var(--saker-accent, #20b486) 14%, transparent); }
+.sk-action:disabled { opacity: .4; cursor: default; }
+@media (hover: none) { .sk-actions { opacity: 1; } .sk-action { width: 36px; height: 36px; } }
+
+.sk-shared { max-width: 760px; display: flex; flex-direction: column; gap: 14px; }
+.sk-shared-title { font-size: 1.35rem; margin: 8px 0 4px; }
+.sk-shared-step { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--fw-muted, #9a978f); }
+.sk-shared-count { margin-left: auto; }
+.sk-shared-foot { margin-top: 24px; font-size: .8rem; color: var(--fw-muted, #9a978f); }
+.sk-shared-try { margin-left: auto; padding: 6px 14px; border-radius: 999px; background: var(--saker-accent, #20b486); color: #fff; text-decoration: none; font-size: .85rem; }
 .sk-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
 .sk-icon-btn:hover { background: var(--line-soft); color: var(--ink); }
 
-.sk-reply { position: fixed; bottom: 18px; left: calc(var(--nav-w, 248px) + (100vw - var(--nav-w, 248px)) / 2); transform: translateX(-50%);
-  width: min(760px, calc(100vw - var(--nav-w, 248px) - 48px)); display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px;
+.sk-reply { position: fixed; bottom: 18px; left: calc(var(--rail-w, 248px) + (100vw - var(--rail-w, 248px)) / 2); transform: translateX(-50%);
+  width: min(760px, calc(100vw - var(--rail-w, 248px) - 48px)); display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px;
   border-radius: 22px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 10px 30px rgba(20,20,19,.18); z-index: 5; }
 .sk-reply textarea { flex: 1; min-height: 24px; max-height: 180px; padding: 8px 0; border: 0; background: none; color: var(--ink); font: inherit; resize: none; outline: none; field-sizing: content; }
 .sk-reply textarea:disabled { color: var(--ink-3); }
@@ -278,3 +287,51 @@
 .sk-file-chip > span { flex: 1; min-width: 0; display: grid; }
 .sk-file-chip > span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-file-chip > svg:last-child { flex: none; color: var(--ink-3); }
+
+
+/* ---------- Sidebar: same switch, collapse and resize as Saker Code ---------- */
+.sk-rail-top { display: flex; align-items: center; gap: 6px; margin: 0 2px 12px; }
+.app-switch { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.app-switch-item { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 11px; border-radius: 8px; font-weight: 600; font-size: 0.84rem; color: #a3a29c; text-decoration: none; }
+.app-switch-item:hover { color: #fff; background: rgba(255,255,255,.06); }
+.app-switch-item[aria-current="page"] { background: rgba(255,255,255,.11); color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 1px rgba(255,255,255,.08); }
+.app-switch-item[aria-busy="true"] { opacity: .6; }
+.app-switch-compact { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.sk-rail-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #8b8a84; cursor: pointer; }
+.sk-rail-toggle:hover { background: rgba(255,255,255,.07); color: #fff; }
+.sk-rail-splitter { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+.sk-rail-splitter:hover, body.sk-resizing .sk-rail-splitter { background: color-mix(in srgb, var(--cere) 45%, transparent); }
+body.sk-resizing { cursor: col-resize; user-select: none; }
+
+/* Desktop only: on phones the sidebar is a full-width drawer, so it never collapses or resizes. */
+@media (min-width: 821px) {
+.sk-nav { position: sticky; }
+.sk-app.is-collapsed .sk-nav { padding-inline: 8px; align-items: stretch; }
+.sk-app.is-collapsed .sk-rail-top { flex-direction: column; margin-inline: 0; }
+.sk-app.is-collapsed .sk-hide-collapsed, .sk-app.is-collapsed .fw-nav-label { display: none; }
+.sk-app.is-collapsed .sk-new, .sk-app.is-collapsed .sk-nav-search, .sk-app.is-collapsed .sk-nav-list a { justify-content: center; padding-inline: 0; margin-inline: 0; }
+.sk-app.is-collapsed .fw-user-text, .sk-app.is-collapsed .fw-user > svg { display: none; }
+.sk-app.is-collapsed .fw-user { justify-content: center; padding-inline: 0; }
+.sk-app.is-collapsed .fw-menu-pop { left: 0; min-width: 260px; }
+}
+@media (max-width: 820px) {
+  .fw-app { grid-template-columns: 1fr !important; }
+  .sk-rail-splitter, .sk-rail-toggle { display: none; }
+  .fw-nav { width: min(300px, 86vw); }
+}
+
+/* Phones: keep the message bar on one row and let wide tables scroll instead of squeezing. */
+@media (max-width: 560px) {
+  .sk-model { max-width: 132px; }
+  .sk-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .sk-model-effort { display: none; }
+  .sk-bar { gap: 4px; }
+}
+.sk-turn-saker table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.sk-turn-saker th, .sk-turn-saker td { white-space: nowrap; }
+
+
+/* Long content (tables, code) scrolls inside the reply; the page itself never gets wider than the screen. */
+.fw-main, .sk-run, .sk-thread, .sk-turn-saker { min-width: 0; }
+.sk-turn-saker { max-width: 100%; overflow-wrap: anywhere; }
+.sk-turn-saker pre { max-width: 100%; overflow-x: auto; }

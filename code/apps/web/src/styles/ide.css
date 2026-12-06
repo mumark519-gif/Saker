@@ -263,7 +263,7 @@
 .kset-theme { display: grid; gap: 5px; padding: 5px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left; }
 .kset-theme:hover { border-color: var(--line-strong); }
 .kset-theme[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.kset-swatch { height: 30px; border-radius: 5px; background: linear-gradient(135deg, #262624 55%, #f0b323 55%); }
+.kset-swatch { height: 30px; border-radius: 5px; background: linear-gradient(135deg, #262624 55%, #20b486 55%); }
 .kset-swatch[data-theme-id="auto"] { background: linear-gradient(135deg, #262624 50%, #fbfaf7 50%); }
 .kset-swatch[data-theme-id="saker-light"] { background: linear-gradient(135deg, #fbfaf7 55%, #b4561d 55%); border: 1px solid #e3e0d6; }
 .kset-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; font-size: 12.5px; cursor: pointer; }

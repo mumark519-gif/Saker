@@ -853,6 +853,8 @@ def view(job: WorkJob) -> dict:
         "draft": agent.get("draft") or "",
         "waiting": {"kind": pending["kind"], "entry": pending["entry"]} if pending else None,
         "model_choice": agent.get("model_choice"),
+        "feedback": agent.get("feedback") or {},
+        "shared": bool((job.plan_json or {}).get("proof_share")),
     }
 
 
@@ -871,3 +873,56 @@ def cancel(db: Session, job: WorkJob) -> WorkJob:
     _add(agent, {"type": "note", "text": "You stopped the task."})
     _save(db, job, agent, status="cancelled", completed_at=_now())
     return job
+
+
+def feedback(db: Session, job: WorkJob, entry_id: str, rating: str | None) -> dict:
+    """Like or dislike one answer (None clears it). Kept with the task for quality review."""
+    if rating not in {"up", "down", None}:
+        raise ValueError("Rate an answer up or down.")
+    agent = state(job)
+    if not any(e.get("id") == entry_id and e.get("type") == "text" for e in agent.get("transcript", [])):
+        raise ValueError("That answer isn't part of this task.")
+    ratings = dict(agent.get("feedback") or {})
+    if rating:
+        ratings[entry_id] = rating
+    else:
+        ratings.pop(entry_id, None)
+    agent["feedback"] = ratings
+    _save(db, job, agent)
+    return ratings
+
+
+def retry(db: Session, job: WorkJob) -> WorkJob:
+    """Run the last request again from scratch: drop Saker's last reply and everything it did for it."""
+    if job.status not in {"completed", "failed", "cancelled"}:
+        raise ValueError("Saker is still working on this task.")
+    agent = state(job)
+    messages = agent.get("messages") or []
+    # The person's last own message (not a tool result).
+    cut = next((i for i in range(len(messages) - 1, -1, -1)
+                if messages[i].get("role") == "user" and isinstance(messages[i].get("content"), str)), None)
+    transcript = agent.get("transcript") or []
+    last_user = next((i for i in range(len(transcript) - 1, -1, -1) if transcript[i].get("type") == "user"), None)
+    if cut is None or last_user is None:
+        raise ValueError("There's nothing to retry yet.")
+    agent["messages"] = messages[: cut + 1]
+    agent["transcript"] = transcript[: last_user + 1]
+    agent["pending"] = None
+    agent["draft"] = ""
+    _save(db, job, agent, status="pending", completed_at=None, error=None, cancel_requested=0)
+    return job
+
+
+def public_view(job: WorkJob) -> dict:
+    """What a shared link shows: the conversation and sources, never approval details or code."""
+    keep = []
+    for entry in state(job).get("transcript") or []:
+        kind = entry.get("type")
+        if kind in {"user", "text"}:
+            keep.append({"type": kind, "text": entry.get("text") or ""})
+        elif kind == "tool" and entry.get("status") == "done":
+            keep.append({"type": "tool", "label": entry.get("label"), "sources": entry.get("sources") or []})
+        elif kind in {"artifact", "file"}:
+            keep.append({"type": "artifact", "title": entry.get("title")})
+    return {"title": job.title or job.goal[:160], "transcript": keep,
+            "created_at": job.created_at.isoformat() if job.created_at else None}

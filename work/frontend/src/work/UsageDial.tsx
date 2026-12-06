@@ -42,7 +42,8 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
 
-  const free = plan === "free" || (usage?.allowance ?? 0) === 0;
+  // Only say the trial ended once we actually know: not while the plan or usage is still loading.
+  const free = plan === "free" || (usage != null && usage.allowance === 0 && plan !== null && plan !== "trial");
   const used = usage ? (usage.used ?? usage.verified) + usage.in_progress : 0;
   const left = usage && !free ? Math.max(0, 1 - used / Math.max(1, usage.allowance)) : free ? 0 : 1;
   const pct = Math.round(left * 100);

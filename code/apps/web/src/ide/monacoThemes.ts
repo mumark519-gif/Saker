@@ -38,7 +38,7 @@ const SAKER_DARK: EditorThemeDef = {
     "editor.lineHighlightBorder": "#00000000",
     "editor.selectionBackground": "#4a3f2a",
     "editor.inactiveSelectionBackground": "#3a352b",
-    "editorCursor.foreground": "#f0b323",
+    "editorCursor.foreground": "#20b486",
     "editorIndentGuide.background1": "#34332f",
     "editorIndentGuide.activeBackground1": "#4a4943",
     "editorWhitespace.foreground": "#3a3935",
@@ -53,8 +53,8 @@ const SAKER_DARK: EditorThemeDef = {
     "minimap.background": "#262624",
     "scrollbarSlider.background": "#45443f80",
     "scrollbarSlider.hoverBackground": "#5a5952a0",
-    "editorBracketMatch.background": "#f0b32322",
-    "editorBracketMatch.border": "#f0b32366",
+    "editorBracketMatch.background": "#20b48622",
+    "editorBracketMatch.border": "#20b48666",
   },
 };
 

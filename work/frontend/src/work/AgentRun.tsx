@@ -3,9 +3,10 @@ import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
 } from "lucide-react";
-import { TERMINAL, WAITING_ON_YOU, statusLabel, tone, workApi, type AgentEntry, type Job } from "./api";
+import { TERMINAL, WAITING_ON_YOU, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job } from "./api";
 import { BRAND } from "./brand";
 import Markdown from "./Markdown";
+import AnswerActions from "./AnswerActions";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
@@ -27,6 +28,7 @@ export default function AgentRun({ jobId, onChange }: { jobId: string; onChange:
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
   const [pollKey, setPollKey] = useState(0);
+  const [localRatings, setLocalRatings] = useState<Record<string, "up" | "down">>({});
   const live = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -78,7 +80,32 @@ export default function AgentRun({ jobId, onChange }: { jobId: string; onChange:
   const working = job.status === "running" || job.status === "pending";
   const waitingQuestion = job.status === "waiting_input";
   const canReply = !working && job.status !== "waiting_approval";
-  const lastAnswer = job.result?.answer || "";
+  const ratings = { ...(agent.feedback ?? {}), ...localRatings };
+  // Where each reply ends (its last text before the person writes again), and that reply's full text.
+  const turnEnds = new Map<number, { entry: string; text: string; last: boolean }>();
+  {
+    // The row goes after everything Saker did for that request (files included), rated by its last text.
+    let texts: string[] = []; let lastText = -1; let lastAny = -1;
+    const close = (last: boolean) => {
+      if (lastText >= 0) turnEnds.set(lastAny, { entry: agent.transcript[lastText].id, text: texts.join("\n\n"), last });
+      texts = []; lastText = -1; lastAny = -1;
+    };
+    agent.transcript.forEach((entry, i) => {
+      if (entry.type === "user") { close(false); return; }
+      if (entry.type === "approval" || entry.type === "question") return;
+      lastAny = i;
+      if (entry.type === "text") { texts.push(entry.text); lastText = i; }
+    });
+    close(true);
+  }
+  async function rate(entry: string, rating: "up" | "down" | null) {
+    setLocalRatings(r => ({ ...r, [entry]: rating ?? undefined }) as Record<string, "up" | "down">);
+    try { await workApi.agentFeedback(jobId, entry, rating); } catch { /* the rating just isn't kept */ }
+  }
+  async function share() {
+    try { return shareUrl((await workApi.agentShare(jobId)).token); }
+    catch (e) { setError(e instanceof Error ? e.message : "Couldn't make a share link."); return null; }
+  }
 
   return (
     <div className="sk-run">
@@ -96,18 +123,25 @@ export default function AgentRun({ jobId, onChange }: { jobId: string; onChange:
       </header>
 
       <div className="sk-thread" aria-live="polite">
-        {agent.transcript.map((entry, index) => (
-          <Entry key={entry.id} entry={entry} first={index === 0} waiting={agent.waiting?.entry === entry.id} busy={busy}
-                 onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))} />
-        ))}
+        {agent.transcript.map((entry, index) => {
+          const end = turnEnds.get(index);
+          return (
+            <Fragment key={entry.id}>
+              <Entry entry={entry} first={index === 0} waiting={agent.waiting?.entry === entry.id} busy={busy}
+                     onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))} />
+              {end && !(end.last && working) && (
+                <AnswerActions text={end.text} rating={ratings[end.entry]} busy={busy || working}
+                               onRate={rating => void rate(end.entry, rating)}
+                               onRetry={end.last && !WAITING_ON_YOU.has(job.status) ? () => void act(() => workApi.agentRetry(job.id)) : undefined}
+                               onShare={end.last ? share : undefined} />
+              )}
+            </Fragment>
+          );
+        })}
         {working && (agent.draft
           ? <div className="sk-turn sk-turn-saker"><Markdown text={agent.draft} className="sk-streaming" /></div>
           : <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
-        {job.status === "completed" && lastAnswer && (
-          <div className="sk-answer-actions">
-            <CopyButton text={lastAnswer} />
-          </div>
-        )}
+
         <div ref={end} />
       </div>
 
@@ -159,7 +193,7 @@ function Entry({ entry, first, waiting, busy, onDecide }: {
         <button type="button" className="sk-artifact-chip sk-file-chip" onClick={() => void workApi.downloadFile(entry.url, entry.title)}
                 title={`Download ${entry.title}`}>
           <Icon size={16} aria-hidden />
-          <span><strong>{entry.title}</strong><small>{sizeLabel(entry.size)}, ready to download</small></span>
+          <span><strong>{entry.title}</strong><small>{entry.size ? `${sizeLabel(entry.size)}, ready to download` : "Ready to download"}</small></span>
           <Download size={15} aria-hidden />
         </button>
       );
@@ -250,17 +284,6 @@ function ApprovalCard({ entry, waiting, busy, onDecide }: {
         </div>
       ) : <p className="sk-approval-done">{done}</p>}
     </div>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button type="button" className="sk-icon-btn" onClick={async () => {
-      try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* clipboard blocked */ }
-    }} aria-label={copied ? "Copied" : "Copy answer"} title={copied ? "Copied" : "Copy answer"}>
-      {copied ? <Check size={15} /> : <Copy size={15} />}
-    </button>
   );
 }
 

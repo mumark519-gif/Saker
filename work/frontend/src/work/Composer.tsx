@@ -159,7 +159,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={menu === "model"}
                     title="Choose the model and how hard it works"
                     onClick={() => setMenu(m => m === "model" ? null : "model")}>
-              <BrandIcon brand={current.provider} size={14} />{current.label}<span className="sk-model-effort">{currentEffort.label}</span><ChevronDown size={13} />
+              <BrandIcon brand={current.provider} size={14} /><span className="sk-model-name">{current.label}</span><span className="sk-model-effort">{currentEffort.label}</span><ChevronDown size={13} />
             </button>
             {menu === "model" && (
               <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">

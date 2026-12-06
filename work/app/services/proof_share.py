@@ -46,8 +46,8 @@ def token_for(job: WorkJob) -> str | None:
     return f"{job.id}.{_sign(job.id, state['nonce'])}" if state else None
 
 
-def enable(db: Session, job: WorkJob) -> str:
-    if not completion_proof_available(db, job):
+def enable(db: Session, job: WorkJob, *, require_proof: bool = True) -> str:
+    if require_proof and not completion_proof_available(db, job):
         raise ValueError("Only work that passed verification can be shared.")
     if not share_state(job):
         plan = dict(job.plan_json or {})
@@ -64,7 +64,7 @@ def revoke(job: WorkJob) -> None:
         flag_modified(job, "plan_json")
 
 
-def resolve(db: Session, token: str) -> WorkJob | None:
+def resolve(db: Session, token: str, *, require_proof: bool = True) -> WorkJob | None:
     job_id, _, signature = token.partition(".")
     if not job_id or not signature or len(token) > 200:
         return None
@@ -72,6 +72,8 @@ def resolve(db: Session, token: str) -> WorkJob | None:
     state = share_state(job) if job else None
     if not job or not state or not hmac.compare_digest(signature, _sign(job.id, state["nonce"])):
         return None
+    if not require_proof:
+        return job
     return job if completion_proof_available(db, job) else None
 
 

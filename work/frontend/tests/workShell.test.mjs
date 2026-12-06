@@ -80,7 +80,8 @@ test("Work and Cowork sit in the middle; Saker | Code is a separate app switch, 
   assert.match(apps, /aria-current="page"/);
   assert.match(apps, /href=\{BRAND\.codeUrl\}/);
   const shell = read("src/work/WorkApp.tsx");
-  assert.match(shell, /<AppSwitch \/>/);
+  assert.match(shell, /<AppSwitch compact=\{collapsed\} \/>/); // collapses with the sidebar, like Code
+  assert.match(shell, /saker_rail_width/);
   assert.match(shell, /mode=together/); // Saker Code can deep-link into Cowork
 });
 
@@ -164,4 +165,14 @@ test("answers render as sanitized markdown with safe links", () => {
   assert.match(md, /DOMPurify\.sanitize/);
   assert.match(md, /rel", "noopener noreferrer"/);
   assert.match(md, /FORBID_TAGS: \["style", "iframe", "form", "input", "img"\]/);
+});
+
+test("finished answers have copy, read aloud, rating, retry and share", () => {
+  const actions = read("src/work/AnswerActions.tsx");
+  for (const label of ["Copy", "Read aloud", "Good answer", "Not helpful", "Try again", "Share"]) assert.match(actions, new RegExp(label));
+  assert.match(actions, /speechSynthesis/);
+  const run = read("src/work/AgentRun.tsx");
+  assert.match(run, /<AnswerActions/);
+  assert.match(run, /agentRetry/);
+  assert.match(read("src/app/App.tsx"), /SharedConversation/);
 });

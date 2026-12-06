@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { tone, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
-import { Blocks, CalendarClock, FolderClosed, Layers, PenSquare, Search, Zap } from "lucide-react";
+import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, PenSquare, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
 import NotificationBell from "./NotificationBell";
@@ -103,6 +103,20 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [recents, setRecents] = useState<Job[] | null>(null);
   const [needsYou, setNeedsYou] = useState<Set<string>>(new Set());
   const [navOpen, setNavOpen] = useState(false);
+  // Desktop sidebar: collapse to icons, or drag its edge to resize. Both are remembered.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");
+  const [railWidth, setRailWidth] = useState(() => Math.min(340, Math.max(200, Number(localStorage.getItem("saker_rail_width")) || 248)));
+  useEffect(() => { localStorage.setItem("saker_rail_collapsed", collapsed ? "1" : "0"); }, [collapsed]);
+  useEffect(() => { localStorage.setItem("saker_rail_width", String(railWidth)); }, [railWidth]);
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = railWidth;
+    const move = (ev: PointerEvent) => setRailWidth(Math.min(340, Math.max(200, startW + ev.clientX - startX)));
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.classList.remove("sk-resizing"); };
+    document.body.classList.add("sk-resizing");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -162,28 +176,34 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   }, [refreshPulse, route]);
 
   return (
-    <div className="fw-app sk-app">
+    <div className={`fw-app sk-app ${collapsed ? "is-collapsed" : ""}`} style={{ ["--rail-w" as string]: `${collapsed ? 60 : railWidth}px` }}>
       <aside className={`fw-nav sk-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.ai}>
-        <AppSwitch />
-        <a href="#/" className="sk-new" aria-current={route.name === "home" ? "page" : undefined}>
-          <PenSquare size={16} aria-hidden /><span>New task</span>
+        <div className="sk-rail-top">
+          <AppSwitch compact={collapsed} />
+          <button type="button" className="sk-rail-toggle" onClick={() => setCollapsed(v => !v)}
+                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+        </div>
+        <a href="#/" className="sk-new" aria-current={route.name === "home" ? "page" : undefined} title="New task">
+          <PenSquare size={16} aria-hidden /><span className="sk-hide-collapsed">New task</span>
         </a>
-        <button type="button" className="sk-nav-search" onClick={() => setPaletteOpen(true)}>
-          <Search size={15} aria-hidden /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+        <button type="button" className="sk-nav-search" onClick={() => setPaletteOpen(true)} title="Search">
+          <Search size={15} aria-hidden /><span className="sk-hide-collapsed">Search</span><kbd className="sk-hide-collapsed">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </button>
         <nav className="fw-nav-list sk-nav-list">
           {NAV.map(item => {
             const Icon = item.icon;
             const active = route.name === item.route;
             return (
-              <a key={item.route} href={item.path} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
+              <a key={item.route} href={item.path} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined} title={item.label}>
                 <Icon size={16} aria-hidden />
                 <span className="fw-nav-label">{item.label}</span>
               </a>
             );
           })}
         </nav>
-        <section className="sk-recents" aria-labelledby="recents-title">
+        <section className="sk-recents sk-hide-collapsed" aria-labelledby="recents-title">
           <h2 id="recents-title">Recents</h2>
           {recents === null ? null : recents.length === 0
             ? <p className="sk-recents-empty">Your tasks show up here.</p>
@@ -208,6 +228,8 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
         <div className="fw-nav-foot">
           <AccountMenu account={account} fallbackName={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
         </div>
+        {!collapsed && <div className="sk-rail-splitter" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"
+                            onPointerDown={startResize} onDoubleClick={() => setRailWidth(248)} />}
       </aside>
       {navOpen && <button type="button" className="sk-scrim" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
 
