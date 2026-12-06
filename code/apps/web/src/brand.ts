@@ -1,9 +1,9 @@
-// One place for product naming. The AI is Saker; the company is Falcon.
+// One place for product naming.
 const env = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {});
 
 export const BRAND = {
   ai: "Saker",
-  company: "Falcon",
+  company: "Saker",
   name: "Saker Code",
   workName: "Saker Work",
   // Saker Work is deployed separately; set VITE_SAKER_WORK_URL per environment.
