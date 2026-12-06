@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, get_db
 from app.deps import get_current_user, owned_project, user_from_session_token, websocket_session
 from app.models import User
+from app.config import get_settings
 from app.services import dap_client as dap
 
 router = APIRouter(prefix="/api/debug", tags=["debug"])
@@ -45,6 +46,9 @@ def start(
     user: User = Depends(get_current_user),
 ) -> dict:
     owned_project(db, user, body.project_id)
+    if not get_settings().host_shell_allowed:
+        # The debugger runs the program on this host, so it's off until it can run in a sandbox.
+        raise HTTPException(status_code=403, detail="The debugger isn't available on the web yet.")
     try:
         session = dap.start_session(
             user_id=user.id,
