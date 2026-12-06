@@ -353,16 +353,44 @@ async def list_branches(
     project = owned_project(db, user, project_id)
     if not project.github_repo:
         raise HTTPException(status_code=400, detail="Project is not linked to a GitHub repository")
-    token = _token_for(db, user)
+    from app.services import gitops
+
+    token = _optional_token(db, user)  # public repos work without connecting GitHub
     owner, repo = project.github_repo.split("/", 1)
+    headers = _headers(token) if token else {"Accept": "application/vnd.github+json"}
     async with httpx.AsyncClient(timeout=30) as client:
-        resp = await client.get(f"{_GH}/repos/{owner}/{repo}/branches?per_page=100", headers=_headers(token))
+        resp = await client.get(f"{_GH}/repos/{owner}/{repo}/branches?per_page=100", headers=headers)
     if resp.status_code >= 400:
-        raise HTTPException(status_code=resp.status_code, detail=resp.text[:400])
+        raise HTTPException(status_code=resp.status_code if resp.status_code < 500 else 502, detail="Couldn't load the branches from GitHub.")
+    local = gitops.status(project.id).get("branch") if gitops.is_repo(project.id) else None
     return {
         "branches": [{"name": b["name"], "sha": b.get("commit", {}).get("sha")} for b in resp.json()],
-        "current": project.github_branch or project.default_branch,
+        "current": local if local and local != "HEAD" else (project.github_branch or project.default_branch),
+        "default": project.default_branch,
     }
+
+
+class CheckoutBody(BaseModel):
+    branch: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/projects/{project_id}/checkout")
+async def checkout_branch(
+    project_id: uuid.UUID, body: CheckoutBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    """Switch the cloned repo to another branch from GitHub, so the next task starts there."""
+    import asyncio
+
+    from app.services import gitops
+
+    project = owned_project(db, user, project_id)
+    if not project.github_repo or not gitops.is_repo(project.id):
+        raise HTTPException(status_code=400, detail="Clone this repository from GitHub first.")
+    branch = gitops.valid_branch(body.branch) or body.branch
+    await asyncio.to_thread(gitops.switch_branch, project.id, branch, _optional_token(db, user))
+    project.github_branch = branch
+    db.commit()
+    return {"branch": branch}
 
 
 class BranchBody(BaseModel):
@@ -576,40 +604,11 @@ class PublishBody(BaseModel):
 async def publish_changes(
     project_id: uuid.UUID, body: PublishBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> dict:
-    """Commit everything the agent changed to a branch, push it, and open (or reuse) a pull request."""
+    """Commit what the agent changed to a branch, push it, and open (or reuse) a pull request.
+    Works for repos cloned on Saker and for folders on the person's computer."""
     import asyncio
 
-    from app.services import gitops
+    from app.services.github_pr import open_pull_request
 
     project = owned_project(db, user, project_id)
-    if not project.github_repo:
-        raise HTTPException(status_code=400, detail="This project isn't linked to a GitHub repository.")
-    conn = db.query(GitHubConnection).filter(GitHubConnection.user_id == user.id).first()
-    if not conn:
-        raise HTTPException(status_code=400, detail="Connect GitHub to open pull requests.")
-    token = decrypt_secret(conn.access_token_encrypted)
-    base = project.github_branch or project.default_branch or "main"
-    current = gitops.status(project.id).get("branch")
-    branch = gitops.valid_branch(body.branch) or (
-        current if current and current not in {base, "HEAD"} else f"saker/{uuid.uuid4().hex[:8]}"
-    )
-    pushed = await asyncio.to_thread(gitops.publish, project.id, branch=branch, message=body.title, token=token)
-    owner, repo = project.github_repo.split("/", 1)
-    async with httpx.AsyncClient(timeout=30) as client:
-        existing = await client.get(
-            f"{_GH}/repos/{owner}/{repo}/pulls", headers=_headers(token),
-            params={"head": f"{owner}:{branch}", "state": "open"},
-        )
-        if existing.status_code < 400 and existing.json():
-            pr = existing.json()[0]
-            return {"url": pr.get("html_url"), "number": pr.get("number"), "branch": branch, "sha": pushed["sha"], "updated": True}
-        resp = await client.post(
-            f"{_GH}/repos/{owner}/{repo}/pulls", headers=_headers(token),
-            json={"title": body.title, "body": body.body or "Opened by Saker.", "head": branch, "base": base},
-        )
-    if resp.status_code >= 400:
-        logger.warning("PR create failed for %s: %s", project.github_repo, resp.text[:300])
-        return {"url": f"https://github.com/{project.github_repo}/pull/new/{branch}", "number": None,
-                "branch": branch, "sha": pushed["sha"], "updated": False, "manual": True}
-    pr = resp.json()
-    return {"url": pr.get("html_url"), "number": pr.get("number"), "branch": branch, "sha": pushed["sha"], "updated": False}
+    return await asyncio.to_thread(open_pull_request, db, project, title=body.title, body=body.body, branch=body.branch)

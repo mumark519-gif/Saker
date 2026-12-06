@@ -1679,3 +1679,20 @@ button.code-first-btn { border: 0; cursor: pointer; font: inherit; font-size: 0.
 .sk-upload { display: grid; gap: 10px; }
 .sk-progress { height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
 .sk-progress i { display: block; height: 100%; background: var(--cere); transition: width .25s; }
+
+/* ---------- Trust this folder? ---------- */
+.sk-trust { display: flex; gap: 14px; width: min(var(--composer-max, 760px), 100%); margin: 0 auto 12px; padding: 16px; border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--cere) 40%, var(--line)); background: color-mix(in srgb, var(--cere) 6%, var(--surface)); color: var(--ink);
+  animation: sk-sheet-in .18s ease-out; text-align: left; }
+.sk-trust-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--cere) 16%, transparent); color: var(--cere); }
+.sk-trust-body { display: grid; gap: 6px; min-width: 0; }
+.sk-trust-body strong { font-size: .98rem; font-weight: 650; }
+.sk-trust-body code { font-family: var(--font-mono); font-size: .78rem; color: var(--ink-2); word-break: break-all; }
+.sk-trust-body p { margin: 2px 0 4px; font-size: .88rem; line-height: 1.5; color: var(--ink-2); }
+.sk-trust-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .sk-trust { padding: 14px; gap: 10px; } .sk-trust-actions .sk-btn { flex: 1; } }
+@media (max-width: 560px) { .agents-center-stage .sk-trust { order: 3; } }
+.sk-auto-icon { color: var(--cere); }
+.sk-model-sep { height: 1px; margin: 5px 6px; background: var(--line-soft); }
+.sk-branch-btn > span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: .8rem; font-weight: 500; }
+@media (max-width: 560px) { .kcomposer.sk-composer .sk-branch { display: none; } }

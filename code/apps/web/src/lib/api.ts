@@ -551,6 +551,8 @@ export const api = {
     for (const it of items) { form.append("files", it.file, it.file.name); form.append("paths", it.path); }
     return request<{ written: number; skipped: number }>(`/api/projects/${projectId}/import`, { method: "POST", body: form });
   },
+  githubCheckout: (projectId: string, branch: string) =>
+    request<{ branch: string }>(`/api/github/projects/${projectId}/checkout`, { method: "POST", body: JSON.stringify({ branch }) }),
   ready: () => request<Record<string, unknown>>("/ready"),
   automations: () => request<{ automations: Record<string, unknown>[] }>("/api/automations"),
   createAutomation: (body: Record<string, unknown>) =>

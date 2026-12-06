@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
-from app.models import AgentEvent, AgentTask, AgentTaskStatus, UsageEvent, User
+from app.models import AgentEvent, AgentTask, AgentTaskStatus, Project, UsageEvent, User
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
 from app.services.credits import debit_usage
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
 PLAN_BLOCK_RE = re.compile(r"```plan\s*(\{.*?\})\s*```", re.S)
 
-READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "update_todos")
+READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "git_status", "git_diff", "update_todos")
 WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
 
 
@@ -257,6 +257,7 @@ async def run_agent_task(
         "Use the tools you're given to read, search, edit and run things. You can call several in one turn when they "
         "don't depend on each other. Don't write tool calls as text.\n"
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
+        "Use fetch_url to read docs or an error's explanation on the web when you need facts you don't have.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
     if (mode or "agent").lower() in {"agent", "debug"}:
@@ -269,6 +270,14 @@ async def run_agent_task(
                if (mode or "").lower() == "debug" else "")
             + "Keep the list current as you work, and before finishing check every requirement is done; "
             "if one isn't, say so plainly in your summary."
+        )
+    project_row = db.get(Project, task.project_id)
+    if project_row is not None and (project_row.github_repo or project_row.local_path) and (mode or "agent").lower() in {"agent", "debug"}:
+        where = "a folder on the person's computer" if project_row.local_path else f"the GitHub repo {project_row.github_repo}"
+        system += (
+            f"\nYou are working in {where}. Use git_status and git_diff to review your changes. When the work is done and "
+            "the tests pass, open a pull request with create_pull_request (clear title, what changed, how you tested it) "
+            "unless the person asked you not to, and give them its link. Never push to the main branch directly."
         )
     if (mode or "").lower() == "plan":
         system += (

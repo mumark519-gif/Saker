@@ -12,7 +12,11 @@ import { friendlyError } from "../../lib/friendlyError";
 import { useAuth } from "../../lib/auth";
 import { parseAtMentions } from "../../ide/fileTree";
 import { api, type CloudEnvironment, type Project } from "../../lib/api";
+import BranchSelect from "../../components/BranchSelect";
+import { saveModel, savedModel, usableModel } from "../../lib/modelChoice";
 import RepoSelect from "../../components/RepoSelect";
+import TrustCard, { type Pending } from "../../components/TrustCard";
+import { needsTrust, targetFromMessage, trustProject, trustedProjects } from "../../lib/trust";
 import { modeFromSlash, parseSlashInvokes } from "../../lib/slash";
 import { useToast } from "../../lib/toast";
 
@@ -33,7 +37,8 @@ export default function AppChat() {
   const toast = useToast();
   const bottomRef = useRef<HTMLDivElement>(null);
   const [models, setModels] = useState<Model[]>([]);
-  const [modelId, setModelId] = useState("xai:grok-4.7");
+  const [modelId, setModelIdRaw] = useState(savedModel);
+  const setModelId = (id: string) => { setModelIdRaw(id); saveModel(id); };
   const [mode, setMode] = useState<AgentMode>("agent");
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   const [message, setMessage] = useState("");
@@ -61,8 +66,7 @@ export default function AppChat() {
   useEffect(() => {
     void api.models().then((m) => {
       setModels(m.models);
-      const preferred = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured);
-      if (preferred) setModelId(preferred.id);
+      setModelIdRaw((id) => usableModel(id, m.models));
     });
     void api.projects().then((p) => setProjects(p)).catch(() => setProjects([]));
     void api.environments().then(setEnvironments).catch(() => setEnvironments([]));
@@ -112,7 +116,7 @@ export default function AppChat() {
         if (c.title) document.title = `${c.title} · Saker Code`;
         setLog(c.messages.map((m) => ({ role: m.role, content: m.content,
           taskId: typeof m.meta?.agent_task_id === "string" ? m.meta.agent_task_id : undefined })));
-        if (c.model_id) setModelId(c.model_id);
+        if (c.model_id) setModelIdRaw(c.model_id);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load chat"));
   }, [params]);
@@ -138,7 +142,52 @@ export default function AppChat() {
     }
   }
 
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [pendingBusy, setPendingBusy] = useState(false);
+
+  // Coding work first checks where it will happen: a repo named in the message is cloned, a folder named
+  // in it is opened, and the first time in any folder or repo Saker asks whether you trust it.
   async function onSend(again?: string) {
+    const text = again ?? message;
+    if (!text.trim() || pending) return;
+    const m = modeFromSlash(text) || mode;
+    if (m === "agent" || m === "debug") {
+      const target = targetFromMessage(text, projects, current);
+      if (target?.kind === "clone") { setPending({ kind: "clone", repo: target.repo, text }); return; }
+      const proj = target?.kind === "project" ? target.project : current;
+      if (proj && needsTrust(proj) && !(await trustedProjects()).has(proj.id)) { setPending({ kind: "trust", project: proj, text }); return; }
+      if (proj && proj.id !== current?.id) setProjectId(proj.id);
+      return runSend(text, proj);
+    }
+    return runSend(text);
+  }
+
+  async function continuePending() {
+    if (!pending) return;
+    setPendingBusy(true);
+    setError("");
+    try {
+      let proj: Project | undefined;
+      if (pending.kind === "clone") {
+        const r = await api.githubClone(pending.repo);
+        proj = (await reloadProjects()).find((p) => p.id === r.project_id);
+      } else {
+        proj = pending.project;
+      }
+      if (!proj) throw new Error("Couldn't open that repository.");
+      await trustProject(proj.id);
+      setProjectId(proj.id);
+      const text = pending.text;
+      setPending(null);
+      await runSend(text, proj);
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setPendingBusy(false);
+    }
+  }
+
+  async function runSend(again?: string, target?: Project) {
     const text = again ?? message;
     if (!text.trim()) return;
     setBusy(true);
@@ -157,8 +206,8 @@ export default function AppChat() {
       if (effectiveMode !== mode) setMode(effectiveMode);
       if (effectiveMode === "agent" || effectiveMode === "debug") {
         // Work starts right here in the chat. A first project is made for you if you don't have one yet.
-        const project = current ?? (await api.createProject({ name: "My project" }));
-        if (!current) { setProjects([project]); setProjectId(project.id); }
+        const project = target ?? current ?? (await api.createProject({ name: "My project" }));
+        if (!target && !current) { setProjects([project]); setProjectId(project.id); }
         const prefixed = effectiveMode === "debug" ? `DEBUG MODE. Diagnose carefully.\n${userMsg}` : userMsg;
         const task = await api.createAgentTask({
           project_id: project.id,
@@ -286,10 +335,11 @@ export default function AppChat() {
       environmentId={environmentId}
       onEnvironmentChange={(id) => void chooseEnvironment(id)}
       onManageEnvironments={() => nav("/app/customize/environments")}
-      repoSlot={
+      repoSlot={<>
         <RepoSelect projects={projects} projectId={current?.id || ""} onSelect={setProjectId}
                     onCreated={async () => { await reloadProjects(); }} autoOpenClone={params.get("repo") === "pick"} />
-      }
+        {current?.github_repo && !current.local_path && <BranchSelect project={current} onChanged={() => void reloadProjects()} />}
+      </>}
     />
   );
 
@@ -299,6 +349,7 @@ export default function AppChat() {
         <div className="agents-center-stage">
           <h1 className="sk-greeting"><SakerMark size={34} className="sk-greeting-mark" /><span>{hello}</span></h1>
           <div className="agents-composer-inner agents-composer-center">{composer}</div>
+{pending && <TrustCard pending={pending} busy={pendingBusy} onContinue={() => void continuePending()} onCancel={() => setPending(null)} />}
           {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
           <div className="sk-starters" aria-label="Ideas to start with">
             {CHAT_SUGGESTIONS.map(({ title, prompt, mode: m }) => (
@@ -312,7 +363,7 @@ export default function AppChat() {
             <div className="sk-thread-inner" ref={setContentEl}>
             {log.map((m, i) =>
               m.taskId ? (
-                <AgentTurn key={m.taskId} taskId={m.taskId} project={current}
+                <AgentTurn key={m.taskId} taskId={m.taskId} project={projects.find((p) => p.id === projectId) ?? current}
                            onRunning={i === log.length - 1 ? setAgentRunning : undefined}
                            onFinished={() => window.dispatchEvent(new Event("saker:chats-changed"))} />
               ) : m.role === "user" ? (
@@ -333,6 +384,7 @@ export default function AppChat() {
             </div>
           </div>
           <FollowLatest scroller={scrollEl} content={contentEl} />
+{pending && <TrustCard pending={pending} busy={pendingBusy} onContinue={() => void continuePending()} onCancel={() => setPending(null)} />}
           {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
           <div className="agents-composer-dock">
             <div className="agents-composer-inner">{composer}</div>

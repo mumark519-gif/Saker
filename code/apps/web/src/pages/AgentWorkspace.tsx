@@ -7,7 +7,11 @@ import { type ActivityEvent } from "../components/AgentActivity";
 import AgentTurn from "../components/AgentTurn";
 import YouMessage from "../components/YouMessage";
 import CloudPanel from "../components/CloudPanel";
+import BranchSelect from "../components/BranchSelect";
+import { saveModel, savedModel, usableModel } from "../lib/modelChoice";
 import RepoSelect from "../components/RepoSelect";
+import TrustCard, { type Pending } from "../components/TrustCard";
+import { needsTrust, trustProject, trustedProjects } from "../lib/trust";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../components/AgentComposer";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { parseAtMentions } from "../ide/fileTree";
@@ -42,7 +46,8 @@ export default function AgentWorkspace() {
   const [mode, setMode] = useState<AgentMode>("agent");
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   const [models, setModels] = useState<{ id: string; name: string; configured: boolean; popular?: boolean; tier?: string }[]>([]);
-  const [modelId, setModelId] = useState("");
+  const [modelId, setModelIdRaw] = useState(savedModel);
+  const setModelId = (id: string) => { setModelIdRaw(id); saveModel(id); };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [cloudNote, setCloudNote] = useState("Agents keep running in the cloud. Close the tab any time.");
@@ -85,8 +90,7 @@ export default function AgentWorkspace() {
           : stored && p.some((x) => x.id === stored) ? stored : p[0]?.id || "";
         setSelectedProject(preferred);
         setModels(m.models);
-        const preferModel = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured) || m.models[0];
-        if (preferModel) setModelId(preferModel.id);
+        setModelIdRaw((id) => usableModel(id, m.models));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load");
       }
@@ -164,12 +168,19 @@ export default function AgentWorkspace() {
     return () => es.close();
   }, [activeId, selectedProject]);
 
-  async function onRun() {
+  const [pending, setPending] = useState<Pending | null>(null);
+
+  async function onRun(trusted = false) {
     if (!selectedProject) {
       setCloneSignal((n) => n + 1);
       return;
     }
     if (!goal.trim()) return;
+    const proj = projects.find((p) => p.id === selectedProject);
+    if (!trusted && proj && needsTrust(proj) && !(await trustedProjects()).has(proj.id)) {
+      setPending({ kind: "trust", project: proj, text: goal });
+      return;
+    }
     setBusy(true);
     setError("");
     setAttachNote("");
@@ -284,7 +295,7 @@ export default function AgentWorkspace() {
                 models={models}
                 value={goal}
                 onChange={setGoal}
-                onSubmit={onRun}
+                onSubmit={() => void onRun()}
                 busy={busy}
                 placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Clone a repository to start an agent"}
                 submitLabel={busy ? "Queuing…" : "Queue"}
@@ -293,11 +304,13 @@ export default function AgentWorkspace() {
                 mentionFiles={mentionFiles}
                 permissionMode={permissionMode}
                 onPermissionModeChange={setPermissionMode}
-                repoSlot={
+                repoSlot={<>
                   <RepoSelect projects={projects} projectId={selectedProject} onSelect={setSelectedProject}
                               autoOpenClone={cloneSignal || new URLSearchParams(window.location.search).get("repo") === "pick"}
                               onCreated={async () => { setProjects(await api.projects()); }} />
-                }
+                  {(() => { const cp = projects.find((p) => p.id === selectedProject);
+                    return cp?.github_repo && !cp.local_path ? <BranchSelect project={cp} onChanged={() => void api.projects().then(setProjects)} /> : null; })()}
+                </>}
                 onAttachFiles={(files) => {
                   void (async () => {
                     try {
@@ -333,6 +346,8 @@ export default function AgentWorkspace() {
                   )}
                   <div className="agents-composer-inner agents-composer-center">{composer}</div>
                   {attachNote ? <p className="muted micro agents-attach-note">{attachNote}</p> : null}
+{pending && <TrustCard pending={pending} onCancel={() => setPending(null)}
+                    onContinue={() => { const id = pending.kind === "trust" ? pending.project.id : ""; setPending(null); void trustProject(id).then(() => onRun(true)); }} />}
                   {error ? <div className="error agents-error">{error}</div> : null}
                 </div>
               );
@@ -573,6 +588,8 @@ export default function AgentWorkspace() {
                   ) : null}
                 </div>
                 <div className="agents-composer-dock">
+                  {pending && <TrustCard pending={pending} onCancel={() => setPending(null)}
+                    onContinue={() => { const id = pending.kind === "trust" ? pending.project.id : ""; setPending(null); void trustProject(id).then(() => onRun(true)); }} />}
                   <div className="agents-composer-inner">{composer}</div>
                   {attachNote ? <p className="muted micro agents-attach-note">{attachNote}</p> : null}
                   {error ? <div className="error agents-attach-note">{error}</div> : null}

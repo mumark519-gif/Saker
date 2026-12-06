@@ -63,6 +63,28 @@ def tool_specs() -> list[dict[str, Any]]:
             "parameters": _obj({"url": {**_STR, "description": "Full http(s) address"}}, ["url"]),
         },
         {
+            "name": "git_status",
+            "description": "Show the git branch and which files changed (read-only)",
+            "parameters": _obj({}),
+        },
+        {
+            "name": "git_diff",
+            "description": "Show the uncommitted changes as a diff, optionally for one file (read-only)",
+            "parameters": _obj({"path": {**_STR, "description": "Optional file path"}}),
+        },
+        {
+            "name": "create_pull_request",
+            "description": "When the work is done and tests pass: commit all changes to a branch, push it to GitHub and open a pull request. Returns its link.",
+            "parameters": _obj(
+                {
+                    "title": {**_STR, "description": "Short, imperative title, e.g. 'Fix session expiry'"},
+                    "body": {**_STR, "description": "What changed and why, and how it was tested (Markdown)"},
+                    "branch": {**_STR, "description": "Optional branch name, e.g. saker/fix-session"},
+                },
+                ["title", "body"],
+            ),
+        },
+        {
             "name": "update_todos",
             "description": "Replace the task checklist (Claude Code–style todos) for progress tracking",
             "parameters": _obj(
@@ -190,6 +212,25 @@ def execute_tool(
             "executed": not result.blocked,
         }
 
+    if name in {"git_status", "git_diff"}:
+        return _git_read(project_id, name, args)
+
+    if name == "create_pull_request":
+        from app.db import SessionLocal
+        from app.models import Project
+        from app.services.github_pr import open_pull_request
+
+        with SessionLocal() as db:
+            project = db.get(Project, project_id)
+            if project is None:
+                return {"ok": False, "error": "Project not found"}
+            try:
+                pr = open_pull_request(db, project, title=str(args.get("title") or ""), body=str(args.get("body") or ""),
+                                       branch=(str(args.get("branch")) if args.get("branch") else None))
+            except HTTPException as exc:
+                return {"ok": False, "error": str(exc.detail)}
+        return {"ok": True, **pr}
+
     if name == "fetch_url":
         from app.services import webfetch
 
@@ -222,3 +263,24 @@ def execute_tool(
         return {"ok": True, "todos": cleaned}
 
     return {"ok": False, "error": f"Unknown tool: {name}"}
+
+
+def _git_read(project_id: uuid.UUID, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Read-only git, on Saker or on the person's computer."""
+    import shlex
+
+    from app.services import bridge, gitops
+
+    path = str(args.get("path") or "").strip()
+    if bridge.is_local(project_id):
+        cmd = "git status --short --branch" if name == "git_status" else "git diff" + (f" -- {shlex.quote(path)}" if path else "")
+        try:
+            out = bridge.call(project_id, "exec", {"command": cmd, "timeout": 60}) or {}
+        except HTTPException as exc:
+            return {"ok": False, "error": str(exc.detail)}
+        return {"ok": int(out.get("exit_code", -1)) == 0, "output": str(out.get("stdout", ""))[:60_000], "error": str(out.get("stderr", ""))[:2000]}
+    if not gitops.is_repo(project_id):
+        return {"ok": False, "error": "This project isn't a git repository."}
+    if name == "git_status":
+        return {"ok": True, **gitops.status(project_id)}
+    return {"ok": True, **gitops.diff(project_id, path=path or None)}

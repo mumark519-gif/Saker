@@ -244,3 +244,16 @@ def publish(
         raise HTTPException(status_code=400, detail="Couldn't push the branch to GitHub.")
     # Stay on the branch: follow-up changes go to the same pull request.
     return {"branch": branch, "sha": sha}
+
+
+def switch_branch(project_id: uuid.UUID, branch: str, token: str | None) -> None:
+    """Fetch a branch from GitHub and check it out. Uncommitted changes would be lost, so refuse then."""
+    if _run(project_id, ["status", "--porcelain"]).stdout.strip():
+        raise HTTPException(status_code=409, detail="There are changes that aren't in a pull request yet. Open one first, or undo them.")
+    proc = subprocess.run(
+        [_git_bin(), *_auth_args(token), "fetch", "--depth", "50", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
+        cwd=project_root(project_id), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, env=_env(),
+    )
+    if proc.returncode != 0:
+        raise HTTPException(status_code=404, detail="That branch doesn't exist on GitHub.")
+    _run(project_id, ["checkout", "-B", branch, f"origin/{branch}"], check=True)

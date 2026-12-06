@@ -117,3 +117,94 @@ def test_publish_commits_and_pushes_a_branch(tmp_path, monkeypatch):
     gitops.publish(pid, branch="saker/fix", message="Follow-up", token="t")
     assert _git(remote, "rev-list", "--count", "saker/fix") == "3"
     assert _git(remote, "log", "-1", "--format=%s", "main") == "first"
+
+
+def test_switch_branch_fetches_and_checks_out(tmp_path, monkeypatch):
+    remote, seed, work = tmp_path / "r.git", tmp_path / "seed", tmp_path / "w"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(remote))
+    seed.mkdir()
+    _git(seed, "init", "-b", "main")
+    _git(seed, "config", "user.email", "t@t")
+    _git(seed, "config", "user.name", "t")
+    (seed / "a.txt").write_text("main\n")
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-m", "m")
+    _git(seed, "push", str(remote), "main")
+    _git(seed, "checkout", "-b", "feature")
+    (seed / "a.txt").write_text("feature\n")
+    _git(seed, "commit", "-am", "f")
+    _git(seed, "push", str(remote), "feature")
+    _git(tmp_path, "clone", "--depth", "1", "--single-branch", str(remote), str(work))
+    monkeypatch.setattr(gitops, "project_root", lambda _pid: work)
+    pid = uuid.uuid4()
+    gitops.switch_branch(pid, "feature", None)
+    assert (work / "a.txt").read_text() == "feature\n"
+    (work / "a.txt").write_text("dirty\n")
+    with pytest.raises(HTTPException) as err:  # never throw away unpublished work
+        gitops.switch_branch(pid, "main", None)
+    assert err.value.status_code == 409
+    (work / "a.txt").write_text("feature\n")
+    with pytest.raises(HTTPException):
+        gitops.switch_branch(pid, "nope", None)
+
+
+def test_agent_git_tools_and_pr_needs_github(tmp_path, monkeypatch):
+    from app.agent.tools import execute_tool, tool_specs
+
+    names = {t["name"] for t in tool_specs()}
+    assert {"git_status", "git_diff", "create_pull_request"} <= names
+    work = tmp_path / "w"
+    work.mkdir()
+    _git(work, "init", "-b", "main")
+    _git(work, "config", "user.email", "t@t")
+    _git(work, "config", "user.name", "t")
+    (work / "x.py").write_text("a = 1\n")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-m", "x")
+    (work / "x.py").write_text("a = 2\n")
+    monkeypatch.setattr(gitops, "project_root", lambda _pid: work)
+    pid = uuid.uuid4()
+    st = execute_tool(pid, "git_status", {})
+    assert st["ok"] and st["branch"] == "main" and any("x.py" in u for u in st["unstaged"])
+    assert "+a = 2" in execute_tool(pid, "git_diff", {"path": "x.py"})["diff"]
+    pr = execute_tool(pid, "create_pull_request", {"title": "t", "body": "b"})
+    assert pr["ok"] is False  # no such project, and no GitHub connected
+
+
+def test_auto_model_becomes_a_real_model():
+    from app.ai.registry import get_model, resolve_model_id
+    from app.schemas import AgentTaskCreate, ChatRequest
+
+    assert get_model(resolve_model_id("auto"))
+    assert resolve_model_id("openai:gpt-6.2-sol") == "openai:gpt-6.2-sol"
+    assert AgentTaskCreate(project_id=uuid.uuid4(), goal="x", model_id="auto").model_id != "auto"
+    assert ChatRequest(message="hi", model_id="Auto").model_id != "auto"
+
+
+def test_pull_request_from_a_folder_on_the_computer(monkeypatch):
+    from app.models import Project
+    from app.services import github_pr
+
+    ran = []
+
+    def fake(pid, cmd):
+        ran.append(cmd)
+        if cmd.startswith("git remote"):
+            return {"code": 0, "out": "git@github.com:acme/shop.git\n", "err": ""}
+        if cmd.startswith("git rev-parse --abbrev-ref"):
+            return {"code": 0, "out": "main\n", "err": ""}
+        if cmd.startswith("git symbolic-ref"):
+            return {"code": 0, "out": "origin/main\n", "err": ""}
+        if cmd == "git rev-parse HEAD":
+            return {"code": 0, "out": "a" * 40, "err": ""}
+        return {"code": 0, "out": " M app.py\n" if "status" in cmd else "", "err": ""}
+
+    monkeypatch.setattr(github_pr, "_local_git", fake)
+    monkeypatch.setattr(github_pr, "_token", lambda db, uid: None)
+    project = Project(id=uuid.uuid4(), owner_id=uuid.uuid4(), name="shop", local_path="/home/me/shop")
+    out = github_pr.open_pull_request(None, project, title="Fix login's redirect", body="b")
+    assert out["repo"] == "acme/shop" and out["branch"].startswith("saker/") and out["manual"]
+    assert out["url"].startswith("https://github.com/acme/shop/pull/new/saker/")
+    pushed = [c for c in ran if c.startswith("git push")]
+    assert pushed and "main" not in pushed[0]
+    assert any(c.startswith("git commit -m 'Fix login'\"'\"'s redirect'") for c in ran)  # quoted safely
