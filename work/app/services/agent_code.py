@@ -82,15 +82,20 @@ def run_python(agent: dict, username: str, code: str) -> tuple[str, list[dict[st
     except e2b.TimeoutException as exc:
         raise CodeRunError(f"The code ran longer than {RUN_TIMEOUT} seconds and was stopped.") from exc
     files = []
-    for entry in box.files.list(OUTPUT_DIR):
-        if entry.path in before or str(getattr(entry, "type", "file")).lower().endswith("dir"):
-            continue
-        if len(files) >= MAX_FILES_PER_RUN:
-            break
-        data = box.files.read(entry.path, format="bytes")
+    # Ask the machine itself which files are new: robust to how listings are reported.
+    try:
+        found = box.commands.run(f"find {OUTPUT_DIR} -maxdepth 2 -type f -newer {script} 2>/dev/null | head -20", timeout=30)
+        paths = [line.strip() for line in (found.stdout or "").splitlines() if line.strip()]
+    except Exception:  # noqa: BLE001
+        paths = []
+    if not paths:
+        paths = [entry.path for entry in box.files.list(OUTPUT_DIR)
+                 if entry.path not in before and not str(getattr(entry, "type", "")).lower().endswith("dir")]
+    for path in paths[:MAX_FILES_PER_RUN]:
+        data = box.files.read(path, format="bytes")
         if len(data) > MAX_FILE_BYTES:
             continue
-        name = Path(entry.path).name
+        name = Path(path).name
         suffix = Path(name).suffix.lower()[:10]
         stored = user_artifact_root(username) / f"{uuid.uuid4().hex}{suffix}"
         stored.write_bytes(bytes(data))
@@ -102,7 +107,11 @@ def run_python(agent: dict, username: str, code: str) -> tuple[str, list[dict[st
         out += f"\n[stderr]\n{(stderr or '')[-OUTPUT_LIMIT:]}"
     if code_:
         out += f"\n[exit code {code_}]"
-    return out.strip() or "(no output)", files
+    out = out.strip() or "(the code printed nothing)"
+    if not files:
+        out += (f"\n[no new files in {OUTPUT_DIR}. To give the person a file, save it there, "
+                f"for example {OUTPUT_DIR}/report.xlsx]")
+    return out, files
 
 
 def stop(agent: dict) -> None:

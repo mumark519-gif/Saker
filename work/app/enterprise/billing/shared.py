@@ -53,7 +53,8 @@ def shared_plan(db: Session, username: str) -> str | None:
         plan = PLAN_MAP.get(str(response.json().get("plan", "free")), "free")
     except Exception as exc:  # noqa: BLE001 - never let billing lookups break a request
         logger.warning("Shared plan lookup failed: %s", exc)
-        return None
+        # Saker Code restarting must not look like a lost plan: keep the last known answer.
+        return hit[1] if hit else None
     _cache[email] = (time.monotonic() + CACHE_SECONDS, plan)
     return plan
 
