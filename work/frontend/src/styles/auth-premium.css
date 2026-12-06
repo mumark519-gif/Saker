@@ -483,3 +483,9 @@
 @keyframes auth-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .auth-premium-spinner { animation: none; } }
 .auth-forgot { justify-self: end; margin-top: 4px; padding: 0; font-size: 12.5px; }
+
+/* Same display serif as the website headline. */
+.auth-showcase-card h2 { font-family: "Newsreader Variable", "Iowan Old Style", Georgia, serif; font-weight: 400; font-size: clamp(2rem, 2.8vw, 2.6rem);
+  line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+.auth-showcase-card h2 em { font-style: italic; color: #20b486; }
+.auth-showcase-card li::before { background: #20b486 !important; }

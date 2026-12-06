@@ -1680,19 +1680,114 @@ button.code-first-btn { border: 0; cursor: pointer; font: inherit; font-size: 0.
 .sk-progress { height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
 .sk-progress i { display: block; height: 100%; background: var(--cere); transition: width .25s; }
 
-/* ---------- Trust this folder? ---------- */
-.sk-trust { display: flex; gap: 14px; width: min(var(--composer-max, 760px), 100%); margin: 0 auto 12px; padding: 16px; border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--cere) 40%, var(--line)); background: color-mix(in srgb, var(--cere) 6%, var(--surface)); color: var(--ink);
-  animation: sk-sheet-in .18s ease-out; text-align: left; }
-.sk-trust-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--cere) 16%, transparent); color: var(--cere); }
-.sk-trust-body { display: grid; gap: 6px; min-width: 0; }
-.sk-trust-body strong { font-size: .98rem; font-weight: 650; }
-.sk-trust-body code { font-family: var(--font-mono); font-size: .78rem; color: var(--ink-2); word-break: break-all; }
-.sk-trust-body p { margin: 2px 0 4px; font-size: .88rem; line-height: 1.5; color: var(--ink-2); }
-.sk-trust-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 560px) { .sk-trust { padding: 14px; gap: 10px; } .sk-trust-actions .sk-btn { flex: 1; } }
-@media (max-width: 560px) { .agents-center-stage .sk-trust { order: 3; } }
+
 .sk-auto-icon { color: var(--cere); }
 .sk-model-sep { height: 1px; margin: 5px 6px; background: var(--line-soft); }
 .sk-branch-btn > span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: .8rem; font-weight: 500; }
 @media (max-width: 560px) { .kcomposer.sk-composer .sk-branch { display: none; } }
+
+/* ==================================================================
+   Message bar, Claude Code style: a clean box (+, text, mic, send) and
+   the controls — repository, branch, environment, mode, model — in a
+   quiet row underneath.
+   ================================================================== */
+.kcomposer.sk-composer { box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 8px 24px -12px rgb(0 0 0 / .35); transition: border-color .15s, box-shadow .15s; }
+.kcomposer.sk-composer:focus-within { border-color: color-mix(in srgb, var(--ink-3) 70%, var(--line)); }
+.kcomposer.sk-composer .sk-bar { margin-top: 2px; }
+.sk-under { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 6px 2px 0; }
+.sk-under-left, .sk-under-right { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.sk-under .sk-mode, .sk-under .sk-model { height: 30px; padding: 0 9px; border-radius: 9px; background: transparent; color: var(--ink-3); font-size: .82rem; font-weight: 550; }
+.sk-under .sk-mode:hover, .sk-under .sk-model:hover, .sk-under [aria-expanded="true"] { background: var(--line-soft); color: var(--ink); }
+.sk-under .sk-mode svg, .sk-under .sk-model svg { opacity: .9; }
+.sk-under .sk-usage-btn { height: 30px; padding: 0 8px; border-radius: 9px; }
+.sk-under .sk-usage-btn > span { display: none; }
+.sk-under .sk-menu, .sk-under .k-menu-drop { top: auto; bottom: calc(100% + 8px); }
+.sk-under-right .sk-menu, .sk-under-right .k-menu-drop { left: auto; right: 0; }
+.sk-under.drop-down .sk-menu, .sk-under.drop-down .k-menu-drop { top: calc(100% + 8px); bottom: auto; }
+.sk-under .sk-dial-pop { right: 0; }
+.sk-composer-wrap { gap: 0; }
+
+@media (max-width: 560px) {
+  .sk-under { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-top: 8px; }
+  .sk-under::-webkit-scrollbar { display: none; }
+  .sk-under-left, .sk-under-right { flex: none; }
+  .sk-under .sk-mode > svg:last-child, .sk-under .sk-model > svg:last-child { display: none; }
+  .sk-under .sk-mode, .sk-under .sk-model { padding: 0 8px; }
+  .sk-under .sk-env > span { display: none; }
+  .sk-under .sk-repo-btn > span { max-width: 120px; }
+  .sk-under .sk-branch { display: block; }
+  .sk-under .sk-model > .sk-model-full { display: none; }
+  .sk-under .sk-model > .sk-model-short { display: inline; }
+  .sk-under .sk-menu, .sk-under .k-menu-drop {
+    position: fixed; left: 8px; right: 8px; width: auto; min-width: 0;
+    top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+    max-height: 72dvh; overflow-y: auto; z-index: 1000; padding: 8px; border-radius: 18px;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / .45), 0 -6px 24px rgb(0 0 0 / .3); animation: sk-sheet-in .18s ease-out;
+  }
+  .sk-under .sk-menu [role="menuitem"], .sk-under .sk-menu [role="menuitemradio"], .sk-under .k-menu-drop button { min-height: 44px; }
+  .sk-under .sk-dial-pop { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); top: auto; width: auto; z-index: 1000; }
+}
+
+/* ---------- Trust this folder? (dialog) ---------- */
+.sk-trust-backdrop { position: fixed; inset: 0; z-index: 2100; display: grid; place-items: center; padding: 20px;
+  background: rgb(10 10 9 / .55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: sk-fade .15s ease-out; }
+.sk-trust { width: min(440px, 100%); padding: 28px 28px 22px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgb(255 255 255 / .04) inset, 0 30px 80px -20px rgb(0 0 0 / .6); color: var(--ink); text-align: left;
+  animation: sk-trust-in .2s cubic-bezier(.2,.8,.2,1); }
+@keyframes sk-trust-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+.sk-trust-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px; border-radius: 14px;
+  background: color-mix(in srgb, var(--cere) 14%, transparent); color: var(--cere); box-shadow: 0 0 0 1px color-mix(in srgb, var(--cere) 25%, transparent) inset; }
+.sk-trust h2 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -0.015em; }
+.sk-trust-sub { margin: 6px 0 10px; color: var(--ink-3); font-size: .88rem; }
+.sk-trust-path { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 11px; background: var(--paper, rgb(0 0 0 / .18));
+  border: 1px solid var(--line-soft); color: var(--ink-2); }
+.sk-trust-path svg { flex: none; color: var(--ink-3); }
+.sk-trust-path code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
+  font-family: var(--font-mono); font-size: .8rem; color: var(--ink); unicode-bidi: plaintext; }
+.sk-trust-can { margin-top: 20px; }
+.sk-trust-can > span { font-size: .74rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.sk-trust-can ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.sk-trust-can li { display: flex; align-items: center; gap: 11px; font-size: .92rem; color: var(--ink); }
+.sk-trust-can li svg { flex: none; color: var(--ink-2); }
+.sk-trust-note { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line-soft); font-size: .82rem; line-height: 1.5; color: var(--ink-3); }
+.sk-trust-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.sk-trust-actions .sk-btn { height: 40px; padding: 0 16px; border-radius: 11px; }
+.sk-trust-actions kbd { margin-left: 8px; padding: 1px 6px; border-radius: 5px; font: 500 .7rem var(--font-mono); opacity: .55;
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+@media (max-width: 560px) {
+  .sk-trust-backdrop { place-items: end stretch; padding: 0; }
+  .sk-trust { width: 100%; border-radius: 22px 22px 0 0; padding: 24px 20px calc(18px + env(safe-area-inset-bottom)); animation: sk-sheet-in .2s ease-out; }
+  .sk-trust-actions { flex-direction: column-reverse; }
+  .sk-trust-actions .sk-btn { width: 100%; height: 46px; }
+  .sk-trust-actions kbd { display: none; }
+}
+
+/* ---------- Agents page polish ---------- */
+.agents-window-brand > span:first-child { font-weight: 650; font-size: .92rem; }
+.agents-window-meta { display: inline-flex; align-items: center; gap: 6px; }
+.agents-live-dot, .agents-rail-item-meta i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3, #96958f); }
+.agents-live-dot { background: var(--cere, #20b486); animation: lp-pulse 1.4s ease-in-out infinite; }
+.agents-rail-item-meta { display: inline-flex; align-items: center; gap: 6px; }
+.agents-rail-item-meta[data-status="running"] i, .agents-rail-item-meta[data-status="leased"] i,
+.agents-rail-item-meta[data-status="queued"] i, .agents-rail-item-meta[data-status="pending"] i { background: var(--cere, #20b486); }
+.agents-rail-item-meta[data-status="completed"] i { background: var(--proof, #4fbf8a); }
+.agents-rail-item-meta[data-status="failed"] i { background: var(--danger, #e0765a); }
+.agents-rail-item-meta[data-status="awaiting_approval"] i { background: #e0b25a; }
+.agents-new-task { display: inline-flex; align-items: center; gap: 6px; }
+.agents-center-stage .agents-center-sub { color: var(--ink-3, var(--muted)); max-width: 34rem; }
+@keyframes lp-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--cere, #20b486) 22%, transparent); } }
+/* Nothing chosen yet: make the repository control easy to find. */
+.sk-repo-btn[data-empty] { color: var(--cere); }
+.sk-repo-btn[data-empty]:hover { color: var(--cere); background: color-mix(in srgb, var(--cere) 12%, transparent); }
+.sk-menu.sk-menu-down { top: calc(100% + 8px); bottom: auto; }
+.sk-menu.sk-menu-right { left: auto; right: 0; }
+.pg-empty-action .sk-menu, .pg-empty .sk-menu { left: 50%; right: auto; transform: translateX(-50%); }
+
+/* Phones: the top bar takes 52px, so the app below it gets the rest of the screen (not a full screen more). */
+@media (max-width: 820px) {
+  .app-main { height: calc(100vh - 52px); min-height: 0; }
+  @supports (height: 100dvh) { .app-main { height: calc(100dvh - 52px); } }
+}
+@media (max-width: 560px) {
+  .agents-center-stage .sk-greeting { flex-direction: column; gap: 14px; text-align: center; font-size: 1.6rem; line-height: 1.15; text-wrap: balance; }
+}

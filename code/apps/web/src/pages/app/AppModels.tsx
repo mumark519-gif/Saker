@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { KeyRound, Search } from "lucide-react";
+import { KeyRound, Search, Sparkles } from "lucide-react";
+import BrandIcon from "../../components/BrandIcon";
 import { api } from "../../lib/api";
 import { Empty, Group, Page, PageHeader, Row, Segmented, Tag } from "../../components/ui/Page";
 
@@ -49,7 +50,7 @@ export default function AppModels() {
 
   const row = (m: Model) => (
     <Row key={m.id}
-      icon={<span>{providerName(m.provider).slice(0, 1)}</span>}
+      icon={<BrandIcon brand={m.provider === "google" ? "gemini" : m.provider} size={18} title={providerName(m.provider)} />}
       title={<span>{m.name}</span>}
       meta={[providerName(m.provider), bestFor(m.roles || [])].filter(Boolean).join(" · ")}>
       {m.configured ? <Tag tone="ok">Ready</Tag> : <Link className="set-btn" to="/app/settings/models"><KeyRound size={13} />Add key</Link>}
@@ -76,6 +77,14 @@ export default function AppModels() {
         <div className="pg-rows"><Empty title="No models match" body="Try another name or provider." /></div>
       ) : (
         <>
+          {provider === "all" && !q.trim() && (
+            <Group title="Default">
+              <Row icon={<Sparkles size={17} className="sk-auto-icon" />} title={<span>Auto</span>}
+                   meta="Saker picks the best model that's set up for each task">
+                <Tag tone="ok">Default</Tag>
+              </Row>
+            </Group>
+          )}
           {ready.length > 0 && <Group title="Ready to use">{ready.map(row)}</Group>}
           {needsKey.length > 0 && (
             <Group title="Needs an API key" note="Add your own key for a provider to use its models. Requests with your key don't use Saker credits.">

@@ -1,5 +1,5 @@
 import "../ide/monacoSetup";
-import { FolderPlus, PanelRight } from "lucide-react";
+import { PanelRight, Plus } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -10,6 +10,8 @@ import CloudPanel from "../components/CloudPanel";
 import BranchSelect from "../components/BranchSelect";
 import { saveModel, savedModel, usableModel } from "../lib/modelChoice";
 import RepoSelect from "../components/RepoSelect";
+import { friendlyError } from "../lib/friendlyError";
+import { SakerMark } from "../components/SakerMark";
 import TrustCard, { type Pending } from "../components/TrustCard";
 import { needsTrust, trustProject, trustedProjects } from "../lib/trust";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../components/AgentComposer";
@@ -50,8 +52,6 @@ export default function AgentWorkspace() {
   const setModelId = (id: string) => { setModelIdRaw(id); saveModel(id); };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [cloudNote, setCloudNote] = useState("Agents keep running in the cloud. Close the tab any time.");
-  const [checkpoints, setCheckpoints] = useState<Array<{ task_id: string; files?: string[] }>>([]);
   const [attachNote, setAttachNote] = useState("");
   const [fileChanges, setFileChanges] = useState<
     Array<{
@@ -100,10 +100,6 @@ export default function AgentWorkspace() {
   useEffect(() => {
     if (!selectedProject) return;
     void refreshTasks(selectedProject).catch((e) => setError(e.message));
-    void api
-      .checkpoints(selectedProject)
-      .then((r) => setCheckpoints(r.checkpoints))
-      .catch(() => setCheckpoints([]));
     void api
       .fileTree(selectedProject)
       .then((t) => setMentionFiles((t.entries || []).filter((e) => e.type === "file").map((e) => e.path).slice(0, 400)))
@@ -203,12 +199,11 @@ export default function AgentWorkspace() {
       setGoal("");
       await refreshTasks(selectedProject);
       setActiveId(task.id);
-      setCloudNote("Task queued in cloud. Safe to close this tab — worker continues independently.");
-      toast({ title: "Task queued", body: "Cloud worker running", tone: "success" });
+      toast({ title: "Saker is on it", body: "It keeps working if you close this tab.", tone: "success" });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Task failed";
       setError(msg);
-      toast({ title: "Queue failed", body: msg, tone: "error" });
+      toast({ title: "Couldn't start the task", body: friendlyError(msg), tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -218,13 +213,15 @@ export default function AgentWorkspace() {
     <div className="agents-window agents-bg">
       <header className="agents-window-top">
         <div className="agents-window-brand">
-          <span>Background agents</span>
-          <span className="agents-window-meta">
-            {runningCount} running
-            {backgroundLive > 0 ? ` · ${backgroundLive} other` : ""}
-          </span>
+          <span>Agents</span>
+          {runningCount > 0 && <span className="agents-window-meta"><i className="agents-live-dot" />{runningCount} working</span>}
         </div>
         <div className="agents-window-actions">
+          {active && (
+            <button type="button" className="ghost-link agents-new-task" onClick={() => { setActiveId(null); setEvents([]); }}>
+              <Plus size={15} aria-hidden />New task
+            </button>
+          )}
           {selectedProject ? (
             <button type="button" className={`ghost-link agents-computer-toggle ${computerOpen ? "on" : ""}`} aria-pressed={computerOpen}
                     onClick={() => setComputerOpen(v => !v)} title="Terminal and browser">
@@ -237,9 +234,9 @@ export default function AgentWorkspace() {
       <div className={`agents-window-body ${computerOpen && selectedProject ? "with-computer" : ""}`}>
         <aside className="agents-window-rail">
           <div className="agents-rail-section">
-            <div className="agents-rail-label">Agents</div>
+            <div className="agents-rail-label">Tasks</div>
             {tasks.length === 0 ? (
-              <p className="agents-rail-empty">Tasks you hand an agent show up here.</p>
+              <p className="agents-rail-empty">Tasks you hand Saker show up here. They keep running after you close the tab.</p>
             ) : (
               tasks.map((t) => (
                 <button
@@ -248,39 +245,13 @@ export default function AgentWorkspace() {
                   className={`agents-rail-item ${activeId === t.id ? "active" : ""}`}
                   onClick={() => setActiveId(t.id)}
                 >
-                  <span className="agents-rail-item-title">{t.goal.slice(0, 72)}</span>
-                  <span className="agents-rail-item-meta">{STATUS_LABEL[t.status] ?? "Finished"}</span>
+                  <span className="agents-rail-item-title">{t.goal.replace(/^DEBUG MODE\. Diagnose carefully\.\n/, "").slice(0, 72)}</span>
+                  <span className="agents-rail-item-meta" data-status={t.status}><i />{STATUS_LABEL[t.status] ?? "Finished"}</span>
                 </button>
               ))
             )}
           </div>
-          <div className="agents-rail-section">
-            <div className="agents-rail-label">Checkpoints</div>
-            {checkpoints.length === 0 ? (
-              <p className="agents-rail-empty">Saved before each change, so you can undo it.</p>
-            ) : (
-              checkpoints.slice(0, 8).map((c) => (
-                <div key={c.task_id} className="agents-checkpoint">
-                  <span className="muted micro">
-                    {c.task_id.slice(0, 8)} · {(c.files || []).length} files
-                  </span>
-                  <button
-                    type="button"
-                    className="linkish"
-                    onClick={() =>
-                      void api
-                        .restoreCheckpoint(selectedProject, c.task_id)
-                        .then(() => toast({ title: "Checkpoint restored", tone: "success" }))
-                        .catch((e) => toast({ title: "Restore failed", body: e.message, tone: "error" }))
-                    }
-                  >
-                    Restore
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-          <p className="agents-rail-note muted micro">{cloudNote}</p>
+
         </aside>
 
         <main className={`agents-window-main ${!active && events.length === 0 ? "is-empty" : ""}`}>
@@ -297,8 +268,8 @@ export default function AgentWorkspace() {
                 onChange={setGoal}
                 onSubmit={() => void onRun()}
                 busy={busy}
-                placeholder={selectedProject ? "Describe the change you want…  @ to add files, / for commands" : "Clone a repository to start an agent"}
-                submitLabel={busy ? "Queuing…" : "Queue"}
+                placeholder={selectedProject ? "Describe the change you want…" : "Choose a repository below, then describe the change"}
+                submitLabel={busy ? "Starting…" : "Start task"}
                 onOpenMcp={() => nav("/app/customize/tools")}
                 onOpenSkills={() => nav("/app/customize/skills")}
                 mentionFiles={mentionFiles}
@@ -335,15 +306,8 @@ export default function AgentWorkspace() {
             if (empty) {
               return (
                 <div className="agents-center-stage">
-                  <h1 className="code-hello">Hand an agent a task.</h1>
-                  <p className="muted agents-center-sub">It works in the cloud after you close the tab and hands the change back as a diff for you to review.</p>
-                  {projects.length === 0 && (
-                    <div className="code-first">
-                      <FolderPlus size={18} aria-hidden />
-                      <span><strong>Start with a repository.</strong> Clone one from GitHub and the agent works on a real copy of it, then opens a pull request.</span>
-                      <button type="button" className="code-first-btn" onClick={() => setCloneSignal((n) => n + 1)}>Clone from GitHub</button>
-                    </div>
-                  )}
+                  <h1 className="sk-greeting"><SakerMark size={34} className="sk-greeting-mark" /><span>What should Saker build?</span></h1>
+                  <p className="agents-center-sub">Pick a repository, describe the change, and close the tab. Saker works in the cloud and comes back with a pull request.</p>
                   <div className="agents-composer-inner agents-composer-center">{composer}</div>
                   {attachNote ? <p className="muted micro agents-attach-note">{attachNote}</p> : null}
 {pending && <TrustCard pending={pending} onCancel={() => setPending(null)}

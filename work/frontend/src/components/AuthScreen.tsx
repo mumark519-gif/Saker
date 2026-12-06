@@ -1,3 +1,4 @@
+import "@fontsource-variable/newsreader";
 import { useEffect, useId, useRef, useState } from "react";
 import { SakerMark } from "./SakerMark";
 import { BRAND } from "../work/brand";
@@ -503,22 +504,22 @@ export default function AuthScreen({
       <aside className="auth-premium-showcase" aria-hidden="true">
         {product === "code" ? (
           <div className="auth-showcase-card">
-            <h2>Agents that keep working after you leave.</h2>
-            <p>Hand Saker Code a change, close your laptop, and come back to a diff that passed your tests.</p>
+            <h2>From issue to pull request, <em>without babysitting.</em></h2>
+            <p>Pick a repository or a folder on your computer, describe the change, and close the tab. Saker writes the code, runs your tests and opens the pull request.</p>
             <ul>
-              <li>Changes proven with your own test suite</li>
-              <li>A full editor, terminal and source control</li>
+              <li>Clone any GitHub repo, or work in a folder on your computer</li>
+              <li>Its own terminal and browser in the cloud</li>
               <li>The same account and plan as Saker Work</li>
             </ul>
           </div>
         ) : (
           <div className="auth-showcase-card">
-            <h2>Hand Saker a task. Get it back done, with proof.</h2>
-            <p>Let Saker do the work, or cowork with it step by step. You can switch in the middle of a task, and jump to Code when the task is software.</p>
+            <h2>AI that gets it <em>done.</em></h2>
+            <p>Hand Saker the task — research, a report, your inbox, a code change. It works on its own, checks its work, and hands it back finished.</p>
             <ul>
               <li>Work: Saker plans and finishes on its own</li>
               <li>Cowork: approve or steer each step</li>
-              <li>A verified receipt for every finished task</li>
+              <li>Proof of what was done, for every finished task</li>
             </ul>
           </div>
         )}

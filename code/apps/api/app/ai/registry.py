@@ -29,11 +29,6 @@ MODELS: tuple[ModelSpec, ...] = (
     ModelSpec("anthropic:claude-sonnet-5-5", "anthropic", "Claude Sonnet 5.5", ("coding", "reasoning", "agent"), ("stream", "tools"), True, "standard"),
     ModelSpec("google:gemini-4-carbon", "google", "Gemini 4 Carbon", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
     ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "frontier"),
-    ModelSpec("google:gemini-4-hydrogen", "google", "Gemini 4 Hydrogen", ("agent", "coding"), ("stream", "tools"), False, "standard"),
-    ModelSpec("google:gemini-4-argon", "google", "Gemini 4 Argon", ("agent", "coding", "reasoning"), ("stream", "tools"), False, "standard"),
-    ModelSpec("anthropic:claude-sonnet-4-5-20250929", "anthropic", "Claude Sonnet 4.5 (legacy snapshot)", ("coding", "reasoning"), ("stream", "tools"), False, "legacy"),
-    ModelSpec("openai:gpt-4o", "openai", "GPT-4o", ("coding", "reasoning"), ("stream", "tools"), False, "standard"),
-    ModelSpec("google:gemini-2.5-pro", "google", "Gemini 2.5 Pro (legacy)", ("reasoning", "coding"), ("stream", "tools"), False, "legacy"),
 )
 
 
