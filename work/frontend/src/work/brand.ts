@@ -1,4 +1,4 @@
-// One place for product naming. The AI is Saker; the company is Falcon.
+// One place for product naming.
 const env = ((import.meta as any).env ?? {}) as Record<string, string | undefined>;
 
 export const BRAND = {
@@ -10,7 +10,7 @@ export const BRAND = {
   codeUrl: env.VITE_SAKER_CODE_URL || "https://code.saker.llc",
   siteUrl: env.VITE_SAKER_SITE_URL || "https://saker.llc",
   modes: {
-    autonomous: { label: "Work", explain: "Saker plans the task and finishes it. It only stops for decisions that need you." },
-    together: { label: "Cowork", explain: "Saker shows each step before it runs. Approve it, steer it, or take over at any point." },
+    autonomous: { label: "On its own", explain: "Saker plans the task and finishes it. It only stops for decisions that need you." },
+    together: { label: "Ask before acting", explain: "Saker shows each step before it runs. Approve it, steer it, or take over at any point." },
   },
 } as const;

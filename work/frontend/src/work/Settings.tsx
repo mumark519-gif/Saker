@@ -5,6 +5,7 @@ import { when, workApi, type Account, type AuthSessionRow, type Identity, type W
 import type { ThemePref } from "./AccountMenu";
 import PlanView from "./PlanView";
 import UsageMeter, { useUsage } from "./UsageMeter";
+import { displayName, saveDisplayName } from "./greeting";
 
 export const SECTIONS = [
   { id: "general", label: "General", icon: User },
@@ -89,7 +90,10 @@ function General({ account, defaultMode, onDefaultMode }: Props) {
         <Row label="Plan"><a className="fw-btn fw-btn-small" href="#/settings/billing">{account ? account.plan[0].toUpperCase() + account.plan.slice(1) : "…"}</a></Row>
       </Group>
       <Group title={`How ${BRAND.ai} works`}>
-        <Row label="Default mode for new tasks" hint="You can still switch any task between Work and Cowork while it runs.">
+        <Row label={`What should ${BRAND.ai} call you?`} hint="Used in the welcome on your home screen.">
+          <NameField fallback={account?.username ?? null} />
+        </Row>
+        <Row label="New tasks" hint="You can change this for any task from the + menu in the message bar.">
           <div className="fw-seg" role="radiogroup" aria-label="Default mode">
             {(["autonomous", "together"] as WorkMode[]).map(m => (
               <button key={m} role="radio" aria-checked={defaultMode === m} onClick={() => onDefaultMode(m)}>{BRAND.modes[m].label}</button>
@@ -115,7 +119,7 @@ function Personalization() {
       <div className="fw-row fw-row-stack">
         <div className="fw-row-text">
           <span className="fw-row-label">Personal instructions</span>
-          <span className="fw-row-hint">Your role, how you like results written, sources to prefer or avoid. Applied to every task, in Work and Cowork. Instructions never give {BRAND.ai} extra permissions.</span>
+          <span className="fw-row-hint">Your role, how you like results written, sources to prefer or avoid. Applied to every task. Instructions never give {BRAND.ai} extra permissions.</span>
         </div>
         <textarea className="fw-input fw-textarea" rows={7} maxLength={4000} value={text} onChange={e => setText(e.target.value)}
                   placeholder="I run operations at a 20-person logistics company. Keep reports to one page, lead with the recommendation, and cite official sources." />
@@ -375,5 +379,13 @@ function Billing() {
       )}
       <PlanView embedded />
     </>
+  );
+}
+
+function NameField({ fallback }: { fallback: string | null }) {
+  const [value, setValue] = useState(() => { try { return localStorage.getItem("saker_name") || ""; } catch { return ""; } });
+  return (
+    <input className="fw-input sk-name-input" value={value} maxLength={40} placeholder={displayName(fallback)} aria-label="Your name"
+           onChange={e => { setValue(e.target.value); saveDisplayName(e.target.value); }} />
   );
 }

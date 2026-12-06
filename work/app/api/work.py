@@ -359,7 +359,20 @@ def create_work_job(
 def work_models(current_user: str = Depends(get_current_user)):
     from app.services.work_models import list_choices
 
-    return {"choices": list_choices()}
+    return list_choices()
+
+
+@router.get("/tool-servers")
+def work_tool_servers(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The person's connected MCP tool servers, by name and tool count."""
+    from app.services import mcp_bridge
+
+    rows = mcp_bridge.servers(db, current_user)
+    return {
+        "available": mcp_bridge.enabled(),
+        "servers": [{"name": str(row.get("name") or row.get("id") or "Tool server"),
+                     "tools": len(row.get("tools") or [])} for row in rows],
+    }
 
 
 @router.get("/usage")

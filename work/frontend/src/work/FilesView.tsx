@@ -3,7 +3,7 @@ import { workApi, type FileEntry, type Project } from "./api";
 
 const MAX_BYTES = 1_000_000;
 
-export default function FilesView({ project }: { project: Project }) {
+export default function FilesView({ project, embedded = false }: { project: Project; embedded?: boolean }) {
   const [files, setFiles] = useState<FileEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -27,9 +27,9 @@ export default function FilesView({ project }: { project: Project }) {
 
   const shown = (files ?? []).filter(f => f.type === "file");
   return (
-    <div className="fw-page">
-      <header className="fw-page-head">
-        <h1>Files</h1>
+    <div className={embedded ? "sk-embedded" : "fw-page"}>
+      <header className={embedded ? "sk-section-head" : "fw-page-head"}>
+        {embedded ? <h2 className="fw-section-title">Files in {project.name}</h2> : <h1>Files</h1>}
         <button className="fw-btn fw-btn-primary" onClick={() => picker.current?.click()}>Add files</button>
         <input ref={picker} type="file" multiple hidden accept=".txt,.md,.csv,.json,.html,.xml,.yaml,.yml"
                onChange={e => { void add(e.target.files); e.target.value = ""; }} />

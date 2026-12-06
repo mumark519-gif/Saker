@@ -1,6 +1,6 @@
 {
-  "name": "Saker Work",
-  "short_name": "Saker Work",
+  "name": "Saker",
+  "short_name": "Saker",
   "description": "Hand Saker a task and get it back done, with proof.",
   "start_url": "/",
   "display": "standalone",

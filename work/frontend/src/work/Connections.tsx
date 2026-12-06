@@ -17,7 +17,7 @@ const RESULT: Record<string, string> = {
   failed: "Google couldn't be connected. Start again; the link is valid for 10 minutes.",
 };
 
-export default function Connections() {
+export default function Connections({ embedded = false }: { embedded?: boolean }) {
   const { confirm, element: confirmDialog } = useConfirm();
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,9 +39,9 @@ export default function Connections() {
   }
 
   return (
-    <div className="fw-page">
+    <div className={embedded ? "sk-embedded" : "fw-page"}>
       {confirmDialog}
-      <header className="fw-page-head"><h1>Connections</h1></header>
+      {!embedded && <header className="fw-page-head"><h1>Connections</h1></header>}
       <p className="fw-lede">Connect the accounts {BRAND.ai} may use in your tasks. Anything that sends or creates something always waits for your approval.</p>
       {outcome && RESULT[outcome] && <p className={`fw-banner ${outcome === "connected" ? "" : "fw-banner-error"}`} role="status">{RESULT[outcome]}</p>}
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}

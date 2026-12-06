@@ -5,6 +5,8 @@ import { ChevronDown, Code2, Facebook, Instagram, Linkedin, Menu, Moon, Sun, Wor
 import { BRAND } from "../brand";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
+import { SakerMark } from "../components/SakerMark";
+export { SakerMark };
 
 export default function MarketingLayout() {
   const { user } = useAuth();
@@ -157,12 +159,3 @@ function FooterCol({ title, links }: { title: string; links: [string, string][] 
   );
 }
 
-// The Saker mark: a stooping falcon in three strokes, with the cere in the accent color.
-export function SakerMark({ size = 22 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="saker-mark">
-      <path d="M2 7c4 0 7 1.5 10 5 3-3.5 6-5 10-5-3 2.5-5 5.5-6.5 9.5L12 22l-3.5-5.5C7 12.5 5 9.5 2 7z" fill="currentColor" />
-      <circle cx="12" cy="11.2" r="1.4" fill="#f0b323" />
-    </svg>
-  );
-}

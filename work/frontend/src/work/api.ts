@@ -77,7 +77,13 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
-export interface ModelChoice { id: string; label: string; description: string; available: boolean }
+export interface ModelChoice { id: string; label: string; description: string; available: boolean; group?: "saker" | "more" }
+export interface EffortChoice { id: string; label: string; description: string }
+export interface ModelCatalog { models: ModelChoice[]; efforts: EffortChoice[]; default_model: string; default_effort: string }
+export interface Skill { id: string; name: string; description: string; category: string; enabled: boolean }
+export interface Plugin { id: string; name: string; description: string; category: string; publisher: string; enabled: boolean; permissions: string[] }
+export interface ToolServer { name: string; tools: number }
+export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
@@ -93,7 +99,15 @@ export const workApi = {
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto") =>
     post<Job>("/work/jobs", { project_id: projectId, goal, mode, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
-  models: () => json<{ choices: ModelChoice[] }>("/work/models"),
+  models: () => json<ModelCatalog>("/work/models"),
+  skills: () => json<{ skills: Skill[] }>("/skills").then(r => r.skills),
+  setSkill: (skillId: string, enabled: boolean) =>
+    json<unknown>(`/skills/${id(skillId)}/installation`, { method: "PUT", body: JSON.stringify({ enabled }) }),
+  plugins: () => json<{ plugins: Plugin[] }>("/plugins").then(r => r.plugins),
+  installPlugin: (pluginId: string) => json<unknown>(`/plugins/${id(pluginId)}/installation`, { method: "PUT" }),
+  removePlugin: (pluginId: string) => workRequest(`/plugins/${id(pluginId)}/installation`, { method: "DELETE" }),
+  toolServers: () => json<{ available: boolean; servers: ToolServer[] }>("/work/tool-servers"),
+  editableArtifacts: () => json<{ artifacts: EditableArtifact[] }>("/artifacts/editable").then(r => r.artifacts),
   /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
   upload: (projectId: string, file: File) => {
     const form = new FormData();

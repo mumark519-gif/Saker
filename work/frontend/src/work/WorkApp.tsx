@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
-import { workApi, type Account, type Metrics, type Project, type WorkMode } from "./api";
-import { CalendarClock, FolderOpen, ListChecks, Plug, Plus, Search, ShieldCheck } from "lucide-react";
-import ModeSwitch from "./ModeSwitch";
+import { tone, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
+import { Blocks, CalendarClock, FolderClosed, Layers, PenSquare, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
 import NotificationBell from "./NotificationBell";
@@ -16,22 +15,26 @@ import ProofLibrary from "./ProofLibrary";
 import Routines from "./Routines";
 import FilesView from "./FilesView";
 import PlanView from "./PlanView";
-import Connections from "./Connections";
+import Projects from "./Projects";
+import Artifacts from "./Artifacts";
+import Customize, { CUSTOMIZE_TABS, type CustomizeTab } from "./Customize";
 
 type Route =
   | { name: "home" } | { name: "runs" } | { name: "run"; id: string } | { name: "proof" }
-  | { name: "routines" } | { name: "files" } | { name: "plan" } | { name: "connections" }
+  | { name: "projects" } | { name: "automations" } | { name: "artifacts" } | { name: "scheduled" }
+  | { name: "customize"; tab: CustomizeTab } | { name: "files" } | { name: "plan" }
   | { name: "settings"; section: SectionId };
 
 const MODE_KEY = "saker_work_mode";
 const THEME_KEY = "saker_theme";
+const PROJECT_KEY = "saker_project";
 type Theme = "light" | "dark";
 
 function systemTheme(): Theme {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-// Saker Code links here with #/?mode=together (Cowork) or #/?mode=autonomous (Work).
+// Saker Code links here with #/?mode=together (ask first) or #/?mode=autonomous.
 function modeFromLink(): WorkMode | null {
   const query = window.location.hash.split("?")[1];
   const mode = query ? new URLSearchParams(query).get("mode") : null;
@@ -50,21 +53,31 @@ function parse(hash: string): Route {
     return { name: "settings", section };
   }
   if (first === "run" && second && /^[a-f0-9]{32}$/.test(second)) return { name: "run", id: second };
-  if (first === "runs" || first === "proof" || first === "routines" || first === "files" || first === "plan" || first === "connections") return { name: first };
+  if (first === "customize") return { name: "customize", tab: CUSTOMIZE_TABS.find(t => t.id === second)?.id ?? "connectors" };
+  // Older links keep working.
+  if (first === "connections") return { name: "customize", tab: "connectors" };
+  if (first === "routines") return { name: "scheduled" };
+  if (["runs", "proof", "projects", "automations", "artifacts", "scheduled", "files", "plan"].includes(first)) {
+    return { name: first } as Route;
+  }
   if (window.location.pathname.startsWith("/billing/")) return { name: "plan" };
   return { name: "home" };
 }
 
 export function go(path: string) { window.location.hash = path; }
 
-const NAV: { route: Route["name"]; path: string; label: string; hint: string; icon: typeof Plus }[] = [
-  { route: "home", path: "#/", label: "New task", hint: "Hand Saker something to do", icon: Plus },
-  { route: "runs", path: "#/runs", label: "Runs", hint: "Everything Saker is doing or did", icon: ListChecks },
-  { route: "proof", path: "#/proof", label: "Proof", hint: "Receipts for verified work", icon: ShieldCheck },
-  { route: "routines", path: "#/routines", label: "Routines", hint: "Work that repeats on a schedule", icon: CalendarClock },
-  { route: "files", path: "#/files", label: "Files", hint: "Files Saker can use", icon: FolderOpen },
-  { route: "connections", path: "#/connections", label: "Connections", hint: "Gmail, Calendar and Drive", icon: Plug },
+const NAV: { route: Route["name"]; path: string; label: string; icon: typeof Search }[] = [
+  { route: "projects", path: "#/projects", label: "Projects", icon: FolderClosed },
+  { route: "automations", path: "#/automations", label: "Automations", icon: Zap },
+  { route: "artifacts", path: "#/artifacts", label: "Artifacts", icon: Layers },
+  { route: "scheduled", path: "#/scheduled", label: "Scheduled", icon: CalendarClock },
+  { route: "customize", path: "#/customize", label: "Customize", icon: Blocks },
 ];
+
+const TITLES: Record<Route["name"], string> = {
+  home: "", runs: "Tasks", run: "Task", proof: "Proof", projects: "Projects", automations: "Automations",
+  artifacts: "Artifacts", scheduled: "Scheduled", customize: "Customize", files: "Files", plan: "Plan", settings: "Settings",
+};
 
 export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
@@ -87,10 +100,8 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const loadAccount = useCallback(() => { workApi.me().then(a => { setAccount(a); setPlan(a.plan); }).catch(() => undefined); }, []);
   useEffect(() => { loadAccount(); }, [loadAccount]);
   const signOut = () => { logout(); onSignOut(); };
-  // When a run is open, the switch steers that run; RunView registers how.
-  const [runMode, setRunMode] = useState<{ mode: WorkMode; set: (m: WorkMode) => void; busy: boolean } | null>(null);
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [needsYou, setNeedsYou] = useState(0);
+  const [recents, setRecents] = useState<Job[] | null>(null);
+  const [needsYou, setNeedsYou] = useState<Set<string>>(new Set());
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
@@ -114,33 +125,35 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
 
   useEffect(() => { localStorage.setItem(MODE_KEY, defaultMode); }, [defaultMode]);
   useEffect(() => {
-    const names: Record<string, string> = {
-      home: "New task", runs: "Runs", run: "Task", proof: "Proof", routines: "Routines",
-      files: "Files", plan: "Plan", connections: "Connections", settings: "Settings",
-    };
-    document.title = route.name === "home" ? "Saker Work" : `${names[route.name]} · Saker Work`;
+    const title = TITLES[route.name];
+    document.title = title ? `${title} · ${BRAND.ai}` : BRAND.ai;
   }, [route.name]);
 
-  // Work always happens inside a Project. New accounts get a personal one.
+  // Tasks always belong to a project. New accounts get a personal one; your last choice is remembered.
   useEffect(() => {
     let live = true;
     let timer = 0;
     const open = (attempt: number) => workApi.projects()
-      .then(list => list.length ? list[0] : workApi.createProject("Personal"))
+      .then(list => {
+        if (!list.length) return workApi.createProject("Personal");
+        const saved = localStorage.getItem(PROJECT_KEY);
+        return list.find(p => p.id === saved) ?? list[0];
+      })
       .then(p => { if (live) setProject(p); })
       .catch(e => {
         // A busy server answers 429; wait and try again before showing an error.
         if (live && e instanceof ApiError && e.status === 429 && attempt < 4) {
           timer = window.setTimeout(() => void open(attempt + 1), (e.retryAfterSeconds ?? 2) * 1000);
-        } else if (live) setProjectError(e instanceof Error ? e.message : "Could not load your workspace.");
+        } else if (live) setProjectError(e instanceof Error ? e.message : "Couldn't open your workspace.");
       });
     void open(0);
     return () => { live = false; window.clearTimeout(timer); };
   }, []);
+  const chooseProject = (p: Project) => { setProject(p); localStorage.setItem(PROJECT_KEY, p.id); };
 
   const refreshPulse = useCallback(() => {
-    workApi.metrics().then(setMetrics).catch(() => undefined);
-    workApi.decisions().then(d => setNeedsYou(d.length)).catch(() => undefined);
+    workApi.jobs().then(list => setRecents(list.slice(0, 12))).catch(() => undefined);
+    workApi.decisions().then(d => setNeedsYou(new Set(d.map(x => x.job_id)))).catch(() => undefined);
   }, []);
   useEffect(() => {
     refreshPulse();
@@ -148,74 +161,86 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
     return () => window.clearInterval(timer);
   }, [refreshPulse, route]);
 
-  const switchValue = route.name === "run" && runMode ? runMode.mode : defaultMode;
-  const onSwitch = (mode: WorkMode) => {
-    if (route.name === "run" && runMode) runMode.set(mode);
-    else setDefaultMode(mode);
-  };
-  const rate = metrics?.proven_success_rate;
-
   return (
-    <div className="fw-app">
-      <aside className={`fw-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.workName}>
+    <div className="fw-app sk-app">
+      <aside className={`fw-nav sk-nav ${navOpen ? "is-open" : ""}`} aria-label={BRAND.ai}>
         <AppSwitch />
-        <button type="button" className="fw-nav-search" onClick={() => setPaletteOpen(true)}>
+        <a href="#/" className="sk-new" aria-current={route.name === "home" ? "page" : undefined}>
+          <PenSquare size={16} aria-hidden /><span>New task</span>
+        </a>
+        <button type="button" className="sk-nav-search" onClick={() => setPaletteOpen(true)}>
           <Search size={15} aria-hidden /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        <nav className="fw-nav-list">
+        <nav className="fw-nav-list sk-nav-list">
           {NAV.map(item => {
             const Icon = item.icon;
-            const active = route.name === item.route || (item.route === "runs" && route.name === "run");
+            const active = route.name === item.route;
             return (
-              <a key={item.route} href={item.path} title={item.hint} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
+              <a key={item.route} href={item.path} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
                 <Icon size={16} aria-hidden />
                 <span className="fw-nav-label">{item.label}</span>
-                {item.route === "runs" && needsYou > 0 && <span className="fw-count" aria-label={`${needsYou} need you`}>{needsYou}</span>}
               </a>
             );
           })}
         </nav>
+        <section className="sk-recents" aria-labelledby="recents-title">
+          <h2 id="recents-title">Recents</h2>
+          {recents === null ? null : recents.length === 0
+            ? <p className="sk-recents-empty">Your tasks show up here.</p>
+            : <ul>
+                {recents.map(job => {
+                  const active = route.name === "run" && route.id === job.id;
+                  const waiting = needsYou.has(job.id);
+                  const t = waiting ? "needs" : tone(job.status);
+                  return (
+                    <li key={job.id}>
+                      <a href={`#/run/${job.id}`} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}
+                         title={job.title || job.goal}>
+                        <span className="sk-recent-title">{job.title || job.goal}</span>
+                        {(t === "live" || t === "needs") && <span className="fw-dot" data-tone={t} aria-label={waiting ? "Needs you" : "Working"} />}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>}
+          {recents && recents.length > 0 && <a className="sk-recents-all" href="#/runs">All tasks</a>}
+        </section>
         <div className="fw-nav-foot">
           <AccountMenu account={account} fallbackName={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
         </div>
       </aside>
+      {navOpen && <button type="button" className="sk-scrim" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={onSwitch} onTheme={setTheme} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={setDefaultMode} onTheme={setTheme} />
       <div className="fw-main">
-        <header className="fw-top">
+        <header className="fw-top sk-top">
           <button type="button" className="fw-menu" aria-label="Open navigation" onClick={() => setNavOpen(v => !v)}>
             <span /><span /><span />
           </button>
-          <div className="fw-top-center">
-            {/* Work and Cowork only matter where a task starts or runs. */}
-            {(route.name === "home" || route.name === "run") && (
-              <ModeSwitch value={switchValue} onChange={onSwitch} busy={route.name === "run" && !!runMode?.busy}
-                          scope={route.name === "run" ? "run" : "default"} />
-            )}
+          <div className="sk-top-title">
+            {project && route.name === "home" && <a href="#/projects" className="sk-project-chip"><FolderClosed size={13} aria-hidden />{project.name}</a>}
           </div>
-          <div className="fw-top-right">
-            <NotificationBell />
-            <a className="fw-reliability" href="#/proof"
-               title={metrics?.definition ?? "Share of finished runs that passed verification"}>
-              <span className="fw-reliability-value">{rate == null ? "—" : `${Math.round(rate * 100)}%`}</span>
-              <span className="fw-reliability-label">proven<br />success</span>
-            </a>
-          </div>
+          <div className="fw-top-right"><NotificationBell /></div>
         </header>
 
         <main className="fw-content" id="main">
           {projectError && <p className="fw-banner fw-banner-error">{projectError} Reload to try again.</p>}
           {!project && !projectError && <div className="fw-loading" aria-live="polite">Opening your workspace…</div>}
-          {project && route.name === "home" && <Home project={project} mode={defaultMode} onStarted={refreshPulse} plan={plan} />}
+          {project && route.name === "home" && (
+            <Home project={project} mode={defaultMode} onMode={setDefaultMode} onStarted={refreshPulse} plan={plan} username={account?.username ?? user} />
+          )}
           {project && route.name === "runs" && <RunsView />}
           {project && route.name === "run" && (
-            <RunView key={route.id} jobId={route.id} registerMode={setRunMode} onChange={refreshPulse} />
+            <RunView key={route.id} jobId={route.id} registerMode={() => undefined} onChange={refreshPulse} />
           )}
-          {project && route.name === "proof" && <ProofLibrary metrics={metrics} />}
-          {project && route.name === "routines" && <Routines project={project} />}
+          {project && route.name === "proof" && <ProofLibrary metrics={null} />}
+          {project && route.name === "projects" && <Projects active={project} onActive={chooseProject} />}
+          {project && route.name === "automations" && <Routines project={project} kind="automations" />}
+          {project && route.name === "scheduled" && <Routines project={project} kind="scheduled" />}
+          {route.name === "artifacts" && <Artifacts />}
+          {route.name === "customize" && <Customize tab={route.tab} />}
           {project && route.name === "files" && <FilesView project={project} />}
           {route.name === "plan" && <PlanView />}
-          {route.name === "connections" && <Connections />}
           {route.name === "settings" && (
             <Settings section={route.section} account={account} onAccount={loadAccount} theme={theme} onTheme={setTheme}
                       defaultMode={defaultMode} onDefaultMode={setDefaultMode} onSignOut={signOut} />
