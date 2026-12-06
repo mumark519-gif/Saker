@@ -1527,3 +1527,57 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
   .kcomposer.sk-composer .kcomposer-left, .kcomposer.sk-composer .kcomposer-right { min-width: 0; gap: 2px; }
   .kcomposer.sk-composer .sk-mode { padding: 0 5px; }
 }
+
+/* ---------- Phones: message bar, menus and home screen ---------- */
+/* Use the visible screen height so the browser bar and keyboard don't hide the bottom of the app. */
+@supports (height: 100dvh) {
+  .app-main { min-height: 100dvh; height: 100dvh; }
+  .workspace-root { height: 100dvh; }
+}
+html, body { overflow-x: clip; }
+.kcomposer.sk-composer, .sk-composer-wrap { min-width: 0; max-width: 100%; }
+
+@media (max-width: 560px) {
+  /* The bar never grows past the screen: the model name shrinks first, Send always stays inside. */
+  .kcomposer.sk-composer { padding: 8px 8px 6px 12px; }
+  .kcomposer.sk-composer .sk-bar { gap: 4px; }
+  .kcomposer.sk-composer .sk-bar-left { flex: none; }
+  .kcomposer.sk-composer .sk-bar-right { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+  .kcomposer.sk-composer .sk-bar-right > * { flex: none; }
+  .kcomposer.sk-composer .sk-bar-right > .sk-menu-anchor:has(.sk-model) { flex: 0 1 auto; min-width: 0; }
+  .kcomposer.sk-composer .sk-model { max-width: 100%; min-width: 0; padding: 0 6px; gap: 5px; }
+  .kcomposer.sk-composer .sk-model > span { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
+  .kcomposer.sk-composer .sk-model > svg { flex: none; }
+  .kcomposer.sk-composer .sk-plus { margin-left: -2px; }
+  .kcomposer.sk-composer .sk-mic { width: 32px; }
+  .kcomposer.sk-composer .sk-send { margin-left: 2px; }
+  .kcomposer.sk-composer textarea { font-size: 16px; } /* stops iPhone zooming in when you tap the box */
+
+  /* Menus open as a sheet from the bottom of the screen, never off the edge. */
+  .kcomposer.sk-composer .sk-menu,
+  .kcomposer.sk-composer .k-menu-drop {
+    position: fixed; left: 8px; right: 8px; width: auto; min-width: 0;
+    top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+    max-height: 72dvh; overflow-y: auto; z-index: 1000; padding: 8px; border-radius: 18px;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / .45), 0 -6px 24px rgb(0 0 0 / .3);
+    animation: sk-sheet-in .18s ease-out;
+  }
+  .kcomposer.sk-composer .sk-model-menu { width: auto; }
+  .kcomposer.sk-composer .sk-model-list { max-height: 56dvh; }
+  .kcomposer.sk-composer .sk-menu [role="menuitem"],
+  .kcomposer.sk-composer .sk-menu [role="menuitemradio"],
+  .kcomposer.sk-composer .k-menu-drop button { min-height: 44px; }
+
+  /* Home screen: greeting in the open space, ideas and the message bar at the bottom where your thumb is. */
+  .agents-center-stage { justify-content: flex-end; gap: 0; padding: 0.75rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom)); }
+  .agents-center-stage .sk-greeting { margin: auto 0; padding-bottom: 8px; font-size: 1.5rem; }
+  .agents-center-stage .sk-starters { order: 2; width: 100%; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto;
+    margin: 0 0 10px; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .agents-center-stage .sk-starters::-webkit-scrollbar { display: none; }
+  .agents-center-stage .sk-starters button { flex: none; white-space: nowrap; }
+  .agents-center-stage .agents-error { order: 3; }
+  .agents-center-stage .agents-composer-center { order: 4; width: 100%; }
+  .agents-composer-dock { padding: 0.4rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom)); }
+  .sk-below { justify-content: center; }
+}
+@keyframes sk-sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
