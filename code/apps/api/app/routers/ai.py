@@ -157,6 +157,29 @@ def rename_conversation(
     return {"id": str(conversation.id), "title": conversation.title}
 
 
+@router.post("/conversations/{conversation_id}/undo-last")
+def undo_last_turn(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Remove the last question and its answer, so "Try again" replaces them instead of adding a copy."""
+    conversation = db.get(Conversation, conversation_id)
+    if not conversation or conversation.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    # Same order the chat shows, so the last two are exactly what the person sees at the bottom.
+    ordered = (db.query(Message).filter(Message.conversation_id == conversation.id)
+               .order_by(Message.created_at.asc()).all())
+    rows = list(reversed(ordered[-2:]))
+    if len(rows) < 2 or rows[0].role != "assistant" or rows[1].role != "user":
+        raise HTTPException(status_code=409, detail="There's nothing to try again.")
+    text = rows[1].content
+    for row in rows:
+        db.delete(row)
+    db.commit()
+    return {"text": text}
+
+
 class AgentTurn(BaseModel):
     task_id: uuid.UUID
     text: str = Field(min_length=1, max_length=20_000)
@@ -251,8 +274,10 @@ async def chat(
     if body.open_files:
         context_bits.append("Open files: " + ", ".join(body.open_files))
     system = (
-        "You are the Saker Code coding assistant, used in the Saker Code IDE and Agent. "
-        "Be precise. Prefer code changes with file paths. Never claim edits succeeded unless confirmed."
+        "You are Saker Code, the coding assistant made by Falcon, used in chat, the Agent and the IDE. "
+        "Be warm, direct and expert. For greetings and small talk, just reply naturally in a sentence or two. "
+        "Lead with the answer, then the detail; use code blocks with the language and file path when you show code. "
+        "Match length to the question. Never claim edits succeeded unless confirmed."
     )
     if body.project_id:
         rules = load_project_rules(body.project_id)
@@ -267,6 +292,8 @@ async def chat(
         skill_bodies = resolve_skills_for_prompt(body.project_id, body.message or "")
         if skill_bodies:
             system += f"\n\nActive skill instructions:\n{skill_bodies}"
+    from app.services import shared_memory
+    system += shared_memory.prompt(user.email)
     messages = [{"role": "system", "content": system}]
     if body.mentions and body.project_id:
         for path in body.mentions[:8]:
@@ -370,8 +397,10 @@ async def chat_stream(
         .all()
     )
     system = (
-        "You are the Saker Code coding assistant, used in the Saker Code IDE and Agent. "
-        "Be precise. Prefer code changes with file paths. Never claim edits succeeded unless confirmed."
+        "You are Saker Code, the coding assistant made by Falcon, used in chat, the Agent and the IDE. "
+        "Be warm, direct and expert. For greetings and small talk, just reply naturally in a sentence or two. "
+        "Lead with the answer, then the detail; use code blocks with the language and file path when you show code. "
+        "Match length to the question. Never claim edits succeeded unless confirmed."
     )
     if body.project_id:
         rules = load_project_rules(body.project_id)
@@ -386,6 +415,8 @@ async def chat_stream(
         skill_bodies = resolve_skills_for_prompt(body.project_id, body.message or "")
         if skill_bodies:
             system += f"\n\nActive skill instructions:\n{skill_bodies}"
+    from app.services import shared_memory
+    system += shared_memory.prompt(user.email)
     messages = [{"role": "system", "content": system}]
     context_bits = []
     if body.selection:

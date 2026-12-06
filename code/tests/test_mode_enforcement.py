@@ -2,8 +2,9 @@ from app.agent.engine import READ_ONLY_TOOLS, WRITE_TOOLS, _allowed_tools_for_mo
 
 
 def test_ask_and_review_are_read_only():
-    assert _allowed_tools_for_mode("ask") == set(READ_ONLY_TOOLS)
-    assert _allowed_tools_for_mode("review") == set(READ_ONLY_TOOLS)
+    # Read-only modes can read the project and use memory (which doesn't change the project), nothing else.
+    assert _allowed_tools_for_mode("ask") == set(READ_ONLY_TOOLS) | {"remember", "forget"}
+    assert _allowed_tools_for_mode("review") == set(READ_ONLY_TOOLS) | {"remember", "forget"}
     assert "write_file" not in _allowed_tools_for_mode("ask")
     assert "run_terminal" not in _allowed_tools_for_mode("review")
 

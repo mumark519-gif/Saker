@@ -132,7 +132,7 @@ export const workApi = {
       ...(opts.documentIds?.length ? { document_ids: opts.documentIds } : {}), ...(opts.mode ? { mode: opts.mode } : {}) }),
   agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
     post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
-  agentRetry: (jobId: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`),
+  agentRetry: (jobId: string, text?: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`, text ? { text } : {}),
   agentShare: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/agent/share`),
   agentUnshare: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}/agent/share`, { method: "DELETE" }),
   models: () => json<ModelCatalog>("/work/models"),

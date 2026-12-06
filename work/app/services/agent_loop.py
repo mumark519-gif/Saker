@@ -930,8 +930,9 @@ def feedback(db: Session, job: WorkJob, entry_id: str, rating: str | None) -> di
     return ratings
 
 
-def retry(db: Session, job: WorkJob) -> WorkJob:
-    """Run the last request again from scratch: drop Saker's last reply and everything it did for it."""
+def retry(db: Session, job: WorkJob, text: str | None = None) -> WorkJob:
+    """Run the last request again from scratch: drop Saker's last reply and everything it did for it.
+    With ``text``, the last request is edited first."""
     if job.status not in {"completed", "failed", "cancelled"}:
         raise ValueError("Saker is still working on this task.")
     agent = state(job)
@@ -945,6 +946,9 @@ def retry(db: Session, job: WorkJob) -> WorkJob:
         raise ValueError("There's nothing to retry yet.")
     agent["messages"] = messages[: cut + 1]
     agent["transcript"] = transcript[: last_user + 1]
+    if text and text.strip():
+        agent["messages"][cut] = {"role": "user", "content": text.strip()}
+        agent["transcript"][last_user] = {**agent["transcript"][last_user], "text": text.strip()}
     agent["pending"] = None
     agent["draft"] = ""
     _save(db, job, agent, status="pending", completed_at=None, error=None, cancel_requested=0)

@@ -3,7 +3,9 @@ import { FolderPlus, PanelRight } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import AgentActivity, { type ActivityEvent } from "../components/AgentActivity";
+import { type ActivityEvent } from "../components/AgentActivity";
+import AgentTurn from "../components/AgentTurn";
+import YouMessage from "../components/YouMessage";
 import CloudPanel from "../components/CloudPanel";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../components/AgentComposer";
 import ChatMarkdown from "../components/ChatMarkdown";
@@ -14,6 +16,11 @@ import { useToast } from "../lib/toast";
 import { useTheme } from "../lib/theme";
 
 const LIVE = new Set(["queued", "planning", "running", "awaiting_approval", "paused"]);
+
+const STATUS_LABEL: Record<string, string> = {
+  queued: "Starting", pending: "Starting", running: "Working", leased: "Working", awaiting_approval: "Needs your OK",
+  paused: "Paused", completed: "Done", failed: "Didn't finish", cancelled: "Stopped",
+};
 
 export default function AgentWorkspace() {
   const { projectId: routeProjectId } = useParams();
@@ -242,10 +249,7 @@ export default function AgentWorkspace() {
                   onClick={() => setActiveId(t.id)}
                 >
                   <span className="agents-rail-item-title">{t.goal.slice(0, 72)}</span>
-                  <span className="agents-rail-item-meta">
-                    {t.status}
-                    {t.cloud ? " · cloud" : ""}
-                  </span>
+                  <span className="agents-rail-item-meta">{STATUS_LABEL[t.status] ?? "Finished"}</span>
                 </button>
               ))
             )}
@@ -343,67 +347,30 @@ export default function AgentWorkspace() {
               <>
                 <div className="agents-thread">
                   {active ? (
-                    <article className="agents-task-card">
-                      <div className="agents-task-head">
-                        <span className={`status-pill status-${active.status}`}>{active.status}</span>
-                        <span className="muted micro">
-                          {active.model_id}
-                          {active.worker_id ? ` · ${active.worker_id}` : ""}
-                          {typeof active.attempt === "number" && active.attempt > 0 ? ` · attempt ${active.attempt}` : ""}
-                        </span>
-                      </div>
-                      <ChatMarkdown text={active.goal} />
-                      {streamText ? (
-                        <div className="agents-stream">
-                          <div className="agents-rail-label">Assistant</div>
-                          <ChatMarkdown text={streamText} />
-                        </div>
-                      ) : null}
-                      {active.plan && Object.keys(active.plan).length > 0 ? (
-                        <div className="agents-plan-block">
-                          <pre className="agents-plan">{JSON.stringify(active.plan, null, 2)}</pre>
-                          {(active.plan as { status?: string }).status === "ready" ||
-                          Array.isArray((active.plan as { steps?: unknown[] }).steps) ? (
-                            <button
-                              type="button"
-                              className="primary"
-                              disabled={busy}
-                              onClick={() => {
-                                const steps = (active.plan as { steps?: Array<{ action?: string; detail?: string }> }).steps || [];
-                                const title = String((active.plan as { title?: string }).title || "Implement plan");
-                                const goalText =
-                                  `${title}\n\n` +
-                                  steps
-                                    .map((s, i) => `${i + 1}. ${s.action || ""}${s.detail ? ` — ${s.detail}` : ""}`)
-                                    .join("\n") +
-                                  `\n\nOriginal ask: ${active.goal}`;
-                                setMode("agent");
-                                setGoal(goalText);
-                                toast({ title: "Plan loaded into composer", body: "Review and queue Agent mode", tone: "info" });
-                              }}
-                            >
-                              Build with Agent
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {active.error ? <p className="error">{active.error}</p> : null}
-                      {active.status === "awaiting_approval" ? (
-                        <div className="cta-row">
+                    <article className="agents-task sk-thread">
+                      <YouMessage text={active.goal} />
+                      <AgentTurn key={active.id} taskId={active.id} onFinished={() => void refreshTasks(selectedProject)} />
+                      {Array.isArray((active.plan as { steps?: unknown[] })?.steps) && (active.plan as { steps: unknown[] }).steps.length > 0
+                        && (active.plan as { mode?: string }).mode === "plan" ? (
+                        <div className="agents-plan-ready">
+                          <ol>
+                            {((active.plan as { steps: Array<{ action?: string; detail?: string }> }).steps).map((st, i) => (
+                              <li key={i}><strong>{st.action}</strong>{st.detail ? <span> {st.detail}</span> : null}</li>
+                            ))}
+                          </ol>
                           <button
                             type="button"
-                            className="primary"
-                            onClick={() =>
-                              void api.approveTask(active.id, true).then((t) => refreshTasks(selectedProject).then(() => setActiveId(t.id)))
-                            }
+                            className="set-btn set-btn-primary"
+                            disabled={busy}
+                            onClick={() => {
+                              const steps = (active.plan as { steps?: Array<{ action?: string; detail?: string }> }).steps || [];
+                              const title = String((active.plan as { title?: string }).title || "Implement plan");
+                              setMode("agent");
+                              setGoal(`${title}\n\n${steps.map((st, i) => `${i + 1}. ${st.action || ""}${st.detail ? ` — ${st.detail}` : ""}`).join("\n")}\n\nOriginal ask: ${active.goal}`);
+                              toast({ title: "Plan is in the message bar", body: "Check it, then send to build it.", tone: "info" });
+                            }}
                           >
-                            Approve command
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void api.approveTask(active.id, false, "rejected").then(() => refreshTasks(selectedProject))}
-                          >
-                            Reject
+                            Build with Agent
                           </button>
                         </div>
                       ) : null}
@@ -596,31 +563,20 @@ export default function AgentWorkspace() {
                           ))}
                         </div>
                       ) : null}
-                      <div className="cta-row">
+                      <div className="agents-task-actions">
                         {LIVE.has(active.status) && active.status !== "paused" ? (
-                          <button type="button" onClick={() => void api.pauseTask(active.id).then(() => refreshTasks(selectedProject))}>
-                            Pause
-                          </button>
+                          <button type="button" className="set-btn" onClick={() => void api.pauseTask(active.id).then(() => refreshTasks(selectedProject))}>Pause</button>
                         ) : null}
                         {active.status === "paused" || active.pause_requested ? (
-                          <button
-                            type="button"
-                            className="primary"
-                            onClick={() => void api.resumeTask(active.id).then(() => refreshTasks(selectedProject))}
-                          >
-                            Resume
-                          </button>
+                          <button type="button" className="set-btn set-btn-primary" onClick={() => void api.resumeTask(active.id).then(() => refreshTasks(selectedProject))}>Resume</button>
                         ) : null}
-                        <button type="button" onClick={() => void api.cancelTask(active.id).then(() => refreshTasks(selectedProject))}>
-                          Cancel
-                        </button>
-                        <Link to={`/app/ide/${selectedProject}`}>
-                          <button type="button">Review in IDE</button>
-                        </Link>
+                        {LIVE.has(active.status) ? (
+                          <button type="button" className="set-btn" onClick={() => void api.cancelTask(active.id).then(() => refreshTasks(selectedProject))}>Stop</button>
+                        ) : null}
+                        <Link className="set-btn" to={`/app/ide/${selectedProject}`}>Open in IDE</Link>
                       </div>
                     </article>
                   ) : null}
-                  <AgentActivity events={events} />
                 </div>
                 <div className="agents-composer-dock">
                   <div className="agents-composer-inner">{composer}</div>

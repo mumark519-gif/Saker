@@ -716,9 +716,15 @@ def rate_agent_answer(job_id: str, body: AgentFeedback, current_user: str = Depe
         raise HTTPException(422, str(exc)) from exc
 
 
+class AgentRetry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str | None = Field(default=None, max_length=20_000)
+
+
 @router.post("/jobs/{job_id}/agent/retry")
-def retry_agent_answer(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Answer the last request again, from scratch."""
+def retry_agent_answer(job_id: str, body: AgentRetry | None = None, current_user: str = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    """Answer the last request again, from scratch (optionally after editing it)."""
     job = _job(db, current_user, job_id)
     _require_work_access(db, current_user)
     try:
@@ -726,7 +732,7 @@ def retry_agent_answer(job_id: str, current_user: str = Depends(get_current_user
     except PermissionError as exc:
         raise HTTPException(402, str(exc)) from exc
     try:
-        agent_loop.retry(db, job)
+        agent_loop.retry(db, job, body.text if body else None)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)

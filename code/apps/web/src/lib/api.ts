@@ -457,6 +457,7 @@ export const api = {
   },
   recordAgentTurn: (body: { task_id: string; text: string; conversation_id?: string }) =>
     request<{ conversation_id: string }>("/api/ai/conversations/agent-turn", { method: "POST", body: JSON.stringify(body) }),
+  undoLastTurn: (id: string) => request<{ text: string }>(`/api/ai/conversations/${id}/undo-last`, { method: "POST", body: "{}" }),
   renameConversation: (id: string, title: string) =>
     request<{ id: string; title: string }>(`/api/ai/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   agentTask: (taskId: string) => request<AgentTask>(`/api/agent/tasks/${taskId}`),

@@ -139,3 +139,30 @@
 .sk-md th, .sk-md td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .sk-md th { font-weight: 650; }
 .sk-md blockquote { padding-left: 12px; border-left: 3px solid var(--line); color: var(--ink-2); }
+
+/* Code blocks in answers: language and a Copy button on top. */
+.sk-code { margin: 0 0 0.9em; border-radius: 12px; border: 1px solid var(--line); background: var(--line-soft); overflow: hidden; }
+.sk-code-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--line);
+  font-size: .76rem; color: var(--ink-3); font-family: var(--mono, ui-monospace, monospace); }
+.sk-code-head button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none;
+  color: var(--ink-3); font: inherit; font-family: var(--font-sans, inherit); font-size: .76rem; cursor: pointer; }
+.sk-code-head button:hover { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--ink); }
+.sk-code pre, .sk-md .sk-code pre { margin: 0; padding: 12px 14px; border-radius: 0; background: none; overflow-x: auto; font-size: .84rem; line-height: 1.5; }
+.sk-code pre code { padding: 0; background: none; white-space: pre; }
+
+/* Jump to the latest message */
+.sk-follow { position: fixed; left: 50%; bottom: 150px; z-index: 6; display: grid; place-items: center; width: 34px; height: 34px;
+  margin-left: calc(var(--rail-w, 0px) / 2 - 17px); border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink); box-shadow: 0 8px 24px -10px rgba(0,0,0,.45); cursor: pointer; }
+.sk-follow:hover { border-color: var(--ink-3); }
+@media (max-width: 820px) { .sk-follow { margin-left: -17px; bottom: 130px; } }
+
+/* Your message: copy, and edit on the latest one */
+.sk-you { display: grid; justify-items: end; }
+.sk-you .sk-turn-you { margin-bottom: 0; }
+.sk-you-actions { display: flex; gap: 2px; margin-top: 2px; opacity: 0; transition: opacity .15s; }
+.sk-you:hover .sk-you-actions, .sk-you:focus-within .sk-you-actions { opacity: .8; }
+@media (hover: none) { .sk-you-actions { opacity: .7; } }
+.sk-you-editing { justify-self: stretch; max-width: 100%; display: grid; gap: 8px; }
+.sk-you-editing textarea { width: 100%; resize: vertical; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.55; outline: none; }
+.sk-you-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }

@@ -42,7 +42,7 @@ def _allowed_tools_for_mode(mode: str) -> set[str] | None:
     """Return allowed tool names, or None if all tools are allowed."""
     m = (mode or "agent").lower()
     if m in {"ask", "review", "plan"}:
-        return set(READ_ONLY_TOOLS)
+        return set(READ_ONLY_TOOLS) | {"remember", "forget"}  # memory is not a change to the project
     return None
 
 
@@ -145,6 +145,17 @@ def _mode_tool_note(mode: str) -> str:
 HeartbeatFn = Callable[[], bool]
 
 
+def _feedback_text(feedback: list[dict]) -> str:
+    """Tool results for the model: every result kept, long ones trimmed so one big file can't crowd out the rest."""
+    budget = 14000
+    per = max(1500, budget // max(1, len(feedback)))
+    parts = []
+    for item in feedback:
+        text = json.dumps(item, default=str)
+        parts.append(text if len(text) <= per else text[: per - 40] + ' …(trimmed)"}')
+    return "[" + ",".join(parts) + "]"
+
+
 def _emit(db: Session, task: AgentTask, kind: str, payload: dict[str, Any]) -> None:
     db.add(AgentEvent(task_id=task.id, kind=kind, payload=payload))
     db.commit()
@@ -231,7 +242,10 @@ async def run_agent_task(
     mode_note = _mode_tool_note(mode)
     builtin_specs = _filtered_tool_specs(mode)
     mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
-    all_specs = builtin_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
+    from app.services import shared_memory
+    owner_email = (db.get(User, task.user_id).email if db.get(User, task.user_id) else None)
+    memory_specs = shared_memory.tool_specs(owner_email)
+    all_specs = builtin_specs + memory_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
     system = (
         "You are Saker Code, the coding agent made by Falcon. You are warm, direct and expert.\n"
         "If the message is a greeting, small talk or a question that needs no code, just reply naturally in a sentence "
@@ -240,9 +254,8 @@ async def run_agent_task(
         "Use glob/search_code before large edits. Use run_terminal for tests.\n"
         f"{mode_note}\n"
         f"Permission mode: {permission_mode}.\n"
-        "Emit tool calls EXACTLY as:\n"
-        "```tool\n{\"name\":\"read_file\",\"args\":{\"path\":\"src/main.py\"}}\n```\n"
-        f"Tools: {json.dumps(all_specs)}\n"
+        "Use the tools you're given to read, search, edit and run things. You can call several in one turn when they "
+        "don't depend on each other. Don't write tool calls as text.\n"
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
@@ -272,6 +285,7 @@ async def run_agent_task(
         )
     if skill_bodies:
         system += f"\n\nActive skill instructions:\n{skill_bodies}"
+    system += shared_memory.prompt(owner_email)
 
     user_msg = (
         f"Surface: {task.surface.value}\n"
@@ -556,13 +570,16 @@ async def run_agent_task(
                     tool_feedback.append({"name": name, "result": out})
                     continue
 
-                out = execute_tool(
-                    task.project_id,
-                    name,
-                    args,
-                    approve_dangerous=approve_dangerous,
-                    task_id=task.id,
-                )
+                if name in {"remember", "forget"}:
+                    out = shared_memory.run(owner_email, name, args if isinstance(args, dict) else {})
+                else:
+                    out = execute_tool(
+                        task.project_id,
+                        name,
+                        args,
+                        approve_dangerous=approve_dangerous,
+                        task_id=task.id,
+                    )
                 post_hooks = run_hook_phase(
                     task.project_id, "post_tool", name, {"ok": bool(out.get("ok")), "result": out}
                 )
@@ -614,12 +631,16 @@ async def run_agent_task(
                     )
                 tool_feedback.append({"name": name, "result": out})
 
-            messages.append({"role": "assistant", "content": result.text})
+            # Keep the model's own turn in the history, including which tools it called. A turn that is only
+            # tool calls has no text, and providers reject empty messages, so it's always written out.
+            said = (result.text or "").strip()
+            called = json.dumps([{"name": c.get("name"), "args": c.get("args") or {}} for c in calls])[:6000]
+            messages.append({"role": "assistant", "content": (said + "\n\n" if said else "") + f"(I called these tools: {called})"})
             messages.append(
                 {
                     "role": "user",
-                    "content": "Tool results (JSON). Continue or finish with a summary.\n"
-                    + json.dumps(tool_feedback)[:14000],
+                    "content": "Tool results (JSON), in the same order. Continue, or finish with a summary for the person.\n"
+                    + _feedback_text(tool_feedback),
                 }
             )
 
