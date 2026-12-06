@@ -106,3 +106,11 @@ test("the message bar has one + menu, voice input and the usage dial", () => {
   // Plan and usage live in the message bar and account menu, not the sidebar.
   assert.doesNotMatch(read("src/work/WorkApp.tsx"), /route: "plan"/);
 });
+
+test("a finished run shows the answer itself, with a copy button", () => {
+  const run = read("src/work/RunView.tsx");
+  assert.match(run, /job\.status === "completed" && <ResultCard/);
+  assert.match(run, /read\(synthesis\?\.result, "answer"\)/);
+  assert.match(run, /"analysis"/);
+  assert.match(run, /navigator\.clipboard\.writeText/);
+});

@@ -1100,3 +1100,22 @@ def test_work_terminal_nonzero_exit_is_failed_not_verified(client, monkeypatch):
 
 
 
+
+
+def test_completion_report_carries_the_specialist_answer(client, monkeypatch):
+    def plan(goal, *_args, **_kwargs):
+        analyze = PlanStep(id="analyze", action="Analyze", kind="agent")
+        verify = PlanStep(id="verify", action="Verify", kind="verification", depends_on=[analyze.id])
+        finish = PlanStep(id="finish", action="Finish", kind="synthesis", depends_on=[verify.id])
+        return ExecutionPlan(id="answer", goal=goal, steps=[analyze, verify, finish], success_criteria=["done"])
+    monkeypatch.setattr(work_core.planner, "create", plan)
+    route = SimpleNamespace(provider="offline", model="offline")
+    monkeypatch.setattr(work_core, "_budgeted_generate", lambda *_args, **_kwargs: ("Subject: Welcome\n\nThree tips.", route))
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    created = client.post("/work/jobs", headers=headers, json={"project_id": project["id"], "goal": "Write a welcome email."})
+    assert created.status_code == 201, created.text
+    payload = client.post(f"/work/jobs/{created.json()['id']}/run", headers=headers).json()
+    assert payload["status"] == "completed", payload.get("error")
+    synthesis = next(step for step in payload["steps"] if step["kind"] == "synthesis")
+    assert synthesis["result"]["answer"] == "Subject: Welcome\n\nThree tips."
