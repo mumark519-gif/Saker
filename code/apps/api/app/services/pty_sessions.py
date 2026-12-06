@@ -114,6 +114,9 @@ def create_session(
     sandbox_container: str | None = None,
 ) -> PtySession:
     settings = get_settings()
+    if not (sandbox_container and docker_available()) and not settings.host_shell_allowed:
+        # Never hand out a shell on the API host: it holds every secret and every user's files.
+        raise PermissionError("The terminal runs on a cloud computer, and none is set up on this server yet.")
     cwd = str(project_root(project_id))
     os.makedirs(cwd, exist_ok=True)
     sid = uuid.uuid4().hex[:12]
