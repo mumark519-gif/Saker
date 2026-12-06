@@ -114,6 +114,10 @@ def create_session(
     sandbox_container: str | None = None,
 ) -> PtySession:
     settings = get_settings()
+    from app.services import cloud_box
+
+    if cloud_box.enabled() and not sandbox_container:
+        return _cloud_session(user_id=user_id, project_id=project_id, cols=cols, rows=rows)
     if not (sandbox_container and docker_available()) and not settings.host_shell_allowed:
         # Never hand out a shell on the API host: it holds every secret and every user's files.
         raise PermissionError("The terminal runs on a cloud computer, and none is set up on this server yet.")
@@ -238,10 +242,45 @@ def create_session(
     return session
 
 
+def _cloud_session(*, user_id: uuid.UUID, project_id: uuid.UUID, cols: int, rows: int) -> PtySession:
+    """A shell on the project's cloud computer (see cloud_box)."""
+    from app.services import cloud_box
+
+    session = PtySession(id=uuid.uuid4().hex[:12], user_id=str(user_id), project_id=str(project_id),
+                         mode="cloud", cols=cols, rows=rows, cwd=cloud_box.PROJECT_DIR)
+
+    def on_data(data: bytes) -> None:
+        chunk = data if isinstance(data, bytes) else str(data).encode("utf-8", errors="replace")
+        with session._lock:
+            session._scrollback.extend(chunk)
+            if len(session._scrollback) > SCROLLBACK_BYTES:
+                del session._scrollback[: len(session._scrollback) - SCROLLBACK_BYTES]
+            cbs = list(session._readers)
+        for cb in cbs:
+            try:
+                cb(chunk)
+            except Exception:  # noqa: BLE001
+                pass
+
+    try:
+        session._pty = cloud_box.Terminal(project_id, cols=cols, rows=rows, on_data=on_data)
+    except cloud_box.CloudBoxError as exc:
+        raise RuntimeError(str(exc)) from exc
+    with _sessions_lock:
+        _sessions[session.id] = session
+    return session
+
+
 def write_stdin(session_id: str, data: bytes) -> None:
     session = get_session(session_id)
     if not session or not session.alive:
         raise RuntimeError("session dead")
+    if session.mode == "cloud":
+        if not session._pty.alive:
+            session.alive = False
+            raise RuntimeError("session dead")
+        session._pty.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        return
     if session.mode == "local_conpty" and session._pty is not None:
         raw = data if isinstance(data, bytes) else data.encode("utf-8")
         # POSIX pseudo-terminals take bytes; Windows ConPTY (pywinpty) takes text.
@@ -260,6 +299,9 @@ def resize(session_id: str, cols: int, rows: int) -> None:
         raise KeyError("session not found")
     session.cols = cols
     session.rows = rows
+    if session.mode == "cloud":
+        session._pty.resize(cols, rows)
+        return
     if session.mode == "local_conpty" and session._pty is not None:
         if hasattr(session._pty, "setwinsize"):
             session._pty.setwinsize(rows, cols)
@@ -283,6 +325,8 @@ def close_session(session_id: str) -> None:
     if not session:
         return
     session.alive = False
+    if session.mode == "cloud" and session._pty is not None:
+        session._pty.close()
     try:
         if session._proc:
             session._proc.terminate()

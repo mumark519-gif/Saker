@@ -109,3 +109,50 @@ def execute(
         "stderr": result.stderr,
         "sandbox": sandbox_status(),
     }
+
+
+@router.get("/cloud")
+def cloud_status(
+    project_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Whether this project has a cloud computer, and whether it's running."""
+    from app.services import cloud_box
+
+    owned_project(db, user, project_id)
+    return cloud_box.status(project_id)
+
+
+@router.get("/preview")
+def preview(
+    project_id: uuid.UUID,
+    port: int = 3000,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """A public link to an app running on ``port`` in the project's cloud computer."""
+    from fastapi import HTTPException
+
+    from app.services import cloud_box
+
+    owned_project(db, user, project_id)
+    if not cloud_box.enabled():
+        raise HTTPException(status_code=503, detail="Live previews need a cloud computer, and none is set up on this server yet.")
+    try:
+        return {"url": cloud_box.preview_url(project_id, port), "port": port}
+    except cloud_box.CloudBoxError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/cloud/stop")
+def cloud_stop(
+    project_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Shut down the project's cloud computer now (it also stops on its own when idle)."""
+    from app.services import cloud_box
+
+    owned_project(db, user, project_id)
+    return {"stopped": cloud_box.stop(project_id)}

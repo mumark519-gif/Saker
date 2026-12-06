@@ -1,9 +1,10 @@
 import "../ide/monacoSetup";
-import { FolderPlus } from "lucide-react";
+import { FolderPlus, PanelRight } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AgentActivity, { type ActivityEvent } from "../components/AgentActivity";
+import CloudPanel from "../components/CloudPanel";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../components/AgentComposer";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { parseAtMentions } from "../ide/fileTree";
@@ -48,6 +49,8 @@ export default function AgentWorkspace() {
     }>
   >([]);
   const [streamText, setStreamText] = useState("");
+  const [computerOpen, setComputerOpen] = useState(() => { try { return localStorage.getItem("saker_code_computer") !== "off"; } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem("saker_code_computer", computerOpen ? "on" : "off"); } catch { /* storage unavailable */ } }, [computerOpen]);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const { theme } = useTheme();
 
@@ -216,14 +219,15 @@ export default function AgentWorkspace() {
           </select>
           )}
           {selectedProject ? (
-            <Link className="ghost-link" to={`/app/ide/${selectedProject}`}>
-              IDE
-            </Link>
+            <button type="button" className={`ghost-link agents-computer-toggle ${computerOpen ? "on" : ""}`} aria-pressed={computerOpen}
+                    onClick={() => setComputerOpen(v => !v)} title="Terminal and browser">
+              <PanelRight size={15} aria-hidden />Computer
+            </button>
           ) : null}
         </div>
       </header>
 
-      <div className="agents-window-body">
+      <div className={`agents-window-body ${computerOpen && selectedProject ? "with-computer" : ""}`}>
         <aside className="agents-window-rail">
           <div className="agents-rail-section">
             <div className="agents-rail-label">Agents</div>
@@ -627,6 +631,7 @@ export default function AgentWorkspace() {
             );
           })()}
         </main>
+        {computerOpen && selectedProject ? <CloudPanel projectId={selectedProject} /> : null}
       </div>
     </div>
   );

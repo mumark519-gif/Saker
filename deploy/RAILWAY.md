@@ -101,6 +101,9 @@ COOKIE_SECURE=true
 COOKIE_SAMESITE=lax
 CLOUD_EXECUTION_ENABLED=true
 SANDBOX_ENABLED=false
+# Cloud computer per project (terminal, commands, tests, live previews). Railway can't
+# run Docker, so this is what gives Saker Code a terminal. Get a key at e2b.dev.
+E2B_API_KEY=${{shared.E2B_API_KEY}}
 WORKSPACE_ROOT=/data/workspaces
 MCP_STDIO_MODE=off
 BILLING_PROVIDER=none
