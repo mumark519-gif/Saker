@@ -166,3 +166,23 @@
 .sk-you-editing { justify-self: stretch; max-width: 100%; display: grid; gap: 8px; }
 .sk-you-editing textarea { width: 100%; resize: vertical; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.55; outline: none; }
 .sk-you-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.sk-you-note { justify-self: end; font-size: .74rem; color: var(--ink-3); margin-top: -2px; }
+
+/* Changed files with +/− counts, and the diff for one file */
+.sk-file-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 2px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.sk-file-chip:disabled { cursor: default; }
+.sk-file-chip:hover:not(:disabled), .sk-file-chip[aria-expanded="true"] { border-color: var(--ink-3); background: var(--line-soft); }
+.sk-file-chip code { padding: 2px 6px; border-radius: 6px; font-size: .78rem; }
+.sk-file-counts { display: inline-flex; gap: 5px; font: 600 .74rem var(--font-mono); }
+.sk-file-counts i { font-style: normal; color: #4fbf8a; }
+.sk-file-counts b { color: #e0765a; font-weight: 600; }
+.sk-diff { margin: 8px 0 4px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.sk-diff-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--line-soft); }
+.sk-diff-head code { font-size: .8rem; color: var(--ink); }
+.sk-diff-close { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink-3); cursor: pointer; }
+.sk-diff-close:hover { background: var(--line-soft); color: var(--ink); }
+.sk-diff-body { margin: 0; max-height: 420px; overflow: auto; padding: 6px 0; font: .78rem/1.55 var(--font-mono); }
+.sk-diff-body span { display: block; padding: 0 12px; white-space: pre; color: var(--ink-2); }
+.sk-diff-body span[data-kind="add"] { background: color-mix(in srgb, #4fbf8a 14%, transparent); color: var(--ink); }
+.sk-diff-body span[data-kind="del"] { background: color-mix(in srgb, #e0765a 14%, transparent); color: var(--ink); }
+.sk-diff-body span[data-kind="hunk"] { color: var(--ink-3); background: var(--line-soft); }

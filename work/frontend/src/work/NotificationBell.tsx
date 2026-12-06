@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { when, workApi, type Notice } from "./api";
+import { showSystemNotice } from "./systemNotify";
 
 export default function NotificationBell() {
   const [items, setItems] = useState<Notice[]>([]);
@@ -8,7 +9,17 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
-  const load = () => workApi.notifications().then(r => { setItems(r.notifications); setUnread(r.unread_count); }).catch(() => undefined);
+  const seen = useRef<Set<string> | null>(null);
+  const load = () => workApi.notifications().then(r => {
+    // New unread notices since the last check also show as a system notification (first load only remembers them).
+    if (seen.current) {
+      for (const n of r.notifications) {
+        if (!n.read_at && !seen.current.has(n.id)) showSystemNotice(n.id, n.title, n.message, n.work_job_id ? `#/run/${n.work_job_id}` : undefined);
+      }
+    }
+    seen.current = new Set(r.notifications.map(n => n.id));
+    setItems(r.notifications); setUnread(r.unread_count);
+  }).catch(() => undefined);
   useEffect(() => {
     void load();
     const timer = window.setInterval(load, 30000);

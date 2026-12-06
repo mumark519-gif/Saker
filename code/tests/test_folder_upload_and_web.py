@@ -72,3 +72,25 @@ def test_redirect_to_private_address_is_refused(monkeypatch):
     monkeypatch.setattr(webfetch.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler), **{k: v for k, v in kw.items() if k != "transport"}))
     with pytest.raises(webfetch.FetchError):
         webfetch.fetch("https://example.com/start")
+
+
+def test_web_search_only_offered_with_a_key_and_returns_results(monkeypatch):
+    import httpx
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "tavily_api_key", "")
+    assert "web_search" not in {t["name"] for t in tool_specs()}
+    assert execute_tool(uuid.uuid4(), "web_search", {"query": "x"})["ok"] is False
+
+    monkeypatch.setattr(settings, "tavily_api_key", "tvly-test")
+    assert "web_search" in {t["name"] for t in tool_specs()}
+
+    def fake_post(url, json=None, timeout=None):  # noqa: A002
+        assert url.endswith("/search") and json["query"] == "fastapi lifespan"
+        return httpx.Response(200, json={"answer": "Use lifespan.", "results": [{"title": "Lifespan", "url": "https://fastapi.tiangolo.com/advanced/events/", "content": "Lifespan events"}]})
+
+    monkeypatch.setattr(webfetch.httpx, "post", fake_post)
+    out = execute_tool(uuid.uuid4(), "web_search", {"query": "fastapi lifespan"})
+    assert out["ok"] and out["results"][0]["url"].startswith("https://fastapi") and out["answer"]

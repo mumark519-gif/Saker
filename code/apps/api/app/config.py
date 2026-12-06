@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     # A cloud computer per project (E2B). When the key is set, commands, the terminal and
     # previews run there; when the project sits idle this long, it shuts down.
     e2b_api_key: str = ""
+    # Web search for agents (same service as Saker Work). Without a key, agents can still open pages with fetch_url.
+    tavily_api_key: str = ""
     e2b_template: str = ""
     e2b_idle_seconds: int = 900
     cloud_command_timeout: int = 300

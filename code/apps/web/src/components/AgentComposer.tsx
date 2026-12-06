@@ -63,6 +63,8 @@ type Props = {
   onManageEnvironments?: () => void;
   /** The repository picker, shown next to "+". */
   repoSlot?: ReactNode;
+  /** While an agent works, typing and sending reaches it (like Claude Code) instead of starting something new. */
+  steerable?: boolean;
 };
 
 const MODE_HINT: Record<AgentMode, string> = {
@@ -103,6 +105,7 @@ export default function AgentComposer({
   onEnvironmentChange,
   onManageEnvironments,
   repoSlot,
+  steerable,
 }: Props) {
   const [envOpen, setEnvOpen] = useState(false);
   const env = environments?.find((e) => e.id === environmentId) ?? environments?.[0];
@@ -193,7 +196,7 @@ export default function AgentComposer({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!value.trim() || busy) return;
+    if (!value.trim() || busy || (running && !steerable)) return;
     setPlusOpen(false);
     setModeOpen(false);
     setModelOpen(false);
@@ -275,7 +278,7 @@ export default function AgentComposer({
         rows={3}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={isListening ? "Listening…" : placeholder}
+        placeholder={isListening ? "Listening…" : running && steerable ? "Add a note for Saker while it works…" : placeholder}
         onPaste={(e) => { if (e.clipboardData.files.length && onAttachFiles) { e.preventDefault(); onAttachFiles(e.clipboardData.files); } }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
@@ -348,7 +351,11 @@ export default function AgentComposer({
               {isListening ? <Square size={13} /> : <Mic size={17} />}
             </button>
           )}
-          {(running || busy) && onStop ? (
+          {running && steerable && value.trim() ? (
+            <button className="sk-send sk-steer" type="submit" aria-label="Send to Saker while it works" title="Saker reads this before its next step (Enter)">
+              <ArrowUp size={18} />
+            </button>
+          ) : (running || busy) && onStop ? (
             <button className="sk-send sk-stop" type="button" onClick={onStop} aria-label="Stop" title="Stop">
               <Square size={13} fill="currentColor" />
             </button>

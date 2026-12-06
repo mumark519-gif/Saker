@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { askToNotify } from "./systemNotify";
 import { BRAND } from "./brand";
 import Composer, { type Attachment } from "./Composer";
 import { useUsage } from "./UsageMeter";
@@ -37,6 +38,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
   async function start(attachments: Attachment[] = [], model = "claude-sonnet-5-5:medium") {
     let text = goal.trim();
     if (!text || busy) return;
+    askToNotify();
     const fromFiles = attachments.filter(a => a.kind === "project").map(a => a.name);
     if (fromFiles.length) text += `\n\nUse these files from Files: ${fromFiles.join(", ")}.`;
     const docs = attachments.flatMap(a => a.docId ? [a.docId] : []);

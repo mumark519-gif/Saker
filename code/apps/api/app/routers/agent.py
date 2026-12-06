@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
@@ -212,6 +212,25 @@ def task_artifacts(
     root = task_artifact_dir(task_id)
     files = [p.name for p in root.iterdir() if p.is_file()] if root.exists() else []
     return {"task_id": str(task_id), "files": files, "path": str(root)}
+
+
+class SteerBody(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/tasks/{task_id}/steer")
+def steer_task(
+    task_id: uuid.UUID, body: SteerBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    """Send the working agent a correction or extra detail. It reads it before its next step."""
+    task = db.get(AgentTask, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.status not in {AgentTaskStatus.queued, AgentTaskStatus.planning, AgentTaskStatus.running, AgentTaskStatus.awaiting_approval}:
+        raise HTTPException(status_code=409, detail="This task has finished. Send a new message instead.")
+    db.add(AgentEvent(task_id=task.id, kind="steer", payload={"text": body.text.strip(), "consumed": False}))
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/tasks/{task_id}/cancel", response_model=AgentTaskOut)

@@ -14,6 +14,7 @@ import { parseAtMentions } from "../../ide/fileTree";
 import { api, type CloudEnvironment, type Project } from "../../lib/api";
 import BranchSelect from "../../components/BranchSelect";
 import { saveModel, savedModel, usableModel } from "../../lib/modelChoice";
+import { askToNotify } from "../../lib/notify";
 import RepoSelect from "../../components/RepoSelect";
 import TrustCard, { type Pending } from "../../components/TrustCard";
 import { needsTrust, targetFromMessage, trustProject, trustedProjects } from "../../lib/trust";
@@ -29,7 +30,7 @@ const CHAT_SUGGESTIONS = [
   { title: "Review", prompt: "Review my latest changes for bugs, security issues and missing tests.", mode: "review" },
 ] as const;
 
-type Entry = { role: string; content: string; taskId?: string };
+type Entry = { role: string; content: string; taskId?: string; steer?: boolean };
 
 export default function AppChat() {
   const [params] = useSearchParams();
@@ -150,6 +151,14 @@ export default function AppChat() {
   async function onSend(again?: string) {
     const text = again ?? message;
     if (!text.trim() || pending) return;
+    // Saker is working: the message goes to it, and it reads it before its next step.
+    if (agentRunning && runningTask && !again) {
+      setMessage("");
+      setLog((l) => [...l, { role: "user", content: text, steer: true }]);
+      try { await api.steerTask(runningTask, text); }
+      catch (e) { setError(friendlyError(e)); }
+      return;
+    }
     const m = modeFromSlash(text) || mode;
     if (m === "agent" || m === "debug") {
       const target = targetFromMessage(text, projects, current);
@@ -209,6 +218,7 @@ export default function AppChat() {
         const project = target ?? current ?? (await api.createProject({ name: "My project" }));
         if (!target && !current) { setProjects([project]); setProjectId(project.id); }
         const prefixed = effectiveMode === "debug" ? `DEBUG MODE. Diagnose carefully.\n${userMsg}` : userMsg;
+        askToNotify();
         const task = await api.createAgentTask({
           project_id: project.id,
           goal: prefixed,
@@ -331,6 +341,7 @@ export default function AppChat() {
       onAttachFiles={(files) => void onAttach(files)}
       running={agentRunning}
       onStop={stop}
+      steerable
       environments={environments}
       environmentId={environmentId}
       onEnvironmentChange={(id) => void chooseEnvironment(id)}
@@ -364,10 +375,10 @@ export default function AppChat() {
             {log.map((m, i) =>
               m.taskId ? (
                 <AgentTurn key={m.taskId} taskId={m.taskId} project={projects.find((p) => p.id === projectId) ?? current}
-                           onRunning={i === log.length - 1 ? setAgentRunning : undefined}
+                           onRunning={m.taskId === runningTask ? setAgentRunning : undefined}
                            onFinished={() => window.dispatchEvent(new Event("saker:chats-changed"))} />
               ) : m.role === "user" ? (
-                <YouMessage key={i} text={m.content}
+                <YouMessage key={i} text={m.content} note={m.steer ? "Sent to Saker while it worked" : undefined}
                             onEdit={i === log.length - 2 && !log[i + 1]?.taskId && !busy && !agentRunning ? (t) => void editLast(t) : undefined} />
               ) : (
                 <div key={i} className="sk-turn sk-turn-saker">
