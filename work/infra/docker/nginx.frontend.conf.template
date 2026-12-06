@@ -6,7 +6,8 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    client_max_body_size 25m;
+    # Documents are limited to 25 MB by the API; videos and audio to 500 MB (MAX_MEDIA_UPLOAD_BYTES).
+    client_max_body_size 520m;
 
     # Look the API's address up again every 10 seconds instead of once at start-up, so a
     # restarted API (which can get a new private address, e.g. on Railway) stays reachable.
@@ -35,6 +36,8 @@ server {
         proxy_set_header X-Request-ID $request_id;
         proxy_buffering off;
         proxy_read_timeout 300s;
+        proxy_send_timeout 600s;
+        proxy_request_buffering off;
     }
 
     location / {

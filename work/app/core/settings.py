@@ -73,6 +73,8 @@ class FalconSettings:
     aws_region: str = os.getenv("AWS_REGION", "us-east-1")
     file_storage_path: str = os.getenv("FILE_STORAGE_PATH", "data/uploads/documents")
     max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
+    # Videos and audio Saker edits for people.
+    max_media_upload_bytes: int = int(os.getenv("MAX_MEDIA_UPLOAD_BYTES", str(500 * 1024 * 1024)))
     smtp_host: str | None = os.getenv("SMTP_HOST")
     smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
     smtp_user: str | None = os.getenv("SMTP_USER")

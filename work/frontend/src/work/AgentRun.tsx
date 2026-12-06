@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
+  Play,
 } from "lucide-react";
 import { TERMINAL, WAITING_ON_YOU, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
@@ -284,6 +285,7 @@ function Entry({ entry, first, waiting, busy, onDecide }: {
       );
     case "file": {
       const Icon = entry.kind === "spreadsheet" ? Sheet : entry.kind === "image" ? ImageIcon : entry.kind === "presentation" ? Presentation : FileText;
+      if (entry.kind === "video" || entry.kind === "image" || entry.kind === "audio") return <MediaResult entry={entry} />;
       return (
         <button type="button" className="sk-artifact-chip sk-file-chip" onClick={() => void workApi.downloadFile(entry.url, entry.title)}
                 title={`Download ${entry.title}`}>
@@ -392,4 +394,39 @@ function when(value: string) {
 function sizeLabel(bytes: number) {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+
+/** A video, photo or audio Saker made: shown and playable right in the task, with a download button. */
+function MediaResult({ entry }: { entry: { id: string; title: string; kind?: string; url: string; size?: number } }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const small = (entry.size ?? 0) < 15 * 1024 * 1024;
+  const load = () => {
+    if (src || loading) return;
+    setLoading(true);
+    void workApi.fileBlobUrl(entry.url).then(setSrc).catch(() => setFailed(true)).finally(() => setLoading(false));
+  };
+  useEffect(() => { if (entry.kind === "image" && small) load(); }, [entry.kind, small]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
+  return (
+    <figure className="sk-media" data-kind={entry.kind}>
+      {src ? (
+        entry.kind === "video" ? <video src={src} controls playsInline preload="metadata" />
+          : entry.kind === "audio" ? <audio src={src} controls />
+          : <img src={src} alt={entry.title} />
+      ) : (
+        <button type="button" className="sk-media-load" onClick={load} disabled={loading || failed}>
+          {loading ? <Loader2 size={18} className="sk-spin" /> : entry.kind === "video" ? <Play size={18} /> : <ImageIcon size={18} />}
+          <span>{failed ? "Couldn't load the preview" : loading ? "Loading…" : entry.kind === "video" ? "Play video" : entry.kind === "audio" ? "Play audio" : "Show image"}</span>
+        </button>
+      )}
+      <figcaption>
+        <span><strong>{entry.title}</strong>{entry.size ? <small>{sizeLabel(entry.size)}</small> : null}</span>
+        <button type="button" className="sk-icon-btn" aria-label={`Download ${entry.title}`} title="Download"
+                onClick={() => void workApi.downloadFile(entry.url, entry.title)}><Download size={15} /></button>
+      </figcaption>
+    </figure>
+  );
 }

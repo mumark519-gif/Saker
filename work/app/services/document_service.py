@@ -19,7 +19,11 @@ from app.models import AuditLogRecord, Chat, ChatDocumentAttachment, DocumentFil
 from app.services.vector_service import add_document, delete_document_index
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".csv", ".md"} | IMAGE_EXTENSIONS
+# Videos, audio and GIFs are kept as they are (no text to index); Saker edits them on its cloud computer.
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | {".gif"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".csv", ".md"} | IMAGE_EXTENSIONS | MEDIA_EXTENSIONS
 SUPPORTED_CONTENT_TYPES = {
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -31,7 +35,28 @@ SUPPORTED_CONTENT_TYPES = {
     "image/png",
     "image/jpeg",
     "image/webp",
+    "image/gif",
+    "video/mp4", "video/quicktime", "video/x-m4v", "video/webm", "video/x-matroska", "video/x-msvideo", "video/avi",
+    "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/mp4", "audio/x-m4a", "audio/aac",
+    "audio/ogg", "audio/flac", "audio/x-flac",
+    "application/octet-stream",
 }
+
+
+def media_kind(extension: str) -> str | None:
+    ext = (extension or "").lower()
+    if ext in VIDEO_EXTENSIONS:
+        return "video"
+    if ext in AUDIO_EXTENSIONS:
+        return "audio"
+    if ext == ".gif":
+        return "gif"
+    return None
+
+
+def _upload_limit(filename: str) -> int:
+    """Videos and audio may be much larger than documents."""
+    return int(settings.max_media_upload_bytes if media_kind(Path(filename).suffix) else settings.max_upload_bytes)
 
 
 @dataclass(frozen=True)
@@ -53,6 +78,10 @@ class FileStorage:
     def path_for(self, key: str) -> str:
         raise NotImplementedError
 
+    def local_path(self, key: str) -> str:
+        """A file on this server's disk with the stored bytes (downloaded first when storage is remote)."""
+        return self.path_for(key)
+
 
 class LocalFileStorage(FileStorage):
     def __init__(self, root: str):
@@ -67,10 +96,11 @@ class LocalFileStorage(FileStorage):
         return candidate
 
     def save_upload(self, *, upload: UploadFile, key: str, filename: str) -> StoredObject:
-        target_dir = self._resolve(key).parent
+        # Saved at <key>/<filename>, exactly where the returned key says (files from before this fix sit one level up).
+        target_dir = self._resolve(key)
         target_dir.mkdir(parents=True, exist_ok=True)
         target = target_dir / filename
-        max_bytes = int(settings.max_upload_bytes)
+        max_bytes = _upload_limit(filename)
         size = 0
         digest = hashlib.sha256()
 
@@ -85,7 +115,7 @@ class LocalFileStorage(FileStorage):
                     target.unlink(missing_ok=True)
                     raise HTTPException(
                         status_code=413,
-                        detail=f"File exceeds the {max_bytes} byte upload limit.",
+                        detail=f"That file is too large. The limit is {max_bytes // (1024 * 1024)} MB.",
                     )
                 digest.update(chunk)
                 buffer.write(chunk)
@@ -99,10 +129,20 @@ class LocalFileStorage(FileStorage):
         )
 
     def delete(self, key: str) -> None:
-        self._resolve(key).unlink(missing_ok=True)
+        path = self._resolve(key)
+        path.unlink(missing_ok=True)
+        (path.parent.parent / path.name).unlink(missing_ok=True)  # where uploads were saved before the storage-key fix
 
     def path_for(self, key: str) -> str:
         return str(self._resolve(key))
+
+    def local_path(self, key: str) -> str:
+        path = self._resolve(key)
+        if not path.exists():
+            legacy = path.parent.parent / path.name  # uploads saved before the storage-key fix
+            if legacy.exists():
+                return str(legacy)
+        return str(path)
 
 
 class S3FileStorage(FileStorage):
@@ -121,9 +161,9 @@ class S3FileStorage(FileStorage):
         import tempfile
 
         raw = upload.file.read()
-        max_bytes = int(settings.max_upload_bytes)
+        max_bytes = _upload_limit(filename)
         if len(raw) > max_bytes:
-            raise HTTPException(413, f"File exceeds the {max_bytes} byte upload limit.")
+            raise HTTPException(413, f"That file is too large. The limit is {max_bytes // (1024 * 1024)} MB.")
         digest = hashlib.sha256(raw).hexdigest()
         object_key = self._key(f"{key}/{filename}")
         self.client.put_object(
@@ -139,6 +179,14 @@ class S3FileStorage(FileStorage):
 
     def path_for(self, key):
         return key
+
+    def local_path(self, key: str) -> str:
+        import tempfile
+
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=Path(key).suffix)
+        tmp.close()
+        self.client.download_file(self.bucket, key, tmp.name)
+        return tmp.name
 
 
 def get_storage() -> FileStorage:
@@ -161,7 +209,7 @@ def validate_upload(file: UploadFile) -> str:
     if extension not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported file type. Upload a PDF, Word, text, CSV or Markdown file, or a PNG, JPEG or WebP photo.",
+            detail="Saker can't open that kind of file yet. Upload a document (PDF, Word, text, CSV, Markdown), a photo (PNG, JPEG, WebP, GIF), a video (MP4, MOV, WebM, MKV) or audio (MP3, WAV, M4A).",
         )
 
     if file.content_type and file.content_type not in SUPPORTED_CONTENT_TYPES:
@@ -288,6 +336,20 @@ def upload_document_file(
             key=storage_prefix,
             filename=stored_filename,
         )
+        kind = media_kind(extension)
+        if kind:
+            # Nothing to read or index: Saker opens the file itself on its cloud computer when a task needs it.
+            record.storage_key = stored.key
+            record.size_bytes = stored.size_bytes
+            record.text_content = f"[{kind}: {original}]"
+            record.extracted_characters = 0
+            record.metadata_json = {"media": kind, "sha256": stored.sha256}
+            record.status = "processed"
+            record.indexed_at = datetime.now(timezone.utc)
+            record.error = None
+            db.commit()
+            db.refresh(record)
+            return record
         extracted = _extract(stored.path, extension)
         text = normalize_document_text(extracted)
 

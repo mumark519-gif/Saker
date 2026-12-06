@@ -1,0 +1,315 @@
+"""Saker Care: Saker keeps looking after a person's project after the work is done.
+
+On a schedule (or when asked), Saker researches what's new and what works for projects like theirs —
+competitors, platform features, tools, trends — and brings back a few concrete ideas, each with
+evidence and an example. The person approves, changes or dismisses each one; an approved idea becomes
+a normal Saker task. Ideas Saker marks safe (reversible, nothing published, sent, deleted or paid
+for) can be applied automatically, only if the person turned that on for the project. Anything that
+publishes, posts, emails or spends still waits for their OK inside the task, as every Saker task does.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.models import CareIdea, CarePlan, Notification, Project, WorkJob
+
+log = logging.getLogger(__name__)
+
+CADENCE_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
+MAX_IDEAS_PER_RUN = 5
+IMPACT = {"high", "medium", "low"}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+def _project(db: Session, username: str, project_id: str) -> Project:
+    project = db.query(Project).filter(Project.id == project_id, Project.username == username).first()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return project
+
+
+# ------------------------------------------------------------------ plans
+
+def plan_out(plan: CarePlan | None, project: Project) -> dict[str, Any]:
+    if plan is None:
+        return {"project_id": project.id, "enabled": False, "about": "", "goals": "", "cadence": "weekly",
+                "auto_apply": False, "next_run_at": None, "last_run_at": None, "last_job_id": None, "exists": False}
+    return {"project_id": plan.project_id, "enabled": plan.enabled, "about": plan.about, "goals": plan.goals,
+            "cadence": plan.cadence, "auto_apply": plan.auto_apply, "exists": True, "last_job_id": plan.last_job_id,
+            "next_run_at": _utc(plan.next_run_at).isoformat() if plan.next_run_at else None,
+            "last_run_at": _utc(plan.last_run_at).isoformat() if plan.last_run_at else None}
+
+
+def get_plan(db: Session, username: str, project_id: str) -> dict[str, Any]:
+    project = _project(db, username, project_id)
+    return plan_out(db.query(CarePlan).filter(CarePlan.project_id == project.id).first(), project)
+
+
+def save_plan(db: Session, username: str, project_id: str, *, enabled: bool, about: str, goals: str,
+              cadence: str, auto_apply: bool) -> dict[str, Any]:
+    project = _project(db, username, project_id)
+    if cadence not in CADENCE_DAYS:
+        raise HTTPException(422, "Choose daily, weekly or monthly.")
+    if enabled and len(about.strip()) < 10:
+        raise HTTPException(422, "Tell Saker what this project is (a website, a page, a business…) so it knows what to look after.")
+    plan = db.query(CarePlan).filter(CarePlan.project_id == project.id).first()
+    now = _now()
+    if plan is None:
+        plan = CarePlan(id=uuid4().hex, username=username, project_id=project.id, created_at=now)
+        db.add(plan)
+    first_time = not plan.enabled or plan.next_run_at is None
+    plan.enabled, plan.about, plan.goals = enabled, about.strip()[:4000], goals.strip()[:2000]
+    plan.cadence, plan.auto_apply, plan.updated_at = cadence, auto_apply, now
+    if enabled and first_time:
+        plan.next_run_at = now + timedelta(minutes=2)  # first ideas soon after switching it on
+    if not enabled:
+        plan.next_run_at = None
+    db.commit()
+    db.refresh(plan)
+    return plan_out(plan, project)
+
+
+# ------------------------------------------------------------------ research runs
+
+def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
+    past = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(25).all())
+    history = "\n".join(
+        f"- {i.title} [{i.status}{': ' + i.note[:160] if i.note else ''}]" for i in past
+    ) or "- (none yet)"
+    return f"""Saker Care check for "{project.name}".
+
+What this project is: {plan.about}
+What better means to them: {plan.goals or "(not said: grow it, make it work better, save them time)"}
+
+Your job: find what would genuinely make this project better right now, the way a dedicated expert who follows the
+field every day would. Research what's new and what works: competitors and leaders in their space, new features of
+the platforms and tools they use (and of AI tools), changes in search and social algorithms, content and design that
+is performing well, and problems in their current project you can check yourself (open their site or pages if public).
+
+Then call propose_idea for at most {MAX_IDEAS_PER_RUN} ideas, best first. Only ideas that are:
+- specific to them (not generic advice), and worth their time: clear benefit, evidence it works;
+- backed by 1-3 sources you actually opened;
+- shown with a concrete example (a draft post, new copy, a before/after, the exact change);
+- doable by Saker when approved: "action" is the full instruction for the task that does it.
+Mark safe=true only if doing it changes nothing outside this Saker project, can be undone, and does not publish, post,
+send, delete or spend anything. Anything else is safe=false.
+
+Don't repeat these earlier ideas, and learn from the ones they dismissed:
+{history}
+
+If nothing is worth bringing this time, propose nothing and say so in one line. End with a two-line summary."""
+
+
+def start_run(db: Session, plan: CarePlan) -> WorkJob | None:
+    """Start one research run for a plan as a normal Saker task. Returns None if they're out of tasks."""
+    from app.services import agent_loop, work_usage
+
+    project = db.get(Project, plan.project_id)
+    if project is None:
+        return None
+    try:
+        work_usage.require_task_available(db, plan.username)
+    except PermissionError:
+        plan.next_run_at = _now() + timedelta(days=1)  # try again tomorrow
+        db.commit()
+        return None
+    job = agent_loop.create(db, plan.username, plan.project_id, _research_goal(db, plan, project),
+                            title=f"Saker Care · {project.name}", persist=False)
+    plan_json = dict(job.plan_json or {})
+    plan_json["care_plan_id"] = plan.id
+    job.plan_json = plan_json
+    flag_modified(job, "plan_json")
+    now = _now()
+    plan.last_run_at, plan.last_job_id = now, job.id
+    plan.next_run_at = now + timedelta(days=CADENCE_DAYS.get(plan.cadence, 7))
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def run_now(db: Session, username: str, project_id: str) -> dict[str, Any]:
+    project = _project(db, username, project_id)
+    plan = db.query(CarePlan).filter(CarePlan.project_id == project.id).first()
+    if plan is None or not plan.enabled:
+        raise HTTPException(409, "Turn on Saker Care for this project first.")
+    job = start_run(db, plan)
+    if job is None:
+        raise HTTPException(402, "You've used this month's tasks. Saker Care will run again when you have more.")
+    return {"job_id": job.id}
+
+
+def run_due(db: Session, now: datetime | None = None) -> int:
+    """Scheduler: start every plan that's due."""
+    now = now or _now()
+    started = 0
+    due = (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.next_run_at.is_not(None),
+                                     CarePlan.next_run_at <= now).limit(50).all())
+    for plan in due:
+        try:
+            if start_run(db, plan) is not None:
+                started += 1
+        except Exception as exc:  # noqa: BLE001 - one plan never stops the others
+            db.rollback()
+            log.error("Saker Care run failed to start (%s)", type(exc).__name__)
+    return started
+
+
+def care_plan_id(job: WorkJob) -> str | None:
+    return (job.plan_json or {}).get("care_plan_id")
+
+
+# ------------------------------------------------------------------ ideas
+
+def idea_out(idea: CareIdea) -> dict[str, Any]:
+    return {"id": idea.id, "project_id": idea.project_id, "title": idea.title, "why": idea.why, "example": idea.example,
+            "evidence": idea.evidence_json or [], "action": idea.action, "impact": idea.impact, "effort": idea.effort,
+            "safe": idea.safe, "status": idea.status, "note": idea.note, "job_id": idea.job_id,
+            "created_at": _utc(idea.created_at).isoformat() if idea.created_at else None}
+
+
+def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
+    """Called by the propose_idea tool during a Care run."""
+    plan = db.get(CarePlan, care_plan_id(job) or "")
+    if plan is None:
+        raise ValueError("propose_idea is only for Saker Care runs.")
+    made = db.query(CareIdea).filter(CareIdea.source_job_id == job.id).count()
+    if made >= MAX_IDEAS_PER_RUN:
+        raise ValueError(f"That's {MAX_IDEAS_PER_RUN} ideas already: bring only the best ones.")
+    title = str(args.get("title") or "").strip()[:200]
+    action = str(args.get("action") or "").strip()
+    if not title or not action:
+        raise ValueError("Each idea needs a title and the action Saker will take.")
+    if db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.title == title).first():
+        raise ValueError("That idea was already brought before. Bring something new.")
+    evidence = []
+    for item in (args.get("evidence") or [])[:3]:
+        if isinstance(item, dict) and str(item.get("url") or "").startswith(("http://", "https://")):
+            evidence.append({"title": str(item.get("title") or item["url"])[:160], "url": str(item["url"])[:500]})
+    impact = str(args.get("impact") or "medium").lower()
+    idea = CareIdea(
+        id=uuid4().hex, plan_id=plan.id, username=job.username, project_id=plan.project_id, title=title,
+        why=str(args.get("why") or "").strip()[:3000], example=str(args.get("example") or "").strip()[:8000],
+        evidence_json=evidence, action=action[:6000], impact=impact if impact in IMPACT else "medium",
+        effort=str(args.get("effort") or "medium").lower()[:16], safe=bool(args.get("safe")), status="new",
+        source_job_id=job.id, created_at=_now(),
+    )
+    db.add(idea)
+    db.flush()
+    if plan.auto_apply and idea.safe:
+        _apply(db, idea, note=None, status="auto")
+    return idea
+
+
+def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str) -> WorkJob:
+    from app.services import agent_loop
+
+    goal = f"{idea.action}\n\nWhy: {idea.why}" + (f"\n\nThe person asked for these changes: {note}" if note else "")
+    job = agent_loop.create(db, idea.username, idea.project_id, goal, title=idea.title, persist=False)
+    idea.status, idea.job_id, idea.note, idea.decided_at = status, job.id, note, _now()
+    return job
+
+
+def _idea(db: Session, username: str, idea_id: str) -> CareIdea:
+    idea = db.get(CareIdea, idea_id)
+    if not idea or idea.username != username:
+        raise HTTPException(404, "Idea not found")
+    return idea
+
+
+def approve(db: Session, username: str, idea_id: str, note: str | None = None) -> dict[str, Any]:
+    from app.services import work_usage
+
+    idea = _idea(db, username, idea_id)
+    if idea.status not in {"new", "dismissed"}:
+        raise HTTPException(409, "This idea is already being worked on.")
+    try:
+        work_usage.require_task_available(db, username)
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    job = _apply(db, idea, note=(note or "").strip()[:2000] or None, status="approved")
+    db.commit()
+    return {**idea_out(idea), "job_id": job.id}
+
+
+def dismiss(db: Session, username: str, idea_id: str, reason: str | None = None) -> dict[str, Any]:
+    idea = _idea(db, username, idea_id)
+    if idea.status != "new":
+        raise HTTPException(409, "Only new ideas can be dismissed.")
+    idea.status, idea.note, idea.decided_at = "dismissed", (reason or "").strip()[:500] or None, _now()
+    db.commit()
+    return idea_out(idea)
+
+
+def list_ideas(db: Session, username: str, project_id: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+    q = db.query(CareIdea).filter(CareIdea.username == username)
+    if project_id:
+        q = q.filter(CareIdea.project_id == project_id)
+    if status:
+        q = q.filter(CareIdea.status == status)
+    return [idea_out(i) for i in q.order_by(CareIdea.created_at.desc()).limit(100).all()]
+
+
+def after_run(db: Session, job: WorkJob) -> None:
+    """When a Care run finishes: tell the person how many ideas are waiting (no commit; the caller saves)."""
+    plan = db.get(CarePlan, care_plan_id(job) or "")
+    if plan is None:
+        return
+    new = db.query(CareIdea).filter(CareIdea.source_job_id == job.id).all()
+    waiting = [i for i in new if i.status == "new"]
+    applied = [i for i in new if i.status == "auto"]
+    from app.services.notification_service import work_enabled
+
+    if not new or not work_enabled(db, job.username):
+        return
+    project = db.get(Project, plan.project_id)
+    name = project.name if project else "your project"
+    parts = []
+    if waiting:
+        parts.append(f"{len(waiting)} idea{'s' if len(waiting) != 1 else ''} waiting for your OK")
+    if applied:
+        parts.append(f"{len(applied)} safe improvement{'s' if len(applied) != 1 else ''} started for you")
+    key = f"{job.id}:care_ideas"
+    identity = hashlib.sha256(f"{job.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=job.username, event_key=key, kind="care_ideas", work_job_id=job.id,
+                            mission_id=None, title=f"Saker has ideas for {name}"[:200],
+                            message=(", ".join(parts) + ". Open the project to see them.")[:1000], created_at=_now()))
+
+
+PROPOSE_IDEA_SPEC = {
+    "name": "propose_idea",
+    "description": ("Saker Care: bring the person one concrete idea to improve their project. They approve, change or "
+                    "dismiss it; once approved, a task does the 'action'."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Short and specific, e.g. 'Add a pricing FAQ to cut support emails'"},
+            "why": {"type": "string", "description": "The benefit for them and the evidence, in 2-4 sentences"},
+            "example": {"type": "string", "description": "A concrete example: draft post, new copy, before/after, the exact change (Markdown)"},
+            "evidence": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "url": {"type": "string"}},
+                                                    "required": ["url"]}},
+            "action": {"type": "string", "description": "Full instruction for the Saker task that does it once approved"},
+            "impact": {"type": "string", "enum": ["high", "medium", "low"]},
+            "effort": {"type": "string", "enum": ["small", "medium", "large"]},
+            "safe": {"type": "boolean", "description": "True only if reversible, inside this project, and nothing is published, sent, deleted or paid for"},
+        },
+        "required": ["title", "why", "example", "action", "impact", "safe"],
+    },
+}

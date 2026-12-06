@@ -36,6 +36,28 @@ log = logging.getLogger(__name__)
 
 KIND = "agent"
 MAX_TURNS = 24
+
+# How Saker edits photos and videos: like a professional editor, on its cloud computer.
+MEDIA_PLAYBOOK = """Editing photos and videos
+The person attached: {files}. They are on your cloud computer. Edit them like a professional editor would, with run_python
+(ffmpeg and ffprobe are installed; Pillow for photos), and save results in /home/user/output/.
+1. Understand the material first. Run ffprobe (duration, resolution, frame rate, rotation, audio). For video, extract a contact
+   sheet (for example 12 frames: ffmpeg -vf "fps=N,scale=320:-1,tile=4x3") and look at it with look_at_image. Find speech and
+   silences with silencedetect when cutting talk.
+2. Decide the edit from what they asked and who it's for (Reels/TikTok/Shorts 1080x1920, YouTube 1920x1080, square 1080x1080).
+   If something important is unclear (target platform, length, music), make the sensible choice and say which.
+3. Professional defaults: cut dead air and false starts; keep cuts on natural pauses; gentle colour and contrast (eq, curves),
+   never garish; stabilise shaky handheld footage (vidstabdetect/vidstabtransform if available, else deshake); loudness to
+   -14 LUFS (loudnorm); music under speech with ducking (sidechaincompress) and fades; clean titles and captions
+   (drawtext or subtitles with a readable font, safe margins, burned in when the platform needs it); crossfades (xfade) only
+   where they help; reframe for vertical by tracking the subject, not a blind centre crop.
+4. Export like a pro: H.264 (libx264, -crf 18-20, -preset slow for finals, medium for drafts), yuv420p, AAC 192k,
+   -movflags +faststart, keep the source frame rate. Photos: keep full resolution, sRGB, quality 92.
+   Captions: transcribe on the computer with faster-whisper (pip install faster-whisper; model "small", compute_type "int8",
+   word_timestamps=True), write an .ass file with short lines (max ~32 characters, 1-2 lines), then burn it in.
+5. Check before handing over: look_at_image at 2-3 frames of the result, confirm duration and audio with ffprobe.
+6. Tell them what you changed in a short list, the final length and format, and offer one or two concrete next tweaks.
+Long encodes: make one quick low-res preview first if the edit is complex, then the final."""
 MAX_TOOL_TEXT = 12_000
 MAX_COST_USD = 0.75  # same cap as a 5-unit task (see work_usage)
 DRAFT_FLUSH_SECONDS = 0.4
@@ -43,6 +65,8 @@ WAITING = {"waiting_approval", "waiting_input"}
 
 # What each tool looks like on the task page.
 LABELS = {
+    "look_at_image": "Looked at an image",
+    "propose_idea": "Brought an idea",
     "web_search": "Searched the web",
     "web_fetch": "Read a page",
     "list_files": "Looked at your files",
@@ -158,11 +182,19 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "numpy and matplotlib are installed). Save files for the person in /home/user/output/ and they become "
             "downloads. Print what you need to see. State is not kept between runs, so each run is a whole script."),
          "input_schema": _schema({"code": {"type": "string"}}, ["code"])},
+        {"name": "look_at_image", "description": (
+            "Look at an image on the cloud computer: a photo the person attached (in /home/user/input/), a video frame "
+            "or contact sheet you extracted with ffmpeg, or a result you made. Use it to understand a video's content and "
+            "to check your edits before handing them over."),
+         "input_schema": _schema({"path": {"type": "string"}}, ["path"])},
         {"name": "ask_user", "description": "Ask the person a question when you truly can't continue without their answer.",
          "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
     ]
     if not agent_code.enabled():
-        specs = [spec for spec in specs if spec["name"] != "run_python"]
+        specs = [spec for spec in specs if spec["name"] not in {"run_python", "look_at_image"}]
+    if (job.plan_json or {}).get("care_plan_id"):
+        from app.services.care import PROPOSE_IDEA_SPEC
+        specs.append(PROPOSE_IDEA_SPEC)
     from app.services import agent_memory
     if agent_memory.enabled(db, job.username):
         specs += [
@@ -310,13 +342,35 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             content=str(args.get("content") or ""), project_id=job.project_id)
         return f"Saved the document \"{row.title}\". The person can open it in Artifacts.", {
             "summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
+    if name == "propose_idea":
+        from app.services import care
+
+        try:
+            idea = care.propose(db, job, args)
+        except ValueError as exc:
+            return str(exc), {"summary": "Idea not added"}
+        if idea.status == "auto":
+            return (f"Added \"{idea.title}\". It's safe and the person allows automatic improvements, so a task to do it has started."
+                    , {"summary": f"Started: {idea.title}"[:120]})
+        return f"Added \"{idea.title}\" for the person to approve.", {"summary": idea.title[:120]}
+    if name == "look_at_image":
+        from app.services import agent_code
+
+        agent = state(job)
+        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""))
+        return f"Here is {args.get('path')}.", {"summary": str(args.get("path") or "")[-80:], "image": {"media_type": media_type, "data": data}}
     if name == "run_python":
         from app.services import agent_code
 
         agent = state(job)
-        text, files = agent_code.run_python(agent, job.username, str(args.get("code") or ""))
+        text, files = agent_code.run_python(agent, job.username, str(args.get("code") or ""), inputs=_attached_files(db, job))
+        plan_agent = dict((job.plan_json or {}).get("agent") or {})
+        for key in ("inputs_ready", "ffmpeg_ready"):
+            if key in agent:
+                plan_agent[key] = agent[key]
         plan = dict(job.plan_json or {})
-        plan["agent"] = {**plan.get("agent", {}), "sandbox_id": agent.get("sandbox_id")}
+        plan["agent"] = {**plan.get("agent", {}), **{k: plan_agent[k] for k in ("inputs_ready", "ffmpeg_ready") if k in plan_agent},
+                         "sandbox_id": agent.get("sandbox_id")}
         job.plan_json = plan
         flag_modified(job, "plan_json")
         if files:
@@ -408,6 +462,35 @@ def _extract(url: str) -> str:
 
 # --------------------------------------------------------------------------- model
 
+def _attached_files(db: Session, job: WorkJob) -> list[tuple[str, str]]:
+    """The photos, videos and audio attached to this task, as (name, local path), for the cloud computer."""
+    from app.models import DocumentFile
+    from app.services.document_service import IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, get_storage
+
+    ids = list((state(job).get("document_ids") or []))[:20]
+    if not ids:
+        return []
+    rows = db.query(DocumentFile).filter(DocumentFile.id.in_(ids), DocumentFile.username == job.username).all()
+    storage = get_storage()
+    out, used = [], set()
+    for row in rows:
+        if (row.extension or "").lower() not in MEDIA_EXTENSIONS | IMAGE_EXTENSIONS:
+            continue
+        name = row.original_filename or f"{row.id}{row.extension}"
+        if name in used:
+            name = f"{row.id[:6]}_{name}"
+        used.add(name)
+        try:
+            out.append((name, storage.local_path(row.storage_key)))
+        except Exception:  # noqa: BLE001 - a missing file shouldn't stop the task
+            continue
+    return out
+
+
+def _media_names(db: Session, job: WorkJob) -> list[str]:
+    return [name for name, _ in _attached_files(db, job)] if state(job).get("document_ids") else []
+
+
 def _system(db: Session, job: WorkJob) -> str:
     from app.services.work_modes import guidance_prompt, instructions_prompt
 
@@ -448,6 +531,9 @@ def _system(db: Session, job: WorkJob) -> str:
     ]
     if together:
         parts.append("- The person asked to approve each change, so file and document saves wait for their OK too.")
+    media = _media_names(db, job)
+    if media:
+        parts += ["", MEDIA_PLAYBOOK.format(files=", ".join(f"/home/user/input/{m}" for m in media))]
     from app.services import agent_memory
     extra = instructions_prompt(db, job.username) + agent_memory.prompt(db, job.username) + guidance_prompt(job)
     if extra.strip():
@@ -526,6 +612,9 @@ def prepare_messages(messages: list[dict]) -> list[dict]:
                 text = block.get("content")
                 if seen > KEEP_FULL_TOOL_RESULTS and isinstance(text, str) and len(text) > SHRUNK_TOOL_RESULT:
                     block = {**block, "content": text[:SHRUNK_TOOL_RESULT] + "\n[older result shortened]"}
+                elif seen > 2 and isinstance(text, list):  # only the latest images stay; older ones cost tokens for nothing
+                    block = {**block, "content": [b if b.get("type") != "image" else {"type": "text", "text": "[image you looked at earlier]"}
+                                                  for b in text if isinstance(b, dict)]}
             blocks.append(block)
         out[i] = {**out[i], "content": blocks}
     last = out[-1] if out else None
@@ -781,12 +870,18 @@ def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
         return {"type": "tool_result", "tool_use_id": use["id"], "content": f"Error: {message}", "is_error": True}
     if name == "run_python":  # the tool saved the sandbox id on the job; keep it in this copy too
         agent["sandbox_id"] = state(job).get("sandbox_id")
+    image = shown.pop("image", None)
     _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files"}})
     if shown.get("artifact"):
         _add(agent, {"type": "artifact", **shown["artifact"]})
     for item in shown.get("files") or []:
         _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
                      "url": item["url"], "size": item["size"]})
+    if image:
+        return {"type": "tool_result", "tool_use_id": use["id"], "content": [
+            {"type": "text", "text": text},
+            {"type": "image", "source": {"type": "base64", "media_type": image["media_type"], "data": image["data"]}},
+        ]}
     return {"type": "tool_result", "tool_use_id": use["id"], "content": text}
 
 
@@ -798,6 +893,9 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     agent["pending"] = None
     if note:
         _add(agent, {"type": "note", "text": note})
+    if (job.plan_json or {}).get("care_plan_id"):
+        from app.services import care
+        care.after_run(db, job)
     _save(db, job, agent, status="completed", completed_at=_now(), result_json={"answer": latest_answer(agent)})
 
 
