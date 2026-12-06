@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { ChevronDown, Code2, Menu, Moon, Sun, Workflow, X } from "lucide-react";
+import { ChevronDown, Code2, Facebook, Instagram, Linkedin, Menu, Moon, Sun, Workflow, X, Youtube } from "lucide-react";
 import { BRAND } from "../brand";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
@@ -16,6 +16,7 @@ export default function MarketingLayout() {
   usePageTitle(location.pathname);
 
   useEffect(() => { setMenu(false); setProducts(false); window.scrollTo(0, 0); }, [location.pathname]);
+  useOrganizationSchema();
   useEffect(() => {
     if (!products) return;
     const close = (e: MouseEvent) => { if (!productsRef.current?.contains(e.target as Node)) setProducts(false); };
@@ -82,15 +83,69 @@ export default function MarketingLayout() {
           <div className="mk-footer-brand">
             <Link className="mk-logo" to="/"><SakerMark size={22} /><span>{BRAND.ai}</span></Link>
             <p>AI that gets work done and proves it.</p>
+            <SocialLinks />
             <p className="mk-footer-small">© {new Date().getFullYear()} {BRAND.legalName}</p>
           </div>
-          <FooterCol title="Products" links={[["/work", BRAND.workName], ["/code", BRAND.name], ["/pricing", "Pricing"], ["/download", "Download"], ["/enterprise", "Enterprise"]]} />
+          <FooterCol title="Products" links={[["/work", BRAND.workName], ["/code", BRAND.name], ["/pricing", "Pricing"], ...(BRAND.desktopApp ? ([["/download", "Download"]] as [string, string][]) : []), ["/enterprise", "Enterprise"]]} />
           <FooterCol title="Resources" links={[["/documentation", "Docs"], ["/status", "Status"], ["/changelog", "Changelog"], ["/contact", "Contact"]]} />
           <FooterCol title="Trust" links={[["/security", "Security"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds"], ["/acceptable-use", "Acceptable use"], ["/subprocessors", "Subprocessors"]]} />
         </div>
       </footer>
     </div>
   );
+}
+
+/** The X logo (lucide only has the old bird). */
+function XLogo({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="currentColor">
+      <path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.9-6.4L6.3 22H3.2l7.3-8.3L1 2h6.3l4.4 5.9L18.9 2zm-1.1 18.1h1.7L6.3 3.8H4.5l13.3 16.3z" />
+    </svg>
+  );
+}
+
+export const SOCIAL_LINKS = [
+  { key: "x", label: "Saker on X", icon: XLogo },
+  { key: "linkedin", label: "Saker on LinkedIn", icon: Linkedin },
+  { key: "instagram", label: "Saker on Instagram", icon: Instagram },
+  { key: "facebook", label: "Saker on Facebook", icon: Facebook },
+  { key: "youtube", label: "Saker on YouTube", icon: Youtube },
+] as const;
+
+function SocialLinks() {
+  const links = SOCIAL_LINKS.filter(({ key }) => BRAND.social[key]);
+  if (!links.length) return null;
+  return (
+    <nav className="mk-social" aria-label="Social media">
+      {links.map(({ key, label, icon: Icon }) => (
+        <a key={key} href={BRAND.social[key]} target="_blank" rel="noopener noreferrer me" aria-label={label} title={label}>
+          <Icon size={16} />
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Tells search engines who runs the site and which social profiles are ours (schema.org Organization). */
+function useOrganizationSchema() {
+  useEffect(() => {
+    const id = "saker-organization-schema";
+    if (document.getElementById(id)) return;
+    const origin = window.location.origin;
+    const script = document.createElement("script");
+    script.id = id;
+    script.type = "application/ld+json";
+    script.text = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      name: BRAND.ai,
+      url: origin,
+      logo: `${origin}/icon-512.png`,
+      email: BRAND.supportEmail,
+      sameAs: Object.values(BRAND.social).filter(Boolean),
+    });
+    document.head.appendChild(script);
+  }, []);
 }
 
 function FooterCol({ title, links }: { title: string; links: [string, string][] }) {

@@ -1,4 +1,5 @@
 import { FileCode2, Terminal, Wrench, CheckCircle2, AlertCircle, Loader2, Shield, BadgeCheck } from "lucide-react";
+import { BRAND } from "../brand";
 
 export type ActivityEvent = {
   id?: string;
@@ -24,6 +25,7 @@ function label(kind: string, payload: Record<string, unknown>) {
   if (kind === "status") return `Status · ${String(payload.status || "")}`;
   if (kind === "plan") return "Plan ready";
   if (kind === "completed") {
+    if (!BRAND.codeProofs) return "Completed · review the diff";
     if (payload.proven === true) return "Completed and proven";
     return payload.proof ? "Completed, not proven" : "Completed";
   }
@@ -61,7 +63,7 @@ function Icon({ kind }: { kind: string }) {
 
 export default function AgentActivity({ events, compact }: Props) {
   const visible = events.filter((e) =>
-    ["tool_call", "tool_result", "file_change", "awaiting_approval", "status", "plan", "completed", "failed", "model_request", "todos", "verifying", "proof"].includes(e.kind)
+    ["tool_call", "tool_result", "file_change", "awaiting_approval", "status", "plan", "completed", "failed", "model_request", "todos", ...(BRAND.codeProofs ? ["verifying", "proof"] : [])].includes(e.kind)
   ).slice(-(compact ? 12 : 40));
 
   if (visible.length === 0) return null;

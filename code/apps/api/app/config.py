@@ -80,6 +80,8 @@ class Settings(BaseSettings):
 
     # "paddle" to sell plans (Paddle is the merchant of record), "none" to turn checkout off.
     billing_provider: str = "none"
+    # List the desktop app on pricing only once its downloads are published (code-signed).
+    desktop_app_available: bool = False
     paddle_environment: str = "production"  # or "sandbox" for testing
     paddle_api_key: str = ""
     paddle_client_token: str = ""  # public token for Paddle.js on the /checkout page

@@ -50,7 +50,7 @@ const GROUPS: Group[] = [
         title: "Proof and receipts",
         body: (
           <>
-            <p>A task is <strong>proven</strong> when every step has evidence and an independent check that Saker didn't write passes. In {BRAND.workName}, a separate reviewer also checks the result against what you asked, and you can accept it or mark it as not what you asked; only accepted or reviewer-passed work counts toward your plan. In {BRAND.name}, your tests must pass, no test may be removed or skipped, and changed code must come with a test. If a check fails, Saker says the task is done but not proven and shows why.</p>
+            <p>A task is <strong>proven</strong> when every step has evidence and an independent check that Saker didn't write passes. In {BRAND.workName}, a separate reviewer also checks the result against what you asked, and you can accept it or mark it as not what you asked; only accepted or reviewer-passed work counts toward your plan. If a check fails, Saker says the task is done but not proven and shows why.</p>
             <p>Every proven task has a receipt. Choose <strong>Share receipt</strong> to create a link anyone can open without an account. It shows the steps, evidence counts and a fingerprint of the proof, never your files or results. <strong>Turn off link</strong> disables every copy.</p>
             <p>“Proven” means the work was done as described and checked. It doesn't guarantee an answer is correct, so review important work.</p>
           </>
@@ -118,8 +118,8 @@ const GROUPS: Group[] = [
       },
       {
         id: "desktop-cli",
-        title: "Desktop app and terminal",
-        body: <p>The desktop IDE adds your local folders, a terminal and Git; see <Link to="/download">Download</Link>. To run agents from a terminal, use the Saker Code CLI: <code>python -m saker_cli login</code>, then <code>python -m saker_cli agent "your goal" -p PROJECT_ID</code>.</p>,
+        title: "Terminal (CLI)",
+        body: <p>To run agents from a terminal, use the Saker Code CLI: <code>python -m saker_cli login</code>, then <code>python -m saker_cli agent "your goal" -p PROJECT_ID</code>.</p>,
       },
     ],
   },
@@ -153,7 +153,7 @@ export default function Docs() {
       </aside>
       <div className="mk-docs-body">
         <h1>Documentation</h1>
-        <p className="mk-lead">How to get work done, and proven, with {BRAND.workName} and {BRAND.name}.</p>
+        <p className="mk-lead">How to get work done with {BRAND.workName} and {BRAND.name}.</p>
         {GROUPS.map((g) => (
           <section key={g.title} className="mk-docs-group">
             <h2 className="mk-docs-group-title">{g.title}</h2>

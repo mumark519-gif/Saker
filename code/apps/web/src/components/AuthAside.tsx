@@ -6,9 +6,9 @@ export default function AuthAside() {
   return (
     <aside className="auth-aside">
       <h2>Agents that keep working after you leave</h2>
-      <p>Hand an agent a task, close your laptop, and come back to a change that passed your tests.</p>
+      <p>Hand an agent a task, close your laptop, and come back to a change ready for you to review.</p>
       <ul>
-        <li>Changes proven with your test suite</li>
+        <li>Every change shown as a diff you review</li>
         <li>Models from Anthropic, OpenAI, Google and xAI</li>
         <li>Skills, extensions and MCP servers</li>
       </ul>

@@ -147,7 +147,7 @@ export default function DownloadPage() {
           </div>
         </div>
       </section>
-      <FinalCta title="Ship changes you can trust." lead="Start free with monthly credits, or bring your own key." />
+      <FinalCta title="Ship your next change faster." lead="Start free with monthly credits, or bring your own key." />
     </div>
   );
 }

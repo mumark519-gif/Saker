@@ -321,7 +321,7 @@ export default function AgentWorkspace() {
               return (
                 <div className="agents-center-stage">
                   <h1 className="code-hello">Hand an agent a task.</h1>
-                  <p className="muted agents-center-sub">It works in the cloud after you close the tab, runs your tests, and repairs the change until it's proven.</p>
+                  <p className="muted agents-center-sub">It works in the cloud after you close the tab and hands the change back as a diff for you to review.</p>
                   {projects.length === 0 && (
                     <div className="code-first">
                       <FolderPlus size={18} aria-hidden />

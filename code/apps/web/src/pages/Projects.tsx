@@ -6,6 +6,7 @@ import { useToast } from "../lib/toast";
 import { isDesktopShell } from "../lib/desktop";
 import { useIdeDialog } from "../ide/useIdeDialog";
 import { Empty, Group, Page, PageHeader, Row } from "../components/ui/Page";
+import { BRAND } from "../brand";
 
 function since(iso: string) {
   const d = new Date(iso);
@@ -137,13 +138,15 @@ export default function Projects() {
               onClick={() => navigate(`/app/agents/${p.id}`)}
             >
               <Link className="set-btn" to={`/app/agents/${p.id}`}><Bot size={14} />Agents</Link>
-              <button type="button" className="set-btn" onClick={() => openIde(p)} title={desktop ? undefined : "The IDE runs in the desktop app"}><Code2 size={14} />{openLabel}</button>
+              {desktop || BRAND.desktopApp ? (
+                <button type="button" className="set-btn" onClick={() => openIde(p)} title={desktop ? undefined : "The IDE runs in the desktop app"}><Code2 size={14} />{openLabel}</button>
+              ) : null}
               <button type="button" className="set-btn set-btn-danger" aria-label={`Delete ${p.name}`} title="Delete project" onClick={() => void onDelete(p)}><Trash2 size={14} /></button>
             </Row>
           ))}
         </Group>
       )}
-      {!desktop && projects && projects.length > 0 && (
+      {!desktop && BRAND.desktopApp && projects && projects.length > 0 && (
         <p className="pg-note">The IDE runs in the Saker Code desktop app. <Link to="/download">Download it</Link>.</p>
       )}
     </Page>

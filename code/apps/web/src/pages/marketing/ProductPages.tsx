@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import {
   BadgeCheck, Bot, Building2, ClipboardList, Fingerprint, Gauge, Lock, ServerCog, Users, CalendarClock, Check, Code2, FileText, FolderOpen, GitPullRequest, Hand, KeyRound, ListChecks, Mail, MessageSquare,
-  Laptop, Plug, Puzzle, RotateCcw, ShieldCheck, Sparkles, Terminal, Workflow,
+  Plug, Puzzle, RotateCcw, ShieldCheck, Sparkles, Terminal, Workflow,
 } from "lucide-react";
 import { BRAND } from "../../brand";
 import { useThemeOptional } from "../../lib/theme";
@@ -134,9 +134,8 @@ export function WorkProduct() {
 
 const CODE_FEATURES: Feature[] = [
   { icon: Bot, title: "Background agents", text: "Hand an agent a task and close the tab. It keeps working in the cloud and asks before risky steps." },
-  { icon: Terminal, title: "Tests run in a sandbox", text: "Every change is checked by running your test command in an isolated environment, never on our servers." },
-  { icon: RotateCcw, title: "Repairs, not excuses", text: "When tests fail, the agent fixes the change and runs them again. Deleting or skipping tests fails the proof, and new code needs a new test." },
-  { icon: Laptop, title: "Desktop IDE", text: "The full editor with your local folders, a real terminal and Git, for Windows, macOS and Linux." },
+  { icon: RotateCcw, title: "Plan before it edits", text: "Each agent starts with a checklist of what it understood and what it will change, so you can correct it early." },
+  { icon: Terminal, title: "Diffs you review", text: "Every change comes back as a diff with a plain explanation. Nothing is merged without you." },
   { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI, Google or xAI key. Those requests use your account and don't use credits." },
   { icon: Puzzle, title: "Skills and MCP", text: "Teach Saker your team's workflows with skills, and connect tools like Linear, Notion or Sentry through MCP servers with one-click sign-in." },
   { icon: GitPullRequest, title: "GitHub", text: "Import repositories and open pull requests with the test results attached." },
@@ -144,8 +143,7 @@ const CODE_FEATURES: Feature[] = [
 
 const CODE_FAQ: [string, string][] = [
   ["Which models can I use?", "Frontier models from Anthropic, OpenAI, Google and xAI. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
-  ["Where does my code run?", "Agent changes are tested in isolated sandboxes, separate from our application servers. Your code is never used to train models."],
-  ["Is the IDE in the browser?", "No. The IDE is the desktop app for Windows, macOS and Linux, because it needs your local folders, a terminal and Git. Chat, background agents and projects work in the browser."],
+  ["Where does Saker Code run?", "In your browser: chat, background agents and projects, with the same account and plan as Saker Work. Your code is never used to train models."],
   ["How do credits work?", "Each plan includes monthly credits for model usage. Requests made with your own API key don't use credits."],
 ];
 
@@ -155,8 +153,8 @@ export function CodeProduct() {
       <section className="mk-hero">
         <div className="mk-hero-copy">
           <span className="mk-product-tag"><Code2 size={15} /> {BRAND.name}</span>
-          <h1>Code changes that prove they work.</h1>
-          <p className="mk-lead">Chat and background agents in the browser, and the full IDE in the desktop app. Every agent change runs your tests in a sandbox, and failing tests get repaired before the change reaches you.</p>
+          <h1>Describe the change. Review the diff.</h1>
+          <p className="mk-lead">Chat and background agents in your browser. Saker plans the change, edits your code, and hands it back as a diff with a plain explanation, ready for you to accept or open as a pull request.</p>
           <div className="mk-cta-row">
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start coding free</Link>
             <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
@@ -167,11 +165,11 @@ export function CodeProduct() {
       </section>
 
       <section className="mk-section">
-        <div className="mk-section-head"><h2>From request to proven change</h2></div>
+        <div className="mk-section-head"><h2>From request to reviewed change</h2></div>
         <Steps items={[
           ["Describe the change", "In chat or as a background agent, in plain language. Point at files with @ or plan first with /plan."],
-          ["Saker edits and tests", "The agent makes the change and runs your test command in an isolated sandbox."],
-          ["Repair until proven", "Failures are fixed and re-run. A final independent run decides whether the change is proven, and tests can't be removed or skipped to get there."],
+          ["Saker plans and edits", "The agent writes a short checklist of what it will change, then makes the edits."],
+          ["You review the diff", "See every changed line with an explanation. Accept it, ask for changes, or open a pull request."],
         ]} />
       </section>
 
@@ -207,7 +205,7 @@ export function CodeProduct() {
         <div className="mk-section-head"><h2>Questions about {BRAND.name}</h2></div>
         <Faq items={CODE_FAQ} />
       </section>
-      <FinalCta title="Ship changes you can trust." lead="Start free with monthly credits, or bring your own key." />
+      <FinalCta title="Ship your next change faster." lead="Start free with monthly credits, or bring your own key." />
     </div>
   );
 }
@@ -275,11 +273,10 @@ const CHANGES: { title: string; date: string; items: string[] }[] = [
       "Share receipts as signed links that show what was checked, never your files. Turn a link off at any time.",
       "Only verified tasks count against your monthly allowance; tasks that fail verification are free.",
       "Google connections for sending approved email, creating events and working with your Drive files.",
-      "Saker Code: background agents that run your tests in a sandbox and repair failing changes.",
+      "Saker Code: chat and background agents in the browser that hand back reviewable diffs.",
       "Bring your own Anthropic, OpenAI, Google or xAI key; those requests don't use credits.",
       "Settings, two-step verification, session control, data export and account deletion in both apps.",
       "An independent reviewer checks every Saker Work result against your request, and Saker fixes gaps before handing work back. Accept or reject any result for three days.",
-      "Saker Code proofs fail if tests are deleted or skipped, and new code needs a new test.",
       "Tool servers (MCP) with one-click sign-in, usable from both products: Notion, Linear, Jira and more.",
       "New pricing: credits match real model cost, a $9 Key plan for your own model key, and yearly plans with two months free.",
       "Saker thinks first: every task starts with what Saker understood, a requirements checklist and its assumptions, shown on the task and ticked off by the review. Coding agents start with a checklist too.",

@@ -361,13 +361,39 @@ def list_plans(audience: str | None = None) -> list[dict[str, Any]]:
     return plans
 
 
+def _offered_features() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """The matrix and FAQ, without rows for things this deployment doesn't offer.
+
+    The desktop app is listed only when its downloads are published (DESKTOP_APP_AVAILABLE),
+    and test sandboxes only when Saker Code can run them (SANDBOX_ENABLED).
+    """
+    from app.config import get_settings
+
+    settings = get_settings()
+    hidden: set[str] = set()
+    if not settings.desktop_app_available:
+        hidden |= {"Desktop IDE for Windows, macOS and Linux", "Is there a desktop app?"}
+    if not settings.sandbox_enabled:
+        hidden.add("Tests run in isolated sandboxes")
+    matrix = [row for row in FEATURE_MATRIX if row["feature"] not in hidden]
+    faq = []
+    for item in PRICING_FAQ:
+        if item["q"] in hidden:
+            continue
+        if item["q"] == "How does Saker use my code?" and not settings.sandbox_enabled:
+            item = {**item, "a": "Your code is never used to train models, and your keys are encrypted and never sent to the browser."}
+        faq.append(item)
+    return matrix, faq
+
+
 def pricing_payload() -> dict[str, Any]:
+    matrix, faq = _offered_features()
     return {
         "plans": list_plans(),
         "individuals": list_plans("individual"),
         "business": list_plans("business"),
-        "matrix": FEATURE_MATRIX,
-        "faq": PRICING_FAQ,
+        "matrix": matrix,
+        "faq": faq,
         "currency": "usd",
         "promises": PRICING_PROMISES,
         "notes": ["Prices exclude tax."],
