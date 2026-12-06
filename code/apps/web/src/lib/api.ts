@@ -47,7 +47,7 @@ export function getCsrf() {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
-  if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
+  if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
   authHeaders(headers);
   const res = await fetch(`${API_BASE}${path}`, {
@@ -90,6 +90,7 @@ export type Project = {
   default_branch: string;
   github_repo: string | null;
   github_branch: string | null;
+  local_path?: string | null;
   created_at: string;
 };
 
@@ -541,6 +542,15 @@ export const api = {
       `/api/github/projects/${projectId}/publish`,
       { method: "POST", body: JSON.stringify({ title, body, branch: branch || null }) },
     ),
+  bridgePair: () => request<{ code: string; expires_in: number }>("/api/bridge/pair", { method: "POST", body: "{}" }),
+  bridgeStatus: (projectId: string) =>
+    request<{ local: boolean; online: boolean; folder?: string; os?: string; path?: string }>(`/api/bridge/projects/${projectId}/status`),
+  bridgeProjects: () => request<{ projects: { id: string; name: string; online: boolean }[] }>("/api/bridge/pending"),
+  importFiles: (projectId: string, items: { file: File; path: string }[]) => {
+    const form = new FormData();
+    for (const it of items) { form.append("files", it.file, it.file.name); form.append("paths", it.path); }
+    return request<{ written: number; skipped: number }>(`/api/projects/${projectId}/import`, { method: "POST", body: form });
+  },
   ready: () => request<Record<string, unknown>>("/ready"),
   automations: () => request<{ automations: Record<string, unknown>[] }>("/api/automations"),
   createAutomation: (body: Record<string, unknown>) =>

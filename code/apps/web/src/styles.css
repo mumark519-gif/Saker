@@ -1660,3 +1660,22 @@ button.code-first-btn { border: 0; cursor: pointer; font: inherit; font-size: 0.
   .kcomposer.sk-composer .sk-mode > svg:last-child, .kcomposer.sk-composer .sk-model > svg:last-child { display: none; }
   .kcomposer.sk-composer .sk-mode, .kcomposer.sk-composer .sk-model { padding: 0 7px; }
 }
+
+/* ---------- Saker Connect and folder upload ---------- */
+.sk-repo-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ink-3); opacity: .7; }
+.sk-repo-dot[data-on] { background: var(--cere); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--cere) 20%, transparent); }
+.sk-connect { display: grid; gap: 14px; }
+.sk-connect-lead { margin: 0; color: var(--ink-2); font-size: .9rem; line-height: 1.55; }
+.sk-connect-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--cere) 10%, transparent); color: var(--ink); font-size: .86rem; }
+.sk-connect-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 12px; font-size: .9rem; color: var(--ink); }
+.sk-connect-steps li::marker { color: var(--ink-3); font-weight: 600; }
+.sk-connect-steps a { color: var(--cere); }
+.sk-seg { display: inline-flex; gap: 2px; margin: 10px 0 8px; padding: 3px; border-radius: 10px; background: var(--line-soft); }
+.sk-seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
+.sk-seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.sk-cmd { display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper, rgb(0 0 0 / .15)); }
+.sk-cmd code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: .78rem; line-height: 1.55; color: var(--ink); word-break: break-all; white-space: pre-wrap; user-select: all; }
+.sk-cmd .sk-icon-btn { padding: 0; width: 30px; height: 30px; flex: none; }
+.sk-upload { display: grid; gap: 10px; }
+.sk-progress { height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.sk-progress i { display: block; height: 100%; background: var(--cere); transition: width .25s; }

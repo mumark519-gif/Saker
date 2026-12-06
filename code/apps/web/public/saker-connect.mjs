@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+// Saker Connect — let Saker work in a folder on this computer.
+//
+//   node saker-connect.mjs --server https://code.saker.llc ABCD-1234
+//
+// Run it inside the folder you want Saker to use (or pass --dir). Saker can then read and edit files
+// in that folder and run commands there, and nowhere else. Everything it does is printed below.
+// Press Ctrl+C to disconnect. Options:
+//   --dir <path>     the folder to share (default: the current folder)
+//   --read-only      Saker can read and search, but not change files or run commands
+//   --server <url>   your Saker address
+// Needs Node.js 22 or newer.
+
+import { spawn } from "node:child_process";
+import { promises as fs, constants as fsc } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const VERSION = 1;
+const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".cache", "target"]);
+const MAX_READ = 2_000_000;
+const MAX_OUT = 200_000;
+const MAX_TREE = 5000;
+
+// ------------------------------------------------------------------ arguments
+const argv = process.argv.slice(2);
+const opt = { dir: process.cwd(), server: process.env.SAKER_URL || "https://code.saker.llc", readOnly: false, code: "" };
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--dir") opt.dir = argv[++i];
+  else if (a === "--server") opt.server = argv[++i];
+  else if (a === "--read-only") opt.readOnly = true;
+  else if (a === "--help" || a === "-h") { console.log("Usage: node saker-connect.mjs [--dir <folder>] [--read-only] [--server <url>] [CODE]"); process.exit(0); }
+  else if (!a.startsWith("-")) opt.code = a.trim().toUpperCase();
+}
+
+const c = { dim: (s) => `\x1b[2m${s}\x1b[0m`, green: (s) => `\x1b[32m${s}\x1b[0m`, red: (s) => `\x1b[31m${s}\x1b[0m`, bold: (s) => `\x1b[1m${s}\x1b[0m` };
+
+if (typeof WebSocket === "undefined") {
+  console.error(c.red(`Saker Connect needs Node.js 22 or newer. You have ${process.version}. Get it at https://nodejs.org`));
+  process.exit(1);
+}
+
+const ROOT = await fs.realpath(path.resolve(opt.dir)).catch(() => null);
+if (!ROOT || !(await fs.stat(ROOT)).isDirectory()) {
+  console.error(c.red(`Can't open the folder ${opt.dir}`));
+  process.exit(1);
+}
+if (ROOT === path.parse(ROOT).root || ROOT === os.homedir()) {
+  console.error(c.red("Pick a project folder, not your whole drive or home folder."));
+  process.exit(1);
+}
+const SERVER = opt.server.replace(/\/+$/, "");
+const STORE = path.join(os.homedir(), ".saker", "connect.json");
+
+async function loadStore() {
+  try { return JSON.parse(await fs.readFile(STORE, "utf8")); } catch { return {}; }
+}
+async function saveToken(token) {
+  const store = await loadStore();
+  store[ROOT] = { server: SERVER, token };
+  await fs.mkdir(path.dirname(STORE), { recursive: true });
+  await fs.writeFile(STORE, JSON.stringify(store, null, 2), { mode: 0o600 });
+}
+
+// ------------------------------------------------------------------ safe paths
+class OpError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
+
+async function safe(rel) {
+  if (typeof rel !== "string" || !rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes("..")) throw new OpError("Path outside the folder");
+  const full = path.resolve(ROOT, rel);
+  if (full !== ROOT && !full.startsWith(ROOT + path.sep)) throw new OpError("Path outside the folder");
+  // Follow links on the deepest part that exists, so a link can't lead outside the folder.
+  let probe = full;
+  while (probe !== ROOT) {
+    try { const real = await fs.realpath(probe); if (real !== ROOT && !real.startsWith(ROOT + path.sep)) throw new OpError("Path outside the folder"); break; }
+    catch (e) { if (e instanceof OpError) throw e; probe = path.dirname(probe); }
+  }
+  return full;
+}
+const rel = (full) => path.relative(ROOT, full).split(path.sep).join("/");
+
+async function* walk(dir) {
+  let items;
+  try { items = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+  items.sort((a, b) => a.name.localeCompare(b.name));
+  for (const it of items) {
+    const full = path.join(dir, it.name);
+    if (it.isDirectory()) {
+      if (SKIP_DIRS.has(it.name)) continue;
+      yield { full, type: "dir" };
+      yield* walk(full);
+    } else if (it.isFile()) yield { full, type: "file" };
+  }
+}
+
+// ------------------------------------------------------------------ operations
+const WRITE_OPS = new Set(["write", "delete", "mkdir", "rename", "exec"]);
+
+const ops = {
+  async tree() {
+    const out = [];
+    for await (const e of walk(ROOT)) { out.push({ path: rel(e.full), type: e.type }); if (out.length >= MAX_TREE) break; }
+    return out;
+  },
+  async read({ path: p }) {
+    const full = await safe(p);
+    const st = await fs.stat(full).catch(() => null);
+    if (!st || !st.isFile()) throw new OpError("File not found", 404);
+    if (st.size > MAX_READ) throw new OpError("File too large", 413);
+    log("read", p);
+    return fs.readFile(full, "utf8");
+  },
+  async write({ path: p, content }) {
+    const full = await safe(p);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    await fs.writeFile(full, String(content ?? ""), "utf8");
+    log("wrote", p);
+    return true;
+  },
+  async delete({ path: p }) {
+    const full = await safe(p);
+    const st = await fs.stat(full).catch(() => null);
+    if (!st) throw new OpError("Path not found", 404);
+    if (st.isDirectory()) {
+      if ((await fs.readdir(full)).length) throw new OpError("Directory is not empty");
+      await fs.rmdir(full);
+    } else await fs.unlink(full);
+    log("deleted", p);
+    return true;
+  },
+  async mkdir({ path: p }) { await fs.mkdir(await safe(p), { recursive: true }); log("made folder", p); return true; },
+  async rename({ from, to }) {
+    const a = await safe(from), b = await safe(to);
+    if (await fs.access(b, fsc.F_OK).then(() => true, () => false)) throw new OpError("Destination already exists", 409);
+    await fs.mkdir(path.dirname(b), { recursive: true });
+    await fs.rename(a, b);
+    log("renamed", `${from} → ${to}`);
+    return true;
+  },
+  async search({ query, limit = 50 }) {
+    const q = String(query || "").toLowerCase();
+    const hits = [];
+    if (!q) return hits;
+    for await (const e of walk(ROOT)) {
+      if (e.type !== "file") continue;
+      const st = await fs.stat(e.full).catch(() => null);
+      if (!st || st.size > 1_000_000) continue;
+      const text = await fs.readFile(e.full, "utf8").catch(() => "");
+      const name = path.basename(e.full).toLowerCase();
+      if (!text.toLowerCase().includes(q) && !name.includes(q)) continue;
+      const lines = text.split(/\r?\n/);
+      const i = lines.findIndex((l) => l.toLowerCase().includes(q));
+      hits.push({ path: rel(e.full), line: i + 1, snippet: i >= 0 ? lines[i].trim().slice(0, 240) : "" });
+      if (hits.length >= limit) break;
+    }
+    return hits;
+  },
+  exec({ command, timeout = 240 }) {
+    const started = Date.now();
+    log("running", command);
+    return new Promise((resolve) => {
+      const child = spawn(String(command), { cwd: ROOT, shell: true, env: process.env, windowsHide: true });
+      let stdout = "", stderr = "", killed = false;
+      child.stdout.on("data", (d) => { if (stdout.length < MAX_OUT) stdout += d; });
+      child.stderr.on("data", (d) => { if (stderr.length < MAX_OUT) stderr += d; });
+      const timer = setTimeout(() => { killed = true; child.kill("SIGKILL"); }, Math.min(Number(timeout) || 240, 600) * 1000);
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        const exit = killed ? 124 : (code ?? -1);
+        console.log(c.dim(`  exit ${exit} · ${((Date.now() - started) / 1000).toFixed(1)}s`));
+        resolve({ exit_code: exit, stdout: stdout.slice(0, MAX_OUT), stderr: (killed ? "Stopped: took too long.\n" : "") + stderr.slice(0, MAX_OUT) });
+      });
+      child.on("error", (err) => { clearTimeout(timer); resolve({ exit_code: 127, stdout: "", stderr: String(err.message) }); });
+    });
+  },
+};
+
+function log(what, detail) { console.log(`${c.green("›")} ${what} ${c.dim(String(detail).slice(0, 160))}`); }
+
+async function handle(req) {
+  const fn = ops[req.op];
+  if (!fn) return { ok: false, error: "Unknown request", status: 400 };
+  if (opt.readOnly && WRITE_OPS.has(req.op)) return { ok: false, error: "This folder is shared read-only.", status: 403 };
+  try { return { ok: true, result: await fn(req.args || {}) }; }
+  catch (e) { return { ok: false, error: e instanceof OpError ? e.message : `That didn't work on this computer: ${e.message}`, status: e.status || 400 }; }
+}
+
+// ------------------------------------------------------------------ connection
+let retry = 0;
+async function connect() {
+  const store = await loadStore();
+  const saved = store[ROOT]?.server === SERVER ? store[ROOT].token : null;
+  if (!saved && !opt.code) {
+    console.error(c.red("Add the code from Saker: node saker-connect.mjs --server " + SERVER + " ABCD-1234"));
+    process.exit(1);
+  }
+  const ws = new WebSocket(SERVER.replace(/^http/, "ws") + "/api/bridge/ws");
+  let ping;
+  ws.addEventListener("open", () => {
+    ws.send(JSON.stringify({ type: "hello", version: VERSION, token: saved || undefined, code: saved ? undefined : opt.code,
+      folder: path.basename(ROOT), path: ROOT, os: `${os.platform()} ${os.arch()}` }));
+    ping = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ type: "ping" })), 20_000);
+  });
+  ws.addEventListener("message", async (ev) => {
+    let msg;
+    try { msg = JSON.parse(String(ev.data)); } catch { return; }
+    if (msg.type === "welcome") {
+      retry = 0;
+      if (msg.token) await saveToken(msg.token);
+      console.log(`${c.green("✓")} ${c.bold(`Connected as "${msg.name}".`)} In Saker, pick it from the repo menu in the message bar.`);
+      console.log(c.dim(opt.readOnly ? "  Read-only: Saker can read and search this folder." : "  Saker can read and edit files in this folder and run commands here. Ctrl+C to disconnect."));
+    } else if (msg.type === "error") {
+      console.error(c.red(msg.message || "Saker refused the connection."));
+      if (saved) { const s = await loadStore(); delete s[ROOT]; await fs.writeFile(STORE, JSON.stringify(s, null, 2), { mode: 0o600 }).catch(() => {}); }
+      process.exit(1);
+    } else if (msg.type === "req") {
+      const res = await handle(msg);
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "res", id: msg.id, ...res }));
+    }
+  });
+  ws.addEventListener("close", () => {
+    clearInterval(ping);
+    const wait = [1, 2, 5, 10, 30][Math.min(retry++, 4)];
+    console.log(c.dim(`Disconnected. Reconnecting in ${wait}s…`));
+    setTimeout(connect, wait * 1000);
+  });
+  ws.addEventListener("error", () => { /* close follows */ });
+}
+
+console.log(c.bold("Saker Connect"));
+console.log(c.dim(`Folder: ${ROOT}`));
+console.log(c.dim(`Connecting to ${SERVER}…`));
+process.on("SIGINT", () => { console.log("\nDisconnected."); process.exit(0); });
+connect();

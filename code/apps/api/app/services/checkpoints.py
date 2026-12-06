@@ -60,6 +60,19 @@ def _restore_one(project_id: uuid.UUID, root: Path, rel: str) -> dict | None:
     if not snap.exists():
         return None
     raw = snap.read_text(encoding="utf-8")
+    from app.services import bridge
+
+    if bridge.is_local(project_id):  # the file lives on the person's computer
+        from app.services import files as file_service
+
+        if raw == "__SAKER_MISSING__":
+            try:
+                file_service.delete_path(project_id, rel)
+            except Exception:  # noqa: BLE001
+                pass
+            return {"path": rel, "action": "deleted"}
+        file_service.write_file(project_id, rel, raw)
+        return {"path": rel, "action": "restored"}
     target = resolve_safe(project_id, rel)
     if raw == "__SAKER_MISSING__":
         if target.exists() and target.is_file():

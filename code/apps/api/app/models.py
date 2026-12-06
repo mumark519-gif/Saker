@@ -118,6 +118,8 @@ class Project(Base):
     default_branch: Mapped[str] = mapped_column(String(120), default="main", nullable=False)
     github_repo: Mapped[str | None] = mapped_column(String(300), nullable=True)
     github_branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Set when the project is a folder on the person's computer, reached through Saker Connect.
+    local_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

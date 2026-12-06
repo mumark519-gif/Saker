@@ -58,6 +58,11 @@ def tool_specs() -> list[dict[str, Any]]:
             "parameters": _obj({"command": _STR, "approved": _BOOL}, ["command"]),
         },
         {
+            "name": "fetch_url",
+            "description": "Open a public web page and read its text (docs, API references, error messages, release notes)",
+            "parameters": _obj({"url": {**_STR, "description": "Full http(s) address"}}, ["url"]),
+        },
+        {
             "name": "update_todos",
             "description": "Replace the task checklist (Claude Code–style todos) for progress tracking",
             "parameters": _obj(
@@ -184,6 +189,16 @@ def execute_tool(
             "stderr": result.stderr,
             "executed": not result.blocked,
         }
+
+    if name == "fetch_url":
+        from app.services import webfetch
+
+        try:
+            return {"ok": True, **webfetch.fetch(str(args.get("url", "")))}
+        except webfetch.FetchError as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "error": "Couldn't open that page."}
 
     if name == "update_todos":
         raw = args.get("todos") or []

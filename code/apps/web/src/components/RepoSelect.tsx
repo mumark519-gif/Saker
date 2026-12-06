@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, FolderGit2, FolderPlus, Github, GitBranch, Loader2, Lock, Search, X } from "lucide-react";
+import { Check, ChevronDown, Copy, FolderGit2, FolderPlus, FolderUp, Github, GitBranch, Laptop, Loader2, Lock, Search, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import { friendlyError } from "../lib/friendlyError";
 
@@ -19,12 +19,61 @@ type GhRepo = { full_name: string; default_branch: string; private: boolean };
 /** The repo you're working in, picked right from the message bar — like Codex and Claude Code on the web. */
 export default function RepoSelect({ projects, projectId, onSelect, onCreated, autoOpenClone }: Props) {
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<false | "clone" | "new">(autoOpenClone ? "clone" : false);
+  const [dialog, setDialog] = useState<false | "clone" | "new" | "connect">(autoOpenClone ? "clone" : false);
+  const [online, setOnline] = useState<Record<string, boolean>>({});
+  const [upload, setUpload] = useState<null | { done: number; total: number; error?: string }>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const current = projects.find((p) => p.id === projectId);
 
   useEffect(() => { if (autoOpenClone) setDialog("clone"); }, [autoOpenClone]);
+
+  // Which folders on the person's computer are connected right now.
+  const hasLocal = projects.some((p) => p.local_path);
+  useEffect(() => {
+    if (!hasLocal) return;
+    let live = true;
+    const load = () => api.bridgeProjects().then((r) => live && setOnline(Object.fromEntries(r.projects.map((p) => [p.id, p.online])))).catch(() => undefined);
+    void load();
+    const t = window.setInterval(load, 15000);
+    return () => { live = false; window.clearInterval(t); };
+  }, [hasLocal, open]);
+
+  async function uploadFolder(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    const skip = /(^|\/)(\.git|node_modules|\.venv|venv|__pycache__|dist|build|\.next)(\/|$)/;
+    const items = Array.from(list)
+      .map((file) => ({ file, path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name }))
+      .filter((it) => !skip.test(it.path) && it.file.size <= 5 * 1024 * 1024 && !it.path.endsWith(".DS_Store"));
+    if (items.length === 0) { setUpload({ done: 0, total: 0, error: "That folder has no files Saker can use." }); return; }
+    const top = items[0].path.split("/")[0] || "My folder";
+    const strip = (p: string) => (p.startsWith(`${top}/`) ? p.slice(top.length + 1) : p);
+    setUpload({ done: 0, total: items.length });
+    try {
+      const project = await api.createProject({ name: top });
+      let done = 0;
+      let batch: typeof items = [];
+      let bytes = 0;
+      const send = async () => {
+        if (!batch.length) return;
+        await api.importFiles(project.id, batch.map((it) => ({ file: it.file, path: strip(it.path) })));
+        done += batch.length;
+        setUpload({ done, total: items.length });
+        batch = []; bytes = 0;
+      };
+      for (const it of items) {
+        if (batch.length >= 100 || bytes + it.file.size > 20 * 1024 * 1024) await send();
+        batch.push(it); bytes += it.file.size;
+      }
+      await send();
+      await onCreated({ id: project.id });
+      onSelect(project.id);
+      setUpload(null);
+    } catch (e) {
+      setUpload({ done: 0, total: items.length, error: friendlyError(e) });
+    }
+  }
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
@@ -44,8 +93,9 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
       <button type="button" className="sk-mode sk-repo-btn" aria-haspopup="menu" aria-expanded={open}
               title={current?.github_repo ? `${current.github_repo} · ${current.github_branch || current.default_branch}` : "Choose a repository"}
               onClick={() => setOpen((v) => !v)}>
-        {current?.github_repo ? <Github size={14} /> : <FolderGit2 size={14} />}
+        {current?.local_path ? <Laptop size={14} /> : current?.github_repo ? <Github size={14} /> : <FolderGit2 size={14} />}
         <span>{current ? current.name : "Choose repo"}</span>
+        {current?.local_path && <i className="sk-repo-dot" data-on={online[current.id] || undefined} aria-label={online[current.id] ? "Connected" : "Not connected"} />}
         <ChevronDown size={13} />
       </button>
       {open && (
@@ -57,8 +107,9 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
             {list.map((p) => (
               <button key={p.id} type="button" role="menuitemradio" aria-checked={p.id === projectId}
                       onClick={() => { onSelect(p.id); setOpen(false); }}>
-                {p.github_repo ? <Github size={15} /> : <FolderGit2 size={15} />}
-                <span>{p.name}<small>{p.github_repo ? `${p.github_repo} · ${p.github_branch || p.default_branch}` : "Saker workspace"}</small></span>
+                {p.local_path ? <Laptop size={15} /> : p.github_repo ? <Github size={15} /> : <FolderGit2 size={15} />}
+                <span>{p.name}<small>{p.local_path ? (online[p.id] ? "On your computer · connected" : "On your computer · not connected")
+                  : p.github_repo ? `${p.github_repo} · ${p.github_branch || p.default_branch}` : "Saker workspace"}</small></span>
                 {p.id === projectId && <Check size={14} className="sk-trail sk-model-on" />}
               </button>
             ))}
@@ -68,12 +119,32 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
           <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("clone"); }}>
             <Github size={15} /><span>Clone from GitHub<small>Any public repo, or your private ones</small></span>
           </button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("connect"); }}>
+            <Laptop size={15} /><span>Connect your computer<small>Work in a folder on your own machine</small></span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); folderInput.current?.click(); }}>
+            <FolderUp size={15} /><span>Upload a folder<small>Copy a folder from this device</small></span>
+          </button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("new"); }}>
             <FolderPlus size={15} /><span>New empty project</span>
           </button>
         </div>
       )}
       {dialog === "clone" && <CloneDialog onClose={() => setDialog(false)} onDone={async (id) => { await onCreated({ id }); onSelect(id); setDialog(false); }} />}
+      <input ref={folderInput} type="file" hidden multiple
+             {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+             onChange={(e) => { void uploadFolder(e.target.files); e.target.value = ""; }} />
+      {upload && (
+        <Modal title="Upload a folder" onClose={() => { if (upload.error || upload.done >= upload.total) setUpload(null); }}>
+          {upload.error ? <p className="sk-form-error" role="alert">{upload.error}</p> : (
+            <div className="sk-upload">
+              <p className="sk-muted"><Loader2 size={14} className="sk-spin" /> Uploading {upload.done} of {upload.total} files…</p>
+              <div className="sk-progress"><i style={{ width: `${upload.total ? (upload.done / upload.total) * 100 : 0}%` }} /></div>
+            </div>
+          )}
+        </Modal>
+      )}
+      {dialog === "connect" && <ConnectDialog onClose={() => setDialog(false)} onDone={async (id) => { await onCreated({ id }); onSelect(id); setDialog(false); }} />}
       {dialog === "new" && <NewProjectDialog onClose={() => setDialog(false)} onDone={async (id) => { await onCreated({ id }); onSelect(id); setDialog(false); }} />}
     </div>
   );
@@ -214,6 +285,79 @@ function NewProjectDialog({ onClose, onDone }: { onClose: () => void; onDone: (p
         </div>
         {error && <p className="sk-form-error" role="alert">{error}</p>}
       </form>
+    </Modal>
+  );
+}
+
+
+/** Saker Connect: one command on the person's computer, and Saker can work in that folder. */
+function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: (projectId: string) => void | Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [os, setOs] = useState<"unix" | "windows">(() => (/windows/i.test(navigator.userAgent) ? "windows" : "unix"));
+  const [copied, setCopied] = useState(false);
+  const origin = window.location.origin;
+  const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 700px) and (pointer: coarse)").matches;
+
+  useEffect(() => {
+    void api.bridgePair().then((r) => setCode(r.code)).catch((e) => setError(friendlyError(e)));
+  }, []);
+
+  // Wait for the computer to come online, then open that folder.
+  useEffect(() => {
+    if (!code) return;
+    let live = true;
+    let before: Record<string, boolean> | null = null;
+    const check = async () => {
+      try {
+        const r = await api.bridgeProjects();
+        const now = Object.fromEntries(r.projects.map((p) => [p.id, p.online]));
+        if (before) {
+          const fresh = r.projects.find((p) => p.online && !before![p.id]);
+          if (fresh && live) { await onDone(fresh.id); return; }
+        }
+        before = now;
+      } catch { /* keep waiting */ }
+    };
+    void check();
+    const t = window.setInterval(() => void check(), 2000);
+    return () => { live = false; window.clearInterval(t); };
+  }, [code, onDone]);
+
+  const command = !code ? "" : os === "windows"
+    ? `curl.exe -fsSL ${origin}/saker-connect.mjs -o $env:TEMP\\saker-connect.mjs; node $env:TEMP\\saker-connect.mjs --server ${origin} ${code}`
+    : `curl -fsSL ${origin}/saker-connect.mjs -o /tmp/saker-connect.mjs && node /tmp/saker-connect.mjs --server ${origin} ${code}`;
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(command); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* select manually */ }
+  }
+
+  return (
+    <Modal title="Connect your computer" onClose={onClose}>
+      <div className="sk-connect">
+        <p className="sk-connect-lead">Saker will work in a folder on your computer: read and edit its files and run commands there, and nowhere else. You see every action in the window, and Ctrl+C disconnects.</p>
+        {phone && <p className="sk-connect-note">Do this on the computer that has your files. This page will update on its own.</p>}
+        <ol className="sk-connect-steps">
+          <li>Open a terminal in your project folder.</li>
+          <li>
+            Run this command. It needs <a href="https://nodejs.org" target="_blank" rel="noreferrer">Node.js 22</a> or newer.
+            <div className="sk-seg" role="tablist" aria-label="Your computer">
+              <button type="button" role="tab" aria-selected={os === "unix"} onClick={() => setOs("unix")}>Mac or Linux</button>
+              <button type="button" role="tab" aria-selected={os === "windows"} onClick={() => setOs("windows")}>Windows</button>
+            </div>
+            <div className="sk-cmd">
+              <code>{command || "Getting your code…"}</code>
+              <button type="button" className="sk-icon-btn" aria-label="Copy command" disabled={!command} onClick={() => void copy()}>
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+              </button>
+            </div>
+          </li>
+          <li>Come back here. Saker opens the folder as soon as it connects.</li>
+        </ol>
+        {error ? <p className="sk-form-error" role="alert">{error}</p> : (
+          <p className="sk-muted"><Loader2 size={14} className="sk-spin" /> Waiting for your computer… The code works once and expires in 10 minutes.</p>
+        )}
+      </div>
     </Modal>
   );
 }

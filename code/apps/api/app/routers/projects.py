@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -50,3 +50,43 @@ def delete_project(
     db.delete(project)
     db.commit()
     return {"ok": True}
+
+
+# ---------- Upload a whole folder from the person's computer into a project ----------
+
+_SKIP_PARTS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".DS_Store"}
+_MAX_FILE = 5 * 1024 * 1024
+_MAX_BATCH = 40 * 1024 * 1024
+
+
+@router.post("/{project_id}/import")
+async def import_files(
+    project_id: uuid.UUID,
+    files: list[UploadFile] = File(...),
+    paths: list[str] = Form(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Write uploaded files at their folder paths (binary-safe). Sent in batches by the web app."""
+    from app.services.files import resolve_safe
+
+    if owned_project(db, user, project_id).local_path:
+        raise HTTPException(status_code=400, detail="This project is already a folder on your computer.")
+    if len(files) != len(paths) or len(files) > 200:
+        raise HTTPException(status_code=400, detail="Send up to 200 files at a time, each with its path.")
+    written, skipped, total = 0, 0, 0
+    for upload, rel in zip(files, paths):
+        rel = (rel or "").replace("\\", "/").lstrip("/")
+        if not rel or any(part in _SKIP_PARTS for part in rel.split("/")):
+            skipped += 1
+            continue
+        data = await upload.read()
+        total += len(data)
+        if len(data) > _MAX_FILE or total > _MAX_BATCH:
+            skipped += 1
+            continue
+        target = resolve_safe(project_id, rel)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        written += 1
+    return {"written": written, "skipped": skipped}

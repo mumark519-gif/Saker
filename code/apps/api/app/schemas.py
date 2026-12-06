@@ -64,6 +64,7 @@ class ProjectOut(BaseModel):
     default_branch: str
     github_repo: str | None
     github_branch: str | None
+    local_path: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
