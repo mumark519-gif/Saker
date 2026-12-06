@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -165,7 +166,51 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
                                                       "description": {"type": "string"}}, ["summary", "start", "end"])}),
     ]
     specs.extend(spec for capability, spec in google if capability in granted)
+    specs.extend(_app_tool_specs(db, job))
     return specs
+
+
+MCP_PREFIX = "app__"
+MAX_APP_TOOLS = 60
+
+
+def _alias(server: str, tool: str) -> str:
+    raw = re.sub(r"[^A-Za-z0-9_-]", "_", f"{MCP_PREFIX}{server}__{tool}")
+    return raw[:64]
+
+
+def _app_tool_specs(db: Session, job: WorkJob) -> list[dict]:
+    """Tools from apps the person connected (Notion, Linear, ...), via Saker Code."""
+    try:
+        from app.services import mcp_bridge
+
+        if not mcp_bridge.enabled():
+            return []
+        servers = mcp_bridge.servers(db, job.username)
+    except Exception:  # noqa: BLE001 - apps are optional; the task carries on without them
+        return []
+    specs, mapping = [], {}
+    for server in servers:
+        name = str(server.get("name") or "")
+        for tool in server.get("tools") or []:
+            if not isinstance(tool, dict) or not tool.get("name") or len(specs) >= MAX_APP_TOOLS:
+                continue
+            alias = _alias(name, str(tool["name"]))
+            schema = tool.get("inputSchema") if isinstance(tool.get("inputSchema"), dict) else {"type": "object", "properties": {}}
+            mapping[alias] = {"server": name, "tool": str(tool["name"]), "read_only": bool(tool.get("read_only"))}
+            specs.append({"name": alias, "description": f"[{name}] {str(tool.get('description') or tool['name'])[:900]}",
+                          "input_schema": {"type": "object", **schema}})
+    plan = dict(job.plan_json or {})
+    agent = dict(plan.get("agent") or {})
+    agent["app_tools"] = mapping
+    plan["agent"] = agent
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
+    return specs
+
+
+def app_tool(job: WorkJob, name: str) -> dict | None:
+    return (state(job).get("app_tools") or {}).get(name)
 
 
 def _google_capabilities(db: Session, username: str) -> set[str]:
@@ -242,6 +287,13 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         items = result.get("items") or []
         sources = [{"title": i.get("name") or "", "url": i["link"]} for i in items if isinstance(i, dict) and i.get("link")][:8]
         return _clip(result), {"summary": f"{len(items)} found", "sources": sources}
+    target = app_tool(job, name)
+    if target:
+        from app.services import mcp_bridge
+
+        out = mcp_bridge.call(db, job.username, target["server"], target["tool"], args,
+                              allow_write=not target["read_only"])
+        return _clip(out.get("result")), {"summary": target["tool"].replace("_", " ")}
     raise ValueError(f"Saker doesn't have a tool called {name}.")
 
 
@@ -426,6 +478,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     model, max_tokens = _routing(job)
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
+    db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below
     system = _system(db, job)
     together = (job.plan_json or {}).get("mode") == "together"
 
@@ -483,13 +536,18 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                 agent["pending"] = {"kind": "question", "entry": entry["id"], "tool_use_id": use["id"], "results": results}
                 _save(db, job, agent, status="waiting_input")
                 return job
-            if name in EXTERNAL_ACTIONS or (together and name in TOGETHER_ACTIONS):
+            target = app_tool(job, name)
+            app_write = bool(target and not target["read_only"])
+            if name in EXTERNAL_ACTIONS or app_write or (together and name in TOGETHER_ACTIONS):
                 try:
                     params = _validated(name, args)
                 except ValueError as exc:
                     results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
                     continue
-                entry = _add(agent, {"type": "approval", "tool": name, "label": LABELS.get(name, name),
+                label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
+                         else LABELS.get(name, name))
+                entry = _add(agent, {"type": "approval", "tool": name, "label": label,
+                                     "app": target["server"] if target else None,
                                      "params": params, "status": "waiting", "tool_use_id": use["id"]})
                 agent["pending"] = {"kind": "approval", "entry": entry["id"], "tool_use_id": use["id"],
                                     "tool": name, "params": params, "results": results,
@@ -506,6 +564,8 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
 
 
 def _validated(name: str, args: dict) -> dict:
+    if name.startswith(MCP_PREFIX):
+        return dict(args)
     if name in EXTERNAL_ACTIONS:
         from app.services import google_connector
 
@@ -518,7 +578,9 @@ def _validated(name: str, args: dict) -> dict:
 
 def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
     name, args = use["name"], dict(use.get("input") or {})
-    entry = _add(agent, {"type": "tool", "tool": name, "label": LABELS.get(name, name), "status": "running",
+    target = app_tool(job, name)
+    entry = _add(agent, {"type": "tool", "tool": name, "label": f"Used {target['server']}" if target else LABELS.get(name, name),
+                         "app": target["server"] if target else None, "status": "running",
                          "summary": str(args.get("query") or args.get("url") or args.get("path") or args.get("title") or "")[:200]})
     _save(db, job, agent)
     consumed = dict(job.consumed_json or {})

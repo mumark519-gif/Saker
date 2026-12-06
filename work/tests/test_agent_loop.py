@@ -199,3 +199,51 @@ def test_finished_agent_tasks_count_toward_the_plan(client, monkeypatch):
     _start(client, headers, "Say done")
     usage = client.get("/work/usage", headers=headers).json()
     assert usage["verified"] == 1 and usage["used"] == 1
+
+
+def _apps(monkeypatch, calls):
+    from app.services import mcp_bridge
+
+    monkeypatch.setattr(mcp_bridge, "enabled", lambda: True)
+    monkeypatch.setattr(mcp_bridge, "servers", lambda db, user, **_: [{"name": "notion", "tools": [
+        {"name": "search", "description": "Search pages", "read_only": True,
+         "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}}},
+        {"name": "create_page", "description": "Create a page", "read_only": False,
+         "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}}},
+    ]}])
+    monkeypatch.setattr(mcp_bridge, "call", lambda db, user, server, tool, args, *, allow_write:
+                        calls.append((server, tool, args, allow_write)) or {"result": {"pages": ["Roadmap"]}})
+
+
+def test_connected_apps_become_tools_and_reads_run_on_their_own(client, monkeypatch):
+    calls = []
+    _apps(monkeypatch, calls)
+    model = FakeModel([
+        [_tool("app__notion__search", {"query": "roadmap"})],
+        [_text("Your roadmap page is called Roadmap.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Find my roadmap in Notion")
+    assert job["status"] == "completed"
+    assert "app__notion__search" in model.calls[0]["tools"] and "app__notion__create_page" in model.calls[0]["tools"]
+    assert calls == [("notion", "search", {"query": "roadmap"}, False)]
+    tool = next(e for e in job["agent"]["transcript"] if e["type"] == "tool")
+    assert tool["label"] == "Used notion" and tool["app"] == "notion"
+
+
+def test_app_changes_wait_for_approval(client, monkeypatch):
+    calls = []
+    _apps(monkeypatch, calls)
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([
+        [_tool("app__notion__create_page", {"title": "Launch notes"})],
+        [_text("Created the page.")],
+    ]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "Make a Notion page for launch notes")
+    assert job["status"] == "waiting_approval" and calls == []
+    approval = job["agent"]["transcript"][-1]
+    assert approval["label"] == "Use notion: create page" and approval["params"] == {"title": "Launch notes"}
+    done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
+    assert done["status"] == "completed"
+    assert calls == [("notion", "create_page", {"title": "Launch notes"}, True)]

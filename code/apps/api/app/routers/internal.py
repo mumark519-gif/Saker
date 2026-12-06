@@ -71,7 +71,7 @@ def _mcp_user(db: Session, email: str) -> User | None:
     from app.services.mcp_policy import plan_allows_mcp
 
     user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
-    if user is None or not user.email_verified or not plan_allows_mcp(user.plan):
+    if user is None or not user.email_verified or not plan_allows_mcp(user):
         return None
     return user
 

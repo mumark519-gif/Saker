@@ -1,5 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import BrandIcon from "../../components/BrandIcon";
+import { BRAND } from "../../brand";
+import { CONNECTOR_APPS, connectorApp, type ConnectorApp } from "../../lib/connectors";
 import { BookText, Boxes, LogIn, Plug, Plus, ScrollText, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useToast } from "../../lib/toast";
@@ -91,6 +94,31 @@ export default function CustomizePage() {
   }
 
   useEffect(() => { void refresh().catch((e) => setError(e instanceof Error ? e.message : "Couldn't load.")); }, []);
+
+  // One-click apps: add the vendor's server if it's missing, then go straight to its sign-in.
+  const serverFor = (app: ConnectorApp) => servers.find((x) => String(x.url || "") === app.url || String(x.name) === app.id);
+  async function connectApp(app: ConnectorApp) {
+    await run(`app-${app.id}`, async () => {
+      const existing = serverFor(app);
+      const id = existing ? String(existing.id) : String((await api.createMcpServer({ name: app.id, transport: app.transport, url: app.url })).id);
+      await beginSignIn(id);
+    });
+  }
+  // Saker links here with ?connect=<app>&from=saker to connect an app for both products.
+  const [returnTo, setReturnTo] = useState<string | null>(() => { try { return sessionStorage.getItem("saker_connect_return"); } catch { return null; } });
+  useEffect(() => {
+    const wanted = search.get("connect");
+    if (!wanted || !policy) return;
+    const app = connectorApp(wanted);
+    if (search.get("from") === "saker") {
+      try { sessionStorage.setItem("saker_connect_return", BRAND.workUrl); } catch { /* storage unavailable */ }
+      setReturnTo(BRAND.workUrl);
+    }
+    const next = new URLSearchParams(search); next.delete("connect"); next.delete("from");
+    setSearch(next, { replace: true });
+    if (app && canUseMcp) void connectApp(app);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [policy]);
   // Coming back from a service's sign-in page.
   useEffect(() => {
     const connected = search.get("mcp_connected");
@@ -253,6 +281,30 @@ export default function CustomizePage() {
 
       {section === "tools" && (
         <>
+          {returnTo && (
+            <div className="pg-alert apps-return" role="status">
+              Connected apps work in Saker and Saker Code. <a href={returnTo} onClick={() => { try { sessionStorage.removeItem("saker_connect_return"); } catch { /* ignore */ } }}>Back to Saker</a>
+            </div>
+          )}
+          <Group title="Apps">
+            <ul className="apps-grid">
+              {CONNECTOR_APPS.map((app) => {
+                const server = serverFor(app);
+                const signedIn = Boolean((server?.sign_in as { signed_in?: boolean } | null | undefined)?.signed_in);
+                return (
+                  <li key={app.id} className="apps-card">
+                    <span className="apps-icon"><BrandIcon brand={app.brand} size={22} /></span>
+                    <span className="apps-main"><strong>{app.name}</strong><small>{app.blurb}</small></span>
+                    {signedIn
+                      ? <span className="apps-on">Connected</span>
+                      : <button type="button" className="set-btn set-btn-primary" disabled={!canUseMcp || busy === `app-${app.id}`} onClick={() => void connectApp(app)}>
+                          {server ? "Sign in" : "Connect"}
+                        </button>}
+                  </li>
+                );
+              })}
+            </ul>
+          </Group>
           {!canUseMcp && (
             <div className="pg-alert" role="status">
               {policy?.upgrade_message || "Tool servers come with the Pro plan and above."} <Link to="/app/settings/plans">See plans</Link>

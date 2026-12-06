@@ -48,11 +48,11 @@ class McpUpdate(BaseModel):
     secrets: dict[str, str] | None = None
 
 
-UPGRADE_MESSAGE = "Tool servers come with the Pro plan and above. Upgrade to connect them."
+UPGRADE_MESSAGE = "Your trial has ended. Choose a plan to keep using connected apps and tool servers."
 
 
 def _require_plan(user: User) -> None:
-    if not plan_allows_mcp(user.plan):
+    if not plan_allows_mcp(user):
         raise HTTPException(status_code=403, detail=UPGRADE_MESSAGE)
 
 
@@ -126,7 +126,7 @@ def _out(row: McpServer) -> dict:
 @router.get("/policy")
 def mcp_policy(user: User = Depends(get_current_user)) -> dict:
     """What this Saker allows, so the app only offers options that will work."""
-    return {**policy_summary(), "plan_allows": plan_allows_mcp(user.plan), "upgrade_message": UPGRADE_MESSAGE}
+    return {**policy_summary(), "plan_allows": plan_allows_mcp(user), "upgrade_message": UPGRADE_MESSAGE}
 
 
 @router.get("/servers")

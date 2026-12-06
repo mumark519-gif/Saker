@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, FileText, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
@@ -8,6 +8,7 @@ import { BRAND } from "./brand";
 import Markdown from "./Markdown";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
+import { connectorApp } from "../lib/connectors";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
   web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
@@ -166,7 +167,7 @@ function ToolRow({ entry }: { entry: Extract<AgentEntry, { type: "tool" }> }) {
   const [open, setOpen] = useState(false);
   const Icon = TOOL_ICONS[entry.tool] ?? Search;
   const sources = entry.sources ?? [];
-  const brand = TOOL_BRANDS[entry.tool];
+  const brand = TOOL_BRANDS[entry.tool] ?? (entry.app ? connectorApp(entry.app)?.brand : undefined);
   return (
     <div className="sk-tool" data-status={entry.status}>
       <button type="button" className="sk-tool-row" onClick={() => setOpen(v => !v)} aria-expanded={open} disabled={!sources.length && !entry.detail}>
@@ -198,7 +199,7 @@ function ApprovalCard({ entry, waiting, busy, onDecide }: {
   const done = { approved: "Approved", declined: "Declined", failed: "Approved, but it didn't go through", cancelled: "Stopped", waiting: "" }[entry.status];
   return (
     <div className="sk-card sk-approval" data-status={entry.status}>
-      <p className="sk-approval-title"><Hand size={15} aria-hidden />{waiting ? `${BRAND.ai} wants to ${entry.label.toLowerCase()}` : entry.label}</p>
+      <p className="sk-approval-title">{entry.app && connectorApp(entry.app) ? <BrandIcon brand={connectorApp(entry.app)!.brand} size={15} /> : <Hand size={15} aria-hidden />}{waiting ? `${BRAND.ai} wants to ${entry.label.toLowerCase()}` : entry.label}</p>
       {entry.tool === "send_email" && (
         <dl className="sk-approval-body">
           <dt>To</dt><dd>{list(p.to)}</dd>
@@ -211,6 +212,13 @@ function ApprovalCard({ entry, waiting, busy, onDecide }: {
           <dt>Event</dt><dd>{String(p.summary ?? "")}</dd>
           <dt>When</dt><dd>{when(String(p.start ?? ""))} to {when(String(p.end ?? ""))}</dd>
           {list(p.attendees) && <><dt>Guests</dt><dd>{list(p.attendees)}</dd></>}
+        </dl>
+      )}
+      {entry.app && (
+        <dl className="sk-approval-body">
+          {Object.entries(p).slice(0, 12).map(([key, value]) => (
+            <Fragment key={key}><dt>{key.replace(/_/g, " ")}</dt><dd className="sk-pre sk-clamp">{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</dd></Fragment>
+          ))}
         </dl>
       )}
       {(entry.tool === "write_file" || entry.tool === "create_document") && (

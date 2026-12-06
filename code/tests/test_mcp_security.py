@@ -251,7 +251,17 @@ def test_http_private_address_blocked_in_production(settings, http_server):
 # ---- API ----------------------------------------------------------------------------------
 
 
-def test_free_plan_cannot_add_servers(auth_client):
+def _end_trials() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    with db_mod.SessionLocal() as db:
+        for u in db.query(User).all():
+            u.created_at = datetime.now(timezone.utc) - timedelta(days=30)
+        db.commit()
+
+
+def test_an_ended_trial_cannot_add_servers(auth_client):
+    _end_trials()
     res = auth_client.post("/api/mcp/servers", json={"name": "demo", "transport": "http", "url": "https://example.com/mcp"})
     assert res.status_code == 403
     policy = auth_client.get("/api/mcp/policy").json()
@@ -314,6 +324,9 @@ def test_agent_skips_mcp_on_free_plan(auth_client, settings):
         assert any(s["name"] == "mcp:fake:echo" for s in _mcp_tool_specs(db, user.id))
         user.plan = PlanTier.free
         db.commit()
+    _end_trials()
+    with db_mod.SessionLocal() as db:
+        user = db.query(User).first()
         assert _mcp_tool_specs(db, user.id) == []
         assert not _execute_mcp_tool(db, user.id, "mcp:fake:echo", {"message": "x"})["ok"]
 

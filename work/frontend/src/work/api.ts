@@ -32,8 +32,8 @@ export interface Source { title: string; url: string }
 export type AgentEntry = { id: string; at: string } & (
   | { type: "user"; text: string }
   | { type: "text"; text: string }
-  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[] }
-  | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown> }
+  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null }
+  | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null }
   | { type: "question"; text: string; status: "waiting" | "answered" | "cancelled" }
   | { type: "artifact"; title: string; kind: string }
   | { type: "note"; text: string }

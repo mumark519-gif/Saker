@@ -1,15 +1,21 @@
-import { siClaude, siGithub, siGmail, siGooglecalendar, siGoogledrive, siGooglegemini, siJira, siLinear, siNotion } from "simple-icons";
+import {
+  siAirtable, siAsana, siClaude, siGithub, siGmail, siGoogle, siGooglecalendar, siGoogledrive, siGooglegemini,
+  siJira, siLinear, siNotion, siSentry, siStripe,
+} from "simple-icons";
 
 // Brand icons for model providers and connected apps. Where a brand ships no
 // public icon, a neutral letter tile stands in.
 type Glyph = { path: string; hex: string };
 const GLYPHS: Record<string, Glyph> = {
-  anthropic: siClaude, gemini: siGooglegemini, gmail: siGmail, drive: siGoogledrive,
-  calendar: siGooglecalendar, notion: siNotion, github: siGithub, linear: siLinear, jira: siJira,
+  anthropic: siClaude, gemini: siGooglegemini, gmail: siGmail, drive: siGoogledrive, calendar: siGooglecalendar,
+  google: siGoogle, notion: siNotion, github: siGithub, linear: siLinear, jira: siJira, asana: siAsana,
+  airtable: siAirtable, sentry: siSentry, stripe: siStripe,
 };
-const LETTERS: Record<string, string> = { openai: "O", xai: "x", slack: "S", google: "G" };
-// Marks that are black need to flip in dark mode to stay visible.
-const INK = new Set(["notion", "github"]);
+const LETTERS: Record<string, string> = { openai: "O", xai: "x", slack: "S" };
+// Marks that are black (or nearly) need to follow the text colour to stay visible in dark mode.
+const INK = new Set(["notion", "github", "sentry"]);
+
+export function hasBrand(brand: string) { return brand in GLYPHS; }
 
 export default function BrandIcon({ brand, size = 18, title }: { brand: string; size?: number; title?: string }) {
   const glyph = GLYPHS[brand];
