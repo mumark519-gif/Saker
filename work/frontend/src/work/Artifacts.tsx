@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Copy, Download, FileText, Presentation, Sheet } from "lucide-react";
+import { Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet } from "lucide-react";
 import { when, workApi, type EditableArtifact, type Job } from "./api";
+import Markdown from "./Markdown";
 
 type Row =
   | { key: string; kind: "editable"; title: string; type: string; at: string; item: EditableArtifact }
   | { key: string; kind: "file"; title: string; type: string; at: string; url: string; jobId: string };
 
-const ICONS: Record<string, typeof FileText> = { presentation: Presentation, spreadsheet: Sheet };
+const ICONS: Record<string, typeof FileText> = { presentation: Presentation, spreadsheet: Sheet, image: ImageIcon };
 
 // Everything Saker has made for you: documents, decks, sheets and files from tasks.
 export default function Artifacts() {
@@ -46,10 +47,10 @@ export default function Artifacts() {
                       ? <button type="button" aria-pressed={open === row.key} onClick={() => { setOpen(row.key); setCopied(false); }}>
                           <Icon size={17} aria-hidden /><span><strong>{row.title}</strong><small>{when(row.at)}</small></span>
                         </button>
-                      : <a href={row.url} target="_blank" rel="noreferrer">
+                      : <button type="button" onClick={() => void workApi.downloadFile(row.url, row.title)} title={`Download ${row.title}`}>
                           <Icon size={17} aria-hidden /><span><strong>{row.title}</strong><small>From a task, {when(row.at)}</small></span>
                           <Download size={15} aria-hidden className="sk-trail" />
-                        </a>}
+                        </button>}
                   </li>
                 );
               })}
@@ -58,11 +59,17 @@ export default function Artifacts() {
               <article className="fw-card sk-artifact-view">
                 <header>
                   <h2>{current.title}</h2>
-                  <button className="fw-btn fw-btn-quiet" onClick={async () => {
-                    try { await navigator.clipboard.writeText(current.item.content); setCopied(true); } catch { /* clipboard blocked */ }
-                  }}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy"}</button>
+                  <span className="sk-artifact-actions">
+                    <button className="fw-btn fw-btn-quiet" onClick={async () => {
+                      try { await navigator.clipboard.writeText(current.item.content); setCopied(true); } catch { /* clipboard blocked */ }
+                    }}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy"}</button>
+                    <button className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(current.item.id, "docx", current.title)}>
+                      <Download size={14} aria-hidden />Word</button>
+                    <button className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(current.item.id, "md", current.title)}>
+                      <Download size={14} aria-hidden />Markdown</button>
+                  </span>
                 </header>
-                <div className="sk-artifact-body">{current.item.content}</div>
+                <Markdown text={current.item.content} className="sk-artifact-body" />
               </article>
             )}
           </div>

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, Check, ChevronRight, CircleAlert, Copy, FileText, FolderOpen, Globe, Hand, Loader2, Mail,
+  ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
 } from "lucide-react";
 import { TERMINAL, WAITING_ON_YOU, statusLabel, tone, workApi, type AgentEntry, type Job } from "./api";
@@ -14,6 +14,7 @@ const TOOL_ICONS: Record<string, typeof Search> = {
   web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
   create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
+  run_python: Code2,
 };
 const TOOL_BRANDS: Record<string, string> = {
   gmail_search: "gmail", send_email: "gmail", calendar_list: "calendar", create_calendar_event: "calendar", drive_search: "drive",
@@ -144,10 +145,25 @@ function Entry({ entry, first, waiting, busy, onDecide }: {
       return <ToolRow entry={entry} />;
     case "artifact":
       return (
-        <a className="sk-artifact-chip" href="#/artifacts">
-          <FileText size={16} aria-hidden /><span><strong>{entry.title}</strong><small>Saved to Artifacts</small></span><ChevronRight size={15} aria-hidden />
-        </a>
+        <div className="sk-artifact-chip">
+          <FileText size={16} aria-hidden />
+          <a href="#/artifacts"><strong>{entry.title}</strong><small>Saved to Artifacts</small></a>
+          <button type="button" className="sk-icon-btn" title="Download as Word" aria-label={`Download ${entry.title} as Word`}
+                  onClick={() => void workApi.downloadArtifact(entry.id, "docx", entry.title)}><Download size={15} /></button>
+          <a href="#/artifacts" className="sk-icon-btn" aria-label="Open in Artifacts"><ChevronRight size={15} /></a>
+        </div>
       );
+    case "file": {
+      const Icon = entry.kind === "spreadsheet" ? Sheet : entry.kind === "image" ? ImageIcon : entry.kind === "presentation" ? Presentation : FileText;
+      return (
+        <button type="button" className="sk-artifact-chip sk-file-chip" onClick={() => void workApi.downloadFile(entry.url, entry.title)}
+                title={`Download ${entry.title}`}>
+          <Icon size={16} aria-hidden />
+          <span><strong>{entry.title}</strong><small>{sizeLabel(entry.size)}, ready to download</small></span>
+          <Download size={15} aria-hidden />
+        </button>
+      );
+    }
     case "approval":
       return <ApprovalCard entry={entry} waiting={waiting} busy={busy} onDecide={onDecide} />;
     case "question":
@@ -253,4 +269,9 @@ function favicon(url: string) { return `https://icons.duckduckgo.com/ip3/${host(
 function when(value: string) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function sizeLabel(bytes: number) {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }

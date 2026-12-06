@@ -205,7 +205,7 @@ def create_mission(db: Session, username: str, project_id: str, title: str,
                    objective: str, success_criteria: list[str | dict],
                    schedule_cron: str | None = None, max_scheduled_runs: int | None = None,
                    budget: dict | None = None, run_once_at: datetime | None = None,
-                   deadline_at: datetime | None = None) -> WorkMission:
+                   deadline_at: datetime | None = None, engine: str = "pipeline") -> WorkMission:
     if db.query(Project).filter_by(id=project_id, username=username).first() is None:
         raise LookupError("Project not found")
     timestamp = _now()
@@ -236,6 +236,7 @@ def create_mission(db: Session, username: str, project_id: str, title: str,
             **({"deadline_at": deadline.isoformat()} if deadline else {}),
             **({"max_scheduled_runs": max_scheduled_runs} if schedule else {}),
             **({"run_once_at": one_shot.isoformat()} if one_shot else {}),
+            **({"engine": "agent"} if engine == "agent" else {}),
         },
         schedule_cron=schedule, next_run_at=next_occurrence, last_run_at=None,
         status="active", created_at=timestamp, updated_at=timestamp,
@@ -434,12 +435,20 @@ def trigger_run(db: Session, username: str, mission_id: str, trigger_key: str,
                 + "\nManual requirements remain subject to human review; "
                   "these requirements do not grant additional tool or resource permissions."
             )
-        job = create_job(
-            db, username, mission.project_id, execution_goal, persist=False,
-            budget=(mission.policy_json or {}).get("budget"),
-            required_artifacts=[rule["kind"] for rule in criteria if rule["type"] == "deliverable_kind"],
-            intent_goal=mission.objective,
-        )
+        agent_engine = (mission.policy_json or {}).get("engine") == "agent"
+        if agent_engine:
+            # Saved and scheduled tasks from the new pages run on the autonomous agent.
+            from app.services import agent_loop
+
+            job = agent_loop.create(db, username, mission.project_id, execution_goal, persist=False,
+                                    title=mission.title or mission.objective)
+        else:
+            job = create_job(
+                db, username, mission.project_id, execution_goal, persist=False,
+                budget=(mission.policy_json or {}).get("budget"),
+                required_artifacts=[rule["kind"] for rule in criteria if rule["type"] == "deliverable_kind"],
+                intent_goal=mission.objective,
+            )
         _check_deadline(mission, observed_at)
         db.add(WorkMissionRun(
             id=uuid4().hex, mission_id=mission.id, job_id=job.id,
@@ -447,8 +456,11 @@ def trigger_run(db: Session, username: str, mission_id: str, trigger_key: str,
         ))
         _clear_schedule_error(mission, trigger_key)
         db.flush()
-        # checkpoint() commits the job, link, and initial checkpoint together.
-        checkpoint(db, job)
+        if agent_engine:
+            db.commit()  # the agent job and its Mission link become durable together
+        else:
+            # checkpoint() commits the job, link, and initial checkpoint together.
+            checkpoint(db, job)
     except MissionDeadlineElapsed:
         db.rollback()
         _pause_expired_mission(db, username, mission_id)

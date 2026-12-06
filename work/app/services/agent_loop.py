@@ -56,6 +56,7 @@ LABELS = {
     "send_email": "Send an email",
     "create_calendar_event": "Add a calendar event",
     "ask_user": "Asked you",
+    "run_python": "Ran code",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
@@ -97,7 +98,8 @@ def _update_entry(agent: dict, entry_id: str, **fields: Any) -> None:
 
 
 def create(db: Session, username: str, project_id: str, goal: str, *, mode: str = "autonomous",
-           model_choice: str | None = None, document_ids: list[str] | None = None) -> WorkJob:
+           model_choice: str | None = None, document_ids: list[str] | None = None,
+           persist: bool = True, title: str | None = None) -> WorkJob:
     from app.services import code_workspace
     from app.services.work_models import DEFAULT_EFFORT, DEFAULT_MODEL, validate_choice
 
@@ -111,12 +113,15 @@ def create(db: Session, username: str, project_id: str, goal: str, *, mode: str 
     _add(agent, {"type": "user", "text": goal})
     job = WorkJob(
         id=uuid4().hex, username=username, project_id=project_id, goal=goal,
-        title=goal.splitlines()[0][:160], kind=KIND, status="pending",
+        title=(title or goal.splitlines()[0])[:160], kind=KIND, status="pending",
         plan_json={"agent": agent, "mode": mode, "model_choice": choice},
         permissions_json={}, budget_json={"max_model_cost_usd": MAX_COST_USD, "max_turns": MAX_TURNS},
         consumed_json={}, tools_used_json=[], artifacts_json=[],
     )
     db.add(job)
+    if not persist:
+        db.flush()  # the caller commits it together with its own records
+        return job
     db.commit()
     db.refresh(job)
     return job
@@ -129,6 +134,8 @@ def _schema(props: dict, required: list[str]) -> dict:
 
 
 def tool_specs(db: Session, job: WorkJob) -> list[dict]:
+    from app.services import agent_code
+
     specs = [
         {"name": "web_search", "description": "Search the web for current information. Returns results with titles, URLs and text.",
          "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
@@ -143,9 +150,17 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         {"name": "create_document", "description": "Save a finished document, report, memo, code file or web page for the person. It appears in their Artifacts.",
          "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": ["document", "report", "memo", "code", "website"]},
                                   "content": {"type": "string"}}, ["title", "kind", "content"])},
+        {"name": "run_python", "description": (
+            "Run Python 3 on a private cloud computer to analyze data, calculate, make charts, or build files "
+            "(Excel with openpyxl, Word with python-docx, PDF with reportlab, PowerPoint with python-pptx; pandas, "
+            "numpy and matplotlib are installed). Save files for the person in /home/user/output/ and they become "
+            "downloads. Print what you need to see. State is not kept between runs, so each run is a whole script."),
+         "input_schema": _schema({"code": {"type": "string"}}, ["code"])},
         {"name": "ask_user", "description": "Ask the person a question when you truly can't continue without their answer.",
          "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
     ]
+    if not agent_code.enabled():
+        specs = [spec for spec in specs if spec["name"] != "run_python"]
     if state(job).get("document_ids"):
         specs.append({"name": "search_attachments", "description": "Search the files the person attached to this task.",
                       "input_schema": _schema({"query": {"type": "string"}}, ["query"])})
@@ -273,6 +288,22 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             content=str(args.get("content") or ""), project_id=job.project_id)
         return f"Saved the document \"{row.title}\". The person can open it in Artifacts.", {
             "summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
+    if name == "run_python":
+        from app.services import agent_code
+
+        agent = state(job)
+        text, files = agent_code.run_python(agent, job.username, str(args.get("code") or ""))
+        plan = dict(job.plan_json or {})
+        plan["agent"] = {**plan.get("agent", {}), "sandbox_id": agent.get("sandbox_id")}
+        job.plan_json = plan
+        flag_modified(job, "plan_json")
+        if files:
+            job.artifacts_json = [*(job.artifacts_json or []), *files]
+        shown = {"summary": f"{len(files)} file{'s' if len(files) != 1 else ''} made" if files else "", "detail": text[-1500:]}
+        if files:
+            shown["files"] = files
+        note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
+        return _clip(text + note), shown
     if name == "search_attachments":
         from app.tools.tool_manager import execute_tool
 
@@ -596,13 +627,21 @@ def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
         message = str(exc)[:300] or "That didn't work."
         _update_entry(agent, entry["id"], status="error", detail=message)
         return {"type": "tool_result", "tool_use_id": use["id"], "content": f"Error: {message}", "is_error": True}
-    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k != "artifact"})
+    if name == "run_python":  # the tool saved the sandbox id on the job; keep it in this copy too
+        agent["sandbox_id"] = state(job).get("sandbox_id")
+    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files"}})
     if shown.get("artifact"):
         _add(agent, {"type": "artifact", **shown["artifact"]})
+    for item in shown.get("files") or []:
+        _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
+                     "url": item["url"], "size": item["size"]})
     return {"type": "tool_result", "tool_use_id": use["id"], "content": text}
 
 
 def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) -> None:
+    from app.services import agent_code
+
+    agent_code.stop(agent)
     agent["draft"] = ""
     agent["pending"] = None
     if note:

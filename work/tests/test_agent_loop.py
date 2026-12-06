@@ -247,3 +247,103 @@ def test_app_changes_wait_for_approval(client, monkeypatch):
     done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
     assert done["status"] == "completed"
     assert calls == [("notion", "create_page", {"title": "Launch notes"}, True)]
+
+
+def test_scheduled_tasks_from_the_new_pages_run_on_the_agent(client, monkeypatch, db_session):
+    from app.services import work_missions
+
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("Here's today's brief.")]]))
+    _, headers = _auth(client)
+    project = _project(client, headers)
+    created = client.post("/work/missions", headers=headers, json={
+        "project_id": project["id"], "title": "Daily brief", "objective": "Write me a short daily brief",
+        "success_criteria": ["Saker finishes the task"], "engine": "agent"})
+    assert created.status_code in {200, 201}, created.text
+    from app.models import WorkMission
+
+    mission = db_session.query(WorkMission).filter_by(id=created.json()["id"]).one()
+    job = work_missions.trigger_run(db_session, mission.username, mission.id, "manual:test")
+    assert job.kind == "agent" and job.title == "Daily brief" and job.status == "pending"
+    done = client.post(f"/work/jobs/{job.id}/run", headers=headers).json()
+    assert done["status"] == "completed" and done["result"]["answer"] == "Here's today's brief."
+
+
+def test_run_python_makes_downloadable_files_and_stops_the_sandbox(client, monkeypatch, tmp_path):
+    import types
+
+    from app.services import agent_code
+
+    state_ = {"killed": [], "created": 0}
+
+    class Box:
+        sandbox_id = "sbx_work"
+
+        def __init__(self):
+            self.listing = []
+            box = self
+
+            class Files:
+                def list(self, path):
+                    return list(box.listing)
+
+                def write(self, path, data):
+                    pass
+
+                def read(self, path, format=None):
+                    return b"PK\x03\x04 fake xlsx"
+
+            class Commands:
+                def run(self, cmd, timeout=None):
+                    if "python3" in cmd:
+                        box.listing.append(types.SimpleNamespace(path="/home/user/output/sales.xlsx", type="file"))
+                        return types.SimpleNamespace(stdout="total 4200", stderr="", exit_code=0)
+                    return types.SimpleNamespace(stdout="", stderr="", exit_code=0)
+
+            self.files, self.commands = Files(), Commands()
+
+        def set_timeout(self, s):
+            pass
+
+    class Sandbox:
+        @staticmethod
+        def create(**_):
+            state_["created"] += 1
+            return Box()
+
+        @staticmethod
+        def connect(sid, **_):
+            raise RuntimeError("gone")
+
+        @staticmethod
+        def kill(sid, **_):
+            state_["killed"].append(sid)
+
+    monkeypatch.setattr(agent_code, "_key", lambda: "e2b_test")
+    monkeypatch.setattr(agent_code, "_sdk", lambda: types.SimpleNamespace(
+        Sandbox=Sandbox, CommandExitException=RuntimeError, TimeoutException=TimeoutError))
+    model = FakeModel([
+        [_tool("run_python", {"code": "import openpyxl\n# build the sheet\nprint('total 4200')"})],
+        [_text("Your sales sheet is ready.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Make me a sales spreadsheet")
+    assert job["status"] == "completed", job.get("error")
+    assert "run_python" in model.calls[0]["tools"]
+    result = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert "total 4200" in result and "sales.xlsx" in result
+    file_entry = next(e for e in job["agent"]["transcript"] if e["type"] == "file")
+    assert file_entry["title"] == "sales.xlsx" and file_entry["kind"] == "spreadsheet"
+    assert job["artifacts"][0]["title"] == "sales.xlsx" and job["artifacts"][0]["url"].startswith("/api/v1/artifacts/")
+    assert state_["killed"] == ["sbx_work"]  # shut down when the task finished
+
+
+def test_run_python_is_hidden_without_a_cloud_computer(client, monkeypatch):
+    from app.services import agent_code
+
+    monkeypatch.setattr(agent_code, "_key", lambda: "")
+    model = FakeModel([[_text("ok")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    _start(client, headers, "anything")
+    assert "run_python" not in model.calls[0]["tools"]

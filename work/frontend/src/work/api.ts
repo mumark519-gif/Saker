@@ -36,6 +36,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null }
   | { type: "question"; text: string; status: "waiting" | "answered" | "cancelled" }
   | { type: "artifact"; title: string; kind: string }
+  | { type: "file"; title: string; kind: string; url: string; size: number }
   | { type: "note"; text: string }
   | { type: "error"; text: string }
 );
@@ -124,6 +125,30 @@ export const workApi = {
   removePlugin: (pluginId: string) => workRequest(`/plugins/${id(pluginId)}/installation`, { method: "DELETE" }),
   toolServers: () => json<{ available: boolean; servers: ToolServer[] }>("/work/tool-servers"),
   editableArtifacts: () => json<{ artifacts: EditableArtifact[] }>("/artifacts/editable").then(r => r.artifacts),
+  // Saves a file Saker made (a spreadsheet, chart, PDF...) from its download link.
+  downloadFile: async (url: string, name: string) => {
+    const response = await workRequest(url.replace(/^\/api\/v1/, ""));
+    const href = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  },
+  // Saves a document Saker wrote as a Word, Markdown or web page file.
+  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html", title: string) => {
+    const response = await workRequest(`/artifacts/editable/${id(artifactId)}/export/${format}`);
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${title.replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 80) || "Saker document"}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
   /** Upload a file or photo for a task. Photos are described by a vision model so tasks can search them. */
   upload: (projectId: string, file: File) => {
     const form = new FormData();
@@ -157,7 +182,7 @@ export const workApi = {
   routines: () => json<{ missions: Routine[] }>("/work/missions").then(r => r.missions),
   createRoutine: (projectId: string, title: string, objective: string, cron: string | null) =>
     post<Routine>("/work/missions", {
-      project_id: projectId, title, objective, success_criteria: ["A verified run with Proof"],
+      project_id: projectId, title, objective, success_criteria: ["Saker finishes the task"], engine: "agent",
       ...(cron ? { schedule_cron: cron, max_scheduled_runs: 100 } : {}),
     }),
   setRoutineState: (routineId: string, state: "active" | "paused" | "cancelled") =>

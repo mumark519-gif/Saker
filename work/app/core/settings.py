@@ -54,6 +54,8 @@ class FalconSettings:
     openai_compatible_api_key: str | None = os.getenv("OPENAI_COMPATIBLE_API_KEY")
     openai_compatible_model: str | None = os.getenv("OPENAI_COMPATIBLE_MODEL")
     tavily_api_key: str | None = os.getenv("TAVILY_API_KEY")
+    # A cloud computer per task (E2B) so the agent can run code and make files.
+    e2b_api_key: str | None = os.getenv("E2B_API_KEY")
     github_token: str | None = os.getenv("FALCON_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN")
     github_repository: str | None = os.getenv("FALCON_GITHUB_REPOSITORY") or os.getenv("GITHUB_REPOSITORY")
     github_api_url: str = os.getenv("GITHUB_API_URL", "https://api.github.com")
