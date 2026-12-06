@@ -1,0 +1,34 @@
+# Checks the live sites every 15 minutes. If a check fails, the run fails and
+# GitHub emails the repository owner (Settings → Notifications → Actions).
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check saker.llc, Saker Code and Saker Work
+        run: |
+          set -u
+          failed=0
+          check() {
+            for attempt in 1 2 3; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$1" || echo 000)
+              [ "$code" = "$2" ] && { echo "OK   $1 ($code)"; return; }
+              sleep 10
+            done
+            echo "::error::DOWN $1 returned $code, expected $2"
+            failed=1
+          }
+          check https://saker.llc/ 200
+          check https://code.saker.llc/ready 200
+          check https://work.saker.llc/ 200
+          check https://work.saker.llc/api/system/ready 200
+          exit $failed

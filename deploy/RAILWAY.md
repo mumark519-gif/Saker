@@ -123,3 +123,33 @@ SAKER_SITE_URL=https://saker.llc
 
 The `VITE_*` and `SAKER_SITE_URL` values are baked in at build time, so redeploy the web
 services after changing them. Database migrations run each time `work` and `code` start.
+
+## Nightly backups (free)
+
+Railway's own backup schedules need the Pro plan. Instead, add an eighth service that runs once
+a night, dumps both databases, encrypts them and emails them to you:
+
+| Setting | Value |
+| --- | --- |
+| Source | GitHub repo, root directory `/deploy/backup` (uses its `Dockerfile`) |
+| Cron schedule | `30 21 * * *` (02:30 in Pakistan) |
+| Restart policy | Never |
+
+Variables:
+
+```
+WORK_DATABASE_URL=${{work-db.DATABASE_URL}}
+CODE_DATABASE_URL=${{code-db.DATABASE_URL}}
+RESEND_API_KEY=${{shared.RESEND_API_KEY}}
+BACKUP_PASSPHRASE=${{shared.BACKUP_PASSPHRASE}}
+BACKUP_TO=you@example.com
+BACKUP_FROM=Saker backups <backups@saker.llc>
+```
+
+Keep a copy of `BACKUP_PASSPHRASE` somewhere safe (a password manager): without it the backups
+can't be opened. Restore steps are in every backup email and in `deploy/backup/backup.py`.
+
+## Uptime alerts
+
+`.github/workflows/uptime.yml` checks the sites every 15 minutes. When a check fails, GitHub emails
+the repository owner.
