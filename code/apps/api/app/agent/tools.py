@@ -12,34 +12,73 @@ from app.services.diffing import apply_replacement, unified_diff
 from app.services.sandbox import ExecResult, run_command
 
 
+def _obj(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "object", "properties": properties}
+    if required:
+        schema["required"] = required
+    return schema
+
+
+_STR = {"type": "string"}
+_BOOL = {"type": "boolean"}
+
+
 def tool_specs() -> list[dict[str, Any]]:
+    """Built-in agent tools. Parameters are real JSON Schema (draft 2020-12), which every provider requires."""
     return [
-        {"name": "list_files", "description": "List project file tree", "parameters": {}},
-        {"name": "glob", "description": "Find files by glob pattern (e.g. **/*.py)", "parameters": {"pattern": "string"}},
-        {"name": "read_file", "description": "Read a project file", "parameters": {"path": "string"}},
-        {"name": "search_code", "description": "Search project files for a query", "parameters": {"query": "string"}},
+        {"name": "list_files", "description": "List project file tree", "parameters": _obj({})},
+        {
+            "name": "glob",
+            "description": "Find files by glob pattern (e.g. **/*.py)",
+            "parameters": _obj({"pattern": {**_STR, "description": "Glob pattern, e.g. **/*.py"}}, ["pattern"]),
+        },
+        {"name": "read_file", "description": "Read a project file", "parameters": _obj({"path": _STR}, ["path"])},
+        {
+            "name": "search_code",
+            "description": "Search project files for a query",
+            "parameters": _obj({"query": _STR}, ["query"]),
+        },
         {
             "name": "edit_file",
             "description": "Exact string replacement edit (preferred for surgical changes)",
-            "parameters": {"path": "string", "old_string": "string", "new_string": "string", "replace_all": "boolean"},
+            "parameters": _obj(
+                {"path": _STR, "old_string": _STR, "new_string": _STR, "replace_all": _BOOL},
+                ["path", "old_string", "new_string"],
+            ),
         },
         {
             "name": "write_file",
             "description": "Create or overwrite a whole file",
-            "parameters": {"path": "string", "content": "string"},
+            "parameters": _obj({"path": _STR, "content": _STR}, ["path", "content"]),
         },
-        {"name": "delete_file", "description": "Delete a file", "parameters": {"path": "string"}},
+        {"name": "delete_file", "description": "Delete a file", "parameters": _obj({"path": _STR}, ["path"])},
         {
             "name": "run_terminal",
             "description": "Run an approved/sandboxed terminal command",
-            "parameters": {"command": "string", "approved": "boolean"},
+            "parameters": _obj({"command": _STR, "approved": _BOOL}, ["command"]),
         },
         {
             "name": "update_todos",
             "description": "Replace the task checklist (Claude Code–style todos) for progress tracking",
-            "parameters": {
-                "todos": "array of {id, content, status} where status is pending|in_progress|completed|cancelled",
-            },
+            "parameters": _obj(
+                {
+                    "todos": {
+                        "type": "array",
+                        "items": _obj(
+                            {
+                                "id": _STR,
+                                "content": _STR,
+                                "status": {
+                                    "type": "string",
+                                    "enum": ["pending", "in_progress", "completed", "cancelled"],
+                                },
+                            },
+                            ["content", "status"],
+                        ),
+                    }
+                },
+                ["todos"],
+            ),
         },
     ]
 

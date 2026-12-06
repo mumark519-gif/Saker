@@ -8,6 +8,7 @@ import FollowLatest from "../../components/FollowLatest";
 import YouMessage from "../../components/YouMessage";
 import { SakerMark } from "../../components/SakerMark";
 import { displayName, greeting } from "../../lib/greeting";
+import { friendlyError } from "../../lib/friendlyError";
 import { useAuth } from "../../lib/auth";
 import { parseAtMentions } from "../../ide/fileTree";
 import { api, type CloudEnvironment } from "../../lib/api";
@@ -289,7 +290,7 @@ export default function AppChat() {
         <div className="agents-center-stage">
           <h1 className="sk-greeting"><SakerMark size={34} className="sk-greeting-mark" /><span>{hello}</span></h1>
           <div className="agents-composer-inner agents-composer-center">{composer}</div>
-          {error ? <div className="error agents-error">{error}</div> : null}
+          {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
           <div className="sk-starters" aria-label="Ideas to start with">
             {CHAT_SUGGESTIONS.map(({ title, prompt, mode: m }) => (
               <button key={title} type="button" title={prompt} onClick={() => { setMode(m); setMessage(prompt); }}>{title}</button>
@@ -323,7 +324,7 @@ export default function AppChat() {
             </div>
           </div>
           <FollowLatest scroller={scrollEl} content={contentEl} />
-          {error ? <div className="error agents-error">{error}</div> : null}
+          {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
           <div className="agents-composer-dock">
             <div className="agents-composer-inner">{composer}</div>
           </div>

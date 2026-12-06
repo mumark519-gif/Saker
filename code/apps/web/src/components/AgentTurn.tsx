@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
 import { SakerMark } from "./SakerMark";
+import { friendlyError } from "../lib/friendlyError";
 
 type Step = { id: number; tool: string; args: Record<string, unknown>; ok?: boolean; result?: unknown };
 type Todo = { text?: string; title?: string; done?: boolean; status?: string };
@@ -180,7 +181,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning }: {
           {files.slice(0, 8).map((f) => <code key={f}>{f}</code>)}
         </div>
       )}
-      {error && !running && <p className="sk-turn-error">{error}</p>}
+      {error && !running && <p className="sk-turn-error" title={error}>{friendlyError(error)}</p>}
       {status === "cancelled" && !error && <p className="sk-turn-note">Stopped.</p>}
       {!running && answer && <AnswerActions text={answer} storageKey={`task:${taskId}`} />}
     </div>

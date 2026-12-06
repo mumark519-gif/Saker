@@ -48,6 +48,77 @@ def _from_api_tool_name(name: str, reverse: dict[str, str]) -> str:
     return reverse.get(name, name.replace("__", ":") if name.startswith("mcp__") else name)
 
 
+_JSON_TYPES = {"string", "integer", "number", "boolean", "array", "object", "null"}
+_TYPE_ALIASES = {
+    "str": "string", "text": "string", "int": "integer", "float": "number", "double": "number",
+    "bool": "boolean", "list": "array", "dict": "object", "map": "object",
+}
+
+
+def _property_schema(value: Any) -> dict[str, Any]:
+    """Turn one property definition into a valid JSON Schema."""
+    if isinstance(value, str):
+        word = value.strip().lower().split()[0] if value.strip() else "string"
+        t = _TYPE_ALIASES.get(word, word)
+        if t in _JSON_TYPES:
+            return {"type": t} if t != "array" else {"type": "array", "items": {}}
+        return {"type": "string", "description": value[:200]}
+    if not isinstance(value, dict):
+        return {}
+    out = dict(value)
+    out.pop("nullable", None)
+    if out.get("required") is True or out.get("required") is False:
+        out.pop("required")
+    t = out.get("type")
+    if isinstance(t, str):
+        t = _TYPE_ALIASES.get(t.lower(), t.lower())
+        if value.get("nullable") is True and t != "null":
+            out["type"] = [t, "null"]
+        elif t in _JSON_TYPES:
+            out["type"] = t
+        else:
+            out.pop("type")
+    if out.get("type") == "object" or "properties" in out:
+        return _object_schema(out)
+    if out.get("type") == "array" and "items" in out:
+        out["items"] = _property_schema(out["items"])
+    return out
+
+
+def _object_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    out = dict(schema)
+    out["type"] = "object"
+    props = out.get("properties")
+    if not isinstance(props, dict):
+        props = {}
+    fixed_props = {str(k): _property_schema(v) for k, v in props.items()}
+    out["properties"] = fixed_props
+    # draft-04 style `required: true` on properties → object-level list
+    req = out.get("required")
+    req_list = [r for r in req if isinstance(r, str) and r in fixed_props] if isinstance(req, list) else []
+    for k, v in props.items():
+        if isinstance(v, dict) and v.get("required") is True and k not in req_list:
+            req_list.append(str(k))
+    if req_list:
+        out["required"] = req_list
+    else:
+        out.pop("required", None)
+    return out
+
+
+def normalize_tool_schema(params: Any) -> dict[str, Any]:
+    """Return a JSON Schema (draft 2020-12) object schema that Anthropic, OpenAI, Google and xAI accept.
+
+    Accepts proper schemas, MCP inputSchemas, and the shorthand {"path": "string"}.
+    """
+    if not isinstance(params, dict) or not params:
+        return {"type": "object", "properties": {}}
+    if "type" not in params and "properties" not in params:
+        # shorthand: {"name": "string", ...}
+        return _object_schema({"properties": params})
+    return _object_schema(params)
+
+
 def _build_name_map(tools: list[dict[str, Any]] | None) -> dict[str, str]:
     reverse: dict[str, str] = {}
     for t in tools or []:
@@ -72,12 +143,7 @@ def _openai_tools_payload(tools: list[dict[str, Any]] | None) -> list[dict[str, 
         name = str(fn.get("name") or "").strip()
         if not name:
             continue
-        params = fn.get("parameters") or {"type": "object"}
-        if not isinstance(params, dict):
-            params = {"type": "object"}
-        # Flatten non-JSON-schema MCP schemas
-        if "type" not in params:
-            params = {"type": "object", "properties": params if isinstance(params, dict) else {}}
+        params = normalize_tool_schema(fn.get("parameters"))
         out.append(
             {
                 "type": "function",
@@ -102,7 +168,7 @@ def _anthropic_tools_payload(tools: list[dict[str, Any]] | None) -> list[dict[st
             {
                 "name": fn["name"],
                 "description": fn.get("description") or "",
-                "input_schema": fn.get("parameters") or {"type": "object"},
+                "input_schema": fn.get("parameters") or {"type": "object", "properties": {}},
             }
         )
     return out
