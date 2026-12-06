@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bot, Code2, FolderPlus, Github, Search, Trash2 } from "lucide-react";
+import { Bot, Code2, FolderGit2, FolderPlus, Github, Laptop, Search, Trash2 } from "lucide-react";
+import RepoSelect from "../components/RepoSelect";
 import { api, type Project } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { isDesktopShell } from "../lib/desktop";
@@ -86,8 +87,8 @@ export default function Projects() {
         description="Each project holds your code, rules and agent history. Agents and the IDE work inside a project."
         actions={
           <>
-            <Link className="set-btn" to="/app/settings/github"><Github size={14} />Import from GitHub</Link>
-            <button type="button" className="set-btn set-btn-primary" onClick={() => setCreating(true)}><FolderPlus size={14} />New project</button>
+            <RepoSelect variant="add" projects={projects || []} projectId="" onSelect={(id) => navigate(`/app/agents/${id}`)}
+                        onCreated={async () => { await load(); }} />
           </>
         }
       />
@@ -122,8 +123,8 @@ export default function Projects() {
           <Empty
             icon={<FolderPlus size={18} />}
             title="No projects yet"
-            body="Create a project for your code, or import a repository from GitHub. Agents and the IDE work inside a project."
-            action={<button type="button" className="set-btn set-btn-primary" onClick={() => setCreating(true)}>New project</button>}
+            body="Clone a repository from GitHub, connect a folder on your computer, or start an empty project. Agents work inside a project."
+            action={<RepoSelect variant="add" projects={[]} projectId="" onSelect={(id) => navigate(`/app/agents/${id}`)} onCreated={async () => { await load(); }} />}
           />
         </div>
       ) : (
@@ -132,9 +133,9 @@ export default function Projects() {
           {shown.map((p) => (
             <Row
               key={p.id}
-              icon={<span>{p.name.slice(0, 1).toUpperCase()}</span>}
-              title={<><span>{p.name}</span>{p.github_repo && <span className="pg-tag is-muted"><Github size={11} />&nbsp;{p.github_repo}</span>}</>}
-              meta={[p.description, since(p.created_at)].filter(Boolean).join(" · ")}
+              icon={p.local_path ? <Laptop size={17} /> : p.github_repo ? <Github size={17} /> : <FolderGit2 size={17} />}
+              title={<span>{p.name}</span>}
+              meta={[p.local_path ? `On your computer · ${p.local_path}` : p.github_repo ? `${p.github_repo} · ${p.github_branch || p.default_branch}` : "Saker workspace", since(p.created_at)].filter(Boolean).join(" · ")}
               onClick={() => navigate(`/app/agents/${p.id}`)}
             >
               <Link className="set-btn" to={`/app/agents/${p.id}`}><Bot size={14} />Agents</Link>

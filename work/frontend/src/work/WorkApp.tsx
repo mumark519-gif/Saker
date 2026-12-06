@@ -81,6 +81,13 @@ const TITLES: Record<Route["name"], string> = {
   artifacts: "Artifacts", scheduled: "Scheduled", customize: "Customize", files: "Files", plan: "Plan", settings: "Settings",
 };
 
+// Only one "Personal" project, even if the app starts twice at once (two tabs, or React's dev double-run).
+let personalProject: Promise<Project> | null = null;
+function createPersonalOnce(): Promise<Project> {
+  personalProject ??= workApi.createProject("Personal").catch((e) => { personalProject = null; throw e; });
+  return personalProject;
+}
+
 export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
   const [project, setProject] = useState<Project | null>(null);
@@ -151,7 +158,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
     let timer = 0;
     const open = (attempt: number) => workApi.projects()
       .then(list => {
-        if (!list.length) return workApi.createProject("Personal");
+        if (!list.length) return createPersonalOnce();
         const saved = localStorage.getItem(PROJECT_KEY);
         return list.find(p => p.id === saved) ?? list[0];
       })

@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Copy, FolderGit2, FolderPlus, FolderUp, Github, GitBranch, Laptop, Loader2, Lock, Search, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Plus, FolderGit2, FolderPlus, FolderUp, Github, GitBranch, Laptop, Loader2, Lock, Search, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import { friendlyError } from "../lib/friendlyError";
 
@@ -12,12 +12,15 @@ type Props = {
   onCreated: (project: { id: string }) => void | Promise<void>;
   /** Open the clone dialog right away (e.g. coming back from connecting GitHub). */
   autoOpenClone?: boolean | number;
+  /** "add": a primary "Add project" button with only the ways to add one (Projects page). */
+  variant?: "picker" | "add";
 };
 
 type GhRepo = { full_name: string; default_branch: string; private: boolean };
 
 /** The repo you're working in, picked right from the message bar — like Codex and Claude Code on the web. */
-export default function RepoSelect({ projects, projectId, onSelect, onCreated, autoOpenClone }: Props) {
+export default function RepoSelect({ projects, projectId, onSelect, onCreated, autoOpenClone, variant = "picker" }: Props) {
+  const adding = variant === "add";
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<false | "clone" | "new" | "connect">(autoOpenClone ? "clone" : false);
   const [online, setOnline] = useState<Record<string, boolean>>({});
@@ -90,7 +93,12 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
 
   return (
     <div className="sk-menu-anchor sk-repo" ref={root}>
-      <button type="button" className="sk-mode sk-repo-btn" aria-haspopup="menu" aria-expanded={open}
+      {adding ? (
+        <button type="button" className="set-btn set-btn-primary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <Plus size={14} />Add project<ChevronDown size={13} />
+        </button>
+      ) : (
+      <button type="button" className="sk-mode sk-repo-btn" aria-haspopup="menu" aria-expanded={open} data-empty={!current || undefined}
               title={current?.github_repo ? `${current.github_repo} · ${current.github_branch || current.default_branch}` : "Choose a repository"}
               onClick={() => setOpen((v) => !v)}>
         {current?.local_path ? <Laptop size={14} /> : current?.github_repo ? <Github size={14} /> : <FolderGit2 size={14} />}
@@ -98,8 +106,10 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
         {current?.local_path && <i className="sk-repo-dot" data-on={online[current.id] || undefined} aria-label={online[current.id] ? "Connected" : "Not connected"} />}
         <ChevronDown size={13} />
       </button>
+      )}
       {open && (
-        <div className="sk-menu sk-repo-menu" role="menu" aria-label="Repository">
+        <div className={`sk-menu sk-repo-menu ${adding ? "sk-menu-right sk-menu-down" : ""}`} role="menu" aria-label="Repository">
+          {!adding && <>
           {projects.length > 6 && (
             <input className="sk-model-search" placeholder="Search repositories" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           )}
@@ -116,6 +126,7 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
             {list.length === 0 && <p className="sk-repo-empty">{projects.length ? "No matches" : "No repositories yet"}</p>}
           </div>
           <hr />
+          </>}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("clone"); }}>
             <Github size={15} /><span>Clone from GitHub<small>Any public repo, or your private ones</small></span>
           </button>

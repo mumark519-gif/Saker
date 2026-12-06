@@ -9,7 +9,7 @@ export default function FilesView({ project, embedded = false }: { project: Proj
   const [notice, setNotice] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  const load = () => workApi.files(project.id).then(setFiles).catch(e => setError(e instanceof Error ? e.message : "Could not load files."));
+  const load = () => workApi.files(project.id).then(setFiles).catch(e => { setFiles((f) => f ?? []); setError(e instanceof Error ? e.message : "Could not load files."); });
   useEffect(() => { void load(); }, [project.id]);
 
   async function add(list: FileList | null) {

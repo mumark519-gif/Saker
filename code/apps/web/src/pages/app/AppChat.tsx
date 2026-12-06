@@ -317,7 +317,7 @@ export default function AppChat() {
       onChange={setMessage}
       onSubmit={() => void onSend()}
       busy={busy}
-      placeholder="Describe what you want…  Use @ to add files, / for commands"
+      placeholder="Ask Saker to build, fix or explain anything…"
       onOpenMcp={() => nav("/app/customize/tools")}
       onOpenSkills={() => nav("/app/customize/skills")}
       mentionFiles={mentionFiles}

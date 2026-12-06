@@ -134,15 +134,16 @@ export default function AgentComposer({
     && !!((window as unknown as { webkitSpeechRecognition?: unknown; SpeechRecognition?: unknown }).webkitSpeechRecognition
       || (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition));
   const barRef = useRef<HTMLFormElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   // Menus open downward when the message bar sits in the top half of the screen.
   const [dropDown, setDropDown] = useState(false);
-  const anyOpen = !!plusOpen || modeOpen || modelOpen;
+  const anyOpen = !!plusOpen || modeOpen || modelOpen || envOpen;
   useEffect(() => {
     if (!anyOpen) return;
     setDropDown((barRef.current?.getBoundingClientRect().top ?? 1000) < window.innerHeight * 0.45);
-    const closeAll = () => { setPlusOpen(false); setModeOpen(false); setModelOpen(false); };
-    const close = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) closeAll(); };
+    const closeAll = () => { setPlusOpen(false); setModeOpen(false); setModelOpen(false); setEnvOpen(false); };
+    const close = (e: MouseEvent) => { if (!wrapRef.current?.contains(e.target as Node)) closeAll(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") closeAll(); };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
@@ -220,7 +221,7 @@ export default function AgentComposer({
   }
 
   return (
-    <div className="sk-composer-wrap">
+    <div className="sk-composer-wrap" ref={wrapRef}>
     <form className={`kcomposer sk-composer ${dropDown ? "drop-down" : ""}`} onSubmit={handleSubmit} ref={barRef}>
       {contextChips.length > 0 && (
         <div className="kcomposer-chips">
@@ -336,6 +337,31 @@ export default function AgentComposer({
               </div>
             )}
           </div>
+          <input ref={fileRef} type="file" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
+          <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
+        </div>
+
+        <div className="kcomposer-right sk-bar-right">
+          {voiceSupported && (
+            <button type="button" className="sk-icon-btn sk-mic" data-on={isListening || undefined}
+                    aria-label={isListening ? "Stop voice input" : "Voice input"} aria-pressed={isListening} onClick={toggleVoice}>
+              {isListening ? <Square size={13} /> : <Mic size={17} />}
+            </button>
+          )}
+          {(running || busy) && onStop ? (
+            <button className="sk-send sk-stop" type="button" onClick={onStop} aria-label="Stop" title="Stop">
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : (
+            <button className="sk-send" type="submit" disabled={busy || running || !value.trim()} aria-label={submitLabel || "Send"} title={`${submitLabel || "Send"} (Enter)`}>
+              <ArrowUp size={18} />
+            </button>
+          )}
+        </div>
+      </div>
+    </form>
+    <div className={`sk-under ${dropDown ? "drop-down" : ""}`}>
+      <div className="sk-under-left">
           {repoSlot}
           {environments && environments.length > 0 && onEnvironmentChange && (
             <div className="sk-menu-anchor">
@@ -363,11 +389,8 @@ export default function AgentComposer({
               )}
             </div>
           )}
-          <input ref={fileRef} type="file" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
-          <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
-        </div>
-
-        <div className="kcomposer-right sk-bar-right">
+      </div>
+      <div className="sk-under-right">
           {/* One control for how the agent works: its mode and whether it asks before running commands. */}
           <div className="k-menu-anchor">
             <button
@@ -376,7 +399,7 @@ export default function AgentComposer({
               aria-haspopup="menu"
               aria-expanded={modeOpen}
               title={`${MODE_HINT[mode]}${onPermissionModeChange ? (permissionMode === "yolo" ? " · runs commands without asking" : " · asks before running commands") : ""} · Shift+Tab`}
-              onClick={() => { setModeOpen((v) => !v); setPlusOpen(false); setModelOpen(false); }}
+              onClick={() => { setModeOpen((v) => !v); setPlusOpen(false); setModelOpen(false); setEnvOpen(false); }}
             >
               <span>{MODE_LABEL[mode]}</span>
               {onPermissionModeChange && permissionMode === "yolo" && <span className="k-pill-flag" aria-label="Auto-run on">Auto-run</span>}
@@ -415,7 +438,7 @@ export default function AgentComposer({
           {/* Same model picker as Saker: provider icon, name, and why a model can't be used yet. */}
           <div className="sk-menu-anchor">
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model"
-                    onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); }}>
+                    onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setEnvOpen(false); }}>
               {isAuto ? <Sparkles size={14} className="sk-auto-icon" /> : selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
               <span className="sk-model-full">{isAuto ? "Auto" : selected?.name || "Model"}</span>
               <span className="sk-model-short">{isAuto ? "Auto" : (selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Grok|Llama)\s+/i, "")}</span>
@@ -454,25 +477,9 @@ export default function AgentComposer({
             )}
           </div>
 
-          {voiceSupported && (
-            <button type="button" className="sk-icon-btn sk-mic" data-on={isListening || undefined}
-                    aria-label={isListening ? "Stop voice input" : "Voice input"} aria-pressed={isListening} onClick={toggleVoice}>
-              {isListening ? <Square size={13} /> : <Mic size={17} />}
-            </button>
-          )}
-          {(running || busy) && onStop ? (
-            <button className="sk-send sk-stop" type="button" onClick={onStop} aria-label="Stop" title="Stop">
-              <Square size={13} fill="currentColor" />
-            </button>
-          ) : (
-            <button className="sk-send" type="submit" disabled={busy || running || !value.trim()} aria-label={submitLabel || "Send"} title={`${submitLabel || "Send"} (Enter)`}>
-              <ArrowUp size={18} />
-            </button>
-          )}
-        </div>
+        <UsageDial />
       </div>
-    </form>
-    <div className="sk-below"><UsageDial /></div>
+    </div>
     </div>
   );
 }
