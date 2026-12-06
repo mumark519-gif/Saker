@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cloud,
   CloudOff,
@@ -61,6 +61,8 @@ type Props = {
   environmentId?: string;
   onEnvironmentChange?: (id: string) => void;
   onManageEnvironments?: () => void;
+  /** The repository picker, shown next to "+". */
+  repoSlot?: ReactNode;
 };
 
 const MODE_HINT: Record<AgentMode, string> = {
@@ -100,6 +102,7 @@ export default function AgentComposer({
   environmentId,
   onEnvironmentChange,
   onManageEnvironments,
+  repoSlot,
 }: Props) {
   const [envOpen, setEnvOpen] = useState(false);
   const env = environments?.find((e) => e.id === environmentId) ?? environments?.[0];
@@ -332,6 +335,7 @@ export default function AgentComposer({
               </div>
             )}
           </div>
+          {repoSlot}
           {environments && environments.length > 0 && onEnvironmentChange && (
             <div className="sk-menu-anchor">
               <button type="button" className="sk-mode sk-env" aria-haspopup="menu" aria-expanded={envOpen}
@@ -412,7 +416,9 @@ export default function AgentComposer({
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model"
                     onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); }}>
               {selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
-              <span>{selected?.name || "Model"}</span><ChevronDown size={13} />
+              <span className="sk-model-full">{selected?.name || "Model"}</span>
+              <span className="sk-model-short">{(selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Grok|Llama)\s+/i, "")}</span>
+              <ChevronDown size={13} />
             </button>
             {modelOpen && (
               <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model">

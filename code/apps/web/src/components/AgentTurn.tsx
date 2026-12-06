@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, FileCode2, FilePen, FolderSearch, Loader2, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
-import { api } from "../lib/api";
+import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Loader2, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
 import { SakerMark } from "./SakerMark";
@@ -12,8 +12,10 @@ type Todo = { text?: string; title?: string; done?: boolean; status?: string };
 const RUNNING = new Set(["queued", "pending", "running", "leased"]);
 
 // One agent run inside a chat: the work folded into a single line you can open, then the answer.
-export default function AgentTurn({ taskId, onFinished, onRunning }: {
+export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   taskId: string;
+  /** The repo this run worked in; when it's on GitHub, finished changes can become a pull request. */
+  project?: Project;
   onFinished?: () => void;
   onRunning?: (running: boolean) => void;
 }) {
@@ -28,6 +30,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning }: {
   const [open, setOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
   const [reload, setReload] = useState(0);
+  const [goal, setGoal] = useState("");
   const finished = useRef(false);
 
   useEffect(() => {
@@ -89,6 +92,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning }: {
         const t = await api.agentTask(taskId);
         if (!alive) return;
         setStatus(t.status);
+        if (typeof (t as { goal?: unknown }).goal === "string") setGoal((t as { goal: string }).goal);
         const r = (t.result || {}) as { summary?: string; file_changes?: { path?: string }[] };
         if (r.summary) setSummary(r.summary);
         if (Array.isArray(r.file_changes)) setFiles(r.file_changes.map((f) => String(f.path || "")).filter(Boolean));
@@ -179,6 +183,9 @@ export default function AgentTurn({ taskId, onFinished, onRunning }: {
         <div className="sk-changed">
           <span>Changed {files.length === 1 ? "1 file" : `${files.length} files`}</span>
           {files.slice(0, 8).map((f) => <code key={f}>{f}</code>)}
+          {project?.github_repo && status === "completed" && (
+            <PublishButton taskId={taskId} projectId={project.id} goal={goal} summary={summary} files={files} />
+          )}
         </div>
       )}
       {error && !running && <p className="sk-turn-error" title={error}>{friendlyError(error)}</p>}
@@ -236,4 +243,47 @@ function terminalOut(result: unknown): string {
   const r = (result || {}) as { stdout?: string; stderr?: string; output?: string; exit_code?: number };
   const out = [r.output, r.stdout, r.stderr].filter(Boolean).join("\n").trim();
   return (out.length > 1500 ? `…${out.slice(-1500)}` : out) || (r.exit_code != null ? `Exit code ${r.exit_code}` : "(no output)");
+}
+
+
+/** Turn a finished run into a GitHub pull request: new branch, one commit, push, open the PR. */
+function PublishButton({ taskId, projectId, goal, summary, files }: {
+  taskId: string; projectId: string; goal: string; summary: string; files: string[];
+}) {
+  const key = `saker_pr:${taskId}`;
+  const [url, setUrl] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function publish() {
+    setBusy(true);
+    setErr("");
+    const firstLine = (goal || "Changes from Saker").replace(/^DEBUG MODE\. Diagnose carefully\.\n/, "").split("\n")[0].trim();
+    const title = firstLine.length > 72 ? `${firstLine.slice(0, 69)}…` : firstLine;
+    const body = [summary.trim(), files.length ? `**Files changed**\n${files.map((f) => `- \`${f}\``).join("\n")}` : "", "_Opened with Saker._"]
+      .filter(Boolean).join("\n\n");
+    try {
+      const r = await api.githubPublish(projectId, title || "Changes from Saker", body);
+      setUrl(r.url);
+      try { localStorage.setItem(key, r.url); } catch { /* storage unavailable */ }
+    } catch (e) {
+      setErr(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (url) {
+    return (
+      <a className="sk-pr-btn sk-pr-done" href={url} target="_blank" rel="noreferrer">
+        <GitPullRequest size={14} /> View pull request <ExternalLink size={12} />
+      </a>
+    );
+  }
+  return (
+    <span className="sk-pr-wrap">
+      <button type="button" className="sk-pr-btn" disabled={busy} onClick={() => void publish()}>
+        {busy ? <Loader2 size={14} className="sk-spin" /> : <GitPullRequest size={14} />} {busy ? "Opening pull request…" : "Create pull request"}
+      </button>
+      {err && <span className="sk-form-error" role="alert">{err}</span>}
+    </span>
+  );
 }

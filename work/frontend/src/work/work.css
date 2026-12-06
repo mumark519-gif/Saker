@@ -673,3 +673,13 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .fw-result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fw-result-head .fw-section-title { margin: 0; }
 .fw-result-body { white-space: pre-wrap; line-height: 1.6; margin-top: 10px; overflow-wrap: anywhere; }
+
+/* ---------- Message bar buttons: one look in Saker Work and Saker Code ---------- */
+.sk-composer .sk-icon-btn, .sk-composer .sk-send { padding: 0; flex: none; box-sizing: border-box; line-height: 0; }
+.sk-composer .sk-plus { width: 32px; height: 32px; margin-left: -2px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-2); }
+.sk-composer .sk-plus:hover, .sk-composer .sk-plus[aria-expanded="true"] { background: var(--line-soft); color: var(--ink); border-color: var(--ink-3); }
+.sk-composer .sk-mic { width: 32px; height: 32px; border-radius: 999px; }
+.sk-composer .sk-send { width: 32px; height: 32px; margin-left: 4px; border-radius: 999px; border: 0;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 1px 2px rgb(0 0 0 / .25); }
+.sk-composer .sk-send:disabled { opacity: .3; box-shadow: none; }
+.sk-composer .sk-send svg { stroke-width: 2.4; }

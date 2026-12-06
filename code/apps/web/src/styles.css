@@ -1548,9 +1548,6 @@ html, body { overflow-x: clip; }
   .kcomposer.sk-composer .sk-model { max-width: 100%; min-width: 0; padding: 0 6px; gap: 5px; }
   .kcomposer.sk-composer .sk-model > span { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
   .kcomposer.sk-composer .sk-model > svg { flex: none; }
-  .kcomposer.sk-composer .sk-plus { margin-left: -2px; }
-  .kcomposer.sk-composer .sk-mic { width: 32px; }
-  .kcomposer.sk-composer .sk-send { margin-left: 2px; }
   .kcomposer.sk-composer textarea { font-size: 16px; } /* stops iPhone zooming in when you tap the box */
 
   /* Menus open as a sheet from the bottom of the screen, never off the edge. */
@@ -1581,3 +1578,85 @@ html, body { overflow-x: clip; }
   .sk-below { justify-content: center; }
 }
 @keyframes sk-sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- Message bar buttons: one look in Saker Work and Saker Code ---------- */
+.sk-composer .sk-icon-btn, .sk-composer .sk-send { padding: 0; flex: none; box-sizing: border-box; line-height: 0; }
+.sk-composer .sk-plus { width: 32px; height: 32px; margin-left: -2px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-2); }
+.sk-composer .sk-plus:hover, .sk-composer .sk-plus[aria-expanded="true"] { background: var(--line-soft); color: var(--ink); border-color: var(--ink-3); }
+.sk-composer .sk-mic { width: 32px; height: 32px; border-radius: 999px; }
+.sk-composer .sk-send { width: 32px; height: 32px; margin-left: 4px; border-radius: 999px; border: 0;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 1px 2px rgb(0 0 0 / .25); }
+.sk-composer .sk-send:disabled { opacity: .3; box-shadow: none; }
+.sk-composer .sk-send svg { stroke-width: 2.4; }
+
+/* ---------- Repository picker, clone dialog, pull request button ---------- */
+.sk-repo-btn > span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.sk-repo-menu { width: 340px; }
+.sk-repo-menu .sk-model-list { max-height: min(40vh, 320px); }
+.sk-repo-empty { margin: 6px 10px; color: var(--ink-3); font-size: .84rem; }
+.sk-modal-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: start center; padding: 12vh 16px 16px;
+  background: rgb(0 0 0 / .5); animation: sk-fade .15s ease-out; }
+.sk-modal { width: min(520px, 100%); max-height: 76vh; overflow: auto; padding: 18px; border-radius: 18px; background: var(--surface);
+  border: 1px solid var(--line); box-shadow: 0 24px 60px rgb(0 0 0 / .45); color: var(--ink); animation: sk-sheet-in .18s ease-out; }
+.sk-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sk-modal-head h2 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; }
+.sk-modal .sk-icon-btn { padding: 0; }
+.sk-clone-form { display: grid; gap: 8px; }
+.sk-clone-form label { font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.sk-clone-row { display: flex; gap: 8px; }
+.sk-clone-row input, .sk-clone-branch input, .sk-clone-search input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--paper, transparent); color: var(--ink); font: inherit; font-size: 16px; outline: none; }
+.sk-clone-row input:focus, .sk-clone-branch input:focus, .sk-clone-search input:focus { border-color: var(--cere); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cere) 22%, transparent); }
+.sk-clone-branch, .sk-clone-search { display: flex; align-items: center; gap: 8px; color: var(--ink-3); }
+.sk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sk-btn:hover:not(:disabled) { background: var(--line-soft); }
+.sk-btn:disabled { opacity: .5; cursor: not-allowed; }
+.sk-btn-primary { border-color: transparent; background: var(--cere); color: var(--on-accent, #1f1e1d); }
+.sk-btn-primary:hover:not(:disabled) { background: #3fd3a0; }
+.sk-link { justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; border: 0; background: none; color: var(--ink-2);
+  font: inherit; font-size: .82rem; cursor: pointer; }
+.sk-link:hover { color: var(--ink); text-decoration: underline; }
+.sk-form-error { margin: 0; color: var(--danger, #e0765a); font-size: .84rem; }
+.sk-muted { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: .84rem; }
+.sk-clone-yours { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); display: grid; gap: 8px; }
+.sk-clone-yours-head { font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.sk-clone-list { display: grid; gap: 1px; max-height: 260px; overflow: auto; }
+.sk-clone-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px; background: none;
+  color: var(--ink); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+.sk-clone-list button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-clone-list button svg { flex: none; color: var(--ink-3); }
+.sk-clone-list button:hover:not(:disabled) { background: var(--line-soft); }
+.sk-clone-connect { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sk-clone-connect p { margin: 0; color: var(--ink-2); font-size: .86rem; flex: 1 1 220px; }
+.sk-pr-wrap { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sk-pr-btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: .84rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.sk-pr-btn:hover:not(:disabled) { border-color: var(--cere); color: var(--cere); }
+.sk-pr-done { color: var(--cere); border-color: color-mix(in srgb, var(--cere) 45%, transparent); }
+.sk-changed { flex-wrap: wrap; }
+button.code-first-btn { border: 0; cursor: pointer; font: inherit; font-size: 0.84rem; font-weight: 650; }
+@keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 560px) {
+  .kcomposer.sk-composer .sk-repo-btn > span { max-width: 72px; }
+  .kcomposer.sk-composer .sk-repo-menu { width: auto; }
+  .sk-modal-backdrop { place-items: end stretch; padding: 0; }
+  .sk-modal { width: 100%; max-height: 86dvh; border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sk-clone-row { flex-direction: column; }
+  .sk-clone-row .sk-btn { width: 100%; }
+}
+@media (max-width: 560px) {
+  .kcomposer.sk-composer .sk-menu-anchor:has(> .sk-env) { display: none; }
+  .kcomposer.sk-composer .sk-model > span { max-width: 92px; }
+}
+.sk-model-short { display: none; }
+@media (max-width: 560px) {
+  .kcomposer.sk-composer .sk-model > .sk-model-full { display: none; }
+  .kcomposer.sk-composer .sk-model > .sk-model-short { display: inline; }
+}
+@media (max-width: 560px) {
+  /* Drop the little arrows on phones; the pills are still clearly tappable. */
+  .kcomposer.sk-composer .sk-mode > svg:last-child, .kcomposer.sk-composer .sk-model > svg:last-child { display: none; }
+  .kcomposer.sk-composer .sk-mode, .kcomposer.sk-composer .sk-model { padding: 0 7px; }
+}

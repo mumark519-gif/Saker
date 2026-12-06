@@ -101,6 +101,14 @@ export default function Settings() {
   const [organizationName, setOrganizationName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
 
+  // Back from connecting GitHub: return to where the person started (e.g. the repo picker).
+  useEffect(() => {
+    if (!window.location.search.includes("github=connected")) return;
+    let back: string | null = null;
+    try { back = sessionStorage.getItem("saker_after_github"); sessionStorage.removeItem("saker_after_github"); } catch { /* storage unavailable */ }
+    if (back && back.startsWith("/app")) nav(back.includes("?") ? `${back}&repo=pick` : `${back}?repo=pick`, { replace: true });
+  }, [nav]);
+
   useEffect(() => {
     void api.models().then((m) => setModels(m.models));
     void api.credits().then(setCredits).catch(() => setCredits(null));
@@ -425,7 +433,7 @@ export default function Settings() {
               <Group title="Repositories">
                 {repos.map((r) => (
                   <Row key={r.full_name} label={r.full_name} hint={`Default branch ${r.default_branch}`}>
-                    <button type="button" className="set-btn" onClick={() => void api.githubImport(r.full_name, r.default_branch).then((res) => setMessage(`Imported ${res.imported_files} files from ${r.full_name}`)).catch((e) => setError(e.message))}>Import</button>
+                    <button type="button" className="set-btn" onClick={() => void api.githubClone(r.full_name, r.default_branch).then((res) => setMessage(res.existing ? `${r.full_name} is already a project` : `Cloned ${r.full_name}`)).catch((e) => setError(e.message))}>Import</button>
                   </Row>
                 ))}
               </Group>

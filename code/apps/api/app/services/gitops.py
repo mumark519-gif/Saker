@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import os
+import re
 import shutil
 import subprocess
 import uuid
@@ -137,3 +140,107 @@ def branch_list(project_id: uuid.UUID) -> dict[str, Any]:
         elif name:
             branches.append(name)
     return {"branches": branches, "current": current}
+
+
+# ---------- Clone from GitHub and publish changes back as a pull request ----------
+
+_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
+_BRANCH_RE = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$")
+
+
+def parse_github_repo(value: str) -> str:
+    """Accept owner/repo, https://github.com/owner/repo(.git), or git@github.com:owner/repo.git → 'owner/repo'."""
+    v = (value or "").strip().rstrip("/")
+    for prefix in ("https://github.com/", "http://github.com/", "github.com/", "git@github.com:", "https://www.github.com/"):
+        if v.lower().startswith(prefix):
+            v = v[len(prefix):]
+            break
+    if v.endswith(".git"):
+        v = v[:-4]
+    v = "/".join(v.split("/")[:2])
+    if not _REPO_RE.match(v) or any(part in {".", ".."} or part.startswith(".") for part in v.split("/")):
+        raise HTTPException(status_code=400, detail="Enter a GitHub repository like owner/name or its github.com link.")
+    return v
+
+
+def valid_branch(name: str | None) -> str | None:
+    if name is None or name == "":
+        return None
+    if not _BRANCH_RE.match(name) or name.endswith((".", "/", ".lock")):
+        raise HTTPException(status_code=400, detail="That branch name isn't valid.")
+    return name
+
+
+def _auth_args(token: str | None) -> list[str]:
+    """Pass the token for this one command only, so it is never written into .git/config."""
+    if not token:
+        return []
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
+
+
+def _env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def clone(project_id: uuid.UUID, repo: str, branch: str | None, token: str | None, *, depth: int = 50) -> dict[str, Any]:
+    """Clone a GitHub repo into the project's (empty) workspace."""
+    root = project_root(project_id)
+    if any(root.iterdir()):
+        shutil.rmtree(root)
+        root.mkdir(parents=True, exist_ok=True)
+    args = [_git_bin(), *_auth_args(token), "clone", "--depth", str(depth), "--no-tags"]
+    if branch:
+        args += ["--branch", branch, "--single-branch"]
+    args += [f"https://github.com/{repo}.git", "."]
+    try:
+        proc = subprocess.run(args, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300, env=_env())
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(status_code=504, detail="Cloning took too long. Try a smaller repository.") from exc
+    if proc.returncode != 0:
+        err = (proc.stderr or "").lower()
+        if "not found" in err or "could not read" in err or "authentication" in err or "403" in err:
+            raise HTTPException(
+                status_code=404,
+                detail="Couldn't open that repository. Check the name, or connect GitHub to clone private repos.",
+            )
+        if "remote branch" in err:
+            raise HTTPException(status_code=400, detail="That branch doesn't exist in the repository.")
+        raise HTTPException(status_code=400, detail="Couldn't clone the repository. Please try again.")
+    _run(project_id, ["config", "user.email", "agent@saker.llc"])
+    _run(project_id, ["config", "user.name", "Saker"])
+    current = _run(project_id, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip() or (branch or "main")
+    files = int(_run(project_id, ["ls-files", "-z"]).stdout.count("\0"))
+    return {"branch": current, "files": files}
+
+
+def publish(
+    project_id: uuid.UUID, *, branch: str, message: str, token: str
+) -> dict[str, Any]:
+    """Put all current changes on a new branch, commit them and push to GitHub."""
+    if not is_repo(project_id):
+        raise HTTPException(status_code=400, detail="This project isn't a git repository.")
+    branch = valid_branch(branch) or branch
+    if not _run(project_id, ["status", "--porcelain"]).stdout.strip():
+        raise HTTPException(status_code=400, detail="There are no changes to publish yet.")
+    _run(project_id, ["checkout", "-B", branch], check=True)
+    _run(project_id, ["add", "-A"], check=True)
+    proc = _run(project_id, ["commit", "-m", message.strip() or "Changes from Saker"])
+    if proc.returncode != 0:
+        raise HTTPException(status_code=400, detail="Couldn't commit the changes.")
+    sha = _run(project_id, ["rev-parse", "HEAD"]).stdout.strip()
+    push = subprocess.run(
+        [_git_bin(), *_auth_args(token), "push", "origin", f"HEAD:refs/heads/{branch}"],
+        cwd=project_root(project_id), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=180, env=_env(),
+    )
+    if push.returncode != 0:
+        err = (push.stderr or "").lower()
+        if "403" in err or "permission" in err or "denied" in err:
+            raise HTTPException(status_code=403, detail="GitHub didn't allow the push. Check that you can write to this repository.")
+        raise HTTPException(status_code=400, detail="Couldn't push the branch to GitHub.")
+    # Stay on the branch: follow-up changes go to the same pull request.
+    return {"branch": branch, "sha": sha}
