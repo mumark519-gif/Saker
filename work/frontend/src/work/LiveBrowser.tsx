@@ -38,12 +38,14 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
   const [notice, setNotice] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const live = useRef<Live | null>(null);
+  const waiting = useRef<Record<string, unknown>[]>([]);  // sent while still connecting; replayed once we know how
   const view = useRef<HTMLDivElement>(null);
   const shot = useRef<HTMLImageElement>(null);
   const lastUrl = useRef<string | null>(null);
   const touch = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
 
-  const showPage = useCallback((url: string, title: string) => {
+  const showPage = useCallback((raw: string, title: string) => {
+    const url = raw === "about:blank" ? "" : raw;
     setPage({ url, title });
     setEditing(e => { if (!e) setAddress(url); return e; });
   }, []);
@@ -65,6 +67,7 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
         if (start) socket!.send(JSON.stringify({ kind: "goto", text: start }));
         else socket!.send(JSON.stringify({ kind: "state" }));
         live.current = { send: cmd => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(cmd)); }, close: () => socket?.close() };
+        for (const cmd of waiting.current.splice(0)) live.current.send(cmd);
         setMode("live"); setError(null);
       };
       socket.onmessage = (event) => {
@@ -89,7 +92,7 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
         live.current = null;
         if (stopped) return;
         if (event.code === 4401 || event.code === 4404) { setMode("pictures"); return; }
-        if (!opened && retry >= 1) { setMode("pictures"); return; }  // live connections aren't possible here
+        if (!opened) { setMode("pictures"); return; }  // live connections aren't possible here: use pictures
         retry += 1;
         setMode("connecting");
         timer = window.setTimeout(connect, Math.min(8000, 500 * 2 ** retry));
@@ -117,7 +120,16 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
     });
     return queue.current;
   }, [drive, showPage]);
-  useEffect(() => { if (mode === "pictures") void pictures(start ? { kind: "goto", text: start } : { kind: "view" }); }, [mode, pictures, start]);
+  useEffect(() => {
+    if (mode !== "pictures") return;
+    const queued = waiting.current.splice(0);
+    const opened = queued.some(c => c.kind === "goto");
+    void pictures(start && !opened ? { kind: "goto", text: start } : { kind: "view" });
+    for (const cmd of queued) {
+      if (cmd.kind === "wheel") void pictures({ kind: "scroll", dy: Number(cmd.dy) || 0 });
+      else if (["goto", "click", "type", "key", "back", "forward", "reload"].includes(String(cmd.kind))) void pictures(cmd as DriveCommand);
+    }
+  }, [mode, pictures, start]);
   useEffect(() => {
     if (mode !== "pictures" || !poll) return;
     const t = window.setInterval(() => { if (!document.hidden) void pictures({ kind: "view" }); }, 2500);
@@ -127,7 +139,7 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
   // ---------------------------------------------------------------- one way to send, either mode
   const send = useCallback((cmd: Record<string, unknown>) => {
     if (live.current) { live.current.send(cmd); return; }
-    if (mode !== "pictures") return;
+    if (mode !== "pictures") { if (cmd.kind !== "move") waiting.current.push(cmd); return; }
     const kind = cmd.kind as string;
     if (kind === "wheel") void pictures({ kind: "scroll", dy: Number(cmd.dy) || 0 });
     else if (kind === "click" || kind === "up") { if (kind === "click") void pictures({ kind: "click", x: Number(cmd.x), y: Number(cmd.y) }); }
