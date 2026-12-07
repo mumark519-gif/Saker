@@ -552,3 +552,17 @@ def test_look_at_reads_a_pdf_page(monkeypatch):
     look, cleanup = ran["cmds"]
     assert look.startswith("python3 /home/user/.saker/look_") and look.endswith(" 2") and "pymupdf" in ran["script"]
     assert cleanup.startswith("rm -f /home/user/.saker/")
+
+
+def test_saving_a_file_again_replaces_it(tmp_path, monkeypatch):
+    import types
+
+    from app.services import artifact_storage
+
+    monkeypatch.setattr(artifact_storage, "user_artifact_root", lambda username: tmp_path)
+    (tmp_path / "old.pdf").write_bytes(b"v1")
+    job = types.SimpleNamespace(username="u", artifacts_json=[
+        {"title": "flyer.pdf", "url": "/api/v1/artifacts/old.pdf"}, {"title": "notes.md", "url": "/api/v1/artifacts/n.md"}])
+    new = [{"title": "flyer.pdf", "url": "/api/v1/artifacts/new.pdf"}]
+    assert [a["url"] for a in agent_loop._replace_same_name(job, new)] == ["/api/v1/artifacts/n.md", "/api/v1/artifacts/new.pdf"]
+    assert not (tmp_path / "old.pdf").exists()

@@ -212,7 +212,8 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "Run Python 3 on a private cloud computer to analyze data, calculate, make charts, or build files "
             "(Excel with openpyxl, Word with python-docx, PDF with reportlab, PowerPoint with python-pptx; pandas, "
             "numpy and matplotlib are installed). Save files for the person in /home/user/output/ and they become "
-            "downloads. Print what you need to see. State is not kept between runs, so each run is a whole script."),
+            "downloads; saving the same name again replaces that file. Keep scratch files (previews, temp data) in "
+            "/home/user/work/ instead. Print what you need to see. State is not kept between runs, so each run is a whole script."),
          "input_schema": _schema({"code": {"type": "string"}}, ["code"])},
         {"name": "look_at_image", "description": (
             "Look at an image or a PDF page on the cloud computer: a photo the person attached (in /home/user/input/), a "
@@ -326,6 +327,22 @@ def _clip(value: Any, limit: int = MAX_TOOL_TEXT) -> str:
     return text if len(text) <= limit else text[:limit] + "\n[cut short]"
 
 
+def _replace_same_name(job: WorkJob, files: list[dict]) -> list[dict]:
+    """A file saved again under the same name in the same task is a new version: it replaces the old one
+    (in the task and in Artifacts) instead of showing up twice."""
+    from app.services.artifact_storage import user_artifact_root
+
+    names = {f.get("title") for f in files}
+    kept = []
+    for old in job.artifacts_json or []:
+        if isinstance(old, dict) and old.get("title") in names and str(old.get("url") or "").startswith("/api/v1/artifacts/"):
+            stored = user_artifact_root(job.username) / Path(str(old["url"])).name
+            stored.unlink(missing_ok=True)
+            continue
+        kept.append(old)
+    return [*kept, *files]
+
+
 def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dict]:
     """Run one tool. Returns the text the model sees and what the task page shows."""
     from app.services import code_workspace
@@ -426,7 +443,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         job.plan_json = plan
         flag_modified(job, "plan_json")
         if files:
-            job.artifacts_json = [*(job.artifacts_json or []), *files]
+            job.artifacts_json = _replace_same_name(job, files)
         code = str(args.get("code") or "")
         shown = {"summary": f"{len(files)} file{'s' if len(files) != 1 else ''} made" if files else "",
                  "detail": text[-1500:], "code": code[:6000]}
