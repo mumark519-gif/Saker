@@ -2,6 +2,11 @@
 // request helper so sign-in, expiry and error messages behave the same way.
 import { uploadWithProgress, workRequest } from "../lib/api";
 
+/** The device's time zone, e.g. "Asia/Karachi", so Saker answers with the person's local date and time. */
+function deviceTimeZone(): string | undefined {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
+}
+
 export type WorkMode = "autonomous" | "together";
 
 export interface Project { id: string; name: string; description: string }
@@ -138,7 +143,7 @@ export const workApi = {
   deleteJob: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "DELETE" }),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`).then(remember),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }).then(remember),
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, time_zone: deviceTimeZone(), ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }).then(remember),
   agentSecureInput: (jobId: string, values: Record<string, string> | null, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/secure-input`, { values, ...(note ? { note } : {}) }),
   driveBrowser: (jobId: string, cmd: object) => post<{ url: string; title: string; image: string }>(`/work/jobs/${id(jobId)}/browser/drive`, cmd),
@@ -151,7 +156,7 @@ export const workApi = {
     post<Job>(`/work/jobs/${id(jobId)}/agent/decision`, { approve, ...(note ? { note } : {}) }),
   agentReply: (jobId: string, text: string, opts: { model?: string; documentIds?: string[]; mode?: WorkMode } = {}) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/reply`, {
-      text, ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
+      text, time_zone: deviceTimeZone(), ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
       ...(opts.documentIds?.length ? { document_ids: opts.documentIds } : {}), ...(opts.mode ? { mode: opts.mode } : {}) }),
   agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
     post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
@@ -227,7 +232,7 @@ export const workApi = {
   createRoutine: (projectId: string, title: string, objective: string, cron: string | null) =>
     post<Routine>("/work/missions", {
       project_id: projectId, title, objective, success_criteria: ["Saker finishes the task"], engine: "agent",
-      ...(cron ? { schedule_cron: cron, max_scheduled_runs: 100 } : {}),
+      ...(cron ? { schedule_cron: cron, max_scheduled_runs: 100, time_zone: deviceTimeZone() } : {}),
     }),
   setRoutineState: (routineId: string, state: "active" | "paused" | "cancelled") =>
     post<Routine>(`/work/missions/${id(routineId)}/state`, { status: state }),

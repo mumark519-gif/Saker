@@ -205,7 +205,8 @@ def create_mission(db: Session, username: str, project_id: str, title: str,
                    objective: str, success_criteria: list[str | dict],
                    schedule_cron: str | None = None, max_scheduled_runs: int | None = None,
                    budget: dict | None = None, run_once_at: datetime | None = None,
-                   deadline_at: datetime | None = None, engine: str = "pipeline") -> WorkMission:
+                   deadline_at: datetime | None = None, engine: str = "pipeline",
+                   time_zone: str | None = None) -> WorkMission:
     if db.query(Project).filter_by(id=project_id, username=username).first() is None:
         raise LookupError("Project not found")
     timestamp = _now()
@@ -219,8 +220,10 @@ def create_mission(db: Session, username: str, project_id: str, title: str,
     if schedule:
         if max_scheduled_runs is None or not 1 <= max_scheduled_runs <= 100:
             raise ValueError("Scheduled Missions require a finite run cap between 1 and 100.")
+        from app.services.agent_loop import valid_time_zone
         from scripts.scheduler import next_run
-        next_occurrence = next_run(schedule, timestamp)
+        time_zone = valid_time_zone(time_zone)
+        next_occurrence = next_run(schedule, timestamp, time_zone, standard=True)
         if deadline and next_occurrence >= deadline:
             raise ValueError("The first scheduled Run must precede the Mission deadline.")
     else:
@@ -237,6 +240,8 @@ def create_mission(db: Session, username: str, project_id: str, title: str,
             **({"max_scheduled_runs": max_scheduled_runs} if schedule else {}),
             **({"run_once_at": one_shot.isoformat()} if one_shot else {}),
             **({"engine": "agent"} if engine == "agent" else {}),
+            # Schedules run in the person's own time zone ("9:00" means 9:00 where they are).
+            **({"time_zone": time_zone} if schedule and time_zone else {}),
         },
         schedule_cron=schedule, next_run_at=next_occurrence, last_run_at=None,
         status="active", created_at=timestamp, updated_at=timestamp,
@@ -287,7 +292,7 @@ def configure_schedule(db: Session, username: str, mission_id: str, schedule_cro
         if max_runs is None or not 1 <= max_runs <= 100:
             raise ValueError("Scheduled Missions require a finite run cap between 1 and 100.")
         from scripts.scheduler import next_run
-        next_occurrence = next_run(schedule, _now())
+        next_occurrence = next_run(schedule, _now(), policy.get("time_zone"), standard=True)
         if deadline and next_occurrence >= deadline:
             raise ValueError("The next scheduled Run must precede the Mission deadline.")
         count = db.query(WorkMissionRun).filter(
@@ -335,7 +340,8 @@ def set_status(db: Session, username: str, mission_id: str, status: str) -> Work
     mission.status = status
     if status == "active" and mission.schedule_cron and mission.next_run_at is None:
         from scripts.scheduler import next_run
-        mission.next_run_at = next_run(mission.schedule_cron, _now())
+        mission.next_run_at = next_run(mission.schedule_cron, _now(), (mission.policy_json or {}).get("time_zone"),
+                                       standard=True)
     elif status in {"paused", "cancelled"}:
         mission.next_run_at = None
     mission.updated_at = _now()

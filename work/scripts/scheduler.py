@@ -52,7 +52,15 @@ def _field(value: str, minimum: int, maximum: int) -> set[int]:
     return result
 
 
-def next_run(cron: str, after: datetime) -> datetime:
+def next_run(cron: str, after: datetime, zone: str | None = None, *, standard: bool = False) -> datetime:
+    """The next time (in UTC) a five-field cron schedule fires after ``after``.
+
+    The schedule is read in the person's time zone when one is given ("9:00" means 9:00 where they are).
+    Weekdays: Scheduled tasks (missions) use standard cron (``standard=True``: 0 or 7 is Sunday, 1 is Monday);
+    older automations keep their saved Monday=0 numbering so they don't move.
+    """
+    from zoneinfo import ZoneInfo
+
     parts = cron.split()
     if len(parts) != 5:
         raise ValueError("Cron must contain five fields: minute hour day month weekday")
@@ -60,24 +68,26 @@ def next_run(cron: str, after: datetime) -> datetime:
     hours = _field(parts[1], 0, 23)
     days = _field(parts[2], 1, 31)
     months = _field(parts[3], 1, 12)
-    weekdays = _field(parts[4], 0, 6)
-    starting = _utc(after)
+    weekdays = {d % 7 for d in _field(parts[4], 0, 7)} if standard else _field(parts[4], 0, 6)
+    tz = ZoneInfo(zone) if zone else timezone.utc
+    starting = _utc(after).astimezone(tz)
     for year in range(starting.year, starting.year + 6):
         for month in sorted(months):
             for day in sorted(days):
                 try:
-                    date = datetime(year, month, day, tzinfo=timezone.utc)
+                    date = datetime(year, month, day)
                 except ValueError:
                     continue
                 if date.date() < starting.date():
                     continue
-                if date.weekday() not in weekdays:
+                weekday = (date.weekday() + 1) % 7 if standard else date.weekday()  # Python counts Monday=0
+                if weekday not in weekdays:
                     continue
                 for hour in sorted(hours):
                     for minute in sorted(minutes):
-                        candidate = date.replace(hour=hour, minute=minute)
+                        candidate = date.replace(hour=hour, minute=minute, tzinfo=tz)
                         if candidate > starting:
-                            return candidate
+                            return candidate.astimezone(timezone.utc)
     raise ValueError("Could not calculate the next schedule occurrence")
 
 
@@ -322,7 +332,8 @@ def _schedule_mission(db, row: WorkMission, observed_at: datetime) -> None:
         .count()
     )
     reached_cap = persisted_count >= cap
-    next_occurrence = None if reached_cap else next_run(row.schedule_cron, observed_at)
+    next_occurrence = None if reached_cap else next_run(row.schedule_cron, observed_at, (row.policy_json or {}).get("time_zone"),
+                                                                 standard=True)
     db.execute(
         update(WorkMission)
         .where(

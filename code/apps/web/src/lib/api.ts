@@ -670,7 +670,7 @@ export const api = {
     }),
   billingHistory: () => request<{ events: Record<string, unknown>[] }>("/api/billing/history"),
   billingSubscription: () => request<Record<string, unknown>>("/api/billing/subscription"),
-  getPreferences: () => request<{ data: Record<string, unknown> }>("/api/preferences"),
+  getPreferences: () => request<{ data: Record<string, unknown>; email_available?: boolean }>("/api/preferences"),
   providerKeys: () => request<{ keys: ProviderKey[] }>("/api/provider-keys"),
   saveProviderKey: (provider: string, key: string) =>
     request<{ keys: ProviderKey[] }>(`/api/provider-keys/${encodeURIComponent(provider)}`, { method: "PUT", body: JSON.stringify({ key }) }),

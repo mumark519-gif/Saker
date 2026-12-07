@@ -62,8 +62,8 @@ function Group({ title, children, note }: { title?: string; children: React.Reac
     </section>
   );
 }
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={() => onChange(!checked)}><span /></button>;
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="set-switch" disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
 }
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -90,6 +90,7 @@ export default function Settings() {
   const [repos, setRepos] = useState<{ full_name: string; default_branch: string }[]>([]);
   const [privacyMode, setPrivacyMode] = useState(true);
   const [notifyEmail, setNotifyEmail] = useState(false);
+  const [emailAvailable, setEmailAvailable] = useState(true);
   const [notifyDesktop, setNotifyDesktop] = useState(false);
   const [billingHistory, setBillingHistory] = useState<Record<string, unknown>[]>([]);
   const [yearly, setYearly] = useState(false);
@@ -130,6 +131,7 @@ export default function Settings() {
     void api.getPreferences().then((p) => {
       setPrivacyMode(p.data.privacy_mode !== false);
       setNotifyEmail(Boolean(p.data.notify_email));
+      setEmailAvailable(p.email_available !== false);
       setNotifyDesktop(Boolean(p.data.notify_desktop));
     }).catch(() => undefined);
     void api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined);
@@ -571,9 +573,9 @@ export default function Settings() {
         )}
 
         {active === "notifications" && (
-          <Group title="When an agent finishes" note="Email delivery needs mail to be configured on the server; until then your choice is saved but nothing is sent.">
-            <Row label="Email" hint="Send me an email when a background agent finishes or needs me.">
-              <Toggle checked={notifyEmail} label="Email notifications" onChange={(v) => savePref("notify_email", v, setNotifyEmail)} />
+          <Group title="When an agent finishes">
+            <Row label="Email" hint={emailAvailable ? "Send me an email when a background agent finishes or needs me." : "Email notifications aren't available yet. Desktop and in-app notifications still work."}>
+              <Toggle checked={emailAvailable && notifyEmail} disabled={!emailAvailable} label="Email notifications" onChange={(v) => savePref("notify_email", v, setNotifyEmail)} />
             </Row>
             <Row label="Desktop" hint="Show a system notification in the desktop app.">
               <Toggle checked={notifyDesktop} label="Desktop notifications" onChange={(v) => savePref("notify_desktop", v, setNotifyDesktop)} />
@@ -690,6 +692,7 @@ function planPrice(p: Record<string, unknown>, yearly = false) {
 function ledgerLabel(kind: string) {
   const map: Record<string, string> = {
     monthly_grant: "Monthly credits added",
+    plan_upgrade: "Credits added for your new plan",
     usage: "Agent and chat usage",
     top_up: "Credits purchased",
     refund: "Credits refunded",

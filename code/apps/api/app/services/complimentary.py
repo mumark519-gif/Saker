@@ -36,4 +36,7 @@ def apply(db: Session, user: User) -> User:
         user.plan = plan
         db.commit()
         db.refresh(user)
+        from app.services.credits import sync_plan_grant
+
+        sync_plan_grant(db, user)  # the new plan's credits apply right away
     return user

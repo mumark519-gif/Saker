@@ -87,16 +87,42 @@ LABELS = {
     "ask_user": "Asked you",
     "run_python": "Ran code",
     "remember": "Updated memory",
+    "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
 # In "Ask before acting" mode these wait too.
-TOGETHER_ACTIONS = {"write_file", "create_document"}
+TOGETHER_ACTIONS = {"write_file", "create_document", "schedule_task"}
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def valid_time_zone(name: str | None) -> str | None:
+    """A real IANA time zone name from the person's device, or None."""
+    from zoneinfo import ZoneInfo
+
+    if not name or len(name) > 64:
+        return None
+    try:
+        ZoneInfo(name)
+    except Exception:  # noqa: BLE001 - unknown names are simply ignored
+        return None
+    return name
+
+
+def _clock(zone: str | None) -> str:
+    """The date and time, in the person's own time zone when their device told us (no tool needed to answer "what day is it")."""
+    from zoneinfo import ZoneInfo
+
+    now = _now()
+    if zone:
+        local = now.astimezone(ZoneInfo(zone))
+        offset = local.strftime("%z")
+        return f"It is {local:%A, %B %d, %Y, %H:%M} where the person is ({zone}, UTC{offset[:3]}:{offset[3:]})."
+    return f"It is {now:%A, %B %d, %Y, %H:%M} UTC; the person's time zone isn't known."
 
 
 # --------------------------------------------------------------------------- state
@@ -130,7 +156,7 @@ def _update_entry(agent: dict, entry_id: str, **fields: Any) -> None:
 
 def create(db: Session, username: str, project_id: str, goal: str, *, mode: str = "autonomous",
            model_choice: str | None = None, document_ids: list[str] | None = None,
-           persist: bool = True, title: str | None = None) -> WorkJob:
+           persist: bool = True, title: str | None = None, time_zone: str | None = None) -> WorkJob:
     from app.services import code_workspace
     from app.services.work_models import DEFAULT_EFFORT, DEFAULT_MODEL, validate_choice
 
@@ -145,7 +171,8 @@ def create(db: Session, username: str, project_id: str, goal: str, *, mode: str 
     job = WorkJob(
         id=uuid4().hex, username=username, project_id=project_id, goal=goal,
         title=(title or goal.splitlines()[0])[:160], kind=KIND, status="pending",
-        plan_json={"agent": agent, "mode": mode, "model_choice": choice},
+        plan_json={"agent": agent, "mode": mode, "model_choice": choice,
+                   **({"time_zone": zone} if (zone := valid_time_zone(time_zone)) else {})},
         permissions_json={}, budget_json={"max_model_cost_usd": MAX_COST_USD, "max_turns": MAX_TURNS},
         consumed_json={}, tools_used_json=[], artifacts_json=[],
     )
@@ -170,8 +197,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     specs = [
         {"name": "web_search", "description": "Search the web for current information. Returns results with titles, URLs and text.",
          "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
-        {"name": "web_fetch", "description": "Open a public web page and read its text.",
-         "input_schema": _schema({"url": {"type": "string"}}, ["url"])},
+        {"name": "web_fetch", "description": ("Open a public web page and read its text. Long pages come in parts: to read on, "
+                                               "call again with start set to where the last part ended."),
+         "input_schema": _schema({"url": {"type": "string"}, "start": {"type": "integer"}}, ["url"])},
         {"name": "list_files", "description": "List the files in the person's current project.",
          "input_schema": _schema({}, [])},
         {"name": "read_file", "description": "Read one file from the person's project.",
@@ -185,13 +213,22 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "Run Python 3 on a private cloud computer to analyze data, calculate, make charts, or build files "
             "(Excel with openpyxl, Word with python-docx, PDF with reportlab, PowerPoint with python-pptx; pandas, "
             "numpy and matplotlib are installed). Save files for the person in /home/user/output/ and they become "
-            "downloads. Print what you need to see. State is not kept between runs, so each run is a whole script."),
+            "downloads; saving the same name again replaces that file. Keep scratch files (previews, temp data) in "
+            "/home/user/work/ instead. Print what you need to see. State is not kept between runs, so each run is a whole script."),
          "input_schema": _schema({"code": {"type": "string"}}, ["code"])},
         {"name": "look_at_image", "description": (
-            "Look at an image on the cloud computer: a photo the person attached (in /home/user/input/), a video frame "
-            "or contact sheet you extracted with ffmpeg, or a result you made. Use it to understand a video's content and "
-            "to check your edits before handing them over."),
-         "input_schema": _schema({"path": {"type": "string"}}, ["path"])},
+            "Look at an image or a PDF page on the cloud computer: a photo the person attached (in /home/user/input/), a "
+            "video frame or contact sheet you extracted with ffmpeg, or a result you made (a chart, a PDF: pass page). "
+            "Use it to understand a video's content and to check what you made looks right before handing it over."),
+         "input_schema": _schema({"path": {"type": "string"}, "page": {"type": "integer"}}, ["path"])},
+        {"name": "schedule_task", "description": (
+            "When the person asks for something recurring (\"every Monday at 9, send me...\", \"each morning check...\"), "
+            "set it up: Saker then runs the instruction on its own as a fresh task each time, and it appears on the "
+            "Scheduled page where they can pause or remove it. cron is five fields in the person's local time: "
+            "minute hour day-of-month month weekday (weekday 0=Sunday, 1=Monday ... 6=Saturday). "
+            "Also do the first run now in this task if they'd want it today."),
+         "input_schema": _schema({"title": {"type": "string"}, "instruction": {"type": "string"},
+                                  "cron": {"type": "string"}}, ["title", "instruction", "cron"])},
         {"name": "ask_user", "description": "Ask the person a question when you truly can't continue without their answer.",
          "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
     ]
@@ -299,6 +336,22 @@ def _clip(value: Any, limit: int = MAX_TOOL_TEXT) -> str:
     return text if len(text) <= limit else text[:limit] + "\n[cut short]"
 
 
+def _replace_same_name(job: WorkJob, files: list[dict]) -> list[dict]:
+    """A file saved again under the same name in the same task is a new version: it replaces the old one
+    (in the task and in Artifacts) instead of showing up twice."""
+    from app.services.artifact_storage import user_artifact_root
+
+    names = {f.get("title") for f in files}
+    kept = []
+    for old in job.artifacts_json or []:
+        if isinstance(old, dict) and old.get("title") in names and str(old.get("url") or "").startswith("/api/v1/artifacts/"):
+            stored = user_artifact_root(job.username) / Path(str(old["url"])).name
+            stored.unlink(missing_ok=True)
+            continue
+        kept.append(old)
+    return [*kept, *files]
+
+
 def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dict]:
     """Run one tool. Returns the text the model sees and what the task page shows."""
     from app.services import code_workspace
@@ -323,7 +376,12 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         return _clip([{k: i.get(k) for k in ("title", "url", "content")} for i in items]), {"summary": query, "sources": sources}
     if name == "web_fetch":
         url, title, text = read_page(str(args.get("url") or ""))
-        return _clip({"url": url, "title": title, "text": text}, MAX_PAGE_TEXT), {
+        start = max(0, int(args.get("start") or 0))
+        part = text[start:start + MAX_PAGE_TEXT]
+        end = start + len(part)
+        if end < len(text):  # long pages are read in parts, like scrolling
+            part += f"\n\n[Characters {start}–{end} of {len(text)}. To read on, call web_fetch again with start={end}.]"
+        return json.dumps({"url": url, "title": title, "text": part}, ensure_ascii=False), {
             "summary": title or url, "sources": [{"title": title or url, "url": url}]}
     if name == "list_files":
         tree = code_workspace.tree(db, job.project_id, job.username)
@@ -373,11 +431,28 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             return (f"Added \"{idea.title}\". It's safe and the person allows automatic improvements, so a task to do it has started."
                     , {"summary": f"Started: {idea.title}"[:120]})
         return f"Added \"{idea.title}\" for the person to approve.", {"summary": idea.title[:120]}
+    if name == "schedule_task":
+        from zoneinfo import ZoneInfo
+
+        from app.services import work_missions
+
+        zone = (job.plan_json or {}).get("time_zone")
+        mission = work_missions.create_mission(
+            db, job.username, job.project_id, str(args.get("title") or "Scheduled task")[:200],
+            str(args.get("instruction") or "").strip() or str(args.get("title") or ""), ["Saker finishes the task"],
+            str(args.get("cron") or "").strip(), 100, None, engine="agent", time_zone=zone)
+        when = mission.next_run_at
+        if when is not None:
+            when = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(ZoneInfo(zone) if zone else timezone.utc)
+        first = f"{when:%A, %B %d at %H:%M}{'' if zone else ' UTC'}" if when else "soon"
+        return (f"Scheduled \"{mission.title}\". First run: {first}. The person can pause or remove it on the Scheduled page."
+                + ("" if zone else " Their time zone isn't known, so the time is in UTC: tell them.")), {
+            "summary": f"{mission.title} · first run {first}"}
     if name == "look_at_image":
         from app.services import agent_code
 
         agent = state(job)
-        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""))
+        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""), int(args.get("page") or 1))
         return f"Here is {args.get('path')}.", {"summary": str(args.get("path") or "")[-80:], "image": {"media_type": media_type, "data": data}}
     if name == "run_python":
         from app.services import agent_code
@@ -394,7 +469,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         job.plan_json = plan
         flag_modified(job, "plan_json")
         if files:
-            job.artifacts_json = [*(job.artifacts_json or []), *files]
+            job.artifacts_json = _replace_same_name(job, files)
         code = str(args.get("code") or "")
         shown = {"summary": f"{len(files)} file{'s' if len(files) != 1 else ''} made" if files else "",
                  "detail": text[-1500:], "code": code[:6000]}
@@ -511,7 +586,7 @@ def _media_names(db: Session, job: WorkJob) -> list[str]:
     return [name for name, _ in _attached_files(db, job)] if state(job).get("document_ids") else []
 
 
-def _system(db: Session, job: WorkJob) -> str:
+def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
     from app.services.work_modes import guidance_prompt, instructions_prompt
 
     try:
@@ -524,7 +599,7 @@ def _system(db: Session, job: WorkJob) -> str:
     together = (job.plan_json or {}).get("mode") == "together"
     parts = [
         "You are Saker, made by Falcon. You are warm, direct and genuinely helpful, and you can get real work done end to end.",
-        f"Today is {_now():%A, %B %d, %Y} (UTC). The person's current project is \"{project_name}\".",
+        f"{clock or _clock((job.plan_json or {}).get('time_zone'))} The person's current project is \"{project_name}\".",
         "",
         "How you work",
         "- Before acting, picture what a great finished result looks like for this person, then work toward exactly that.",
@@ -536,7 +611,8 @@ def _system(db: Session, job: WorkJob) -> str:
         "- If a page can't be read, don't retry the same site. Use the search results or another source.",
         "- When the person asks for a file (spreadsheet, document, deck, PDF, chart), make a real one with run_python and "
         "save it in /home/user/output/. For written pieces they'll keep, use create_document. Then tell them it's ready.",
-        "- Check your own work: numbers add up, links match claims, the file opens.",
+        "- Check your own work: numbers add up, links match claims, the file opens. For anything visual you made (a PDF, "
+        "a chart, an image, a slide rendered to PDF) look at it with look_at_image before handing it over, and fix what looks off.",
         "- Only ask a question when you truly can't make a reasonable assumption; otherwise state your assumption and go.",
         "- Sending email, adding calendar events and changing data in connected apps wait for the person's OK. Just call the tool.",
         "- Always end with a complete answer, even if some steps failed. Never stop silently.",
@@ -761,7 +837,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
     db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below
-    system = _system(db, job)
+    # The clock is read once per message, so the cached prompt stays the same across its steps.
+    clock = (agent.get("turn_start") or {}).get("clock") or _clock((job.plan_json or {}).get("time_zone"))
+    system = _system(db, job, clock)
     together = (job.plan_json or {}).get("mode") == "together"
 
     for _ in range(MAX_TURNS):
@@ -775,7 +853,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         consumed = dict(job.consumed_json or {})
         total = float(consumed.get("total_cost_usd") or 0)
         # Steps and budget count per message you send (like Claude), not across the whole conversation.
-        start = agent.setdefault("turn_start", {"cost": total, "calls": int(consumed.get("model_calls", 0))})
+        start = agent.setdefault("turn_start", {"cost": total, "calls": int(consumed.get("model_calls", 0)), "clock": clock})
         spent = total - float(start.get("cost") or 0)
         prompt_tokens = len(json.dumps(agent["messages"], default=str)) // 3 + 1500
         next_cost = (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000
@@ -1038,7 +1116,7 @@ def decide(db: Session, job: WorkJob, *, approve: bool, note: str | None = None)
 
 
 def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = None,
-          document_ids: list[str] | None = None, mode: str | None = None) -> WorkJob:
+          document_ids: list[str] | None = None, mode: str | None = None, time_zone: str | None = None) -> WorkJob:
     """The person writes back: answer a question, or continue a finished task (optionally on another model, with files)."""
     text = text.strip()
     if not text:
@@ -1049,6 +1127,8 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
     agent.pop("turn_start", None)  # a new message gets its own steps and budget
     if mode:
         job.plan_json = {**(job.plan_json or {}), "mode": mode}
+    if zone := valid_time_zone(time_zone):
+        job.plan_json = {**(job.plan_json or {}), "time_zone": zone}
     if model_choice:
         agent["model_choice"] = model_choice
     if document_ids:

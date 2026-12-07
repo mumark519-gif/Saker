@@ -18,8 +18,11 @@ class PrefsBody(BaseModel):
 
 @router.get("")
 def get_prefs(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    from app.services.email import smtp_configured
+
     row = db.query(UserPreference).filter(UserPreference.user_id == user.id).one_or_none()
-    return {"data": hide_from_preferences(row.data if row else {})}
+    # email_available: whether "email me when an agent finishes" can actually send anything on this server.
+    return {"data": hide_from_preferences(row.data if row else {}), "email_available": smtp_configured()}
 
 
 @router.put("")

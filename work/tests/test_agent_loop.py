@@ -304,6 +304,8 @@ def test_run_python_makes_downloadable_files_and_stops_the_sandbox(client, monke
                 def run(self, cmd, timeout=None):
                     if "python3" in cmd:
                         box.listing.append(types.SimpleNamespace(path="/home/user/output/sales.xlsx", type="file"))
+                        box.listing.append(types.SimpleNamespace(path="/home/user/output/helper.cpython-311.pyc", type="file"))
+                        box.listing.append(types.SimpleNamespace(path="/home/user/output/.ipynb_checkpoints", type="file"))
                         return types.SimpleNamespace(stdout="total 4200", stderr="", exit_code=0)
                     return types.SimpleNamespace(stdout="", stderr="", exit_code=0)
 
@@ -342,6 +344,7 @@ def test_run_python_makes_downloadable_files_and_stops_the_sandbox(client, monke
     assert "total 4200" in result and "sales.xlsx" in result
     file_entry = next(e for e in job["agent"]["transcript"] if e["type"] == "file")
     assert file_entry["title"] == "sales.xlsx" and file_entry["kind"] == "spreadsheet"
+    assert [a["title"] for a in job["artifacts"]] == ["sales.xlsx"]  # no Python cache or hidden files
     assert job["artifacts"][0]["title"] == "sales.xlsx" and job["artifacts"][0]["url"].startswith("/api/v1/artifacts/")
     assert state_["killed"] == ["sbx_work"]  # shut down when the task finished
 
@@ -495,3 +498,100 @@ def test_edit_last_message_and_answer_again(client, monkeypatch):
     edited = client.post(f"/work/jobs/{job['id']}/agent/retry", headers=headers, json={"text": "Name a warm color"}).json()
     assert [e.get("text") for e in edited["agent"]["transcript"]] == ["Name a warm color", "Red."]
     assert model.calls[1]["messages"] == [{"role": "user", "content": "Name a warm color"}]
+
+
+def test_long_pages_are_read_in_parts(monkeypatch):
+    import json
+
+    text = "a" * agent_loop.MAX_PAGE_TEXT + "b" * 500
+    monkeypatch.setattr(agent_loop, "read_page", lambda url: (url, "Long", text))
+    first, _ = agent_loop.run_tool(None, None, "web_fetch", {"url": "https://long.example"})
+    part = json.loads(first)["text"]
+    assert part.startswith("a") and f"start={agent_loop.MAX_PAGE_TEXT}" in part
+    rest, _ = agent_loop.run_tool(None, None, "web_fetch", {"url": "https://long.example", "start": agent_loop.MAX_PAGE_TEXT})
+    assert json.loads(rest)["text"] == "b" * 500
+
+
+def test_saker_knows_the_persons_local_time(client, monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr(agent_loop, "_now", lambda: datetime(2026, 12, 7, 12, 46, tzinfo=timezone.utc))
+    assert agent_loop._clock("Asia/Karachi") == "It is Monday, December 07, 2026, 17:46 where the person is (Asia/Karachi, UTC+05:00)."
+    assert "isn't known" in agent_loop._clock(None)
+    assert agent_loop.valid_time_zone("Not/AZone") is None and agent_loop.valid_time_zone("Asia/Karachi") == "Asia/Karachi"
+    model = FakeModel([[_text("It's Monday.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "What day is it?", time_zone="Asia/Karachi")
+    assert job["status"] == "completed"
+    assert "17:46 where the person is (Asia/Karachi" in model.calls[0]["system"]
+
+
+def test_look_at_reads_a_pdf_page(monkeypatch):
+    from app.services import agent_code
+
+    ran = {}
+
+    class Box:
+        class files:
+            @staticmethod
+            def write(path, data):
+                ran["script"] = data
+
+            @staticmethod
+            def read(path, format=None):
+                return b"jpeg"
+
+        class commands:
+            @staticmethod
+            def run(cmd, timeout=None):
+                ran.setdefault("cmds", []).append(cmd)
+
+    monkeypatch.setattr(agent_code, "_box", lambda agent: Box)
+    assert agent_code.look_at({}, "/home/user/output/price_list.pdf", 2) == ("image/jpeg", "anBlZw==")
+    look, cleanup = ran["cmds"]
+    assert look.startswith("python3 /home/user/.saker/look_") and look.endswith(" 2") and "pymupdf" in ran["script"]
+    assert cleanup.startswith("rm -f /home/user/.saker/")
+
+
+def test_saving_a_file_again_replaces_it(tmp_path, monkeypatch):
+    import types
+
+    from app.services import artifact_storage
+
+    monkeypatch.setattr(artifact_storage, "user_artifact_root", lambda username: tmp_path)
+    (tmp_path / "old.pdf").write_bytes(b"v1")
+    job = types.SimpleNamespace(username="u", artifacts_json=[
+        {"title": "flyer.pdf", "url": "/api/v1/artifacts/old.pdf"}, {"title": "notes.md", "url": "/api/v1/artifacts/n.md"}])
+    new = [{"title": "flyer.pdf", "url": "/api/v1/artifacts/new.pdf"}]
+    assert [a["url"] for a in agent_loop._replace_same_name(job, new)] == ["/api/v1/artifacts/n.md", "/api/v1/artifacts/new.pdf"]
+    assert not (tmp_path / "old.pdf").exists()
+
+
+def test_saker_can_schedule_recurring_work(client, monkeypatch):
+    model = FakeModel([
+        [_tool("schedule_task", {"title": "Flour and sugar prices", "instruction": "Summarize flour and sugar prices in Lahore.",
+                                 "cron": "0 9 * * 1"})],
+        [_text("Done: every Monday at 9:00.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Every Monday at 9am send me flour and sugar prices", time_zone="Asia/Karachi")
+    assert job["status"] == "completed", job.get("error")
+    result = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert "First run: Monday" in result and "09:00" in result
+    missions = client.get("/work/missions", headers=headers).json()["missions"]
+    assert missions[0]["schedule_cron"] == "0 9 * * 1" and missions[0]["title"] == "Flour and sugar prices"
+
+
+def test_text_and_json_pages_can_be_read():
+    import types
+
+    from app.services import work_browser
+
+    body = b'{"title": "Lahore", "extract": "Lahore is a city."}'
+    response = types.SimpleNamespace(headers={"content-type": "application/json; charset=utf-8"}, encoding="utf-8",
+                                     url="https://api.example/x", status_code=200, iter_content=lambda n: [body],
+                                     close=lambda: None)
+    page = work_browser._response_page(response)
+    assert "Lahore is a city." in page.text and page.forms == []

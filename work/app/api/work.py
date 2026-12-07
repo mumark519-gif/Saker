@@ -91,6 +91,8 @@ class JobCreate(BaseModel):
     model: str | None = Field(default=None, max_length=40)
     # "agent" runs Saker's autonomous tool loop; "pipeline" the older planned run.
     engine: str = Field(default="pipeline", pattern="^(pipeline|agent)$")
+    # The person's device time zone (e.g. "Asia/Karachi"), so Saker knows their local date and time.
+    time_zone: str | None = Field(default=None, max_length=64)
 
 
 class SecureInput(BaseModel):
@@ -117,6 +119,7 @@ class AgentReply(BaseModel):
     model: str | None = Field(default=None, max_length=80)
     document_ids: list[str] = Field(default_factory=list, max_length=20)
     mode: str | None = Field(default=None, pattern="^(autonomous|together)$")
+    time_zone: str | None = Field(default=None, max_length=64)
 
 
 class ModeChange(BaseModel):
@@ -159,6 +162,7 @@ class MissionCreate(BaseModel):
     deadline_at: datetime | None = None
     # "agent" runs each scheduled task on Saker's autonomous agent; "pipeline" the planned run.
     engine: str = Field(default="pipeline", pattern="^(pipeline|agent)$")
+    time_zone: str | None = Field(default=None, max_length=64)
 
 
 class MissionStateChange(BaseModel):
@@ -213,7 +217,7 @@ def create_work_mission(body: MissionCreate, current_user: str = Depends(get_cur
             [item if isinstance(item, str) else item.model_dump(exclude_none=True)
              for item in body.success_criteria],
             body.schedule_cron, body.max_scheduled_runs, body.budget, run_once_at=body.run_once_at,
-            deadline_at=body.deadline_at, engine=body.engine,
+            deadline_at=body.deadline_at, engine=body.engine, time_zone=body.time_zone,
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -377,7 +381,8 @@ def create_work_job(
         _require_work_access(db, current_user)
         try:
             return serialize_job(db, agent_loop.create(db, current_user, body.project_id, body.goal, mode=body.mode,
-                                                       model_choice=body.model, document_ids=body.document_ids))
+                                                       model_choice=body.model, document_ids=body.document_ids,
+                                                       time_zone=body.time_zone))
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:
@@ -843,7 +848,7 @@ def reply_to_agent(job_id: str, body: AgentReply, current_user: str = Depends(ge
     try:
         from app.services.work_models import validate_choice
         agent_loop.reply(db, job, body.text, model_choice=validate_choice(body.model) if body.model else None,
-                         document_ids=body.document_ids, mode=body.mode)
+                         document_ids=body.document_ids, mode=body.mode, time_zone=body.time_zone)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)

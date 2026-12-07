@@ -13,9 +13,47 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+PERIOD = timedelta(days=30)
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    return value if value is None or value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _refresh(db: Session, user: User, wallet: CreditWallet) -> bool:
+    """Keep the wallet in step with time and plan: each new period refills it to the plan's grant (unused credits
+    don't carry over), and moving to a bigger plan adds the difference right away. Returns True if it changed."""
+    now = utcnow()
+    grant = monthly_credits_for(user.plan)
+    end = _utc(wallet.period_end)
+    if end is None or end <= now:
+        start = now if end is None else end + PERIOD * ((now - end) // PERIOD)
+        wallet.period_start, wallet.period_end = start, start + PERIOD
+        wallet.balance = grant
+        wallet.monthly_grant = grant
+        db.add(CreditTransaction(user_id=user.id, kind="monthly_grant", amount=grant, balance_after=grant,
+                                 idempotency_key=f"refill:{user.id}:{start.isoformat()}", meta={"plan": user.plan.value}))
+        return True
+    if grant > wallet.monthly_grant:
+        extra = grant - wallet.monthly_grant
+        wallet.balance += extra
+        wallet.monthly_grant = grant
+        db.add(CreditTransaction(user_id=user.id, kind="plan_upgrade", amount=extra, balance_after=wallet.balance,
+                                 idempotency_key=f"upgrade:{user.id}:{user.plan.value}:{now.isoformat()}",
+                                 meta={"plan": user.plan.value}))
+        return True
+    if grant < wallet.monthly_grant:
+        wallet.monthly_grant = grant  # a smaller plan applies from the next refill; credits already given stay
+        return True
+    return False
+
+
 def ensure_wallet(db: Session, user: User) -> CreditWallet:
     wallet = db.query(CreditWallet).filter(CreditWallet.user_id == user.id).first()
     if wallet:
+        if _refresh(db, user, wallet):
+            db.commit()
+            db.refresh(wallet)
         return wallet
     grant = monthly_credits_for(user.plan)
     now = utcnow()
@@ -24,7 +62,7 @@ def ensure_wallet(db: Session, user: User) -> CreditWallet:
         balance=grant,
         monthly_grant=grant,
         period_start=now,
-        period_end=now + timedelta(days=30),
+        period_end=now + PERIOD,
     )
     db.add(wallet)
     db.flush()
@@ -106,7 +144,7 @@ def debit_usage(
     if own_key:
         meta = {**(meta or {}), "own_key": True}
     if wallet.balance + amount < 0:
-        raise PermissionError("Insufficient credits")
+        raise PermissionError(out_of_credits_message(wallet))
     wallet.balance += amount
     db.add(
         CreditTransaction(
@@ -123,9 +161,14 @@ def debit_usage(
     return wallet
 
 
+def out_of_credits_message(wallet: CreditWallet | None = None) -> str:
+    """What the person reads when credits run out: what happened and what they can do."""
+    end = _utc(wallet.period_end) if wallet is not None else None
+    when = f" on {end:%B} {end.day}" if end else ""
+    return (f"You've used this month's Saker Code credits. They refill{when}. To keep going now, upgrade your plan "
+            "or add your own model key in Settings.")
+
+
 def sync_plan_grant(db: Session, user: User) -> CreditWallet:
-    wallet = ensure_wallet(db, user)
-    wallet.monthly_grant = monthly_credits_for(user.plan)
-    db.commit()
-    db.refresh(wallet)
-    return wallet
+    """After a plan change: ensure_wallet tops the wallet up to the new plan."""
+    return ensure_wallet(db, user)

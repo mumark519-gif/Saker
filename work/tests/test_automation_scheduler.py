@@ -88,3 +88,13 @@ def test_invalid_schedule_disables_without_execution(db_session, monkeypatch):
     scheduler.run_scheduler_cycle(db_session)
     assert not calls
     assert row.enabled == 0
+
+
+def test_scheduled_tasks_use_standard_cron_weekdays_and_local_time():
+    monday_utc_midnight = datetime(2026, 12, 7, tzinfo=timezone.utc)
+    every_monday = next_run("0 9 * * 1", monday_utc_midnight, standard=True)
+    assert every_monday.strftime("%A %H:%M") == "Monday 09:00"
+    assert next_run("0 9 * * 1-5", datetime(2026, 12, 11, 10, tzinfo=timezone.utc), standard=True).strftime("%A") == "Monday"
+    assert next_run("0 9 * * 7", monday_utc_midnight, standard=True).strftime("%A") == "Sunday"
+    # 9:00 in Pakistan is 04:00 UTC
+    assert next_run("0 9 * * 1", monday_utc_midnight, "Asia/Karachi", standard=True) == datetime(2026, 12, 7, 4, tzinfo=timezone.utc)
