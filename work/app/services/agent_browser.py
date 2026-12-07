@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 RUNTIME_MODE = "agent"
 VIEWPORT = {"width": 1280, "height": 860}
 IDLE_SECONDS = 600
+MAX_TABS = 12
 ACTION_TIMEOUT = 45
 MAX_TEXT = 6_000
 MAX_LISTED = 160
@@ -181,6 +182,8 @@ class _Tab:
                                           locale="en-US", user_agent=None)
             context.route("**/*", _route)
             self.context, self.page = context, context.new_page()
+            self._label(self.page)
+            self.page.on("close", lambda _p, first=self.page: self._closed_tab(first))
             self.page.set_default_timeout(20_000)
             self.downloads: list[Any] = []
             self.page.on("download", lambda d: self.downloads.append(d))
@@ -213,10 +216,76 @@ class _Tab:
             pass
 
     def _new_page(self, page) -> None:
-        # Links that open a new tab: follow them in the one tab Saker works in.
+        # A link that opens a new tab, or a tab opened on purpose: it becomes the tab in front, like in a browser.
+        self._label(page)
         self.page = page
+        if getattr(page, "_saker_seen", False):
+            return
+        page._saker_seen = True
         page.set_default_timeout(20_000)
         page.on("download", lambda d: self.downloads.append(d))
+        page.on("close", lambda _p: self._closed_tab(page))
+        self._broadcast(("state", self._state()))
+
+    # ----------------------------------------------------------------- tabs (run on this tab's thread)
+
+    _next_tab = 0
+
+    def _label(self, page) -> str:
+        if not getattr(page, "_saker_tab", None):
+            _Tab._next_tab += 1
+            page._saker_tab = f"t{_Tab._next_tab}"
+        return page._saker_tab
+
+    def tabs(self) -> list[dict]:
+        out = []
+        for page in self.context.pages:
+            try:
+                title = page.title() or ""
+            except Exception:  # noqa: BLE001 - mid-navigation
+                title = ""
+            url = page.url if page.url != "about:blank" else ""
+            out.append({"id": self._label(page), "title": title[:120], "url": url[:500], "active": page is self.page})
+        return out
+
+    def _find_tab(self, tab_id: str):
+        page = next((p for p in self.context.pages if getattr(p, "_saker_tab", None) == tab_id), None)
+        if page is None:
+            raise BrowserError("That tab isn't open any more.")
+        return page
+
+    def new_tab(self, url: str = "") -> None:
+        if len(self.context.pages) >= MAX_TABS:
+            raise BrowserError(f"Up to {MAX_TABS} tabs can be open. Close one first.")
+        page = self.context.new_page()  # the context's "page" event makes it the tab in front
+        if self.page is not page:
+            self._new_page(page)
+        if url:
+            page.goto(safe_url(to_url(url)), wait_until="domcontentloaded", timeout=30_000)
+
+    def switch_tab(self, tab_id: str) -> None:
+        page = self._find_tab(tab_id)
+        self.page = page
+        try:
+            page.bring_to_front()
+        except Exception:  # noqa: BLE001
+            pass
+        self._broadcast(("state", self._state()))
+
+    def close_tab(self, tab_id: str) -> None:
+        page = self._find_tab(tab_id)
+        if len(self.context.pages) == 1:
+            page.goto("about:blank")  # the last tab: clear it rather than leave no tab at all
+            self._broadcast(("state", self._state()))
+            return
+        page.close()
+
+    def _closed_tab(self, page) -> None:
+        if page is self.page:
+            rest = [p for p in self.context.pages if p is not page and not p.is_closed()]
+            if rest:
+                self.page = rest[-1]
+        self._broadcast(("state", self._state()))
 
     # ----------------------------------------------------------------- live view (runs on this tab's thread)
 
@@ -266,7 +335,11 @@ class _Tab:
         except Exception:  # noqa: BLE001 - mid-navigation
             title = ""
         self.url = page.url
-        return {"url": page.url if page.url != "about:blank" else "", "title": title[:300]}
+        try:
+            tabs = self.tabs()
+        except Exception:  # noqa: BLE001
+            tabs = []
+        return {"url": page.url if page.url != "about:blank" else "", "title": title[:300], "tabs": tabs}
 
     def _broadcast(self, item: tuple) -> None:
         for viewer in list(self.viewers):
@@ -422,12 +495,16 @@ def _snapshot(t: _Tab) -> dict:
     while t.downloads:
         downloads.append(t.downloads.pop(0))
     return {"url": page.url, "title": (page.title() or "")[:300], "text": re.sub(r"\n{3,}", "\n\n", text),
-            "elements": t.elements, "shot": shot, "downloads": downloads,
+            "elements": t.elements, "shot": shot, "downloads": downloads, "tabs": t.tabs(),
             "scroll": page.evaluate("[scrollY, document.documentElement.scrollHeight, innerHeight]")}
 
 
 def _describe(snap: dict) -> str:
     lines = [f"Page: {snap['title'] or '(untitled)'}", f"Address: {snap['url']}"]
+    tabs = snap.get("tabs") or []
+    if len(tabs) > 1:
+        lines.append("Open tabs: " + "; ".join(f"[{t['id']}]{' (this one)' if t['active'] else ''} {t['title'] or t['url'] or 'New tab'}"
+                                             for t in tabs))
     y, height, view = snap.get("scroll") or (0, 0, 0)
     if height and view:
         lines.append(f"Scrolled {int(min(100, (y + view) * 100 / max(height, 1)))}% down the page.")
@@ -625,6 +702,15 @@ def _act_here(db: Session, job: WorkJob, args: dict, *, approved_target: dict | 
             page.mouse.wheel(0, -700 if str(args.get("direction")) == "up" else 700)
         elif action == "back":
             page.go_back(wait_until="domcontentloaded")
+        elif action == "new_tab":
+            tab.new_tab(str(args.get("url") or ""))
+            page = tab.page
+        elif action == "switch_tab":
+            tab.switch_tab(str(args.get("tab") or ""))
+            page = tab.page
+        elif action == "close_tab":
+            tab.close_tab(str(args.get("tab") or ""))
+            page = tab.page
         elif action == "upload":
             match, loc = find(tab)
             if not upload:
@@ -713,15 +799,18 @@ BROWSER_SPEC = {
     "description": (
         "Use a real web browser, like a person would: open sites, read them, click, type, choose options, scroll, go "
         "back, and upload files. Use it to do things on websites (fill in forms, edit a site's settings, draft and "
-        "publish posts, update listings, check how a page looks), not just to read. Every step returns the page's "
+        "publish posts, update listings, check how a page looks), not just to read. Keep several sites open with "
+        "new_tab, switch_tab and close_tab, like a person comparing pages. Every step returns the page's "
         "text, a list of things you can use as [ref] labels, and a screenshot. Sign-ins are kept for this project. "
         "Clicks that publish, post, send, pay, buy, book, delete or submit wait for the person's OK automatically. "
         "Never type passwords, card numbers or one-time codes: use ask_person_to_type."),
     "input_schema": {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["open", "read", "click", "type", "select", "press", "scroll", "back", "upload"]},
-            "url": {"type": "string", "description": "For open"},
+            "action": {"type": "string", "enum": ["open", "read", "click", "type", "select", "press", "scroll", "back", "upload",
+                                                  "new_tab", "switch_tab", "close_tab"]},
+            "url": {"type": "string", "description": "For open, or new_tab (optional)"},
+            "tab": {"type": "string", "description": "For switch_tab and close_tab: the tab id from the tab list, e.g. t2"},
             "ref": {"type": "string", "description": "The [ref] from the latest page, e.g. e12"},
             "text": {"type": "string", "description": "For type: the text to put in the field"},
             "submit": {"type": "boolean", "description": "For type: press Enter afterwards"},
@@ -1052,6 +1141,12 @@ def live_input(tab: _Tab, command: dict) -> dict:
             page.reload(wait_until="commit")
         elif kind == "stop":
             page.evaluate("() => window.stop()")
+        elif kind == "tab_new":
+            t.new_tab(str(command.get("text") or ""))
+        elif kind == "tab_switch":
+            t.switch_tab(str(command.get("tab") or ""))
+        elif kind == "tab_close":
+            t.close_tab(str(command.get("tab") or ""))
         elif kind != "state":
             raise BrowserError("Unknown browser action.")
         return {**t._state(), **out}

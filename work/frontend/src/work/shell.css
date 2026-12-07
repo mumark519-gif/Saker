@@ -352,3 +352,5 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-limit p { margin: 0; }
 .sk-limit span { color: var(--ink-3, #8a8780); font-size: 0.8125rem; }
 .sk-limit .fw-btn { flex: none; }
+
+.sk-running-count { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink-2); }

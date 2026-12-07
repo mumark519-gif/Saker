@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
-  Play, KeyRound, Lock, MousePointerClick, Monitor,
+  Play, KeyRound, Lock, MousePointerClick, Monitor, Users,
 } from "lucide-react";
 import ComputerPanel, { PanelContext, panelContent, usePanel, type PanelTab } from "./ComputerPanel";
 import { MiniPanel } from "./PanelOverview";
@@ -23,7 +23,7 @@ import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
-  web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
+  run_helpers: Users, web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
   create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
   run_python: Code2, browser: MousePointerClick, ask_person_to_type: KeyRound,
@@ -264,6 +264,11 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
       )}
 
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+      {job.status === "pending" && agent.waiting_turn ? (
+        <p className="fw-banner" role="status">
+          {`You have ${agent.waiting_turn} tasks working right now. This one starts as soon as one of them finishes.`}
+        </p>
+      ) : null}
 
       <FollowLatest content={threadEl} />
       <div className="sk-reply">
@@ -437,17 +442,25 @@ function ToolRow({ entry }: { entry: Extract<AgentEntry, { type: "tool" }> }) {
   const brand = TOOL_BRANDS[entry.tool] ?? (entry.app ? connectorApp(entry.app)?.brand : undefined);
   return (
     <div className="sk-tool" data-status={entry.status}>
-      <button type="button" className="sk-tool-row" onClick={() => setOpen(v => !v)} aria-expanded={open} disabled={!sources.length && !entry.detail}>
+      <button type="button" className="sk-tool-row" onClick={() => setOpen(v => !v)} aria-expanded={open} disabled={!sources.length && !entry.detail && !entry.helpers?.length}>
         <span className="sk-tool-icon">{entry.status === "running" ? <Loader2 size={14} className="sk-spin" /> : brand ? <BrandIcon brand={brand} size={14} /> : <Icon size={14} />}</span>
         <span className="sk-tool-label">{entry.label}</span>
         {entry.summary && <span className="sk-tool-summary">{entry.summary}</span>}
         {entry.status === "error" && <CircleAlert size={13} className="sk-tool-err" aria-label="Didn't work" />}
         {sources.length > 0 && <span className="sk-favicons" aria-hidden>{sources.slice(0, 4).map(s => <img key={s.url} src={favicon(s.url)} alt="" width={14} height={14} />)}</span>}
-        {(sources.length > 0 || entry.detail) && <ChevronRight size={14} className="sk-tool-caret" aria-hidden />}
+        {(sources.length > 0 || entry.detail || !!entry.helpers?.length) && <ChevronRight size={14} className="sk-tool-caret" aria-hidden />}
       </button>
       {open && (
         <div className="sk-tool-detail">
           {entry.detail && <p>{entry.detail}</p>}
+          {entry.helpers?.length ? (
+            <ol className="sk-helpers">{entry.helpers.map((h, i) => (
+              <li key={i} data-status={h.status}>
+                <strong>{h.title}</strong>
+                <p>{h.answer.length > 400 ? `${h.answer.slice(0, 400)}…` : h.answer}</p>
+              </li>
+            ))}</ol>
+          ) : null}
           {sources.length > 0 && <ul>{sources.map(s => (
             <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer"><img src={favicon(s.url)} alt="" width={14} height={14} />
               <span>{s.title || s.url}</span><small>{host(s.url)}</small></a></li>

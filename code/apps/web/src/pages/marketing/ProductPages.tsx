@@ -4,7 +4,7 @@ import {
   Film, HeartHandshake, Laptop, MonitorSmartphone, MousePointerClick, PanelRight, Plug, Puzzle, RotateCcw, ShieldCheck, Terminal, Workflow,
 } from "lucide-react";
 import { BRAND } from "../../brand";
-import { AgentRun } from "../Landing";
+import { AgentRun } from "./AgentRun";
 import { Faq, FinalCta, Frame } from "./parts";
 
 type Feature = { icon: typeof Check; title: string; text: string };
@@ -33,62 +33,58 @@ function Steps({ items }: { items: [string, string][] }) {
   );
 }
 
-const WORK_FEATURES: Feature[] = [
-  { icon: MousePointerClick, title: "Its own browser", text: "Saker opens sites, signs in with you, fills in forms, uploads files and edits pages, like a person at a computer." },
-  { icon: PanelRight, title: "Watch it live", text: "Its browser, terminal and files sit beside the chat. Step back through every page it opened, or go full screen." },
-  { icon: KeyRound, title: "Passwords stay yours", text: "Sign-in passwords, codes and card details go from a secure box straight into the site. Saker never sees them." },
-  { icon: HeartHandshake, title: "Saker Care", text: "Saker keeps researching for your website, shop or page and brings ideas with sources and examples to approve." },
-  { icon: Film, title: "Photos and video", text: "Upload a clip and say what you want: cuts, captions, sizes for every platform, color and sound, done like an editor." },
-  { icon: Hand, title: "Auto or Ask first", text: "Let Saker work on its own and ask before anything goes out, or have it check with you before every change." },
-  { icon: Mail, title: "Email and calendar", text: "Connect Google and Saker drafts emails and invites. Nothing is sent until you approve the exact text." },
-  { icon: CalendarClock, title: "Routines", text: "Run the Monday report or the monthly vendor check on a schedule, with a receipt for every run." },
-  { icon: RotateCcw, title: "Checked against your request", text: "A separate reviewer compares the result with what you asked. Gaps get fixed before it reaches you, and you can still reject it." },
+const WORK_CAPABILITIES: { title: string; items: string[] }[] = [
+  { title: "Get it done", items: ["Research with sources", "Documents, spreadsheets and decks", "Websites and landing pages", "Photo and video edits"] },
+  { title: "Use the web", items: ["Its own browser, live beside the chat", "Fills in forms and updates your store", "Tabs, copy and paste, like your browser", "You take over any time"] },
+  { title: "Many at once", items: ["Run several tasks side by side", "Helpers that split a big job in parallel", "Scheduled tasks that run on their own", "Saker Care looks after your projects"] },
+  { title: "Your apps", items: ["Gmail, Calendar and Drive", "Tool servers you connect", "Files and images you share", "Memory of how you like to work"] },
+  { title: "Stay in control", items: ["Nothing sends, posts, pays or deletes without your OK", "Passwords go straight to the site", "Your work is never used to train models", "Stop any task with one tap"] },
+  { title: "Work where you are", items: ["On the web and on your phone", "The same plan as Saker Code", "Share a task with a link", "Pick Claude, GPT and more"] },
 ];
 
 const WORK_FAQ: [string, string][] = [
-  ["What kinds of tasks can Saker Work do?", "Research with sources, reports and briefs, updating websites and online stores, posting with your approval, editing photos and video, drafting and sending approved emails, scheduling events, and recurring checks. If a task is software, Saker Code is built for it."],
-  ["Can Saker sign in to my accounts?", "Yes, with you. Saker fills in what it knows, and when a site needs a password or a code you type it into a secure box that goes straight to the site. The sign-in is kept for that project, encrypted, and you can sign Saker out of every site at any time."],
+  ["What kinds of tasks can Saker do?", "Research and reports, documents, spreadsheets and decks, websites, updating websites and online stores, email and calendar with your approval, photo and video edits, and recurring checks. If a task is software, Saker Code is built for it."],
+  ["Can Saker sign in to my accounts?", "Yes, with you. When a site needs a password or a code, you type it into a secure box that goes straight to the site. The sign-in is kept for that project, encrypted, and you can sign Saker out of every site at any time."],
+  ["Can it do several things at once?", "Yes. Start as many tasks as your plan allows and they run side by side. Inside a big task, Saker can also send helpers to work on parts in parallel, then bring the results together."],
+  ["What is Saker Care?", "Turn it on for a website, shop, social page or business. Saker checks on it every day, tells you when something breaks, and brings ideas with sources and an example. Approve one and Saker does it, then measures whether it helped."],
   ["What does Saker need access to?", "Nothing by default. If you connect Google, Saker asks only to send email you approve, manage calendar events, and use Drive files it created or you opened with it."],
-  ["What happens if a step fails?", "Saker retries within the task's limits, then either finishes with proof or tells you it's done but not proven, with the reason. Unproven tasks don't count against your plan."],
-  ["What if the result isn't what I asked for?", "A separate reviewer checks every finished task against your request and Saker fixes what's missing first. If it still misses, or you mark it as not what you asked within three days, it isn't charged."],
-  ["Can my team use it?", "Yes. The Team plan gives your team one workspace with admin controls, an audit log and shared routines."],
+  ["Is Saker free?", "Chatting with Saker is free. Pro ($20 a month) lets Saker do the work for you with its own computer and browser; Max and Ultra add much more usage."],
 ];
 
 export function WorkProduct() {
   return (
-    <div className="mk-page">
+    <div className="mk-page lp hx">
       <section className="mk-hero mk-hero-product">
         <div className="mk-hero-copy">
-          <span className="mk-product-tag"><Workflow size={15} /> {BRAND.workName}</span>
-          <h1>Your work, done and proven.</h1>
-          <p className="mk-lead">Give {BRAND.ai} an outcome. It plans the steps, does them, checks every one, and hands back the result with a receipt you can forward.</p>
+          <span className="mk-product-tag"><Workflow size={15} /> {BRAND.ai}</span>
+          <h1 className="lp-display hx-title-sm">Give Saker the whole task.</h1>
+          <p className="mk-lead">Hand it a task, not just a question. Saker plans the steps, does them on its own computer while you watch, and hands back the finished result.</p>
           <div className="mk-cta-row">
-            <a href={BRAND.workUrl} className="mk-btn mk-btn-primary mk-btn-lg">Open {BRAND.workName}</a>
-            <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
+            <a href={BRAND.workUrl} className="mk-btn mk-btn-primary mk-btn-lg">Try {BRAND.ai}</a>
+            <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See plans</Link>
           </div>
         </div>
       </section>
       <section className="mk-showcase">
-        <Frame src="/screens/work-computer.webp" alt="A Saker Work task with its browser open beside the chat" url="work.saker.llc" />
+        <Frame src="/screens/work-computer.webp" alt="A Saker task with its browser open beside the chat" url="saker.llc" />
       </section>
 
-      <section className="mk-section">
-        <div className="mk-section-head"><h2>How it works</h2></div>
-        <Steps items={[
-          ["Describe the outcome", "“Find hotels in Lahore for two nights under $120 and shortlist three.” Plain language, no prompt tricks."],
-          ["Watch it work", "Saker plans, then works in its own browser and terminal, right beside the chat. In Auto it asks before anything goes out; in Ask first, before every change."],
-          ["Get it back with proof", "Every step has evidence, an independent check runs, and a reviewer confirms the result matches what you asked before Saker calls it done."],
-        ]} />
+      <section className="hx-section">
+        <ol className="hx-points">
+          <li><span className="hx-n">01</span><h2>Take tasks off your desk</h2><p>"Find hotels in Lahore for two nights under $120 and shortlist three." Plain words, no prompt tricks.</p></li>
+          <li><span className="hx-n">02</span><h2>Turn ideas into something real</h2><p>A website, a deck, a spreadsheet, an updated store. Real files you can open, not text to copy.</p></li>
+          <li><span className="hx-n">03</span><h2>Keep it going</h2><p>Several tasks at once, schedules that run on their own, and Saker Care looking after your projects.</p></li>
+        </ol>
       </section>
 
       <section className="mk-section mk-split">
         <div className="mk-split-copy">
-          <h2>Approve exactly what goes out.</h2>
-          <p>When a step would publish, post, send, pay or delete, on a website or in your email, Saker stops and shows you exactly what it's about to do, with a screenshot of the page. Approve it, or decline and tell it why.</p>
+          <h2>You have the final say.</h2>
+          <p>When a step would publish, post, send, pay or delete, Saker stops and shows you exactly what it's about to do, with a screenshot of the page. Approve it, or decline and tell it why.</p>
           <ul className="mk-checks">
             <li><Check size={16} />The approval is tied to the exact button you saw</li>
             <li><Check size={16} />Emails shown in full before sending</li>
-            <li><Check size={16} />Every step kept, with its screenshot</li>
+            <li><Check size={16} />Take over the browser any time</li>
           </ul>
         </div>
         <Frame src="/screens/work-approval.webp" alt="Saker asking before it clicks Publish on a store admin page" width={1440} height={1000} />
@@ -97,41 +93,36 @@ export function WorkProduct() {
       <section className="mk-section mk-split mk-split-reverse" id="care">
         <div className="mk-split-copy">
           <h2>Saker Care keeps looking after it.</h2>
-          <p>Finished isn't the end. Turn on Saker Care for a website, a shop, a social page or a business, and Saker keeps checking what's working for others like you. It brings back a few ideas, each with the reason, the sources and an example you can see.</p>
+          <p>Turn on Saker Care for a website, a shop, a social page or a business. Every day Saker checks it is up, fast and working, and tells you when something breaks. It keeps finding what works for others like you, brings ideas with sources and an example, and measures whether each change helped.</p>
           <ul className="mk-checks">
-            <li><Check size={16} />Do it, change it, or not now</li>
-            <li><Check size={16} />Learns from the ideas you pass on</li>
-            <li><Check size={16} />Safe fixes on their own only if you allow it; publishing always waits for you</li>
+            <li><Check size={16} />Daily health checks with alerts</li>
+            <li><Check size={16} />Ideas with sources and an example: do it, change it, or not now</li>
+            <li><Check size={16} />Results measured after every change</li>
           </ul>
         </div>
         <Frame src="/screens/work-care.webp" alt="Saker Care ideas for a bakery website, waiting for approval" width={1440} height={1000} />
       </section>
 
-      <section className="mk-section">
-        <div className="mk-section-head"><h2>Everything you need for real work</h2></div>
-        <FeatureGrid items={WORK_FEATURES} />
-      </section>
-
-      <section className="mk-band">
-        <div className="mk-band-inner">
-          <div className="mk-band-copy">
-            <h2>A receipt for every finished task.</h2>
-            <p>See the steps, the evidence and the final check. Share it as a link that never exposes your files, and turn it off whenever you like.</p>
-            <Link to="/signup" className="mk-btn mk-btn-gold">Start free</Link>
-          </div>
-          <dl className="mk-band-facts">
-            <div><dt><ListChecks size={26} /></dt><dd>Every step backed by evidence</dd></div>
-            <div><dt><BadgeCheck size={26} /></dt><dd>An independent check Saker didn't write</dd></div>
-            <div><dt><ShieldCheck size={26} /></dt><dd>Only proven tasks count against your plan</dd></div>
-          </dl>
+      <section className="hx-section">
+        <header className="hx-head"><h2 className="lp-h2">See what Saker can do</h2></header>
+        <div className="hx-caps">
+          {WORK_CAPABILITIES.map((g) => (
+            <div key={g.title} className="hx-cap">
+              <h3>{g.title}</h3>
+              <ul>{g.items.map((i) => <li key={i}>{i}</li>)}</ul>
+            </div>
+          ))}
         </div>
       </section>
 
       <section className="mk-section mk-section-narrow">
-        <div className="mk-section-head"><h2>Questions about {BRAND.workName}</h2></div>
+        <div className="mk-section-head"><h2>Questions</h2></div>
         <Faq items={WORK_FAQ} />
       </section>
-      <FinalCta title={`Hand ${BRAND.ai} your next task.`} />
+      <section className="hx-final">
+        <h2 className="lp-h2">Don't know where to start? Ask Saker.</h2>
+        <a className="mk-btn mk-btn-primary mk-btn-lg" href={BRAND.workUrl}>Ask Saker</a>
+      </section>
     </div>
   );
 }
@@ -143,14 +134,14 @@ const CODE_FEATURES: Feature[] = [
   { icon: Laptop, title: "Works on your computer", text: "Connect a folder with Saker Connect and Saker edits it, runs commands and opens a terminal there, after you trust it." },
   { icon: RotateCcw, title: "Plan before it edits", text: "Each agent starts with a checklist of what it understood and what it will change, so you can correct it early." },
   { icon: Terminal, title: "Diffs you review", text: "Every change comes back as a diff with a plain explanation. Nothing is merged without you." },
-  { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI, Google or xAI key. Those requests use your account and don't use credits." },
+  { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI, Google or xAI key. Those requests use your account and don't count toward your limits." },
   { icon: Puzzle, title: "Skills and MCP", text: "Teach Saker your team's workflows with skills, and connect tools like Linear, Notion or Sentry through MCP servers with one-click sign-in." },
   { icon: GitPullRequest, title: "GitHub", text: "Import repositories and open pull requests with the test results attached." },
 ];
 
 const CODE_FAQ: [string, string][] = [
   ["Which models can I use?", "Frontier models from Anthropic, OpenAI, Google and xAI. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
-  ["Where does Saker Code run?", "In your browser: chat, background agents and projects, with the same account and plan as Saker Work. Your code is never used to train models."],
+  ["Where does Saker Code run?", "In your browser: chat, background agents and projects, with the same account and plan as Saker. Your code is never used to train models."],
   ["How does usage work?", "Every plan has a limit that resets every 5 hours and a weekly limit, shared with Saker Work. Requests made with your own API key don't count."],
 ];
 
@@ -245,7 +236,7 @@ export function EnterprisePage() {
       <section className="mk-hero mk-hero-product">
         <div className="mk-hero-copy">
           <span className="mk-product-tag"><Building2 size={15} /> Enterprise</span>
-          <h1>Proven AI work, across your whole company.</h1>
+          <h1>Saker for your whole company.</h1>
           <p className="mk-lead">Give every team {BRAND.workName} and {BRAND.name} with the controls your security team expects: single sign-on, audit logs, spend limits and a receipt for every finished task.</p>
           <div className="mk-cta-row">
             <Link to="/contact" className="mk-btn mk-btn-primary mk-btn-lg">Talk to us</Link>
@@ -274,7 +265,7 @@ export function EnterprisePage() {
       <section className="mk-section">
         <div className="mk-section-head"><h2>How rollout works</h2></div>
         <Steps items={[
-          ["Pilot with one team", "Start with the people who'll use Saker most and measure the proven success rate on real work."],
+          ["Pilot with one team", "Start with the people who'll use Saker most and measure the time it saves on real work."],
           ["Connect your systems", "Set up single sign-on, choose allowed models and connectors, and set spend limits."],
           ["Roll out with confidence", "Invite teams, share routines, and keep receipts as your record of AI work."],
         ]} />

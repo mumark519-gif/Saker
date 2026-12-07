@@ -1028,3 +1028,22 @@ body.sk-resizing .sk-panel { transition: none; }
   font-size: 12.5px; color: var(--ink-2); }
 .sk-desktop iframe { flex: 1; width: 100%; min-height: 360px; border: 0; background: #111; }
 .sk-desktop-wait { margin: 0; padding: 10px 12px; font-size: 12.5px; color: var(--ink-3); }
+
+/* Helpers a task sent, each with what it found. */
+.sk-helpers { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+.sk-helpers li { padding: 10px 12px; border-radius: 10px; background: var(--line-soft); }
+.sk-helpers strong { display: block; font-size: var(--step--1); margin-bottom: 4px; }
+.sk-helpers p { margin: 0; color: var(--ink-2); font-size: var(--step--1); line-height: 1.5; white-space: pre-wrap; }
+.sk-helpers li[data-status="error"] strong { color: var(--fail, #c2412d); }
+
+/* Browser tabs, like a real browser. */
+.sk-live-tabs { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0; overflow-x: auto; scrollbar-width: none; }
+.sk-live-tabs::-webkit-scrollbar { display: none; }
+.sk-live-tab { display: flex; align-items: center; flex: 0 1 180px; min-width: 96px; max-width: 200px; height: 32px; border-radius: 9px 9px 0 0; color: var(--ink-2); }
+.sk-live-tab[data-active] { background: var(--surface); color: var(--ink); box-shadow: inset 0 -2px 0 var(--fill); }
+.sk-live-tab > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 4px 0 10px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+.sk-live-tab > button:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-live-tab img { flex: none; border-radius: 3px; }
+.sk-live-tab-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-right: 4px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; }
+.sk-live-tab-x:hover { background: var(--line-soft); color: var(--ink); }
+.sk-live-tab-new { flex: none; width: 28px; height: 28px; }

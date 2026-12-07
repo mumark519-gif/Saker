@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -101,6 +102,8 @@ LABELS = {
     "remember": "Updated memory",
     "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
+    "run_helpers": "Sent helpers",
+    "start_guardian": "Set up Saker Care",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
@@ -249,6 +252,10 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     from app.services import agent_browser, agent_desktop
     if agent_browser.available():
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
+    from app.services import agent_helpers
+    specs.append(agent_helpers.SPEC)
+    if not (job.plan_json or {}).get("care_plan_id"):
+        specs.append(START_GUARDIAN_SPEC)
     if agent_desktop.available():
         specs.append(agent_desktop.DESKTOP_SPEC)
     if (job.plan_json or {}).get("care_plan_id"):
@@ -293,6 +300,47 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         from app.enterprise.billing.service import FREE_TOOLS
         specs = [spec for spec in specs if spec["name"] in FREE_TOOLS]
     return specs
+
+
+START_GUARDIAN_SPEC = {
+    "name": "start_guardian",
+    "description": (
+        "Set up Saker Care (a Guardian) when the person wants something looked after over time: \"keep taking care of my "
+        "website\", \"keep an eye on my shop\", \"look after our Instagram\". It checks the sites every day (up, speed, "
+        "broken links, search basics, security certificate), alerts them when something breaks, sends a weekly report, "
+        "and brings ideas with evidence for their OK on the cadence chosen. The first check runs right away."),
+    "input_schema": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "Short, e.g. \"Maison Noir website\""},
+        "kind": {"type": "string", "enum": ["website", "growth", "social", "general"]},
+        "urls": {"type": "array", "items": {"type": "string"}, "description": "The sites or pages to look after"},
+        "about": {"type": "string", "description": "What it is and who it's for"},
+        "goals": {"type": "string", "description": "What better means to them"},
+        "cadence": {"type": "string", "enum": ["daily", "weekly", "monthly"], "description": "How often to bring ideas"},
+    }, "required": ["name", "kind", "about"]},
+}
+
+
+def _start_guardian(db: Session, job: WorkJob, args: dict) -> tuple[str, dict]:
+    from fastapi import HTTPException
+
+    from app.services import care
+
+    assets = [{"url": str(u)} for u in (args.get("urls") or []) if str(u).strip()][:care.MAX_ASSETS]
+    try:
+        made = care.create_guardian(db, job.username, job.project_id, kind=str(args.get("kind") or "general"),
+                                    name=str(args.get("name") or "")[:120] or None, about=str(args.get("about") or ""),
+                                    goals=str(args.get("goals") or ""), assets=assets,
+                                    cadence=str(args.get("cadence") or "weekly"), auto_apply=False)
+    except HTTPException as exc:
+        raise ValueError(str(exc.detail)) from exc
+    lines = [f"Guardian \"{made['name']}\" is on. It checks every day, sends a weekly report, and brings ideas "
+             f"{made.get('cadence', 'weekly')}. The person can change or pause it in Saker Care."]
+    for site in ((made.get("last_check") or {}).get("sites") or []):
+        state = "up" if site.get("up") else "DOWN"
+        lines.append(f"First check of {site.get('url')}: {state}"
+                     + (f", {site['ms'] / 1000:.1f} s" if site.get("ms") else "")
+                     + (". To fix: " + "; ".join(site.get("issues") or []) if site.get("issues") else ". No problems found."))
+    return "\n".join(lines), {"summary": made["name"], "guardian": made["id"]}
 
 
 def can_act(db: Session, job: WorkJob) -> bool:
@@ -404,6 +452,8 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
     """Run one tool. Returns the text the model sees and what the task page shows."""
     from app.services import code_workspace
 
+    if name == "start_guardian":
+        return _start_guardian(db, job, args)
     if name in {"remember", "forget"}:
         from app.services import agent_memory
         if not agent_memory.enabled(db, job.username):
@@ -677,6 +727,8 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- For anything current (prices, products, news, people, laws), search first. Prefer 2-4 focused searches "
         "and open the 2-4 best sources. Run independent lookups in the same step.",
         "- If a page can't be read, don't retry the same site. Use the search results or another source.",
+        "- For big jobs whose parts don't depend on each other (research 5 companies, compare 4 products, check 6 "
+        "cities), send helpers with run_helpers so the parts are done at the same time, then combine what they found.",
         "- When the person asks for a file (spreadsheet, document, deck, PDF, chart), make a real one with run_python and "
         "save it in /home/user/output/. For written pieces they'll keep, use create_document. Then tell them it's ready.",
         "- Check your own work: numbers add up, links match claims, the file opens. For anything visual you made (a PDF, "
@@ -684,8 +736,9 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- Only ask a question when you truly can't make a reasonable assumption; otherwise state your assumption and go.",
         "- Do the work in this message with your tools, like Claude does. Never answer with a plan and ask the person to "
         "reply \"continue\", and never say you can't do something one of your tools does. Open sites with the browser, "
-        "make files with run_python or create_document, set up anything recurring (\"every day\", \"keep taking care of\", "
-        "\"keep an eye on\") with schedule_task and do the first run now.",
+        "make files with run_python or create_document, set up recurring work (\"every day at 8, send me…\") with "
+        "schedule_task and do the first run now. To look after a website, shop, page or business over time (\"keep "
+        "taking care of\", \"keep an eye on\", \"look after\"), use start_guardian (Saker Care).",
         "- When asked to build a website or page, build the whole thing and save it with create_document (kind website) so "
         "they get a real page, not code pasted in the chat. Use sensible placeholder content for anything they didn't say.",
         "- If a site blocks you (a bot check, a sign-in), say so in one line and get the answer another way: the site's "
@@ -982,13 +1035,30 @@ def prepare_messages(messages: list[dict]) -> list[dict]:
 
 # --------------------------------------------------------------------------- loop
 
-MAX_PARALLEL = 4
-_active: set[str] = set()
+# Multitasking, like Claude: many tasks run at the same time. Each person gets as many at once as their plan
+# allows (the rest wait their turn, in order), and the server as a whole has a ceiling.
+MAX_PARALLEL = max(1, int(os.getenv("SAKER_MAX_PARALLEL_TASKS", "12")))
+TASKS_AT_ONCE = {"free": 1, "pro": 3, "business": 5, "max": 8, "ultra": 16, "enterprise": 25}
+_active: dict[str, str] = {}  # job id -> username
 _active_lock = threading.Lock()
 
 
+def tasks_at_once(db: Session, username: str) -> int:
+    from app.enterprise.billing.service import effective_plan
+
+    try:
+        return TASKS_AT_ONCE.get(effective_plan(db, username), 1)
+    except Exception:  # noqa: BLE001 - billing unreachable: don't stall anyone
+        return 3
+
+
+def running_for(username: str) -> int:
+    with _active_lock:
+        return sum(1 for who in _active.values() if who == username)
+
+
 def process_next(db: Session) -> WorkJob | None:
-    """Worker dispatch: start the oldest waiting agent task on its own thread."""
+    """Worker dispatch: start the oldest waiting agent task whose owner has room, on its own thread."""
     from fastapi import HTTPException
     from sqlalchemy import or_
 
@@ -998,6 +1068,9 @@ def process_next(db: Session) -> WorkJob | None:
         if len(_active) >= MAX_PARALLEL:
             return None
         busy = set(_active)
+        per_person: dict[str, int] = {}
+        for who in _active.values():
+            per_person[who] = per_person.get(who, 0) + 1
     moment = work_runner.observed_at()
     query = db.query(WorkJob).filter(
         WorkJob.kind == KIND, WorkJob.status.in_(("pending", "running")), WorkJob.cancel_requested == 0,
@@ -1005,7 +1078,15 @@ def process_next(db: Session) -> WorkJob | None:
     )
     if busy:
         query = query.filter(WorkJob.id.notin_(busy))
-    job = query.order_by(WorkJob.created_at.asc()).first()
+    limits: dict[str, int] = {}
+    job = None
+    for candidate in query.order_by(WorkJob.created_at.asc()).limit(200):
+        who = candidate.username
+        if who not in limits:
+            limits[who] = tasks_at_once(db, who)
+        if per_person.get(who, 0) < limits[who]:
+            job = candidate
+            break
     if job is None:
         return None
     try:
@@ -1013,7 +1094,7 @@ def process_next(db: Session) -> WorkJob | None:
     except HTTPException:
         return None
     with _active_lock:
-        _active.add(job.id)
+        _active[job.id] = job.username
     threading.Thread(target=_run_claimed, args=(job.id, token), daemon=True, name=f"saker-agent-{job.id[:8]}").start()
     return job
 
@@ -1023,7 +1104,7 @@ def _run_claimed(job_id: str, token: str) -> None:
         _run_safely(job_id, token)
     finally:
         with _active_lock:
-            _active.discard(job_id)
+            _active.pop(job_id, None)
 
 
 def _run_safely(job_id: str, token: str | None = None) -> None:
@@ -1178,6 +1259,10 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             return job
 
         results = []
+        # Several read-only lookups in one step run at the same time.
+        together_now = [u for u in uses if u["name"] in PARALLEL_SAFE and not app_tool(job, u["name"])]
+        if len(together_now) < 2:
+            together_now = []
         for use in uses:
             name, args = use["name"], dict(use.get("input") or {})
             if name == "ask_user":
@@ -1241,13 +1326,47 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                                     "rest": [u for u in uses if u is not use and u["id"] not in {r["tool_use_id"] for r in results}]}
                 _save(db, job, agent, status="waiting_approval")
                 return job
-            results.append(_execute(db, job, agent, use))
+            if name == "run_helpers":
+                results.append(_run_helpers(db, job, agent, use, model, tools, (rate_in, rate_out)))
+            elif name in PARALLEL_SAFE and use in together_now:
+                if use is together_now[0]:
+                    results.extend(_execute_together(db, job, agent, together_now))
+            else:
+                results.append(_execute(db, job, agent, use))
             _save(db, job, agent)
         agent["messages"].append({"role": "user", "content": results})
         _save(db, job, agent)
 
     _finish(db, job, state(job), note="Saker took as many steps as one task allows and stopped here. Reply to keep going.")
     return job
+
+
+def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, tools: list[dict],
+                 rates: tuple[float, float]) -> dict:
+    """Send helpers to work on parts of the job at the same time, then hand their findings back."""
+    from app.services import agent_helpers
+
+    helpers = list((use.get("input") or {}).get("helpers") or [])
+    titles = [str(h.get("title") or "")[:60] for h in helpers if isinstance(h, dict)][:agent_helpers.MAX_HELPERS]
+    entry = _begin(db, job, agent, use)
+    _update_entry(agent, entry["id"], label=f"Sent {len(titles)} helper{'s' if len(titles) != 1 else ''}",
+                  summary=", ".join(t for t in titles if t)[:200])
+    _save(db, job, agent)
+    try:
+        found, cost = agent_helpers.run(job.id, helpers, model=model, call_model=call_model, tool_specs=tools,
+                                        run_tool=run_tool, rates=rates)
+    except Exception as exc:  # noqa: BLE001
+        _update_entry(agent, entry["id"], status="error", detail=str(exc)[:300])
+        return {"type": "tool_result", "tool_use_id": use["id"], "is_error": True, "content": f"Error: {str(exc)[:300]}"}
+    consumed = dict(job.consumed_json or {})
+    consumed["model_cost_usd"] = round(float(consumed.get("model_cost_usd", 0)) + cost, 6)
+    consumed["total_cost_usd"] = round(float(consumed.get("total_cost_usd", 0)) + cost, 6)
+    job.consumed_json = consumed
+    work_usage.report(db, job, agent, consumed["total_cost_usd"])
+    finished = sum(1 for f in found if f["status"] == "done")
+    _update_entry(agent, entry["id"], status="done", detail=f"{finished} of {len(found)} helpers finished",
+                  helpers=[{"title": f["title"], "status": f["status"], "answer": f["answer"][:1500]} for f in found])
+    return {"type": "tool_result", "tool_use_id": use["id"], "content": agent_helpers.report(found)[:MAX_TOOL_TEXT * 2]}
 
 
 def _validated(name: str, args: dict) -> dict:
@@ -1263,13 +1382,13 @@ def _validated(name: str, args: dict) -> dict:
     return {k: v for k, v in args.items() if isinstance(v, (str, int, float, list))}
 
 
-def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
+def _begin(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
+    """Show the step as running and count it."""
     name, args = use["name"], dict(use.get("input") or {})
     target = app_tool(job, name)
     entry = _add(agent, {"type": "tool", "tool": name, "label": f"Used {target['server']}" if target else LABELS.get(name, name),
                          "app": target["server"] if target else None, "status": "running",
                          "summary": str(args.get("query") or args.get("url") or args.get("path") or args.get("title") or "")[:200]})
-    _save(db, job, agent)
     consumed = dict(job.consumed_json or {})
     consumed["tool_calls"] = int(consumed.get("tool_calls", 0)) + 1
     job.consumed_json = consumed
@@ -1277,12 +1396,49 @@ def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
     if name not in tools_used:
         tools_used.append(name)
         job.tools_used_json = tools_used
+    return entry
+
+
+def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
+    entry = _begin(db, job, agent, use)
+    _save(db, job, agent)
     try:
-        text, shown = run_tool(db, job, name, args)
+        outcome: tuple[str, dict] | Exception = run_tool(db, job, use["name"], dict(use.get("input") or {}))
     except Exception as exc:  # noqa: BLE001 - the model sees the error and can try another way
-        message = str(exc)[:300] or "That didn't work."
+        outcome = exc
+    return _finish_step(job, agent, use, entry, outcome)
+
+
+# Lookups that only read: when Saker asks for several in one step, they run at the same time (like Claude).
+# Only tools that touch neither the database nor the task (so threads never share a session).
+PARALLEL_SAFE = {"web_search", "web_fetch"}
+MAX_AT_ONCE = 6
+
+
+def _execute_together(db: Session, job: WorkJob, agent: dict, uses: list[dict]) -> list[dict]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    entries = [_begin(db, job, agent, use) for use in uses]
+    _save(db, job, agent)
+
+    def work(use: dict) -> tuple[str, dict] | Exception:
+        try:  # web lookups use neither db nor job; nothing is shared between threads
+            return run_tool(None, None, use["name"], dict(use.get("input") or {}))  # type: ignore[arg-type]
+        except Exception as exc:  # noqa: BLE001
+            return exc
+
+    with ThreadPoolExecutor(max_workers=min(MAX_AT_ONCE, len(uses)), thread_name_prefix="saker-lookup") as pool:
+        outcomes = list(pool.map(work, uses))
+    return [_finish_step(job, agent, use, entry, outcome) for use, entry, outcome in zip(uses, entries, outcomes)]
+
+
+def _finish_step(job: WorkJob, agent: dict, use: dict, entry: dict, outcome: "tuple[str, dict] | Exception") -> dict:
+    name, args = use["name"], dict(use.get("input") or {})
+    if isinstance(outcome, Exception):
+        message = str(outcome)[:300] or "That didn't work."
         _update_entry(agent, entry["id"], status="error", detail=message)
         return {"type": "tool_result", "tool_use_id": use["id"], "content": f"Error: {message}", "is_error": True}
+    text, shown = outcome
     if name == "run_python":  # the tool saved the sandbox id on the job; keep it in this copy too
         agent["sandbox_id"] = state(job).get("sandbox_id")
     if name == "computer":  # the same for the desktop and its live view
@@ -1512,6 +1668,16 @@ def _resume(db: Session, job: WorkJob, agent: dict) -> None:
             results.append({"type": "tool_result", "tool_use_id": todo["use_id"], "is_error": True, "content": message})
     agent["messages"].append({"role": "user", "content": results})
     _save(db, job, agent)
+
+
+def waiting_turn(db: Session, job: WorkJob) -> int | None:
+    """If this task is waiting because its owner already has as many tasks running as their plan allows: how many."""
+    from app.services import work_runner
+
+    running = (db.query(WorkJob).filter(WorkJob.kind == KIND, WorkJob.username == job.username, WorkJob.id != job.id,
+                                        WorkJob.status == "running", WorkJob.runner_token.isnot(None),
+                                        WorkJob.runner_lease_expires_at > work_runner.observed_at()).count())
+    return running if running and running >= tasks_at_once(db, job.username) else None
 
 
 def view(job: WorkJob) -> dict:

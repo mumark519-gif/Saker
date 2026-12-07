@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { askToNotify } from "./systemNotify";
+import { takeTask } from "../lib/arrival";
 import { BRAND } from "./brand";
 import Composer, { type Attachment } from "./Composer";
 import { useUsage } from "./UsageMeter";
@@ -19,7 +20,7 @@ const STARTERS = [
 export default function Home({ project, mode, onMode, onStarted, plan, username }: {
   project: Project; mode: WorkMode; onMode: (m: WorkMode) => void; onStarted: () => void; plan: string | null; username: string | null;
 }) {
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState(() => takeTask() ?? "");
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

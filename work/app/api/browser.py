@@ -74,7 +74,8 @@ def project_browser_screenshot(project_id: str, current_user: str = Depends(get_
 # The page streams as frames (Chrome's screencast) and your mouse and keyboard go straight to it, like a remote
 # browser. The first message must be {"token": <your sign-in token>}; it never goes in the address.
 
-LIVE_KINDS = {"goto", "move", "down", "up", "click", "wheel", "type", "key", "copy", "back", "forward", "reload", "stop", "state"}
+LIVE_KINDS = {"goto", "move", "down", "up", "click", "wheel", "type", "key", "copy", "back", "forward", "reload", "stop", "state",
+              "tab_new", "tab_switch", "tab_close"}
 SAVE_AFTER = {"up", "click", "key", "goto"}
 
 
@@ -170,8 +171,9 @@ async def _live(ws: WebSocket, kind: str, ident: str) -> None:
                 await ws.send_json({"type": "focus", "editable": bool(result.get("editable"))})
             if action == "copy":
                 await ws.send_json({"type": "copied", "text": result.get("text", "")})
-            elif action in {"goto", "back", "forward", "reload", "state"}:
-                await ws.send_json({"type": "state", "url": result.get("url", ""), "title": result.get("title", "")})
+            elif action in {"goto", "back", "forward", "reload", "state", "tab_new", "tab_switch", "tab_close"}:
+                await ws.send_json({"type": "state", "url": result.get("url", ""), "title": result.get("title", ""),
+                                    "tabs": result.get("tabs", [])})
             if action in SAVE_AFTER and time.monotonic() - last_save > 4:
                 last_save = time.monotonic()
                 await asyncio.to_thread(save)

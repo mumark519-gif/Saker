@@ -124,10 +124,60 @@ def check_site(url: str) -> dict[str, Any]:
         if broken:
             issues.append(f"{len(broken)} broken link{'s' if len(broken) != 1 else ''}: {', '.join(broken[:3])}"
                           + ("…" if len(broken) > 3 else ""))
+        # The home page of a site: can search engines find their way around it?
+        if urlparse(final).path in {"", "/"}:
+            root = f"{urlparse(final).scheme}://{urlparse(final).netloc}"
+            robots, sitemap = _exists(f"{root}/robots.txt"), _exists(f"{root}/sitemap.xml")
+            result.update({"robots_txt": robots, "sitemap": sitemap})
+            if sitemap is False:
+                issues.append("It has no sitemap.xml, which helps search engines find every page.")
+            if robots is False:
+                issues.append("It has no robots.txt, which tells search engines what to look at.")
     else:
         response.close()
+    if result["https"]:
+        days = certificate_days_left(final)
+        if days is not None:
+            result["certificate_days_left"] = days
+            if days < 14:
+                issues.append(f"Its security certificate expires in {max(days, 0)} day{'s' if days != 1 else ''}; "
+                              "renew it or visitors will see a warning.")
     result["issues"] = issues
     return result
+
+
+def _exists(url: str) -> bool | None:
+    try:
+        response, _, _ = _get(url, timeout=8)
+        ok = response.status_code < 400
+        response.close()
+        return ok
+    except HTTPException:
+        return None
+    except requests.RequestException:
+        return None
+
+
+def certificate_days_left(url: str) -> int | None:
+    """Days until the site's HTTPS certificate expires, or None if it can't be read."""
+    import socket
+    import ssl
+
+    host = urlparse(url).hostname
+    if not host:
+        return None
+    try:
+        _safe_url(f"https://{host}/")  # the same public-address rule as everything else
+        context = ssl.create_default_context()
+        with socket.create_connection((host, urlparse(url).port or 443), timeout=6) as raw:
+            with context.wrap_socket(raw, server_hostname=host) as tls:
+                expires = tls.getpeercert().get("notAfter")
+        if not expires:
+            return None
+        when = datetime.fromtimestamp(ssl.cert_time_to_seconds(expires), tz=timezone.utc)
+        return (when - datetime.now(timezone.utc)).days
+    except Exception:  # noqa: BLE001 - not knowing isn't a problem worth an alert
+        return None
 
 
 # Numbers that say whether things got better (lower is better for all of them).
