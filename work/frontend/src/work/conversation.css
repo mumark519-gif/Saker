@@ -14,7 +14,8 @@
 :root { --sk-bar-w: 740px; }
 
 /* The thread */
-.sk-thread { display: grid; gap: 10px; width: min(var(--sk-bar-w), 100%); margin: 0 auto; }
+.sk-thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: min(var(--sk-bar-w), 100%); margin: 0 auto; }
+.sk-thread > * { min-width: 0; } /* long one-line labels shrink with ellipses instead of widening the page on phones */
 .sk-turn { min-width: 0; }
 .sk-turn-you { justify-self: end; max-width: 82%; margin: 14px 0 4px; padding: 10px 15px; border-radius: 18px 18px 6px 18px;
   background: var(--surface); border: 1px solid var(--line); }
@@ -39,7 +40,7 @@
 .sk-worklog-done { color: var(--saker-accent, #20b486); flex: none; }
 .sk-worklog-chev { flex: none; color: var(--ink-3); transition: transform .15s; }
 .sk-worklog[data-open] .sk-worklog-chev { transform: rotate(90deg); }
-.sk-worklog-list, .sk-worklog-body { list-style: none; margin: 4px 0 6px 4px; padding: 4px 0 4px 14px; border-left: 2px solid var(--line); display: grid; gap: 2px; }
+.sk-worklog-list, .sk-worklog-body { list-style: none; margin: 4px 0 6px 4px; padding: 4px 0 4px 14px; border-left: 2px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .sk-step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; color: var(--ink-2); font-size: .86rem; }
 .sk-step > svg { flex: none; color: var(--ink-3); }
 .sk-step > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }

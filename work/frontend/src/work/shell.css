@@ -158,7 +158,7 @@
 .sk-spin { animation: sk-spin 1s linear infinite; }
 @keyframes sk-spin { to { transform: rotate(360deg); } }
 
-.sk-thread { display: grid; gap: 10px; }
+.sk-thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .sk-turn-you { justify-self: end; max-width: 82%; margin: 14px 0 6px; padding: 10px 15px; border-radius: 18px 18px 6px 18px; background: var(--surface); border: 1px solid var(--line); }
 .sk-turn-you.is-first { margin-top: 0; }
 .sk-turn-you p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }

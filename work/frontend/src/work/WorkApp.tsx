@@ -186,7 +186,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
 
   const refreshPulse = useCallback(() => {
     workApi.jobs().then(list => setRecents([...list.filter(j => j.starred), ...list.filter(j => !j.starred).slice(0, 20)])).catch(() => undefined);
-    workApi.decisions().then(d => setNeedsYou(new Set(d.map(x => x.job_id)))).catch(() => undefined);
+    workApi.decisions().then(d => setNeedsYou(new Set((Array.isArray(d) ? d : []).map(x => x.job_id)))).catch(() => undefined);
   }, []);
   const { confirm, element: confirmDialog } = useConfirm();
   async function starTask(id: string, starred: boolean) {

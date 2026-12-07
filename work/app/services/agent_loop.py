@@ -61,7 +61,8 @@ The person attached: {files}. They are on your cloud computer. Edit them like a 
 6. Tell them what you changed in a short list, the final length and format, and offer one or two concrete next tweaks.
 Long encodes: make one quick low-res preview first if the edit is complex, then the final."""
 MAX_TOOL_TEXT = 12_000
-MAX_COST_USD = 0.75  # same cap as a 5-unit task (see work_usage)
+MAX_COST_USD = 0.75  # per message you send: same cap as a 5-unit task (see work_usage)
+MAX_CONVERSATION_COST_USD = 6.0  # safety cap for one conversation, across all its messages
 DRAFT_FLUSH_SECONDS = 0.4
 WAITING = {"waiting_approval", "waiting_input"}
 
@@ -772,14 +773,19 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             _save(db, job, agent, status="cancelled", completed_at=_now())
             return job
         consumed = dict(job.consumed_json or {})
-        spent = float(consumed.get("total_cost_usd") or 0)
+        total = float(consumed.get("total_cost_usd") or 0)
+        # Steps and budget count per message you send (like Claude), not across the whole conversation.
+        start = agent.setdefault("turn_start", {"cost": total, "calls": int(consumed.get("model_calls", 0))})
+        spent = total - float(start.get("cost") or 0)
         prompt_tokens = len(json.dumps(agent["messages"], default=str)) // 3 + 1500
         next_cost = (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000
-        turn_index = int(consumed.get("model_calls", 0))
+        turn_index = int(consumed.get("model_calls", 0)) - int(start.get("calls") or 0)
+        over_conversation = total + 2 * next_cost > MAX_CONVERSATION_COST_USD
         # Leave room for the answer: near the budget or the step limit, answer with what's known.
-        wrap_up = spent + 2 * next_cost > MAX_COST_USD or turn_index >= MAX_TURNS - 2
-        if wrap_up and spent + next_cost > MAX_COST_USD * 1.15:
-            _finish(db, job, agent, note="Saker reached this task's budget, so it stopped here. Reply to keep going.")
+        wrap_up = spent + 2 * next_cost > MAX_COST_USD or turn_index >= MAX_TURNS - 2 or over_conversation
+        if wrap_up and (spent + next_cost > MAX_COST_USD * 1.15 or total + next_cost > MAX_CONVERSATION_COST_USD * 1.1):
+            _finish(db, job, agent, note=("This conversation is very long, so Saker stopped here. Start a new task to keep going."
+                                          if over_conversation else "Saker reached the budget for this message, so it stopped here. Reply to keep going."))
             return job
 
         draft = {"text": "", "flushed": time.monotonic()}
@@ -794,8 +800,8 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
 
         if wrap_up:
             messages = [*agent["messages"]]
-            note = ("[Saker: this task is close to its budget. Don't use more tools. Give the person your best "
-                    "complete answer now from what you've found, and say briefly what you couldn't finish.]")
+            note = ("[Saker: this message is close to its step or budget limit. Don't use more tools. Give the person your best "
+                    "complete answer now from what you've found, and say briefly what's left so they can reply 'continue'.]")
             last = messages[-1]
             if last["role"] == "user" and isinstance(last["content"], list):
                 messages[-1] = {**last, "content": [*last["content"], {"type": "text", "text": note}]}
@@ -1040,6 +1046,7 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
     if job.status in {"running", "pending"}:
         raise ValueError("Saker is still working. Wait for it to finish, or stop it first.")
     agent = state(job)
+    agent.pop("turn_start", None)  # a new message gets its own steps and budget
     if mode:
         job.plan_json = {**(job.plan_json or {}), "mode": mode}
     if model_choice:
