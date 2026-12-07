@@ -17,7 +17,7 @@ import requests
 from bs4 import BeautifulSoup
 from fastapi import HTTPException
 
-MAX_RESPONSE_BYTES = 2_000_000
+MAX_RESPONSE_BYTES = 5_000_000
 MAX_TEXT_CHARS = 100_000
 MAX_FIELDS = 100
 BLOCKED_FIELD_PARTS = ("password", "secret", "token", "authorization", "cookie", "apikey", "api_key")
@@ -54,12 +54,19 @@ def _safe_url(value: str) -> str:
 
 
 def _response_page(response: requests.Response) -> Page:
-    raw = response.content
-    if len(raw) > MAX_RESPONSE_BYTES:
-        raise HTTPException(413, "Web response exceeds the 2 MB Work limit")
     content_type = response.headers.get("content-type", "")
     if "html" not in content_type.lower():
+        response.close()
         raise HTTPException(422, "Work can currently inspect HTML pages only")
+    # Big pages (news sites, long docs) are read up to the limit instead of refused: the text that matters is near the top.
+    raw = bytearray()
+    for chunk in response.iter_content(64 * 1024):
+        raw.extend(chunk)
+        if len(raw) >= MAX_RESPONSE_BYTES:
+            raw = raw[:MAX_RESPONSE_BYTES]
+            break
+    response.close()
+    raw = bytes(raw)
     soup = BeautifulSoup(raw, "html.parser")
     for node in soup(["script", "style", "noscript", "svg"]):
         node.decompose()
@@ -95,7 +102,8 @@ def fetch(url: str) -> Page:
     current = _safe_url(url)
     for _ in range(6):
         try:
-            response = requests.get(current, headers={"User-Agent": USER_AGENT}, timeout=20, allow_redirects=False)
+            response = requests.get(current, headers={"User-Agent": USER_AGENT}, timeout=20, allow_redirects=False,
+                                    stream=True)
             response.raise_for_status() if not response.is_redirect else None
         except requests.RequestException as exc:
             raise HTTPException(502, "Work could not retrieve the web page") from exc

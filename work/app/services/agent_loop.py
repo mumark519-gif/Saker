@@ -87,12 +87,13 @@ LABELS = {
     "ask_user": "Asked you",
     "run_python": "Ran code",
     "remember": "Updated memory",
+    "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
 # In "Ask before acting" mode these wait too.
-TOGETHER_ACTIONS = {"write_file", "create_document"}
+TOGETHER_ACTIONS = {"write_file", "create_document", "schedule_task"}
 
 
 def _now() -> datetime:
@@ -220,6 +221,14 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "video frame or contact sheet you extracted with ffmpeg, or a result you made (a chart, a PDF: pass page). "
             "Use it to understand a video's content and to check what you made looks right before handing it over."),
          "input_schema": _schema({"path": {"type": "string"}, "page": {"type": "integer"}}, ["path"])},
+        {"name": "schedule_task", "description": (
+            "When the person asks for something recurring (\"every Monday at 9, send me...\", \"each morning check...\"), "
+            "set it up: Saker then runs the instruction on its own as a fresh task each time, and it appears on the "
+            "Scheduled page where they can pause or remove it. cron is five fields in the person's local time: "
+            "minute hour day-of-month month weekday (weekday 0=Sunday, 1=Monday ... 6=Saturday). "
+            "Also do the first run now in this task if they'd want it today."),
+         "input_schema": _schema({"title": {"type": "string"}, "instruction": {"type": "string"},
+                                  "cron": {"type": "string"}}, ["title", "instruction", "cron"])},
         {"name": "ask_user", "description": "Ask the person a question when you truly can't continue without their answer.",
          "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
     ]
@@ -422,6 +431,23 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             return (f"Added \"{idea.title}\". It's safe and the person allows automatic improvements, so a task to do it has started."
                     , {"summary": f"Started: {idea.title}"[:120]})
         return f"Added \"{idea.title}\" for the person to approve.", {"summary": idea.title[:120]}
+    if name == "schedule_task":
+        from zoneinfo import ZoneInfo
+
+        from app.services import work_missions
+
+        zone = (job.plan_json or {}).get("time_zone")
+        mission = work_missions.create_mission(
+            db, job.username, job.project_id, str(args.get("title") or "Scheduled task")[:200],
+            str(args.get("instruction") or "").strip() or str(args.get("title") or ""), ["Saker finishes the task"],
+            str(args.get("cron") or "").strip(), 100, None, engine="agent", time_zone=zone)
+        when = mission.next_run_at
+        if when is not None:
+            when = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(ZoneInfo(zone) if zone else timezone.utc)
+        first = f"{when:%A, %B %d at %H:%M}{'' if zone else ' UTC'}" if when else "soon"
+        return (f"Scheduled \"{mission.title}\". First run: {first}. The person can pause or remove it on the Scheduled page."
+                + ("" if zone else " Their time zone isn't known, so the time is in UTC: tell them.")), {
+            "summary": f"{mission.title} · first run {first}"}
     if name == "look_at_image":
         from app.services import agent_code
 

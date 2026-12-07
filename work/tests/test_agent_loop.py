@@ -566,3 +566,19 @@ def test_saving_a_file_again_replaces_it(tmp_path, monkeypatch):
     new = [{"title": "flyer.pdf", "url": "/api/v1/artifacts/new.pdf"}]
     assert [a["url"] for a in agent_loop._replace_same_name(job, new)] == ["/api/v1/artifacts/n.md", "/api/v1/artifacts/new.pdf"]
     assert not (tmp_path / "old.pdf").exists()
+
+
+def test_saker_can_schedule_recurring_work(client, monkeypatch):
+    model = FakeModel([
+        [_tool("schedule_task", {"title": "Flour and sugar prices", "instruction": "Summarize flour and sugar prices in Lahore.",
+                                 "cron": "0 9 * * 1"})],
+        [_text("Done: every Monday at 9:00.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Every Monday at 9am send me flour and sugar prices", time_zone="Asia/Karachi")
+    assert job["status"] == "completed", job.get("error")
+    result = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert "First run: Monday" in result and "09:00" in result
+    missions = client.get("/work/missions", headers=headers).json()["missions"]
+    assert missions[0]["schedule_cron"] == "0 9 * * 1" and missions[0]["title"] == "Flour and sugar prices"

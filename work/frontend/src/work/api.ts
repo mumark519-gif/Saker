@@ -232,7 +232,7 @@ export const workApi = {
   createRoutine: (projectId: string, title: string, objective: string, cron: string | null) =>
     post<Routine>("/work/missions", {
       project_id: projectId, title, objective, success_criteria: ["Saker finishes the task"], engine: "agent",
-      ...(cron ? { schedule_cron: cron, max_scheduled_runs: 100 } : {}),
+      ...(cron ? { schedule_cron: cron, max_scheduled_runs: 100, time_zone: deviceTimeZone() } : {}),
     }),
   setRoutineState: (routineId: string, state: "active" | "paused" | "cancelled") =>
     post<Routine>(`/work/missions/${id(routineId)}/state`, { status: state }),
