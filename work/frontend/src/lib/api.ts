@@ -276,3 +276,9 @@ export async function requestPasswordReset(usernameOrEmail: string): Promise<{ m
 export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
   return (await request("/account/reset-password", { method: "POST", body: JSON.stringify({ token, new_password: newPassword }) })).json();
 }
+
+/** A WebSocket address for an API path (same server as the API, ws:// or wss://). */
+export function socketUrl(path: string): string {
+  const base = BASE.startsWith("http") ? BASE : `${window.location.origin}${BASE}`;
+  return base.replace(/^http/, "ws") + path;
+}

@@ -46,7 +46,7 @@ export default function SignedInSites({ project }: { project: Project }) {
               </div>
               <button type="button" className="sk-icon-btn" onClick={close} aria-label="Close"><X size={17} /></button>
             </header>
-            <LiveBrowser drive={cmd => workApi.driveProjectBrowser(project.id, cmd)} autoFocus />
+            <LiveBrowser drive={cmd => workApi.driveProjectBrowser(project.id, cmd)} stream={`/work/projects/${project.id}/browser/live`} autoFocus />
             <footer><button type="button" className="fw-btn fw-btn-primary" onClick={close}>Done</button></footer>
           </div>
         </div>

@@ -896,6 +896,16 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-live-view:focus-visible { box-shadow: inset 0 0 0 2px var(--cere); }
 .sk-live-view img { display: block; width: 100%; height: auto; cursor: pointer; user-select: none; }
 .sk-live-error { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 8px 12px; border-radius: 10px; background: rgba(20,20,19,.88); color: #fff; font-size: 13px; }
+.sk-live-notice { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 999px;
+  background: rgba(20,20,19,.88); color: #fff; font-size: 12.5px; pointer-events: none; }
+.sk-live-mode { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  color: var(--ink-3); border: 1px solid var(--line-soft); }
+.sk-live-mode[data-mode="live"] { color: var(--proof); border-color: color-mix(in srgb, var(--proof) 40%, transparent); }
+.sk-live-mode[data-mode="live"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%;
+  background: currentColor; vertical-align: 1px; animation: sk-live-pulse 2s ease-in-out infinite; }
+@keyframes sk-live-pulse { 50% { opacity: .35; } }
+.sk-live-view { touch-action: manipulation; }
+.sk-live-view img { user-select: none; -webkit-user-drag: none; }
 .sk-live-hint { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 14px; border-top: 1px solid var(--line-soft); color: var(--ink-2); font-size: 12.5px; }
 .sk-live-type { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-top: 1px solid var(--line-soft); }
 .sk-live-type input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; }

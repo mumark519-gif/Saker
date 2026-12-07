@@ -1,10 +1,15 @@
 """Saker's browser, served by the web server: the person can drive it, and Saker's worker uses the same tabs."""
 from __future__ import annotations
 
+import asyncio
+import base64
+import json
+import queue
+import time
 from types import SimpleNamespace
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -63,6 +68,110 @@ def project_browser_screenshot(project_id: str, current_user: str = Depends(get_
     if path is None:
         raise HTTPException(404, "The browser isn't open yet.")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------- live view: a real-time stream you can use
+# The page streams as frames (Chrome's screencast) and your mouse and keyboard go straight to it, like a remote
+# browser. The first message must be {"token": <your sign-in token>}; it never goes in the address.
+
+LIVE_KINDS = {"goto", "move", "down", "up", "click", "wheel", "type", "key", "copy", "back", "forward", "reload", "stop", "state"}
+SAVE_AFTER = {"up", "click", "key", "goto"}
+
+
+def _live_owner(db: Session, username: str, kind: str, ident: str) -> SimpleNamespace:
+    if kind == "job":
+        job = db.get(WorkJob, ident)
+        if not job or job.username != username:
+            raise HTTPException(404, "Task not found")
+        return SimpleNamespace(id=job.id, username=job.username, project_id=job.project_id)
+    return _project_owner(db, username, ident)
+
+
+async def _live(ws: WebSocket, kind: str, ident: str) -> None:
+    from app.database import SessionLocal
+
+    await ws.accept()
+    try:
+        hello = await asyncio.wait_for(ws.receive_json(), timeout=15)
+        with SessionLocal() as db:
+            username = get_current_user(str(hello.get("token") or ""), db)
+            owner = _live_owner(db, username, kind, ident)
+    except HTTPException as exc:
+        await ws.close(code=4404 if exc.status_code == 404 else 4401)
+        return
+    except Exception:  # noqa: BLE001 - bad or missing hello
+        await ws.close(code=4401)
+        return
+    if not agent_browser.available():
+        await ws.send_json({"type": "error", "message": "Saker's browser isn't available on this server."})
+        await ws.close()
+        return
+
+    def start():
+        with SessionLocal() as db:
+            return agent_browser.watch(db, owner)
+
+    try:
+        tab, viewer = await asyncio.to_thread(start)
+    except agent_browser.BrowserError as exc:
+        await ws.send_json({"type": "error", "message": str(exc)})
+        await ws.close()
+        return
+
+    def save() -> None:
+        with SessionLocal() as db:
+            agent_browser.remember(db, owner, tab)
+
+    async def send_frames() -> None:
+        while True:
+            try:
+                item = await asyncio.to_thread(viewer.get, True, 1.0)
+            except queue.Empty:
+                if tab.closed:
+                    return
+                continue
+            if item[0] == "frame":
+                await ws.send_bytes(base64.b64decode(item[1]))
+            else:
+                await ws.send_text(json.dumps({"type": "state", **item[1]}))
+
+    sender = asyncio.create_task(send_frames())
+    last_save = 0.0
+    try:
+        while True:
+            message = await ws.receive_json()
+            action = str(message.get("kind") or "")
+            if action not in LIVE_KINDS:
+                await ws.send_json({"type": "error", "message": "Unknown browser action."})
+                continue
+            try:
+                result = await asyncio.to_thread(agent_browser.live_input, tab, message)
+            except agent_browser.BrowserError as exc:
+                await ws.send_json({"type": "error", "message": str(exc)})
+                continue
+            if action == "copy":
+                await ws.send_json({"type": "copied", "text": result.get("text", "")})
+            elif action in {"goto", "back", "forward", "reload", "state"}:
+                await ws.send_json({"type": "state", "url": result.get("url", ""), "title": result.get("title", "")})
+            if action in SAVE_AFTER and time.monotonic() - last_save > 4:
+                last_save = time.monotonic()
+                await asyncio.to_thread(save)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        sender.cancel()
+        await asyncio.to_thread(agent_browser.unwatch, tab, viewer)
+        await asyncio.to_thread(save)
+
+
+@router.websocket("/work/jobs/{job_id}/browser/live")
+async def live_task_browser(ws: WebSocket, job_id: str):
+    await _live(ws, "job", job_id)
+
+
+@router.websocket("/work/projects/{project_id}/browser/live")
+async def live_project_browser(ws: WebSocket, project_id: str):
+    await _live(ws, "project", project_id)
 
 
 # ---------------------------------------------------------------- for Saker's worker (same tabs as the person)
