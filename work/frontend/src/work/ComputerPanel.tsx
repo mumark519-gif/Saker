@@ -142,7 +142,7 @@ function BrowserTab({ jobId, steps, working, focus, onFocus, drive }: {
         </button>
       </div>
       {mode === "live"
-        ? <LiveBrowser drive={drive} poll={working} autoFocus={!working}
+        ? <LiveBrowser drive={drive} stream={`/work/jobs/${jobId}/browser/live`} poll={working} autoFocus={!working}
                        hint={working ? `${BRAND.ai} is using this browser. You can watch, or click to help.` : undefined} />
         : <StepsView jobId={jobId} steps={steps} working={working} focus={focus} onFocus={onFocus} />}
     </div>

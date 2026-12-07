@@ -143,6 +143,24 @@ app.add_middleware(
 )
 
 
+class _ApiPrefixForSockets:
+    """The /api prefix is normalized by an HTTP middleware, which never sees WebSockets: do the same for them
+    (the live browser connects at /api/v1/.../browser/live)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            path = scope.get("path", "")
+            if path.startswith("/api/"):
+                scope = {**scope, "path": path[4:], "raw_path": path[4:].encode()}
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_ApiPrefixForSockets)
+
+
 @app.middleware("http")
 async def product_boundary(request, call_next):
     """Keep internal route names private while supporting the public /api surface.
