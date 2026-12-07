@@ -21,6 +21,7 @@ import time
 import uuid
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from sqlalchemy.orm import Session
@@ -114,8 +115,12 @@ def create_checkout(db: Session, user: User, plan: str, interval: str = "month")
         "custom_data": {"user_id": str(user.id), "plan": plan},
     }
     sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if sub and sub.provider == "paddle" and sub.provider_customer_id:
-        body["customer_id"] = sub.provider_customer_id
+    if sub and sub.provider == "paddle" and sub.provider_subscription_id and sub.status not in {"cancelled", "paused"}:
+        raise BillingError("You already have a plan. Switch plans from Plans and billing instead.")
+    customer_id = sub.provider_customer_id if sub and sub.provider == "paddle" and sub.provider_customer_id else None
+    customer_id = customer_id or _customer_for(user)
+    if customer_id:
+        body["customer_id"] = customer_id
     txn = _request("POST", "/transactions", body)
     url = ((txn or {}).get("checkout") or {}).get("url")
     if not url:
@@ -131,7 +136,22 @@ def create_checkout(db: Session, user: User, plan: str, interval: str = "month")
         )
     )
     db.commit()
-    return {"provider": "paddle", "checkout_url": url, "transaction_id": txn.get("id")}
+    return {"provider": "paddle", "checkout_url": url, "transaction_id": txn.get("id"), "plan": plan, "interval": interval}
+
+
+def _customer_for(user: User) -> str | None:
+    """The person's Paddle customer (found by email, or created), so checkout knows who's paying."""
+    email = (user.email or "").strip().lower()
+    if not email:
+        return None
+    try:
+        found = _request("GET", f"/customers?email={quote(email)}")
+        if isinstance(found, list) and found:
+            return found[0].get("id")
+        made = _request("POST", "/customers", {"email": email, "name": (user.name or None)})
+        return (made or {}).get("id")
+    except BillingError:
+        return None  # checkout still works; Paddle just asks for the email
 
 
 def _active_subscription(db: Session, user: User) -> Subscription:
@@ -143,16 +163,81 @@ def _active_subscription(db: Session, user: User) -> Subscription:
 
 def change_plan(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
     sub = _active_subscription(db, user)
+    _request("PATCH", f"/subscriptions/{sub.provider_subscription_id}", _change_body(plan, interval))
+    # The plan itself changes when Paddle's subscription.updated webhook arrives.
+    return {"ok": True, "plan": plan, "pending": True}
+
+
+def _change_body(plan: str, interval: str) -> dict[str, Any]:
     price = price_ids().get((plan, interval))
     if not price:
         raise BillingError("That plan isn't on sale yet.")
-    _request(
-        "PATCH",
-        f"/subscriptions/{sub.provider_subscription_id}",
-        {"items": [{"price_id": price, "quantity": 1}], "proration_billing_mode": "prorated_immediately"},
-    )
-    # The plan itself changes when Paddle's subscription.updated webhook arrives.
-    return {"ok": True, "plan": plan, "pending": True}
+    return {"items": [{"price_id": price, "quantity": 1}], "proration_billing_mode": "prorated_immediately"}
+
+
+def preview_change(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
+    """What switching would cost today (prorated) and what renewals will cost after."""
+    sub = _active_subscription(db, user)
+    data = _request("PATCH", f"/subscriptions/{sub.provider_subscription_id}/preview", _change_body(plan, interval))
+    today = ((data or {}).get("immediate_transaction") or {}).get("details", {}).get("totals", {})
+    after = (data or {}).get("recurring_transaction_details", {}).get("totals", {})
+    credit = ((data or {}).get("update_summary") or {}).get("credit", {}).get("amount")
+    return {
+        "currency": (data or {}).get("currency_code") or "USD",
+        "due_today": int(today.get("grand_total") or 0),
+        "credit": int(credit or 0),
+        "renews_at": int(after.get("grand_total") or 0),
+        "next_billed_at": (data or {}).get("next_billed_at"),
+    }
+
+
+def resume(db: Session, user: User) -> dict[str, Any]:
+    """Undo a cancellation that hasn't taken effect yet."""
+    sub = _active_subscription(db, user)
+    _request("PATCH", f"/subscriptions/{sub.provider_subscription_id}", {"scheduled_change": None})
+    sub.status = "active"
+    db.commit()
+    return {"ok": True, "status": "active"}
+
+
+def live_subscription(db: Session, user: User) -> dict[str, Any] | None:
+    """Details from Paddle for the plans page: billing cycle, next payment, card update link."""
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    if not configured() or not sub or sub.provider != "paddle" or not sub.provider_subscription_id:
+        return None
+    try:
+        data = _request("GET", f"/subscriptions/{sub.provider_subscription_id}")
+    except BillingError:
+        return None
+    items = data.get("items") or []
+    price = (items[0] or {}).get("price") or {} if items else {}
+    cycle = (price.get("billing_cycle") or {}).get("interval") or (data.get("billing_cycle") or {}).get("interval")
+    nxt = data.get("next_transaction") or {}
+    amount = ((nxt.get("details") or {}).get("totals") or {}).get("grand_total")
+    return {
+        "status": data.get("status"),
+        "interval": cycle,
+        "next_billed_at": data.get("next_billed_at"),
+        "next_amount": int(amount) if amount is not None else None,
+        "currency": data.get("currency_code"),
+        "cancels_at": (data.get("scheduled_change") or {}).get("effective_at")
+        if (data.get("scheduled_change") or {}).get("action") == "cancel" else None,
+        "update_payment_url": (data.get("management_urls") or {}).get("update_payment_method"),
+    }
+
+
+def receipt_url(db: Session, user: User, transaction_id: str) -> str:
+    """A link to the PDF invoice for one of this person's payments."""
+    owned = db.query(BillingEvent).filter(
+        BillingEvent.user_id == user.id, BillingEvent.provider == "paddle",
+    ).all()
+    if not any((e.meta or {}).get("transaction_id") == transaction_id for e in owned):
+        raise BillingError("That receipt isn't on your account.")
+    data = _request("GET", f"/transactions/{transaction_id}/invoice")
+    url = (data or {}).get("url")
+    if not url:
+        raise BillingError("The receipt isn't ready yet. Try again in a minute.")
+    return url
 
 
 def cancel(db: Session, user: User) -> dict[str, Any]:
@@ -287,6 +372,11 @@ def handle_webhook(db: Session, payload: bytes, signature: str | None) -> dict[s
             sub = _set_plan(db, user, PlanTier.free, **fields)
             sub.status = "paused"
         applied = True
+    elif etype == "transaction.payment_failed":
+        sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+        if sub and sub.status in {"active", "cancelling"}:
+            sub.status = "past_due"  # Paddle retries and emails the customer; we show a banner meanwhile
+        applied = True
     elif etype == "transaction.completed":
         plan_code = (data.get("custom_data") or {}).get("plan")
         if data.get("subscription_id") and plan_code in PAID_PLANS:
@@ -313,7 +403,11 @@ def handle_webhook(db: Session, payload: bytes, signature: str | None) -> dict[s
                 currency=str(data.get("currency_code") or "USD").lower(),
                 provider="paddle",
                 provider_ref=event_id or None,
-                meta={"status": data.get("status"), "applied": applied},
+                meta={"status": data.get("status"), "applied": applied,
+                      "transaction_id": data.get("id") if etype.startswith("transaction.") else data.get("transaction_id"),
+                      "plan": (data.get("custom_data") or {}).get("plan") or plan_for_price(
+                          (((data.get("items") or [{}])[0] or {}).get("price") or {}).get("id")),
+                      "origin": data.get("origin")},
             )
         )
     db.commit()

@@ -101,7 +101,8 @@ export default function PricingPage() {
                 {p.contact_sales ? (
                   <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
                 ) : (
-                  <Link to="/signup" className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start 7-day trial" : `Get ${p.name}`}</Link>
+                  <Link to={p.code === "free" ? "/signup" : `/app/settings/plans?buy=${p.code}&interval=${yearly ? "year" : "month"}`}
+                        className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start 7-day trial" : `Get ${p.name}`}</Link>
                 )}
                 <ul className="mk-plan-list">{p.highlights.map((h) => <li key={h}><Check size={15} />{h}</li>)}</ul>
               </article>

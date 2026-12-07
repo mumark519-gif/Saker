@@ -44,6 +44,8 @@ export default function App() {
   return (
     <div className="shell">
       <Routes>
+        {/* Checkout stands on its own: no site menu or footer to pull people away while paying. */}
+        <Route path="/checkout" element={<CheckoutPage />} />
         <Route element={<MarketingLayout />}>
           <Route path="/" element={<Landing />} />
           <Route path="/product" element={<Navigate to="/code" replace />} />
@@ -57,7 +59,6 @@ export default function App() {
           <Route path="/features/marketplace" element={<Navigate to="/code" replace />} />
           <Route path="/features/github" element={<Navigate to="/code" replace />} />
           <Route path="/pricing" element={<PricingPage />} />
-          <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/download" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
           <Route path="/download/windows" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
           <Route path="/download/macos" element={BRAND.desktopApp ? <DownloadPage /> : <Navigate to="/code" replace />} />
