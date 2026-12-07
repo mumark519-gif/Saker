@@ -114,6 +114,12 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [keysOpen, setKeysOpen] = useState(false);
   const [needsYou, setNeedsYou] = useState<Set<string>>(new Set());
   const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setNavOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
   // Desktop sidebar: collapse to icons, or drag its edge to resize. Both are remembered.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");
   const [railWidth, setRailWidth] = useState(() => Math.min(340, Math.max(200, Number(localStorage.getItem("saker_rail_width")) || 260)));
