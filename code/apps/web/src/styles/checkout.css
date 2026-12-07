@@ -1,0 +1,62 @@
+/* Checkout: order summary on the left, Paddle's payment form embedded on the right. */
+.ck { min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+.ck-top { display: flex; align-items: center; justify-content: space-between; max-width: 1080px; margin: 0 auto; padding: 20px 24px; }
+.ck-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 650; font-size: 1.05rem; }
+.ck-secure { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: .86rem; }
+.ck-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; max-width: 1080px; margin: 0 auto; padding: 24px 24px 64px; align-items: start; }
+.ck-single { grid-template-columns: minmax(0, 560px); justify-content: center; padding-top: 72px; }
+
+.ck-summary { position: sticky; top: 24px; display: grid; gap: 18px; }
+.ck-back { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--muted); font-size: .86rem; text-decoration: none; }
+.ck-back:hover { color: var(--text); }
+.ck-plan { margin: 0; font-size: clamp(1.7rem, 3vw, 2.2rem); font-weight: 620; letter-spacing: -0.02em; line-height: 1.15; }
+.ck-tagline { margin: -8px 0 0; color: var(--text-secondary); line-height: 1.5; }
+
+.ck-cycle { display: inline-grid; grid-auto-flow: column; width: fit-content; padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-elev); }
+.ck-cycle button { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: none;
+  color: var(--text-secondary); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.ck-cycle button[aria-checked="true"] { background: var(--text); color: var(--bg); }
+.ck-cycle button:disabled { cursor: wait; }
+.ck-save { padding: 2px 8px; border-radius: 999px; background: var(--accent-muted); color: var(--accent-strong); font-size: .74rem; }
+.ck-cycle button[aria-checked="true"] .ck-save { background: var(--accent); color: #fff; }
+
+.ck-lines { display: grid; gap: 10px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: .93rem; }
+.ck-lines > div { display: flex; justify-content: space-between; gap: 16px; color: var(--text-secondary); }
+.ck-lines > div > span:last-child { color: var(--text); white-space: nowrap; }
+.ck-total { margin-top: 4px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 1.05rem; font-weight: 650; }
+.ck-total > span:first-child { color: var(--text) !important; }
+.ck-then { margin: 2px 0 0; color: var(--muted); font-size: .84rem; }
+
+.ck-includes { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; color: var(--text-secondary); font-size: .9rem; line-height: 1.45; }
+.ck-includes li { display: flex; gap: 10px; }
+.ck-includes svg { flex: none; margin-top: 3px; color: var(--accent); }
+.ck-trust { display: flex; gap: 10px; margin: 4px 0 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--bg-elev); color: var(--muted); font-size: .82rem; line-height: 1.5; }
+.ck-trust svg { flex: none; margin-top: 2px; color: var(--accent); }
+
+.ck-card { border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg-panel); box-shadow: var(--shadow-md); }
+.ck-frame-card { position: relative; min-height: 470px; padding: 8px 6px; }
+.ck-frame-loading { position: absolute; inset: 0; display: grid; place-content: center; grid-auto-flow: column; gap: 10px; align-items: center; color: var(--muted); font-size: .9rem; }
+.ck-fine { margin: 14px 4px 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.ck-fine a { color: var(--text-secondary); }
+.ck-problem { margin: 12px 4px 0; color: var(--danger); font-size: .88rem; }
+
+.ck-message { display: grid; gap: 12px; padding: 36px 32px; text-align: center; justify-items: center; }
+.ck-message h1 { margin: 0; font-size: 1.6rem; font-weight: 620; letter-spacing: -0.015em; }
+.ck-message p { margin: 0; color: var(--text-secondary); line-height: 1.55; }
+.ck-done-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 999px; background: var(--accent); color: #fff; margin-bottom: 4px; }
+.ck-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.ck-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--text); text-decoration: none; font-weight: 600; font-size: .92rem; }
+.ck-btn:hover { background: var(--bg-hover); }
+.ck-btn-primary { border-color: transparent; background: var(--accent); color: #fff; }
+.ck-btn-primary:hover { background: var(--accent-strong); }
+.ck-spin { animation: ck-spin .9s linear infinite; vertical-align: -2px; }
+@keyframes ck-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ck-spin { animation: none; } }
+
+@media (max-width: 900px) {
+  .ck-main { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 8px; }
+  .ck-summary { position: static; gap: 14px; }
+  .ck-includes, .ck-tagline { display: none; }
+  .ck-single { padding-top: 32px; }
+  .ck-top { padding: 16px; }
+}

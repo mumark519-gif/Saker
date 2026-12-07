@@ -11,6 +11,7 @@ import "./styles.css";
 import "./styles/marketing.css";
 import "./styles/dialog.css";
 import "./styles/conversation.css";
+import "./styles/checkout.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

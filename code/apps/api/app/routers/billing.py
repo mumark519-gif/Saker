@@ -67,6 +67,7 @@ def subscription(db: Session = Depends(get_db), user: User = Depends(get_current
         "provider": sub.provider if sub else "none",
         "status": sub.status if sub else "active",
         "current_period_end": sub.current_period_end.isoformat() if sub and sub.current_period_end else None,
+        "paddle": payments.live_subscription(db, user),
         "limits": limits_for(user),
     }
 
@@ -85,6 +86,10 @@ def history(db: Session = Depends(get_db), user: User = Depends(get_current_user
             {
                 "id": str(e.id),
                 "kind": e.kind,
+                "label": _history_label(e),
+                "plan": (e.meta or {}).get("plan"),
+                "receipt": bool((e.meta or {}).get("transaction_id")) and e.kind == "transaction.completed",
+                "transaction_id": (e.meta or {}).get("transaction_id") if e.kind == "transaction.completed" else None,
                 "amount_cents": e.amount_cents,
                 "currency": e.currency,
                 "provider": e.provider,
@@ -92,8 +97,29 @@ def history(db: Session = Depends(get_db), user: User = Depends(get_current_user
                 "created_at": e.created_at.isoformat(),
             }
             for e in events
+            if e.kind not in _QUIET_EVENTS
         ]
     }
+
+
+# Paddle sends several events per payment; the history shows the ones a person cares about.
+_QUIET_EVENTS = {"transaction.created", "transaction.ready", "transaction.updated", "transaction.billed",
+                 "transaction.paid", "subscription.created", "subscription.activated", "subscription.trialing",
+                 "subscription.imported", "checkout_started"}
+
+
+def _history_label(e: BillingEvent) -> str:
+    plan = str((e.meta or {}).get("plan") or "").title()
+    return {
+        "transaction.completed": f"Payment for {plan}" if plan else "Payment",
+        "transaction.payment_failed": "Payment didn't go through",
+        "subscription.updated": "Plan updated",
+        "subscription.canceled": "Plan ended",
+        "subscription.paused": "Plan paused",
+        "subscription.resumed": "Plan resumed",
+        "subscription.past_due": "Payment overdue",
+        "dev_plan_set": "Plan set by support",
+    }.get(e.kind, e.kind.replace("_", " ").replace(".", " ").capitalize())
 
 
 def _billing_error(exc: payments.BillingError) -> HTTPException:
@@ -122,6 +148,37 @@ def change_subscription(
 ) -> dict:
     try:
         return payments.change_plan(db, user, body.plan, body.interval)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
+
+
+@router.post("/subscription/change/preview")
+def preview_subscription_change(
+    body: ChangeSubscriptionRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """What switching plans costs today, before the person confirms."""
+    try:
+        return payments.preview_change(db, user, body.plan, body.interval)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
+
+
+@router.post("/subscription/resume")
+def resume_subscription(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Keep a plan that was set to cancel at the end of the period."""
+    try:
+        return payments.resume(db, user)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
+
+
+@router.get("/receipts/{transaction_id}")
+def receipt(transaction_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """A short-lived link to the PDF invoice for one payment."""
+    try:
+        return {"url": payments.receipt_url(db, user, transaction_id)}
     except payments.BillingError as exc:
         raise _billing_error(exc) from exc
 

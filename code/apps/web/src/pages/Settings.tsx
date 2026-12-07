@@ -1,4 +1,5 @@
 import { openWork } from "../lib/sharedSignIn";
+import { useIdeDialog } from "../ide/useIdeDialog";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BRAND, planLabel } from "../brand";
@@ -70,7 +71,7 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 export default function Settings() {
   const { section } = useParams();
   const nav = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, refresh } = useAuth();
   const { pref, setPref } = useTheme();
   const active = (SECTIONS.find((s) => s.id === section)?.id || "general") as SectionId;
 
@@ -92,6 +93,10 @@ export default function Settings() {
   const [emailAvailable, setEmailAvailable] = useState(true);
   const [notifyDesktop, setNotifyDesktop] = useState(false);
   const [billingHistory, setBillingHistory] = useState<Record<string, unknown>[]>([]);
+  const [yearly, setYearly] = useState(false);
+  const [sub, setSub] = useState<Record<string, unknown> | null>(null);
+  const [billingBusy, setBillingBusy] = useState("");
+  const billingDialog = useIdeDialog();
   const [ledger, setLedger] = useState<Record<string, unknown>[]>([]);
   const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
   const [message, setMessage] = useState("");
@@ -130,6 +135,7 @@ export default function Settings() {
       setNotifyDesktop(Boolean(p.data.notify_desktop));
     }).catch(() => undefined);
     void api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined);
+    void api.subscription().then(setSub).catch(() => undefined);
     void api.creditTransactions().then((t) => setLedger(t.transactions || [])).catch(() => undefined);
     void api.mcpServers().then((r) => setMcpServers((r.servers as Record<string, unknown>[]) || [])).catch(() => setMcpServers([]));
   }, []);
@@ -153,24 +159,89 @@ export default function Settings() {
 
   const title = useMemo(() => SECTIONS.find((s) => s.id === active)?.label || "Settings", [active]);
 
-  async function checkout(plan: string) {
+  async function checkout(plan: string, interval: "month" | "year" = yearly ? "year" : "month") {
     setError("");
     setMessage("");
+    setBillingBusy(plan);
     try {
-      const res = await api.checkout(plan);
+      const res = await api.checkout(plan, interval);
       const url = typeof res.checkout_url === "string" ? res.checkout_url : "";
       if (url) {
-        window.location.assign(url);
+        window.location.assign(`${url}${url.includes("?") ? "&" : "?"}plan=${plan}&interval=${interval}`);
         return;
       }
+      setBillingBusy("");
       setMessage(
         typeof res.message === "string"
           ? res.message
           : "Checkout didn't open. Try again, or contact support to upgrade.",
       );
     } catch (err) {
+      setBillingBusy("");
       setError(err instanceof Error ? err.message : "Checkout failed");
     }
+  }
+
+  const paidSub = sub?.provider === "paddle" && sub?.status !== "cancelled" && (user?.plan || "free") !== "free";
+  const live = (sub?.paddle || null) as null | { interval?: string; next_billed_at?: string; next_amount?: number; currency?: string;
+    cancels_at?: string; update_payment_url?: string };
+  const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "");
+  const fmtMoney = (cents?: number | null, currency = "USD") =>
+    cents == null ? "" : new Intl.NumberFormat(undefined, { style: "currency", currency }).format(cents / 100);
+
+  async function switchPlan(plan: string, name: string) {
+    const interval = yearly ? "year" : "month";
+    setError("");
+    setBillingBusy(plan);
+    try {
+      const p = await api.previewPlanChange(plan, interval);
+      setBillingBusy("");
+      const ok = await billingDialog.confirm({
+        title: `Switch to ${name}?`,
+        description: `${p.due_today > 0 ? `You'll pay ${fmtMoney(p.due_today, p.currency)} today for the rest of this period` : p.credit > 0 ? `Unused time on your current plan (${fmtMoney(p.credit, p.currency)}) goes toward future payments` : "Nothing to pay today"}. Then ${fmtMoney(p.renews_at, p.currency)} every ${interval}.`,
+        confirmLabel: `Switch to ${name}`,
+      });
+      if (!ok) return;
+      setBillingBusy(plan);
+      await api.changePlan(plan, interval);
+      setMessage(`Switching to ${name}. It shows here in a few seconds.`);
+      window.setTimeout(() => void refreshBilling(), 4000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't switch plans.");
+    } finally {
+      setBillingBusy("");
+    }
+  }
+
+  async function cancelPlan() {
+    const until = fmtDate(live?.next_billed_at || (sub?.current_period_end as string | undefined));
+    const ok = await billingDialog.confirm({
+      title: "Cancel your plan?",
+      description: `You keep everything until ${until || "the end of this period"}, then your account moves to the free tier. You can keep the plan any time before then.`,
+      confirmLabel: "Cancel plan",
+      danger: true,
+    });
+    if (!ok) return;
+    try { await api.cancelPlan(); setMessage(`Your plan ends on ${until || "the end of this period"}.`); await refreshBilling(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Couldn't cancel."); }
+  }
+
+  async function resumePlan() {
+    try { await api.resumePlan(); setMessage("Your plan will keep renewing."); await refreshBilling(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Couldn't keep the plan."); }
+  }
+
+  async function refreshBilling() {
+    await Promise.all([
+      api.subscription().then(setSub).catch(() => undefined),
+      api.billingHistory().then((h) => setBillingHistory(h.events || [])).catch(() => undefined),
+      refresh(),
+    ]);
+  }
+
+  async function openReceipt(transactionId: string) {
+    try { const r = await api.receipt(transactionId); window.open(r.url, "_blank", "noopener"); }
+    catch (err) { setError(err instanceof Error ? err.message : "Couldn't open the receipt."); }
   }
 
   async function manageBilling() {
@@ -187,6 +258,16 @@ export default function Settings() {
     const result = new URLSearchParams(window.location.search).get("checkout");
     if (result === "success") setMessage("Thanks. Your plan is updated, and it may take a minute to show here.");
     if (result === "cancel") setMessage("Checkout cancelled. Your plan hasn't changed.");
+    // From the pricing page: /app/settings/plans?buy=pro&interval=year goes straight to checkout.
+    const q = new URLSearchParams(window.location.search);
+    const buy = q.get("buy");
+    if (buy && ["key", "pro", "max", "team"].includes(buy)) {
+      const interval = q.get("interval") === "year" ? "year" : "month";
+      setYearly(interval === "year");
+      window.history.replaceState(null, "", window.location.pathname);
+      void checkout(buy, interval);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function installPlugin(id: string) {
@@ -298,36 +379,68 @@ export default function Settings() {
 
         {active === "plans" && (
           <>
+            {paidSub && (
+              <div className={`set-plan-status ${sub?.status === "past_due" ? "is-warn" : ""}`}>
+                <div>
+                  <strong>{String(plans.find((p) => String(p.code) === user?.plan)?.name || user?.plan)} plan{live?.interval ? `, billed ${live.interval === "year" ? "yearly" : "monthly"}` : ""}</strong>
+                  <span>
+                    {sub?.status === "past_due" ? "Your last payment didn't go through. Update your card to keep your plan."
+                      : live?.cancels_at || sub?.status === "cancelling" ? `Ends on ${fmtDate(live?.cancels_at || (sub?.current_period_end as string))}. You keep everything until then.`
+                      : live?.next_billed_at ? `Renews on ${fmtDate(live.next_billed_at)}${live.next_amount != null ? ` for ${fmtMoney(live.next_amount, live.currency || "USD")}` : ""}.`
+                      : "Active."}
+                  </span>
+                </div>
+                <div className="set-plan-status-actions">
+                  {sub?.status === "past_due" && live?.update_payment_url && <a className="set-btn set-btn-primary" href={live.update_payment_url}>Update card</a>}
+                  {(live?.cancels_at || sub?.status === "cancelling") ? <button type="button" className="set-btn set-btn-primary" onClick={() => void resumePlan()}>Keep my plan</button>
+                    : <button type="button" className="set-btn" onClick={() => void cancelPlan()}>Cancel plan</button>}
+                  <button type="button" className="set-btn" onClick={() => void manageBilling()}>Card and invoices</button>
+                </div>
+              </div>
+            )}
+            <div className="set-cycle" role="radiogroup" aria-label="Billing">
+              <button type="button" role="radio" aria-checked={!yearly} onClick={() => setYearly(false)}>Monthly</button>
+              <button type="button" role="radio" aria-checked={yearly} onClick={() => setYearly(true)}>Yearly <span>2 months free</span></button>
+            </div>
             <div className="set-plans">
               {plans.map((p) => {
-                const current = String(p.code) === (user?.plan || "free");
+                const code = String(p.code);
+                const current = code === (user?.plan || "free");
+                const busy = billingBusy === code;
                 return (
-                  <div key={String(p.code)} className={`set-plan ${current ? "is-current" : ""}`}>
-                    <strong>{String(p.name)}</strong>
-                    <div className="set-plan-price">{planPrice(p)}</div>
+                  <div key={code} className={`set-plan ${current ? "is-current" : ""} ${p.recommended ? "is-recommended" : ""}`}>
+                    <strong>{String(p.name)}{p.recommended ? <em className="set-plan-pick">Most popular</em> : null}</strong>
+                    <div className="set-plan-price">{planPrice(p, yearly)}</div>
                     <p>{String(p.tagline)}</p>
                     {Number(p.monthly_credits) > 0 && (
                       <ul className="set-plan-facts">
-                        <li>{Number(p.monthly_credits).toLocaleString()} Code credits a month{String(p.code) === "team" ? " per seat" : ""}</li>
-                        {Number(p.work_tasks) > 0 && <li>{Number(p.work_tasks)} Work tasks a month{String(p.code) === "team" ? " per seat" : ""}</li>}
+                        <li>{Number(p.monthly_credits).toLocaleString()} Code credits a month{code === "team" ? " per seat" : ""}</li>
+                        {Number(p.work_tasks) > 0 && <li>{Number(p.work_tasks)} Work tasks a month{code === "team" ? " per seat" : ""}</li>}
                         <li>{Number(p.concurrent_tasks)} agent{Number(p.concurrent_tasks) === 1 ? "" : "s"} at once</li>
                       </ul>
                     )}
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
-                      : String(p.code) === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>
-                      : String(p.code) === "free" ? <span className="set-plan-hint">Every new account starts here</span>
-                      : <button type="button" className="set-btn set-btn-primary" onClick={() => void checkout(String(p.code))}>Choose {String(p.name)}</button>}
+                      : code === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>
+                      : code === "free" ? <span className="set-plan-hint">Every new account starts here</span>
+                      : <button type="button" className="set-btn set-btn-primary" disabled={!!billingBusy}
+                                onClick={() => void (paidSub ? switchPlan(code, String(p.name)) : checkout(code))}>
+                          {busy ? "Opening…" : paidSub ? `Switch to ${String(p.name)}` : `Choose ${String(p.name)}`}
+                        </button>}
                   </div>
                 );
               })}
             </div>
-            {(user?.plan || "free") !== "free" && (
-              <div className="set-plan-manage">
-                <span>Change your card, download invoices or cancel.</span>
-                <button type="button" className="set-btn" onClick={() => void manageBilling()}>Manage billing</button>
-              </div>
-            )}
-            <p className="set-note">One plan covers {BRAND.name} and {BRAND.workName}. Use the same email in both. <Link to="/pricing">Compare plans in detail</Link></p>
+            <p className="set-note">One plan covers {BRAND.name} and {BRAND.workName}. Prices include no hidden fees; tax is added at checkout where it applies. Payments are handled by Paddle, our merchant of record. <Link to="/pricing">Compare plans in detail</Link></p>
+            <Group title="Payments and receipts">
+              {billingHistory.length === 0 && <Row label="No payments yet" hint="Receipts for every payment show up here." />}
+              {billingHistory.slice(0, 24).map((e) => (
+                <Row key={String(e.id)} label={String(e.label || e.kind)} hint={new Date(String(e.created_at || "")).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}>
+                  {Number(e.amount_cents || 0) > 0 && <span className="set-value">{fmtMoney(Number(e.amount_cents), String(e.currency || "usd").toUpperCase())}</span>}
+                  {e.receipt ? <button type="button" className="set-btn" onClick={() => void openReceipt(String(e.transaction_id))}>Receipt</button> : null}
+                </Row>
+              ))}
+            </Group>
+            {billingDialog.element}
           </>
         )}
 
@@ -350,20 +463,7 @@ export default function Settings() {
                 );
               })}
             </Group>
-            <Group title="Billing history">
-              {(() => {
-                const shown = billingHistory.filter((e) => billingLabel(String(e.kind)));
-                if (shown.length === 0) return <Row label="No payments yet" hint="Payments, plan changes and refunds show up here." />;
-                return shown.slice(0, 12).map((e) => {
-                  const cents = Number(e.amount_cents || 0);
-                  return (
-                    <Row key={String(e.id)} label={billingLabel(String(e.kind))} hint={new Date(String(e.created_at || "")).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}>
-                      {cents > 0 && <span className="set-value">{(cents / 100).toLocaleString(undefined, { style: "currency", currency: String(e.currency || "usd").toUpperCase() })}</span>}
-                    </Row>
-                  );
-                });
-              })()}
-            </Group>
+
           </>
         )}
 
@@ -578,25 +678,15 @@ function fmtNum(v: unknown) {
   return v === undefined || v === null ? "—" : Number(v).toLocaleString();
 }
 
-function planPrice(p: Record<string, unknown>) {
+function planPrice(p: Record<string, unknown>, yearly = false) {
   const code = String(p.code);
   if (code === "enterprise") return <>Custom</>;
-  const cents = Number(p.price_month_cents || 0);
-  if (!cents) return <>$0</>;
-  return <>${(cents / 100).toFixed(0)}<small>{code === "team" ? "per seat / month" : "/ month"}</small></>;
-}
-
-/** Billing events people care about, in plain words. Anything else (like a checkout that was opened and closed) stays hidden. */
-function billingLabel(kind: string): string {
-  const map: Record<string, string> = {
-    "transaction.completed": "Payment",
-    "transaction.payment_failed": "Payment didn't go through",
-    "subscription.created": "Subscription started",
-    "subscription.updated": "Plan changed",
-    "subscription.canceled": "Subscription cancelled",
-    "adjustment.created": "Refund",
-  };
-  return map[kind] || "";
+  const month = Number(p.price_month_cents || 0);
+  if (!month) return <>$0</>;
+  const year = Number(p.price_year_cents || 0);
+  const cents = yearly && year ? year / 12 : month;
+  const unit = `${code === "team" ? "per seat / " : "/ "}month`;
+  return <>${(cents / 100).toFixed(cents % 100 ? 2 : 0)}<small>{unit}{yearly && year ? `, $${(year / 100).toFixed(0)} billed yearly` : ""}</small></>;
 }
 
 function ledgerLabel(kind: string) {
