@@ -5,6 +5,7 @@ const SITE: Record<string, string> = {
   "/work": "Saker Work",
   "/code": "Saker Code",
   "/pricing": "Pricing · Saker",
+  "/checkout": "Checkout · Saker",
   "/download": "Download · Saker Code",
   "/enterprise": "Enterprise · Saker",
   "/security": "Security · Saker",
