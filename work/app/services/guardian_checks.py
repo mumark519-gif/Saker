@@ -1,0 +1,172 @@
+"""Real checks of what a Guardian looks after: no AI, no cost, run every day.
+
+For each site or page: is it up, how fast it answers, HTTPS, the basics search engines and people see first
+(title, description, one main heading), images without a description, and broken links (a sample of the links on
+the page). Every address, including redirects and the links checked, goes through the same public-address check
+as Saker's web reader, so a Guardian can never be pointed at internal servers.
+"""
+from __future__ import annotations
+
+import time
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urljoin, urlparse
+
+import requests
+from bs4 import BeautifulSoup
+from fastapi import HTTPException
+
+from app.services.work_browser import USER_AGENT, _safe_url
+
+MAX_BYTES = 3_000_000
+LINKS_TO_CHECK = 15
+SLOW_MS = 3000
+
+
+def _get(url: str, *, method: str = "GET", timeout: float = 15) -> tuple[requests.Response, str, float]:
+    """Follow up to 5 redirects, checking every hop. Returns (response, final url, milliseconds)."""
+    current = _safe_url(url)
+    started = time.monotonic()
+    for _ in range(6):
+        response = requests.request(method, current, headers={"User-Agent": USER_AGENT}, timeout=timeout,
+                                    allow_redirects=False, stream=True)
+        if response.is_redirect and response.headers.get("location"):
+            response.close()
+            current = _safe_url(urljoin(current, response.headers["location"]))
+            continue
+        return response, current, (time.monotonic() - started) * 1000
+    raise HTTPException(502, "It redirects too many times.")
+
+
+def _read(response: requests.Response) -> bytes:
+    body = bytearray()
+    for chunk in response.iter_content(64 * 1024):
+        body.extend(chunk)
+        if len(body) >= MAX_BYTES:
+            break
+    response.close()
+    return bytes(body)
+
+
+def _link_ok(url: str) -> bool | None:
+    """True/False for a link, None when it can't be checked (not a public web address)."""
+    try:
+        response, _, _ = _get(url, method="HEAD", timeout=10)
+        status = response.status_code
+        response.close()
+        if status in {405, 403, 501}:  # some sites refuse HEAD: ask properly
+            response, _, _ = _get(url, timeout=10)
+            status = response.status_code
+            response.close()
+        return status < 400
+    except HTTPException:
+        return None
+    except requests.RequestException:
+        return False
+
+
+def check_site(url: str) -> dict[str, Any]:
+    """Measure one site or page. Never raises: problems are part of the result."""
+    at = datetime.now(timezone.utc).isoformat()
+    try:
+        response, final, ms = _get(url)
+    except HTTPException as exc:
+        return {"url": url, "at": at, "up": False, "issues": [str(exc.detail)]}
+    except requests.RequestException:
+        return {"url": url, "at": at, "up": False, "issues": ["It didn't answer: the site may be down."]}
+    status = response.status_code
+    result: dict[str, Any] = {"url": url, "final_url": final, "at": at, "status": status, "ms": round(ms),
+                              "https": final.startswith("https://"), "up": status < 400}
+    issues: list[str] = []
+    if status >= 400:
+        response.close()
+        result["issues"] = [f"It returns an error ({status}) instead of the page."]
+        return result
+    html = "html" in (response.headers.get("content-type") or "").lower()
+    body = _read(response)
+    result["kb"] = round(len(body) / 1024)
+    if ms > SLOW_MS:
+        issues.append(f"It's slow: {ms / 1000:.1f} seconds to answer.")
+    if not result["https"]:
+        issues.append("It isn't on HTTPS, so browsers mark it as not secure.")
+    if html:
+        soup = BeautifulSoup(body, "html.parser")
+        title = (soup.title.string or "").strip() if soup.title and soup.title.string else ""
+        meta = soup.find("meta", attrs={"name": "description"})
+        description = (meta.get("content") or "").strip() if meta else ""
+        h1 = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
+        images = soup.find_all("img")
+        no_alt = [img for img in images if not (img.get("alt") or "").strip()]
+        result.update({"title": title[:200], "description": description[:300], "h1": len(h1), "images": len(images),
+                       "images_without_alt": len(no_alt), "words": len(soup.get_text(" ", strip=True).split())})
+        if not title:
+            issues.append("It has no page title (what shows in search results and browser tabs).")
+        elif len(title) > 65:
+            issues.append("Its title is long; search results cut it off after about 60 characters.")
+        if not description:
+            issues.append("It has no meta description, so search engines pick their own snippet.")
+        if not h1:
+            issues.append("It has no main heading (h1).")
+        elif len(h1) > 1:
+            issues.append(f"It has {len(h1)} main headings; one is clearer for readers and search engines.")
+        if no_alt:
+            issues.append(f"{len(no_alt)} of {len(images)} images have no description (alt text).")
+        if not soup.find("meta", attrs={"name": "viewport"}):
+            issues.append("It may not fit phone screens (no viewport setting).")
+        links = []
+        for a in soup.find_all("a", href=True):
+            href = urljoin(final, a["href"].strip())
+            if urlparse(href).scheme in {"http", "https"} and href.split("#")[0] not in links and href.split("#")[0] != final:
+                links.append(href.split("#")[0])
+        checked = [(link, _link_ok(link)) for link in links[:LINKS_TO_CHECK]]
+        broken = [link for link, ok in checked if ok is False]
+        result.update({"links_checked": sum(1 for _, ok in checked if ok is not None), "broken_links": broken[:10]})
+        if broken:
+            issues.append(f"{len(broken)} broken link{'s' if len(broken) != 1 else ''}: {', '.join(broken[:3])}"
+                          + ("…" if len(broken) > 3 else ""))
+    else:
+        response.close()
+    result["issues"] = issues
+    return result
+
+
+# Numbers that say whether things got better (lower is better for all of them).
+SCORED = ("issues", "broken_links", "images_without_alt", "ms")
+
+
+def score(snapshot: dict[str, Any]) -> dict[str, float]:
+    """The comparable numbers of one check (summed over the sites it covers)."""
+    totals = {"down": 0.0, "issues": 0.0, "broken_links": 0.0, "images_without_alt": 0.0, "ms": 0.0}
+    sites = snapshot.get("sites") or []
+    for site in sites:
+        totals["down"] += 0 if site.get("up") else 1
+        totals["issues"] += len(site.get("issues") or [])
+        totals["broken_links"] += len(site.get("broken_links") or [])
+        totals["images_without_alt"] += site.get("images_without_alt") or 0
+        totals["ms"] += site.get("ms") or 0
+    if sites:
+        totals["ms"] = round(totals["ms"] / len(sites))
+    return totals
+
+
+def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """What changed between two checks, in plain words. Only measured facts, never guesses."""
+    b, a = score(before), score(after)
+    changes = []
+    labels = {"down": "sites down", "issues": "problems found", "broken_links": "broken links",
+              "images_without_alt": "images without a description", "ms": "milliseconds to answer"}
+    for key, label in labels.items():
+        if key == "ms" and abs(a[key] - b[key]) < max(200, 0.2 * max(a[key], b[key])):
+            continue  # response times wobble from check to check: only a real change counts
+        if b[key] != a[key]:
+            better = a[key] < b[key]
+            changes.append({"what": label, "before": b[key], "after": a[key], "better": better})
+    if not changes:
+        verdict = "No measurable change on the site yet."
+    elif all(c["better"] for c in changes):
+        verdict = "Better on every measure that changed."
+    elif not any(c["better"] for c in changes):
+        verdict = "Worse on the measures that changed: worth a look."
+    else:
+        verdict = "Mixed: some measures improved, some got worse."
+    return {"verdict": verdict, "changes": changes}
