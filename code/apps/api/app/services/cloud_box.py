@@ -360,6 +360,27 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
             webfetch._check_public(target)  # public addresses only (the app in the box is reached by port)
         except webfetch.FetchError as exc:
             raise CloudBoxError(str(exc)) from exc
+    from app.services import page_look
+
+    if page_look.available():
+        # Fast path: a browser on the Saker Code server. The app in the cloud computer is reached at its preview address.
+        shown = target
+        if port is not None:
+            box, _ = _open(project_id, create=False)
+            target = f"https://{box.get_host(int(port))}/{str(path or '/').lstrip('/')}"
+        try:
+            report = page_look.look(target, mobile=mobile, full_page=full_page)
+        except page_look.LookError as exc:
+            raise CloudBoxError(str(exc)) from exc
+        if report.get("error"):
+            hint = (" Is the app running? Start it in the background first, e.g. nohup npm run dev -- --host 0.0.0.0 > /tmp/dev.log 2>&1 &"
+                    if port else "")
+            return {"ok": False, "url": shown, "error": report["error"] + hint, "console": report.get("console", [])}
+        return {"ok": True, "url": shown if port is not None else report.get("final_url") or target, "status": report.get("status"),
+                "title": report.get("title", ""), "text": report.get("text", ""), "console": report.get("console", []),
+                "failed_requests": report.get("failed", []), "viewport": "phone" if mobile else "desktop",
+                "_image": report.get("image")}
+
     box, entry = _open(project_id)
     e2b = _sdk()
     if not entry.get("browser_ready"):

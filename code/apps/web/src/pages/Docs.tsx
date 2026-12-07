@@ -36,12 +36,33 @@ const GROUPS: Group[] = [
     sections: [
       {
         id: "modes",
-        title: "Work and Cowork",
+        title: "Auto and Ask first",
         body: (
           <>
-            <p><strong>Work</strong>: Saker plans the task and finishes it, stopping only for decisions that need you.</p>
-            <p><strong>Cowork</strong>: Saker shows each step before it runs so you can approve it, steer it or take over.</p>
-            <p>Use the switch at the top center to change modes at any point; the change applies from the next step. Use <strong>Steer Saker</strong> on a task to add guidance, such as “only official sources”, which applies to every remaining step.</p>
+            <p><strong>Auto</strong>: Saker works on its own and asks before anything that publishes, posts, sends, pays, deletes or changes your connected apps.</p>
+            <p><strong>Ask first</strong>: Saker checks with you before every change, including saving files and every click on a website.</p>
+            <p>Choose from the menu in the message bar, on a new task or while one is running. While Saker works you can keep typing to steer it, for example “only official sources”.</p>
+          </>
+        ),
+      },
+      {
+        id: "computer",
+        title: "Saker's computer and browser",
+        body: (
+          <>
+            <p>Saker works on its own computer with a real browser. The side panel next to the chat shows it live: every page it opened (step back through them), the code it ran with its output, and the files it made. Drag its edge to resize it, open it full screen, or close it with Esc.</p>
+            <p>When a site needs a password, a sign-in code or card details, Saker asks and you type them into a secure box. They go straight into the site; Saker never sees or stores them. Sign-ins are kept per project, encrypted, so later tasks stay signed in. Use <strong>Sign out of all</strong> on the project page to remove them.</p>
+            <p>Anything that publishes, posts, sends, pays, books or deletes on a website waits for your approval, which shows exactly what Saker is about to click.</p>
+          </>
+        ),
+      },
+      {
+        id: "care",
+        title: "Saker Care",
+        body: (
+          <>
+            <p>Turn on Saker Care on a project and describe it, such as a website, a shop, social pages or a business, and what better means to you. Saker checks daily, weekly or monthly, researches what's working for others, and brings up to five ideas, each with the reason, sources and an example.</p>
+            <p>Choose <strong>Do it</strong>, <strong>Change it</strong> or <strong>Not now</strong>. Approved ideas run as normal tasks. If you turn on <strong>Do safe improvements automatically</strong>, ideas that can be undone and stay inside the project start on their own; anything that publishes, posts, sends or spends always waits for you.</p>
           </>
         ),
       },

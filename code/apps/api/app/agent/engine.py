@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
 PLAN_BLOCK_RE = re.compile(r"```plan\s*(\{.*?\})\s*```", re.S)
 
-READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "web_search", "git_status", "git_diff", "update_todos")
+READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "web_search", "look_at_page", "git_status", "git_diff", "update_todos")
 WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
 
 
@@ -298,7 +298,9 @@ async def run_agent_task(
         "Use the tools you're given to read, search, edit and run things. You can call several in one turn when they "
         "don't depend on each other. Don't write tool calls as text.\n"
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
-        "When you need facts you don't have (docs, an error's cause, current versions), use web_search if you have it, then fetch_url to read a page.\n"
+        "When you need facts you don't have (docs, an error's cause, current versions), use web_search if you have it, then fetch_url to read a page.\n"        "When the person asks you to open, show or check a website or the app you're building, use look_at_page: they see "
+        "its screenshot in the side panel next to the chat, so never say you can't show a page. To check your UI work, "
+        "start the app in the background (listening on 0.0.0.0), then look at it on desktop and phone sizes and fix what's wrong.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
     if (mode or "agent").lower() in {"agent", "debug"}:

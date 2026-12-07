@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, ArrowUp, BadgeCheck, Briefcase, CalendarClock, Check, Code2, Eye, FileCheck2, GitPullRequest, Github, Globe, Hand,
-  KeyRound, LineChart, Lock, Receipt, ShieldCheck, SquareTerminal, Workflow, Wrench,
+  ArrowRight, ArrowUp, BadgeCheck, Briefcase, CalendarClock, Check, Code2, Eye, FileCheck2, Film, GitPullRequest, Github, Globe, Hand,
+  HeartHandshake, KeyRound, LineChart, Lock, MonitorSmartphone, MousePointerClick, Receipt, Search, ShieldCheck, SquareTerminal, Workflow, Wrench,
 } from "lucide-react";
 import { BRAND } from "../brand";
 import { useThemeOptional } from "../lib/theme";
@@ -12,20 +12,26 @@ import { Faq, FinalCta, Frame } from "./marketing/parts";
 /* Saker home: one idea — AI that gets it done — told calmly.          */
 /* ------------------------------------------------------------------ */
 
-type Demo = { mode: "Work" | "Cowork" | "Code"; icon: typeof Workflow; prompt: string; steps: string[]; done: string };
+type Demo = { mode: "Research" | "On the web" | "Care" | "Code"; icon: typeof Workflow; prompt: string; steps: string[]; done: string };
 
 const DEMOS: Demo[] = [
   {
-    mode: "Work", icon: Workflow,
+    mode: "Research", icon: Search,
     prompt: "Compare the five best CRMs for a 10-person sales team and write a one-page recommendation.",
     steps: ["Read pricing pages for 5 tools", "Checked 14 claims against sources", "Wrote the recommendation"],
-    done: "Done · proof receipt attached",
+    done: "Done · sources and proof attached",
   },
   {
-    mode: "Cowork", icon: Hand,
-    prompt: "Draft replies to this week's customer emails. I'll approve each one before it's sent.",
-    steps: ["Found 9 unanswered emails", "Drafted 9 replies in your tone", "Waiting for your OK on each"],
-    done: "9 drafts ready for you",
+    mode: "On the web", icon: MousePointerClick,
+    prompt: "Update the prices on our store and post the new menu to Instagram. Ask me before anything goes live.",
+    steps: ["Signed in to your store (you typed the password)", "Updated 12 prices in the store admin", "Drafted the Instagram post"],
+    done: "Ready to publish when you say",
+  },
+  {
+    mode: "Care", icon: HeartHandshake,
+    prompt: "Look after our bakery's website and Instagram. Bring me ideas every week.",
+    steps: ["Checked 5 competing bakeries", "Tested the site on a phone", "Found 3 ideas, each with an example"],
+    done: "3 ideas waiting for your OK",
   },
   {
     mode: "Code", icon: Code2,
@@ -42,11 +48,11 @@ const STEPS = [
 ];
 
 const CONTROL = [
-  { icon: Hand, title: "Nothing sends without you", text: "Emails, invites and anything that touches your accounts wait for you to approve the exact content." },
-  { icon: Eye, title: "See every step", text: "The plan, the evidence behind each step and the final check are right there, not hidden in a log." },
+  { icon: Hand, title: "Nothing goes out without you", text: "Publishing, posting, sending, paying and deleting wait for you to approve exactly what will happen." },
+  { icon: Eye, title: "Watch every step", text: "Saker's browser, terminal and files sit beside the chat, live, and every step's evidence is kept." },
+  { icon: KeyRound, title: "Passwords stay yours", text: "When a site needs a password or a code, you type it into a secure box. It goes straight to the site; Saker never sees or keeps it." },
   { icon: Lock, title: "Your work stays yours", text: "Saker never trains models on your tasks, files or code. Connected accounts use the narrowest permissions." },
   { icon: ShieldCheck, title: "Hard limits on every task", text: "Each task has a cap on time, model calls and cost, so nothing runs away overnight." },
-  { icon: KeyRound, title: "Secure by default", text: "Two-step verification, session control, and encrypted tokens and keys that never reach the browser." },
   { icon: Receipt, title: "Receipts you can share", text: "Send a link that shows what was checked, never your files. Turn it off and every copy stops working." },
 ];
 
@@ -58,10 +64,12 @@ const ROLES = [
 ];
 
 const FAQ: [string, string][] = [
-  ["What can I hand to Saker?", "Anything you'd give a capable assistant or engineer with a computer: research and reports, documents, email and calendar work, and code changes in your GitHub repos. Saker works on its own cloud computer with a browser and a terminal, so it can actually do the steps, not just describe them."],
+  ["What can I hand to Saker?", "Anything you'd give a capable assistant or engineer with a computer: research and reports, updates to your website or store, email and calendar work, photo and video editing, and code changes in your repos. Saker works on its own computer with a real browser and a terminal, so it actually does the steps, not just describes them."],
+  ["Can Saker use websites for me?", "Yes. It opens sites, clicks, types and uploads in its own browser, and you can watch every step beside the chat. When a site needs a password or a sign-in code, you type it into a secure box that goes straight to the site. Anything that publishes, sends, pays or deletes waits for your OK."],
+  ["What is Saker Care?", "Turn it on for a project, such as a website, a shop, a social page or a business, and Saker keeps checking what's working for others like you. It brings back a few ideas with sources and an example. Approve one and Saker does it. Safe, reversible fixes can run on their own if you allow it."],
   ["What does “with proof” mean?", "Every step keeps its evidence, such as sources, files or sent-email IDs, and an independent check confirms the result matches what you asked. If something's missing, Saker fixes it first. If a task can't be proven, it isn't charged."],
   ["How does Saker Code work with GitHub?", "Pick a repo from the message bar, or paste any public repo link. Saker clones it, makes the change, runs your tests, and opens a pull request for you to review. Connect GitHub once to use private repos."],
-  ["What's the difference between Work and Cowork?", "In Work, Saker plans and finishes on its own and only stops for decisions. In Cowork, you see each step before it runs and can approve, steer or take over. Switch at any point."],
+  ["Does Saker ask before it acts?", "In Auto, Saker works on its own and asks before anything that publishes, sends, pays or changes your accounts. In Ask first, it checks with you before every change. Switch from the message bar at any time."],
   ["Which AI models does Saker use?", "Leading models from Anthropic, OpenAI, Google and xAI. In Saker Code you choose the model, or add your own API key so those requests use no credits."],
   ["Do you train on my data?", "No. Your tasks, files and code are never used to train models, by us or by our model providers."],
   ["How does pricing work?", "Start with a 7-day trial, then pick a plan. One plan covers Saker Work and Saker Code, at one price worldwide. You're charged only for work that actually happened."],
@@ -73,11 +81,11 @@ export default function Landing() {
     <div className="mk-page lp">
       {/* Hero */}
       <section className="lp-hero">
-        <Link to="/code" className="lp-eyebrow"><span className="lp-eyebrow-new">New</span> Saker Code now clones your repo and opens the pull request <ArrowRight size={14} /></Link>
+        <Link to="/work" className="lp-eyebrow"><span className="lp-eyebrow-new">New</span> Saker Care keeps looking after your projects <ArrowRight size={14} /></Link>
         <h1 className="lp-display">AI that gets it <em>done</em>.</h1>
         <p className="lp-lead">
-          Hand Saker the task — research, a report, your inbox, a code change. It works on its own cloud computer,
-          checks its work, and hands it back finished.
+          Hand Saker the task: research, a website to update, your inbox, a video to edit, a code change. It works on its
+          own computer, where you can watch it, checks its work and hands it back finished.
         </p>
         <div className="lp-cta">
           <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start your free trial</Link>
@@ -112,16 +120,32 @@ export default function Landing() {
       <section className="lp-section lp-feature">
         <div className="lp-feature-copy">
           <span className="lp-kicker"><Workflow size={14} /> {BRAND.workName}</span>
-          <h2 className="lp-h2">The busywork, finished while you do the real work.</h2>
-          <p>Research, reports, documents, email and calendar. Saker plans it, does it in its own browser, and hands it back with a receipt showing exactly what it did.</p>
+          <h2 className="lp-h2">Watch it work, on its own computer.</h2>
+          <p>Saker opens websites, signs in with you, fills in forms and edits your pages in a real browser. Its browser, terminal and files sit beside the chat, live, so you see every step it takes.</p>
           <ul className="lp-checks">
-            <li><Check size={16} />Hands-off, or step by step in Cowork — switch any time</li>
-            <li><Check size={16} />Approve every email and invite before it goes</li>
-            <li><Check size={16} />Routines that run every week, with proof each time</li>
+            <li><MousePointerClick size={16} />Works on any website, and asks before it publishes, sends or pays</li>
+            <li><KeyRound size={16} />You type passwords into a secure box. Saker never sees them</li>
+            <li><Film size={16} />Photos and video edited like a pro, from cuts to captions</li>
           </ul>
           <Link to="/work" className="lp-more">Explore {BRAND.workName} <ArrowRight size={15} /></Link>
         </div>
-        <Frame src="/screens/work-proven.webp" alt="A finished Saker Work task, every step checked" />
+        <Frame src="/screens/work-computer.webp" alt="A Saker task with its browser open beside the chat" url="work.saker.llc" />
+      </section>
+
+      {/* Care */}
+      <section className="lp-section lp-feature lp-feature-flip">
+        <div className="lp-feature-copy">
+          <span className="lp-kicker"><HeartHandshake size={14} /> Saker Care</span>
+          <h2 className="lp-h2">The work doesn't stop when the task does.</h2>
+          <p>Turn on Saker Care for a website, a shop, a social page or a business. Saker keeps researching what's working for others like you, and brings back ideas with the evidence and an example. Say yes, change it, or pass.</p>
+          <ul className="lp-checks">
+            <li><Check size={16} />Daily, weekly or monthly check-ups</li>
+            <li><Check size={16} />Every idea comes with sources and a ready example</li>
+            <li><Check size={16} />Nothing changes without your OK, unless you allow safe fixes</li>
+          </ul>
+          <Link to="/work#care" className="lp-more">How Saker Care works <ArrowRight size={15} /></Link>
+        </div>
+        <Frame src="/screens/work-care.webp" alt="Saker Care ideas for a bakery, waiting for approval" url="work.saker.llc" width={1440} height={1000} />
       </section>
 
       {/* Code */}
@@ -129,15 +153,15 @@ export default function Landing() {
         <div className="lp-feature-copy">
           <span className="lp-kicker"><Code2 size={14} /> {BRAND.name}</span>
           <h2 className="lp-h2">From issue to pull request, without babysitting.</h2>
-          <p>Pick a repo, describe the change, close the tab. Saker clones it, writes the code, runs your tests in a sandbox and opens a pull request you can review from your phone.</p>
+          <p>Pick a repo or a folder on your computer, describe the change, close the tab. Saker writes the code, runs your tests, looks at the app on a phone and a laptop, and opens a pull request you can review from anywhere.</p>
           <ul className="lp-checks">
-            <li><Github size={16} />Clone any public repo, or your private ones</li>
-            <li><SquareTerminal size={16} />Its own terminal and browser in the cloud</li>
+            <li><Github size={16} />Any GitHub repo, or a folder on your own computer</li>
+            <li><MonitorSmartphone size={16} />Sees the app it builds, and fixes what looks wrong</li>
             <li><GitPullRequest size={16} />Every change lands as a reviewable pull request</li>
           </ul>
           <Link to="/code" className="lp-more">Explore {BRAND.name} <ArrowRight size={15} /></Link>
         </div>
-        <AgentRun />
+        <Frame src="/screens/code-computer.webp" alt="Saker Code fixing a checkout page and checking it on a phone" url="code.saker.llc" />
       </section>
 
       {/* Pricing promise */}
@@ -250,7 +274,7 @@ function TaskDemo() {
           {demo.prompt.slice(0, typed)}<span className="lp-caret" data-on={typed < demo.prompt.length || undefined} aria-hidden />
         </p>
         <div className="lp-demo-bar">
-          <span className="lp-demo-chip">{demo.mode === "Code" ? <><Github size={13} /> acme/shop</> : <><Workflow size={13} /> {demo.mode}</>}</span>
+          <span className="lp-demo-chip">{demo.mode === "Code" ? <><Github size={13} /> acme/shop</> : <><demo.icon size={13} /> {demo.mode}</>}</span>
           <span className="lp-demo-send" data-on={typed >= demo.prompt.length || undefined}><ArrowUp size={16} /></span>
         </div>
       </div>

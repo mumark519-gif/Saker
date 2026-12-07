@@ -24,3 +24,4 @@ e2b>=2.67,<3
 pypdf>=5,<7
 pillow>=10,<12
 jsonschema>=4,<5
+playwright>=1.55,<2

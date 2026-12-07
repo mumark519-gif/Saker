@@ -108,3 +108,11 @@ def test_scheduler_starts_due_plans_and_others_cant_see_them(client, monkeypatch
         assert job.title.startswith("Saker Care") and job.status == "pending"
         nxt = plan.next_run_at if plan.next_run_at.tzinfo else plan.next_run_at.replace(tzinfo=timezone.utc)
         assert nxt > datetime.now(timezone.utc) + timedelta(hours=23)
+
+
+def test_the_app_reaches_care_through_v1_like_production(client):
+    """The Work app calls /api/v1/...; nginx passes /v1/... to the API. Care must answer there."""
+    headers, project = _setup(client)
+    assert client.get(f"/v1/work/care/projects/{project['id']}", headers=headers).status_code == 200
+    assert client.get("/v1/work/care/ideas", headers=headers).status_code == 200
+    assert client.get(f"/v1/work/care/projects/{project['id']}/sign-ins", headers=headers).json() == {"sites": []}

@@ -58,7 +58,8 @@ class _Proxy(SimpleHTTPRequestHandler):
             return super().do_GET() if method == "GET" else self.send_error(405)
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None
-        request = urllib.request.Request(self.api + self.path[len("/api/v1"):], data=body, method=method)
+        # Exactly like production nginx: the API sees /v1/... paths.
+        request = urllib.request.Request(self.api + self.path[len("/api"):], data=body, method=method)
         for name in ("Authorization", "Content-Type"):
             if self.headers.get(name):
                 request.add_header(name, self.headers[name])
@@ -84,6 +85,9 @@ class _Proxy(SimpleHTTPRequestHandler):
 
     def do_DELETE(self):
         self._forward("DELETE")
+
+    def do_PATCH(self):
+        self._forward("PATCH")
 
 
 @pytest.fixture

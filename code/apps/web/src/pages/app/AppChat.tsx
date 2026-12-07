@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../../components/AgentComposer";
 import ChatMarkdown from "../../components/ChatMarkdown";
 import AgentTurn from "../../components/AgentTurn";
+import CodeComputerPanel from "../../components/CodeComputerPanel";
+import { resetComputer, useComputer, type ComputerTab } from "../../lib/computer";
 import AnswerActions from "../../components/AnswerActions";
 import FollowLatest from "../../components/FollowLatest";
 import YouMessage from "../../components/YouMessage";
@@ -20,6 +22,7 @@ import TrustCard, { type Pending } from "../../components/TrustCard";
 import { needsTrust, targetFromMessage, trustProject, trustedProjects } from "../../lib/trust";
 import { modeFromSlash, parseSlashInvokes } from "../../lib/slash";
 import { useToast } from "../../lib/toast";
+import { Monitor } from "lucide-react";
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string };
 
@@ -55,6 +58,21 @@ export default function AppChat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conversationId, setConversationId] = useState<string | undefined>();
+  // Saker's computer: the side panel with a terminal, what it saw in the browser, and its changes.
+  const [panel, setPanel] = useState<{ open: boolean; tab: ComputerTab; focus: string | null; max: boolean; closedByYou: boolean }>(
+    { open: false, tab: "terminal", focus: null, max: false, closedByYou: false });
+  const computer = useComputer();
+  const seen = useRef(0);
+  const shownChat = useRef<string | undefined>(undefined);
+  const loadedAt = useRef(0);
+  useEffect(() => {
+    const open = (e: Event) => {
+      const d = (e as CustomEvent<{ tab: ComputerTab; id?: string }>).detail;
+      setPanel((p) => ({ ...p, open: true, tab: d.tab, focus: d.id ?? null, closedByYou: false }));
+    };
+    window.addEventListener("saker:computer-open", open);
+    return () => window.removeEventListener("saker:computer-open", open);
+  }, []);
   const [attachments, setAttachments] = useState<{ path: string; name: string; thumb?: string }[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectIdRaw] = useState<string>(() => { try { return localStorage.getItem("saker_code_project") || ""; } catch { return ""; } });
@@ -105,6 +123,12 @@ export default function AppChat() {
 
   useEffect(() => {
     const cid = params.get("c");
+    if (cid !== shownChat.current && !(cid && cid === conversationId)) {
+      // Another chat: its own computer.
+      resetComputer(); seen.current = 0;
+      setPanel({ open: false, tab: "terminal", focus: null, max: false, closedByYou: false });
+    }
+    shownChat.current = cid ?? undefined;
     if (!cid) {
       setConversationId(undefined);
       setLog([]);
@@ -113,6 +137,7 @@ export default function AppChat() {
     void api
       .conversation(cid)
       .then((c) => {
+        loadedAt.current = Date.now();  // what replays from an old chat doesn't pop the panel open
         setConversationId(c.id);
         if (c.title) document.title = `${c.title} · Saker Code`;
         setLog(c.messages.map((m) => ({ role: m.role, content: m.content,
@@ -215,6 +240,8 @@ export default function AppChat() {
       const effectiveMode = slashMode || mode;
       if (effectiveMode !== mode) setMode(effectiveMode);
       if (effectiveMode === "agent" || effectiveMode === "debug") {
+        // Saker is thinking the moment you send; the task replaces this as soon as it exists.
+        setLog((l) => [...l, { role: "assistant", content: "" }]);
         // Work starts right here in the chat. A first project is made for you if you don't have one yet.
         const project = target ?? current ?? (await api.createProject({ name: "My project" }));
         if (!target && !current) { setProjects([project]); setProjectId(project.id); }
@@ -235,7 +262,13 @@ export default function AppChat() {
           },
         });
         setAgentRunning(true);
-        setLog((l) => [...l, { role: "assistant", content: "", taskId: task.id }]);
+        setLog((l) => {
+          const next = [...l];
+          const last = next[next.length - 1];
+          if (last?.role === "assistant" && !last.content && !last.taskId) next[next.length - 1] = { role: "assistant", content: "", taskId: task.id };
+          else next.push({ role: "assistant", content: "", taskId: task.id });
+          return next;
+        });
         try {
           const turn = await api.recordAgentTurn({ task_id: task.id, text: userMsg, conversation_id: conversationId });
           setConversationId(turn.conversation_id);
@@ -292,6 +325,17 @@ export default function AppChat() {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    // Opens by itself when Saker starts running commands or looking at pages (unless you closed it).
+    const fresh = computer.slice(seen.current);
+    seen.current = computer.length;
+    if (!agentRunning || !fresh.length || panel.closedByYou || Date.now() - loadedAt.current < 2500) return;
+    const last = fresh[fresh.length - 1];
+    const tab: ComputerTab = last.kind === "shot" ? "browser" : last.kind === "command" ? "terminal" : "changes";
+    if (!panel.open || (panel.focus === null && panel.tab !== tab && last.kind !== "change"))
+      setPanel((p) => ({ ...p, open: true, tab: p.open && last.kind === "change" ? p.tab : tab, focus: null }));
+  }, [computer, agentRunning, panel.open, panel.closedByYou, panel.focus, panel.tab]);
 
   const empty = log.length === 0;
 
@@ -356,7 +400,23 @@ export default function AppChat() {
     />
   );
 
+  const panelEl = panel.open ? (
+    <CodeComputerPanel projectId={current?.id ?? null} working={agentRunning}
+                       tab={panel.tab} onTab={(tab) => setPanel((p) => ({ ...p, tab, focus: null }))}
+                       focus={panel.focus} onFocus={(focus) => setPanel((p) => ({ ...p, focus }))}
+                       maximized={panel.max} onMaximize={(max) => setPanel((p) => ({ ...p, max }))}
+                       onClose={() => setPanel((p) => ({ ...p, open: false, max: false, closedByYou: true }))} />
+  ) : null;
+  const panelToggle = !panel.open && !empty ? (
+    <button type="button" className="cp-toggle" onClick={() => setPanel((p) => ({ ...p, open: true, closedByYou: false }))}
+            title="Show Saker's computer: terminal, browser and changes" aria-label="Show Saker's computer">
+      <Monitor size={15} aria-hidden />{agentRunning && <span className="cp-dot" aria-hidden />}<span>Computer</span>
+    </button>
+  ) : null;
+
   return (
+    <div className={`cp-split ${panel.open ? "has-panel" : ""} ${panel.max ? "is-max" : ""}`}>
+    {panelToggle}
     <div className={`agents-window chat-surface ${empty ? "is-empty" : "has-thread"}`}>
       {empty ? (
         <div className="agents-center-stage">
@@ -404,6 +464,8 @@ export default function AppChat() {
           </div>
         </>
       )}
+    </div>
+    {panelEl}
     </div>
   );
 }

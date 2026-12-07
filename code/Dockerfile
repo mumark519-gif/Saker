@@ -5,6 +5,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY apps/api/requirements.txt /app/apps/api/requirements.txt
 RUN pip install --no-cache-dir -r /app/apps/api/requirements.txt
+# A browser for look_at_page: Saker Code looks at public pages and at the app it runs on the cloud computer.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN python -m playwright install --with-deps chromium
 COPY apps/api /app/apps/api
 COPY apps/worker /app/apps/worker
 COPY apps/cli /app/apps/cli

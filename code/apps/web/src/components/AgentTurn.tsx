@@ -6,9 +6,10 @@ import AnswerActions from "./AnswerActions";
 import { SakerMark } from "./SakerMark";
 import { friendlyError } from "../lib/friendlyError";
 import { notify } from "../lib/notify";
+import { openComputer, pushComputer } from "../lib/computer";
 
 type Step = { id: number; tool: string; args: Record<string, unknown>; ok?: boolean; result?: unknown };
-type Shot = { url: string; viewport: string; src: string };
+type Shot = { id: string; url: string; viewport: string; src: string };
 type Todo = { text?: string; title?: string; done?: boolean; status?: string };
 
 const RUNNING = new Set(["queued", "pending", "running", "leased"]);
@@ -37,11 +38,19 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   const [reload, setReload] = useState(0);
   const [goal, setGoal] = useState("");
   const finished = useRef(false);
+  // Approvals already answered: the event stream replays them when it reconnects, so they must not come back.
+  const answered = useRef(0);
+  const seenApprovals = useRef(0);
 
   useEffect(() => {
     let alive = true;
     setSteps([]); setTodos([]); setDraft(""); setFiles([]); setDiffs({}); setApproval(null); setShots([]);
     let n = 0;
+    let shotN = 0;
+    let approvalN = 0;
+    // A mirror of the steps for the side panel, updated here (never inside a React state update).
+    const mirror: { id: number; tool: string; args: Record<string, unknown>; done?: boolean }[] = [];
+    const changeAcc: Record<string, string> = {};
     const es = new EventSource(api.agentEventsStreamUrl(taskId), { withCredentials: true } as EventSourceInit);
     es.onmessage = (msg) => {
       if (!alive) return;
@@ -53,11 +62,23 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
       if (data.type !== "event" || !data.kind) return;
       const p = data.payload || {};
       switch (data.kind) {
-        case "tool_call":
-          setSteps((s) => [...s, { id: n++, tool: String(p.name || ""), args: (p.args as Record<string, unknown>) || {} }]);
+        case "tool_call": {
+          const stepId = n++;
+          const args = (p.args as Record<string, unknown>) || {};
+          setSteps((s) => [...s, { id: stepId, tool: String(p.name || ""), args }]);
+          mirror.push({ id: stepId, tool: String(p.name || ""), args });
+          if (p.name === "run_terminal") pushComputer({ id: `${taskId}:${stepId}`, kind: "command", command: String(args.command || ""), output: "", ok: null, running: true });
           setDraft("");
           break;
-        case "tool_result":
+        }
+        case "tool_result": {
+          const done = [...mirror].reverse().find((x) => x.tool === p.name && !x.done);
+          if (done) {
+            done.done = true;
+            const res = p.result as { ok?: boolean } | undefined;
+            if (done.tool === "run_terminal") pushComputer({ id: `${taskId}:${done.id}`, kind: "command", command: String(done.args.command || ""),
+                                                             output: terminalOut(p.result), ok: res?.ok !== false });
+          }
           setSteps((s) => {
             const i = [...s].reverse().findIndex((x) => x.tool === p.name && x.ok === undefined);
             if (i < 0) return s;
@@ -68,10 +89,15 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
             return next;
           });
           break;
+        }
         case "screenshot": {
           const img = p.image as { media_type?: string; data?: string } | undefined;
-          if (img?.data) setShots((all) => [...all.slice(-5), { url: String(p.url || ""), viewport: String(p.viewport || "desktop"),
-                                                             src: `data:${img.media_type || "image/jpeg"};base64,${img.data}` }]);
+          if (img?.data) {
+            const shot = { id: `${taskId}:shot:${shotN++}`, url: String(p.url || ""), viewport: String(p.viewport || "desktop"),
+                           src: `data:${img.media_type || "image/jpeg"};base64,${img.data}` };
+            setShots((all) => [...all.slice(-5), shot]);
+            pushComputer({ kind: "shot", ...shot });
+          }
           break;
         }
         case "assistant_delta":
@@ -84,10 +110,17 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
           if (p.path) {
             const path = String(p.path);
             setFiles((f) => (f.includes(path) ? f : [...f, path]));
-            if (p.diff) setDiffs((d) => ({ ...d, [path]: (d[path] ? `${d[path]}\n` : "") + String(p.diff) }));
+            if (p.diff) {
+              setDiffs((d) => ({ ...d, [path]: (d[path] ? `${d[path]}\n` : "") + String(p.diff) }));
+              changeAcc[path] = (changeAcc[path] ? `${changeAcc[path]}\n` : "") + String(p.diff);
+              pushComputer({ id: `${taskId}:${path}`, kind: "change", path, diff: changeAcc[path] });
+            }
           }
           break;
         case "awaiting_approval":
+          approvalN += 1;
+          seenApprovals.current = approvalN;
+          if (approvalN <= answered.current) break;
           setApproval(String(p.command || ""));
           setStatus("awaiting_approval");
           break;
@@ -146,9 +179,17 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   const answer = summary || (!running ? "" : visibleText(draft));
 
   async function decide(approved: boolean) {
+    if (deciding) return;
     setDeciding(true);
-    try { await api.approveTask(taskId, approved); setApproval(null); setStatus("running"); setReload((x) => x + 1); }
-    catch (e) { setError(e instanceof Error ? e.message : "Couldn't send that."); }
+    answered.current = seenApprovals.current;
+    setApproval(null);
+    try { await api.approveTask(taskId, approved); setStatus(approved ? "running" : status); setReload((x) => x + 1); }
+    catch (e) {
+      const message = e instanceof Error ? e.message : "";
+      // Already answered (for example in another tab): nothing to do.
+      if (!/not awaiting approval/i.test(message)) setError(message || "Couldn't send that.");
+      setReload((x) => x + 1);
+    }
     finally { setDeciding(false); }
   }
 
@@ -179,7 +220,9 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
                     <Icon size={13} /><span>{stepLabel(s, false)}</span>
                     {s.ok === undefined ? <Loader2 size={12} className="sk-spin" /> : s.ok === false ? <X size={12} /> : null}
                     {s.tool === "run_terminal" && s.result != null && (
-                      <pre className="sk-step-out">{terminalOut(s.result)}</pre>
+                      <button type="button" className="sk-step-out" onClick={() => openComputer("terminal", `${taskId}:${s.id}`)} title="Open in the terminal panel">
+                        <pre>{terminalOut(s.result)}</pre>
+                      </button>
                     )}
                   </li>
                 );
@@ -205,11 +248,12 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 
       {shots.length > 0 && (
         <div className="sk-shots" aria-label="What Saker saw in the browser">
-          {shots.slice(-2).map((shot, i) => (
-            <figure key={i} className="sk-shot" data-viewport={shot.viewport}>
-              <div className="sk-shot-bar"><span aria-hidden><i /><i /><i /></span><code>{shot.url.replace(/^https?:\/\//, "")}</code></div>
+          {shots.slice(-2).map((shot) => (
+            <button key={shot.id} type="button" className="sk-shot" data-viewport={shot.viewport} onClick={() => openComputer("browser", shot.id)}
+                    title="Open in the side panel">
+              <span className="sk-shot-bar"><span aria-hidden><i /><i /><i /></span><code>{shot.url.replace(/^https?:\/\//, "")}</code></span>
               <img src={shot.src} alt={`What Saker saw at ${shot.url}`} />
-            </figure>
+            </button>
           ))}
         </div>
       )}

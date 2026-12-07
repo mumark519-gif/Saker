@@ -360,6 +360,22 @@ def _shot_path(job: WorkJob) -> Path:
     return folder / f"{job.id}.jpg"
 
 
+def keep_step_shot(job: WorkJob, entry_id: str, data_b64: str) -> None:
+    """Keep each step's screenshot so the person can look back through what Saker did."""
+    if not re.fullmatch(r"[a-f0-9]{6,32}", entry_id or ""):
+        return
+    folder = _shot_path(job).parent / job.id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{entry_id}.jpg").write_bytes(base64.b64decode(data_b64))
+
+
+def step_shot(job: WorkJob, entry_id: str) -> Path | None:
+    if not re.fullmatch(r"[a-f0-9]{6,32}", entry_id or ""):
+        return None
+    path = _shot_path(job).parent / job.id / f"{entry_id}.jpg"
+    return path if path.is_file() else None
+
+
 def screenshot_for(job: WorkJob) -> Path | None:
     path = _shot_path(job)
     return path if path.is_file() else None

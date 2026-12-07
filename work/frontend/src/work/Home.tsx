@@ -6,6 +6,7 @@ import { useUsage } from "./UsageMeter";
 import { statusLabel, tone, when, workApi, type Decision, type Job, type Project, type WorkMode } from "./api";
 import { go } from "./WorkApp";
 import { SakerMark } from "../components/SakerMark";
+import YouMessage from "./YouMessage";
 import { displayName, greeting } from "./greeting";
 
 const STARTERS = [
@@ -20,6 +21,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
 }) {
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
@@ -42,7 +44,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
     const fromFiles = attachments.filter(a => a.kind === "project").map(a => a.name);
     if (fromFiles.length) text += `\n\nUse these files from Files: ${fromFiles.join(", ")}.`;
     const docs = attachments.flatMap(a => a.docId ? [a.docId] : []);
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setSending(text);
     try {
       const job = await workApi.create(project.id, text, mode, docs, model, "agent");
       onStarted();
@@ -52,12 +54,26 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
       setError(/verified tasks|support/i.test(message) ? message : /paid plan/i.test(message)
         ? "Your trial has ended. Choose a plan in Plan and billing, then start this task again."
         : message || "Saker could not start this task.");
-      setBusy(false);
+      setBusy(false); setSending(null);
     }
   }
 
   const usage = useUsage(jobs?.length);
   const waiting = decisions[0];
+
+  // The moment you press Start, the conversation is there: your message and Saker thinking.
+  if (sending) return (
+    <div className="sk-run">
+      <header className="sk-run-head">
+        <h1>{sending.split("\n")[0].slice(0, 160)}</h1>
+        <span className="sk-run-status" data-tone="active"><span className="fw-dot" data-tone="active" />Starting</span>
+      </header>
+      <div className="sk-thread">
+        <YouMessage text={sending} />
+        <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="sk-home">

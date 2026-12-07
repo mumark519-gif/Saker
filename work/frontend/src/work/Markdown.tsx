@@ -5,8 +5,8 @@ import markedKatex from "marked-katex-extension";
 import { highlightCode } from "./codeHighlight";
 
 marked.setOptions({ gfm: true, breaks: false });
-// Math like Claude: $inline$ and $$display$$, rendered as native MathML (no inline styles needed).
-marked.use(markedKatex({ throwOnError: false, output: "mathml", nonStandard: true }));
+// Math like Claude: $inline$ and $$display$$, rendered as native MathML. Standard rules, so prices like "$3 to $5" stay text.
+marked.use(markedKatex({ throwOnError: false, output: "mathml", nonStandard: false }));
 // MathML keeps the TeX source in an <annotation> for screen readers and copying; it must not show as text.
 const withoutTexSource = (html: string) => html.replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/g, "");
 

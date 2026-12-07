@@ -44,8 +44,10 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
 
   // Only say the trial ended once we actually know: not while the plan or usage is still loading.
   const free = plan === "free" || (usage != null && usage.allowance === 0 && plan !== null && plan !== "trial");
-  const used = usage ? (usage.used ?? usage.verified) + usage.in_progress : 0;
-  const left = usage && !free ? Math.max(0, 1 - used / Math.max(1, usage.allowance)) : free ? 0 : 1;
+  const used = usage ? (Number(usage.used ?? usage.verified) || 0) + (Number(usage.in_progress) || 0) : 0;
+  const allowance = Number(usage?.allowance) || 0;
+  // Until usage is known (or if it's incomplete), show it as full rather than as a broken number.
+  const left = usage && !free ? (allowance > 0 ? Math.max(0, 1 - used / allowance) : 1) : free ? 0 : 1;
   const pct = Math.round(left * 100);
   const resets = usage ? parseTime(usage.resets_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
   const label = free ? "Your trial has ended: choose a plan to run tasks" : `${pct}% of this month's verified tasks left`;

@@ -11,8 +11,8 @@ export function useUsage(refreshKey?: unknown) {
 
 export default function UsageMeter({ usage, compact = false }: { usage: Usage | null; compact?: boolean }) {
   if (!usage) return null;
-  const used = (usage.used ?? usage.verified) + usage.in_progress;
-  const pct = Math.min(100, Math.round((used / Math.max(usage.allowance, 1)) * 100));
+  const used = (Number(usage.used ?? usage.verified) || 0) + (Number(usage.in_progress) || 0);
+  const pct = Math.min(100, Math.round((used / Math.max(Number(usage.allowance) || 0, 1)) * 100));
   const resets = parseTime(usage.resets_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return (
     <div className={`fw-usage ${compact ? "fw-usage-compact" : ""}`} data-low={usage.remaining <= Math.ceil(usage.allowance * 0.1) || undefined}>

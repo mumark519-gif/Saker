@@ -743,6 +743,18 @@ def secure_agent_input(job_id: str, body: SecureInput, current_user: str = Depen
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
 
 
+@router.get("/jobs/{job_id}/agent/browser/{entry_id}.jpg")
+def agent_browser_step(job_id: str, entry_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The screenshot from one browser step of this task."""
+    from app.services import agent_browser
+
+    job = _job(db, current_user, job_id)
+    path = agent_browser.step_shot(job, entry_id)
+    if path is None:
+        raise HTTPException(404, "No screenshot for that step.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/jobs/{job_id}/agent/browser.jpg")
 def agent_browser_screenshot(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     """What Saker's browser shows right now on this task."""

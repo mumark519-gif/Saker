@@ -1,10 +1,11 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
-  Play, KeyRound, Lock, MousePointerClick,
+  Play, KeyRound, Lock, MousePointerClick, Monitor,
 } from "lucide-react";
-import { TERMINAL, WAITING_ON_YOU, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
+import ComputerPanel, { PanelContext, panelContent, usePanel, type PanelTab } from "./ComputerPanel";
+import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
 import Markdown from "./Markdown";
 import AnswerActions from "./AnswerActions";
@@ -28,7 +29,7 @@ const TOOL_BRANDS: Record<string, string> = {
 
 // A task with Saker's autonomous agent: a conversation where each step shows as it happens.
 export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onChange: () => void; plan: string | null }) {
-  const [job, setJob] = useState<Job | null>(null);
+  const [job, setJob] = useState<Job | null>(() => jobCache.get(jobId) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
@@ -42,6 +43,16 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
+  // Saker's computer: the side panel with its browser, terminal and files.
+  const [panel, setPanel] = useState<{ open: boolean; tab: PanelTab; focus: string | null; max: boolean; closedByYou: boolean }>(
+    { open: false, tab: "browser", focus: null, max: false, closedByYou: false });
+  const panelApi = useMemo(() => ({
+    show: (tab: PanelTab, entry?: string) => setPanel(p => ({ ...p, open: true, tab, focus: entry ?? null })),
+  }), []);
+  useEffect(() => {
+    setPanel({ open: false, tab: "browser", focus: null, max: false, closedByYou: false });
+    setJob(jobCache.get(jobId) ?? null);
+  }, [jobId]);
 
   const load = useCallback(async () => {
     try {
@@ -103,7 +114,21 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     finally { setBusy(false); }
   }
 
-  if (!job) return <div className="fw-loading">{error ?? "Opening the task…"}</div>;
+  const transcriptForPanel = job?.agent?.transcript;
+  const panelCounts = useMemo(() => panelContent(transcriptForPanel ?? []), [transcriptForPanel]);
+  const lastActivity = useMemo(() => {
+    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python"));
+    return last?.type === "tool" ? (last.tool === "browser" ? "browser" : "terminal") : null;
+  }, [transcriptForPanel]);
+  const isLive = job ? job.status === "running" || job.status === "pending" : false;
+  useEffect(() => {
+    // Opens by itself when Saker starts using its browser or running code (unless you closed it), and follows along.
+    if (!lastActivity || panel.closedByYou) return;
+    if (!panel.open && isLive) setPanel(p => ({ ...p, open: true, tab: lastActivity, focus: null }));
+    else if (panel.open && isLive && panel.focus === null && panel.tab !== lastActivity && panel.tab !== "files") setPanel(p => ({ ...p, tab: lastActivity }));
+  }, [lastActivity, isLive, panel.closedByYou, panel.open, panel.focus, panel.tab]);
+
+  if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
   const agent = job.agent ?? { transcript: [], draft: "", waiting: null };
   const working = job.status === "running" || job.status === "pending";
   const waitingQuestion = job.status === "waiting_input";
@@ -155,8 +180,15 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
             <Square size={12} aria-hidden />End task
           </button>
         )}
+        {(panelCounts.browser.length + panelCounts.terminal.length + panelCounts.files.length > 0) && !panel.open && (
+          <button type="button" className="fw-btn fw-btn-quiet sk-panel-toggle" onClick={() => setPanel(p => ({ ...p, open: true, closedByYou: false }))}
+                  title={`Show ${BRAND.ai}'s computer`}>
+            <Monitor size={14} aria-hidden />{working && <span className="sk-panel-dot" aria-hidden />}Computer
+          </button>
+        )}
       </header>
 
+      <PanelContext.Provider value={panelApi}>
       <div className="sk-thread" aria-live="polite" ref={setThreadEl}>
         {blocks(agent.transcript).map(block => {
           const actionsAt = block.indexes.map(i => turnEnds.get(i)).find(Boolean);
@@ -182,13 +214,26 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
             </Fragment>
           );
         })}
-        {showBrowser && <BrowserView jobId={job.id} stamp={browserStamp} live={working} site={browserSite} />}
+        {showBrowser && !panel.open && (
+          <button type="button" className="sk-browser-open" onClick={() => setPanel(p => ({ ...p, open: true, tab: "browser", focus: null, closedByYou: false }))}
+                  aria-label={`Open ${BRAND.ai}'s browser in the side panel`}>
+            <BrowserView jobId={job.id} stamp={browserStamp} live={working} site={browserSite} />
+          </button>
+        )}
         {working && (agent.draft
           ? <div className="sk-turn sk-turn-saker"><Markdown text={agent.draft} className="sk-streaming" /></div>
           : <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
 
         <div ref={end} />
       </div>
+      </PanelContext.Provider>
+      {panel.open && (
+        <ComputerPanel jobId={job.id} transcript={agent.transcript} working={working}
+                       tab={panel.tab} onTab={tab => setPanel(p => ({ ...p, tab, focus: null }))}
+                       focus={panel.focus} onFocus={focus => setPanel(p => ({ ...p, focus }))}
+                       maximized={panel.max} onMaximize={max => setPanel(p => ({ ...p, max }))}
+                       onClose={() => setPanel(p => ({ ...p, open: false, max: false, closedByYou: true }))} />
+      )}
 
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
 
@@ -327,6 +372,24 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
 
 function ToolRow({ entry }: { entry: Extract<AgentEntry, { type: "tool" }> }) {
   const [open, setOpen] = useState(false);
+  const panelApi = usePanel();
+  const inPanel = panelApi && entry.status !== "running" && (entry.tool === "browser" || entry.tool === "run_python");
+  if (inPanel) {
+    const Icon = TOOL_ICONS[entry.tool] ?? Search;
+    return (
+      <div className="sk-tool" data-status={entry.status}>
+        <button type="button" className="sk-tool-row" onClick={() => panelApi.show(entry.tool === "browser" ? "browser" : "terminal", entry.id)}
+                title={entry.tool === "browser" ? "See this step in the side panel" : "See the code and output in the side panel"}>
+          <span className="sk-tool-icon"><Icon size={14} /></span>
+          <span className="sk-tool-label">{entry.tool === "browser" ? browserLabel(entry) : entry.label}</span>
+          {entry.summary && <span className="sk-tool-summary">{entry.summary}</span>}
+          {entry.status === "error" && <CircleAlert size={13} className="sk-tool-err" aria-label="Didn't work" />}
+          <Monitor size={13} className="sk-tool-caret" aria-hidden />
+        </button>
+        {entry.status === "error" && entry.detail && <p className="sk-tool-detail">{entry.detail}</p>}
+      </div>
+    );
+  }
   const Icon = TOOL_ICONS[entry.tool] ?? Search;
   const sources = entry.sources ?? [];
   const brand = TOOL_BRANDS[entry.tool] ?? (entry.app ? connectorApp(entry.app)?.brand : undefined);
@@ -361,7 +424,7 @@ function ApprovalCard({ entry, waiting, busy, onDecide, jobId, shotStamp, shotSi
   const list = (v: unknown) => Array.isArray(v) ? v.join(", ") : String(v ?? "");
   const done = { approved: "Approved", declined: "Declined", failed: "Approved, but it didn't go through", cancelled: "Stopped", waiting: "" }[entry.status];
   return (
-    <div className="sk-card sk-approval" data-status={entry.status}>
+    <div className={`sk-card sk-approval ${entry.tool === "browser" ? "sk-approval-web" : ""}`} data-status={entry.status}>
       <p className="sk-approval-title">{entry.app && connectorApp(entry.app) ? <BrandIcon brand={connectorApp(entry.app)!.brand} size={15} /> : <Hand size={15} aria-hidden />}{waiting ? `${BRAND.ai} wants to ${entry.label.charAt(0).toLowerCase()}${entry.label.slice(1)}` : entry.label}</p>
       {entry.tool === "send_email" && (
         <dl className="sk-approval-body">
@@ -464,6 +527,24 @@ function SecureInputCard({ entry, waiting, busy, onSecure }: {
           </div>
         </form>
       ) : <p className="sk-approval-done">{done}</p>}
+    </div>
+  );
+}
+
+function browserLabel(entry: Extract<AgentEntry, { type: "tool" }>): string {
+  const site = entry.url ? host(entry.url) : "";
+  return site ? `Browsed ${site}` : "Used the browser";
+}
+
+/** While a task loads for the first time: its shape, not a "loading" message. */
+function RunSkeleton() {
+  return (
+    <div className="sk-run sk-run-skeleton" aria-busy="true" aria-label="Loading the task">
+      <div className="sk-run-head"><span className="sk-sk sk-sk-title" /></div>
+      <div className="sk-thread">
+        <span className="sk-sk sk-sk-you" />
+        <span className="sk-sk sk-sk-line" /><span className="sk-sk sk-sk-line" style={{ width: "72%" }} /><span className="sk-sk sk-sk-line" style={{ width: "48%" }} />
+      </div>
     </div>
   );
 }

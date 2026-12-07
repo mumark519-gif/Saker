@@ -267,7 +267,7 @@ export default function AuthScreen({
         ? product === "code"
           ? "Sign in to continue to Saker Code. One account for Work and Code."
           : "Sign in to pick up your tasks where Saker left off."
-        : "One Saker account for Work, Cowork and Code.";
+        : "One Saker account for Saker Work and Saker Code.";
 
   return (
     <div className="auth-premium" data-mode={mode} data-product={product}>
@@ -515,11 +515,11 @@ export default function AuthScreen({
         ) : (
           <div className="auth-showcase-card">
             <h2>AI that gets it <em>done.</em></h2>
-            <p>Hand Saker the task — research, a report, your inbox, a code change. It works on its own, checks its work, and hands it back finished.</p>
+            <p>Hand Saker the task: research, a website to update, your inbox, a video to edit, a code change. It works on its own computer, checks its work, and hands it back finished.</p>
             <ul>
-              <li>Work: Saker plans and finishes on its own</li>
-              <li>Cowork: approve or steer each step</li>
-              <li>Proof of what was done, for every finished task</li>
+              <li>Watch its browser and terminal, live</li>
+              <li>Nothing goes out without your OK</li>
+              <li>Saker Care keeps looking after your projects</li>
             </ul>
           </div>
         )}
