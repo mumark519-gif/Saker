@@ -521,6 +521,14 @@ export const api = {
   credits: () => request<{ balance: number; monthly_grant: number; plan: string; period_end?: string | null }>("/api/billing/credits"),
   creditTransactions: () => request<{ transactions: Record<string, unknown>[] }>("/api/billing/credits/transactions"),
   billingPortal: () => request<{ url: string }>("/api/billing/portal", { method: "POST" }),
+  previewPlanChange: (plan: string, interval: "month" | "year") =>
+    request<{ currency: string; due_today: number; credit: number; renews_at: number; next_billed_at: string | null }>(
+      "/api/billing/subscription/change/preview", { method: "POST", body: JSON.stringify({ plan, interval }) }),
+  changePlan: (plan: string, interval: "month" | "year") =>
+    request<Record<string, unknown>>("/api/billing/subscription/change", { method: "POST", body: JSON.stringify({ plan, interval }) }),
+  cancelPlan: () => request<{ ok: boolean; until: string | null }>("/api/billing/subscription/cancel", { method: "POST" }),
+  resumePlan: () => request<{ ok: boolean }>("/api/billing/subscription/resume", { method: "POST" }),
+  receipt: (transactionId: string) => request<{ url: string }>(`/api/billing/receipts/${encodeURIComponent(transactionId)}`),
   checkout: (plan: string, interval: "month" | "year" = "month") =>
     request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan, interval }) }),
   paddleConfig: () => request<{ environment: string; client_token: string }>("/api/billing/paddle-config"),

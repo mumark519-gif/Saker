@@ -159,3 +159,62 @@ def test_past_due_keeps_plan_and_portal_opens(auth_client, paddle):
 
 def test_checkout_off_without_paddle(auth_client):
     assert auth_client.post("/api/billing/checkout", json={"plan": "pro"}).status_code == 503
+
+
+def test_checkout_knows_the_customer_so_paddle_skips_the_email_step(auth_client, paddle):
+    auth_client.post("/api/billing/checkout", json={"plan": "pro"})
+    paths = [p for _, p, _ in paddle]
+    assert paths[0].startswith("/customers?email=") and paths[1] == "/customers"  # not found, so created
+    assert paddle[-1][1] == "/transactions"
+
+
+def test_full_lifecycle_preview_resume_receipts_and_failed_payment(auth_client, paddle, monkeypatch):
+    user = _user()
+    _send(auth_client, _sub_event(user.id))  # subscribed to Pro
+
+    original = payments._request
+
+    def fake(method, path, body=None):
+        paddle.append((method, path, body))
+        if path.endswith("/preview"):
+            return {"currency_code": "USD", "immediate_transaction": {"details": {"totals": {"grand_total": "6700"}}},
+                    "recurring_transaction_details": {"totals": {"grand_total": "10000"}}, "next_billed_at": "2027-01-04T00:00:00Z"}
+        if path == "/subscriptions/sub_1":
+            return {"status": "active", "items": [{"price": {"billing_cycle": {"interval": "month"}}}],
+                    "next_billed_at": "2027-01-04T00:00:00Z", "currency_code": "USD",
+                    "next_transaction": {"details": {"totals": {"grand_total": "2000"}}},
+                    "management_urls": {"update_payment_method": "https://pay.paddle.io/update"}}
+        if path.endswith("/invoice"):
+            return {"url": "https://paddle.example/invoice.pdf"}
+        return original(method, path, body)
+
+    monkeypatch.setattr(payments, "_request", fake)
+    preview = auth_client.post("/api/billing/subscription/change/preview", json={"plan": "max"}).json()
+    assert preview["due_today"] == 6700 and preview["renews_at"] == 10000
+
+    live = auth_client.get("/api/billing/subscription").json()["paddle"]
+    assert live["interval"] == "month" and live["next_amount"] == 2000 and live["update_payment_url"]
+
+    # Someone with a plan can't start a second checkout.
+    assert auth_client.post("/api/billing/checkout", json={"plan": "max"}).status_code == 400
+
+    auth_client.post("/api/billing/subscription/cancel")
+    assert auth_client.post("/api/billing/subscription/resume").json()["status"] == "active"
+    assert paddle[-1] == ("PATCH", "/subscriptions/sub_1", {"scheduled_change": None})
+
+    # A completed payment shows as a readable entry with a receipt; noise events are hidden.
+    _send(auth_client, {"event_id": "evt_pay", "event_type": "transaction.completed",
+                        "data": {"id": "txn_9", "subscription_id": "sub_1", "customer_id": "ctm_1", "currency_code": "USD",
+                                 "custom_data": {"user_id": str(user.id), "plan": "pro"}, "details": {"totals": {"grand_total": "2000"}}}})
+    _send(auth_client, {"event_id": "evt_noise", "event_type": "transaction.created",
+                        "data": {"id": "txn_9", "custom_data": {"user_id": str(user.id)}}})
+    events = auth_client.get("/api/billing/history").json()["events"]
+    payment = next(e for e in events if e["kind"] == "transaction.completed")
+    assert payment["label"] == "Payment for Pro" and payment["receipt"] and payment["transaction_id"] == "txn_9"
+    assert all(e["kind"] != "transaction.created" for e in events)
+    assert auth_client.get("/api/billing/receipts/txn_9").json()["url"].endswith(".pdf")
+    assert auth_client.get("/api/billing/receipts/txn_someone_else").status_code == 400
+
+    _send(auth_client, {"event_id": "evt_fail", "event_type": "transaction.payment_failed",
+                        "data": {"id": "txn_10", "subscription_id": "sub_1", "custom_data": {"user_id": str(user.id)}}})
+    assert auth_client.get("/api/billing/subscription").json()["status"] == "past_due"

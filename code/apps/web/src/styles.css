@@ -1931,3 +1931,20 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
   border: 1px solid var(--line); border-radius: 9px; background: var(--bg-elev); color: var(--text); font: 600 13px/1 "JetBrains Mono Variable", ui-monospace, monospace; cursor: pointer; touch-action: manipulation; }
 .kpty-keys button:active { background: var(--bg-hover); }
 .kpty-keys button[aria-pressed="true"] { background: var(--accent, #20b486); border-color: transparent; color: #fff; }
+
+/* Plans and billing */
+.set-plan-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 16px; padding: 16px 18px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--bg-elev); }
+.set-plan-status > div:first-child { display: grid; gap: 3px; }
+.set-plan-status strong { font-size: .95rem; }
+.set-plan-status span { color: var(--text-secondary); font-size: .86rem; }
+.set-plan-status.is-warn { border-color: color-mix(in srgb, var(--warning) 55%, transparent); background: color-mix(in srgb, var(--warning) 8%, var(--bg-elev)); }
+.set-plan-status-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-cycle { display: inline-grid; grid-auto-flow: column; padding: 3px; margin: 0 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-elev); }
+.set-cycle button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--text-secondary); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.set-cycle button[aria-checked="true"] { background: var(--text); color: var(--bg); }
+.set-cycle button span { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--accent-muted); color: var(--accent-strong); font-size: .72rem; }
+.set-cycle button[aria-checked="true"] span { background: var(--accent); color: #fff; }
+.set-plan.is-recommended:not(.is-current) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.set-plan-pick { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--accent-muted); color: var(--accent-strong); font-size: .7rem; font-style: normal; font-weight: 600; vertical-align: 2px; }
+.set-plan .set-btn:disabled { opacity: .6; cursor: wait; }
