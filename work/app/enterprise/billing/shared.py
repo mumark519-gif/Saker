@@ -19,28 +19,33 @@ from app.models import User
 
 logger = logging.getLogger(__name__)
 
-# Saker Code plan code -> Saker Work plan code.
-# "key" is Saker Code's bring-your-own-key plan; Work runs on Saker's models, so it has no Work tasks.
-# "trial" is the 7-day trial new accounts start with; "free" means the trial ended and no plan was chosen.
-PLAN_MAP = {"free": "free", "trial": "trial", "key": "free", "pro": "pro", "max": "max", "ultra": "max", "team": "business", "enterprise": "enterprise"}
-CACHE_SECONDS = 60
-_cache: dict[str, tuple[float, str]] = {}
+# Saker Code plan code -> Saker Work plan code. Key is no longer sold: Key subscribers get Free usage on Saker's models.
+PLAN_MAP = {"free": "free", "trial": "free", "key": "free", "pro": "pro", "max": "max", "ultra": "ultra",
+            "team": "business", "enterprise": "enterprise"}
+CACHE_SECONDS = 15
+_cache: dict[str, tuple[float, dict]] = {}
 
 
 def enabled() -> bool:
     return bool(settings.saker_billing_api_url and settings.saker_internal_token)
 
 
-def shared_plan(db: Session, username: str) -> str | None:
-    """Return the Work plan from shared billing, or None when unavailable."""
-    if not enabled():
-        return None
+def _email(db: Session, username: str) -> str | None:
     user = db.query(User).filter(User.username == username).first()
     if user is None or not user.email or not user.email_verified:
         return None
-    email = user.email.strip().lower()
+    return user.email.strip().lower()
+
+
+def entitlement(db: Session, username: str, *, fresh: bool = False) -> dict | None:
+    """The person's plan and usage limits from Saker Code ({"plan", "status", "usage"}), or None when unavailable."""
+    if not enabled():
+        return None
+    email = _email(db, username)
+    if email is None:
+        return None
     hit = _cache.get(email)
-    if hit and hit[0] > time.monotonic():
+    if hit and hit[0] > time.monotonic() and not fresh:
         return hit[1]
     try:
         response = httpx.get(
@@ -50,13 +55,46 @@ def shared_plan(db: Session, username: str) -> str | None:
             timeout=3.0,
         )
         response.raise_for_status()
-        plan = PLAN_MAP.get(str(response.json().get("plan", "free")), "free")
+        body = response.json()
     except Exception as exc:  # noqa: BLE001 - never let billing lookups break a request
         logger.warning("Shared plan lookup failed: %s", exc)
         # Saker Code restarting must not look like a lost plan: keep the last known answer.
         return hit[1] if hit else None
-    _cache[email] = (time.monotonic() + CACHE_SECONDS, plan)
-    return plan
+    body = {**body, "plan": PLAN_MAP.get(str(body.get("plan", "free")), "free")}
+    _cache[email] = (time.monotonic() + CACHE_SECONDS, body)
+    return body
+
+
+def shared_plan(db: Session, username: str) -> str | None:
+    """Return the Work plan from shared billing, or None when unavailable."""
+    body = entitlement(db, username)
+    return body["plan"] if body else None
+
+
+def report_usage(db: Session, username: str, cost_usd: float, key: str, meta: dict | None = None) -> dict | None:
+    """Count Work's model use in the shared pool. Returns the person's usage afterwards, or None if Code is
+    unreachable (the use is retried with the same key next time, so it is counted once)."""
+    if not enabled() or cost_usd <= 0:
+        return None
+    email = _email(db, username)
+    if email is None:
+        return None
+    try:
+        response = httpx.post(
+            f"{settings.saker_billing_api_url.rstrip('/')}/api/internal/usage",
+            json={"email": email, "cost_usd": round(cost_usd, 6), "idempotency_key": key, "meta": meta or {}},
+            headers={"X-Saker-Internal-Token": settings.saker_internal_token},
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        usage = response.json().get("usage")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Reporting Work usage failed: %s", exc)
+        return None
+    hit = _cache.get(email)
+    if hit and usage is not None:
+        _cache[email] = (hit[0], {**hit[1], "usage": usage})
+    return usage
 
 
 def code_account_export(email: str) -> dict | None:

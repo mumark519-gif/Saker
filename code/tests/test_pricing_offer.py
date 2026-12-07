@@ -14,7 +14,7 @@ def test_pricing_hides_desktop_and_sandbox_rows_when_not_offered(monkeypatch):
     assert "Desktop IDE for Windows, macOS and Linux" not in _features(payload)
     assert "Is there a desktop app?" not in _features(payload)
     assert "Tests run in isolated sandboxes" not in _features(payload)
-    code_faq = next(item for item in payload["faq"] if item["q"] == "How does Saker use my code?")
+    code_faq = next(item for item in payload["faq"] if item["q"] == "How does Saker use my data?")
     assert "sandbox" not in code_faq["a"]
 
 

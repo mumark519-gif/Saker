@@ -30,7 +30,7 @@ export default function AppShell() {
   const nav = useNavigate();
   const location = useLocation();
   usePageTitle(location.pathname);
-  const [credits, setCredits] = useState<{ balance: number; monthly_grant: number } | null>(null);
+  const [credits, setCredits] = useState<import("../lib/usage").UsageStatus | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");
   const [chats, setChats] = useState<Conv[]>([]);
   const [running, setRunning] = useState(0);
@@ -50,7 +50,7 @@ export default function AppShell() {
   }, [collapsed]);
 
   useEffect(() => {
-    void api.credits().then((c) => setCredits({ balance: c.balance, monthly_grant: c.monthly_grant })).catch(() => setCredits(null));
+    void api.credits().then(setCredits).catch(() => setCredits(null));
     loadChats();
     void api.agentTasks(undefined, undefined, "running").then((t) => setRunning(t.length)).catch(() => setRunning(0));
     // A chat started or finished elsewhere on the page: refresh Recents.
@@ -106,9 +106,8 @@ export default function AppShell() {
     } catch { /* the chat stays listed if deletion failed */ }
   }
 
-  const usedPct = credits
-    ? Math.min(100, Math.round(((credits.monthly_grant - credits.balance) / Math.max(1, credits.monthly_grant)) * 100))
-    : 0;
+  // The tighter of the 5-hour and weekly limits.
+  const usedPct = credits?.session && credits.weekly ? Math.max(credits.session.percent, credits.weekly.percent) : 0;
 
   const width = collapsed ? 56 : rail.size;
 

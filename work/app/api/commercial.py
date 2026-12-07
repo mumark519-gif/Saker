@@ -34,9 +34,8 @@ def _membership_or_403(db: Session, username: str, organization_id: str):
 
 @router.get("/plans")
 def plans():
-    from app.services.work_usage import TASK_ALLOWANCE
-    return {"plans": {code: {**plan, "monthly_tasks": TASK_ALLOWANCE.get(code, TASK_ALLOWANCE["free"])}
-                      for code, plan in PLANS.items()}}
+    # Usage limits (5-hour and weekly) live in Saker Code's billing, shared by both products.
+    return {"plans": PLANS}
 
 
 @router.get("/organization")

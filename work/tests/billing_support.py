@@ -23,3 +23,20 @@ def paid_auth(client):
     username, headers = _auth(client)
     grant_paid_code(client, headers)
     return username, headers
+
+
+def reach_limit(monkeypatch, window="session"):
+    """Make Saker Code's shared billing report that this person reached a usage limit."""
+    from app.enterprise.billing import shared
+
+    message = "You've reached your 5-hour limit. It resets at 8:00 PM UTC." if window == "session" else \
+        "You've reached your weekly limit. It resets on Monday at 9:00 AM UTC."
+    monkeypatch.setattr(shared, "entitlement", lambda db, username, fresh=False: {
+        "plan": "pro", "usage": {"blocked": window, "message": message}})
+
+
+def limit_resets(monkeypatch):
+    """The 5-hour window has passed: no limit reached any more."""
+    from app.enterprise.billing import shared
+
+    monkeypatch.setattr(shared, "entitlement", lambda db, username, fresh=False: None)

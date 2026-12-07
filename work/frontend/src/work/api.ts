@@ -7,6 +7,8 @@ function deviceTimeZone(): string | undefined {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
 }
 
+export type UsageWindow = { used: number; limit: number; percent: number; resets_at: string | null };
+
 export type WorkMode = "autonomous" | "together";
 
 export interface Project { id: string; name: string; description: string }
@@ -41,6 +43,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null; browser?: boolean }
   | { type: "secure_input"; text: string; site: string; status: "waiting" | "done" | "skipped" | "failed"; fields: { ref: string; label: string; secret: boolean }[] }
   | { type: "question"; text: string; status: "waiting" | "answered" | "cancelled" }
+  | { type: "limit"; text: string; resets_at?: string | null }
   | { type: "artifact"; title: string; kind: string }
   | { type: "file"; title: string; kind: string; url: string; size: number }
   | { type: "note"; text: string }
@@ -72,8 +75,9 @@ export interface PublicReceipt {
 export const receiptUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/receipt/${token}`;
 export interface ProofReceiptRow { job_id: string; project_id: string; title: string; kind: string; completed_at?: string }
 export interface Usage {
-  plan: string; allowance: number; verified: number; used?: number; task_unit_usd?: number; in_progress: number; not_charged: number;
-  remaining: number; fair_use_limit: number; started: number; resets_at: string;
+  plan: string; plan_name?: string | null; connected: boolean;
+  session: UsageWindow | null; weekly: UsageWindow | null; extra_credits: number;
+  blocked: "session" | "weekly" | null; message: string | null; in_progress: number;
   task_cap: { max_total_cost_usd: number; max_runtime_seconds: number; max_model_calls: number };
 }
 export interface Metrics {

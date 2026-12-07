@@ -3,6 +3,8 @@ import { useIdeDialog } from "../ide/useIdeDialog";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BRAND, planLabel } from "../brand";
+import UsageBars from "../components/UsageBars";
+import type { UsageStatus } from "../lib/usage";
 import {
   Boxes,
   Cable,
@@ -412,16 +414,13 @@ export default function Settings() {
                     <strong>{String(p.name)}{p.recommended ? <em className="set-plan-pick">Most popular</em> : null}</strong>
                     <div className="set-plan-price">{planPrice(p, yearly)}</div>
                     <p>{String(p.tagline)}</p>
-                    {Number(p.monthly_credits) > 0 && (
-                      <ul className="set-plan-facts">
-                        <li>{Number(p.monthly_credits).toLocaleString()} Code credits a month{code === "team" ? " per seat" : ""}</li>
-                        {Number(p.work_tasks) > 0 && <li>{Number(p.work_tasks)} Work tasks a month{code === "team" ? " per seat" : ""}</li>}
-                        <li>{Number(p.concurrent_tasks)} agent{Number(p.concurrent_tasks) === 1 ? "" : "s"} at once</li>
-                      </ul>
-                    )}
+                    <ul className="set-plan-facts">
+                      <li><strong>{String(p.usage_label)}</strong>{code === "free" ? "" : ", resets every 5 hours"}</li>
+                      {(p.highlights as string[] | undefined)?.slice(0, 3).map((h) => <li key={h}>{h}</li>)}
+                    </ul>
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
                       : code === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>
-                      : code === "free" ? <span className="set-plan-hint">Every new account starts here</span>
+                      : code === "free" ? <span className="set-plan-hint">Free forever</span>
                       : <button type="button" className="set-btn set-btn-primary" disabled={!!billingBusy}
                                 onClick={() => void (paidSub ? switchPlan(code, String(p.name)) : checkout(code))}>
                           {busy ? "Opening…" : paidSub ? `Switch to ${String(p.name)}` : `Choose ${String(p.name)}`}
@@ -446,19 +445,23 @@ export default function Settings() {
 
         {active === "usage" && (
           <>
-            <CreditMeter credits={credits} />
+            <Group title="Usage limits">
+              {credits?.session ? <div className="set-limits"><UsageBars usage={credits as unknown as UsageStatus} /></div>
+                : <Row label="Loading your usage…" />}
+            </Group>
             <div className="set-stats">
-              <div><span>Credits left</span><strong>{fmtNum(credits?.balance)}</strong><em>of {fmtNum(credits?.monthly_grant)} this month</em></div>
+              <div><span>Plan</span><strong>{String(credits?.plan_name || planLabel(user?.plan))}</strong><em>{credits?.blocked ? "Limit reached" : "Active"}</em></div>
               <div><span>Tokens in</span><strong>{Number(usage?.tokens_in ?? 0).toLocaleString()}</strong><em>this month</em></div>
               <div><span>Tokens out</span><strong>{Number(usage?.tokens_out ?? 0).toLocaleString()}</strong><em>this month</em></div>
             </div>
-            <Group title="Credit activity">
-              {ledger.length === 0 && <Row label="No credit activity yet" hint="Credits are used only after an agent finishes work." />}
-              {ledger.slice(0, 20).map((t) => {
+            <Group title="Recent activity">
+              {ledger.filter((t) => ledgerLabel(String(t.kind))).length === 0 && <Row label="No activity yet" hint="Each answer shows up here with what it used." />}
+              {ledger.filter((t) => ledgerLabel(String(t.kind))).slice(0, 20).map((t) => {
                 const amt = Number(t.amount || 0);
+                const meta = (t.meta || {}) as Record<string, unknown>;
                 return (
-                  <Row key={String(t.id)} label={ledgerLabel(String(t.kind))} hint={new Date(String(t.created_at || "")).toLocaleString()}>
-                    <span className={`set-value ${amt < 0 ? "is-neg" : "is-pos"}`}>{amt > 0 ? "+" : ""}{amt.toLocaleString()}</span>
+                  <Row key={String(t.id)} label={ledgerLabel(String(t.kind))} hint={`${new Date(String(t.created_at || "")).toLocaleString()}${meta.own_key ? " · your own key" : ""}`}>
+                    {amt !== 0 && <span className={`set-value ${amt < 0 ? "is-neg" : "is-pos"}`}>{amt > 0 ? "+" : ""}${(Math.abs(amt) / 10_000).toFixed(amt > -100 && amt < 100 ? 4 : 2)}</span>}
                   </Row>
                 );
               })}
@@ -689,35 +692,16 @@ function planPrice(p: Record<string, unknown>, yearly = false) {
   return <>${(cents / 100).toFixed(cents % 100 ? 2 : 0)}<small>{unit}{yearly && year ? `, $${(year / 100).toFixed(0)} billed yearly` : ""}</small></>;
 }
 
-function ledgerLabel(kind: string) {
+function ledgerLabel(kind: string): string {
   const map: Record<string, string> = {
-    monthly_grant: "Monthly credits added",
-    plan_upgrade: "Credits added for your new plan",
-    usage: "Agent and chat usage",
-    top_up: "Credits purchased",
-    refund: "Credits refunded",
-    adjustment: "Adjustment",
+    usage: "Saker Code",
+    work_usage: "Saker Work",
+    plan_upgrade: "Extra credits added",
+    grant: "Extra credits added",
   };
-  return map[kind] || kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return map[kind] || "";
 }
 
-function CreditMeter({ credits }: { credits: Record<string, unknown> | null }) {
-  const grant = Number(credits?.monthly_grant || 0);
-  const left = Number(credits?.balance || 0);
-  const pct = grant ? Math.max(0, Math.min(100, Math.round(((grant - left) / grant) * 100))) : 0;
-  const end = credits?.period_end ? new Date(String(credits.period_end)) : null;
-  return (
-    <div className="set-meter">
-      <div className="set-meter-head">
-        <span>{pct}% of this month's credits used</span>
-        {end && <span>Resets {end.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>}
-      </div>
-      <div className="set-meter-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="set-meter-fill" style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
 
 
 // Download or permanently delete your Saker Code data. No browser dialogs: deleting needs your email typed in.

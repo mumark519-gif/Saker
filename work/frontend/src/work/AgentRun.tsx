@@ -12,7 +12,7 @@ import AnswerActions from "./AnswerActions";
 import Composer from "./Composer";
 import FollowLatest from "./FollowLatest";
 import YouMessage from "./YouMessage";
-import { useUsage } from "./UsageMeter";
+import { resetText, useUsage } from "./UsageMeter";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
@@ -368,6 +368,18 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
       return <p className="sk-note">{entry.text}</p>;
     case "error":
       return <p className="sk-note sk-note-error"><CircleAlert size={14} aria-hidden />{entry.text}</p>;
+    case "limit":
+      // Like Claude: the work so far stays, and the person can pick up from here once the limit resets.
+      return (
+        <div className="sk-card sk-limit" role="status">
+          <CircleAlert size={16} aria-hidden />
+          <div>
+            <p>{entry.text}</p>
+            <span>{entry.resets_at ? `${resetText(entry.resets_at)}. Reply then and ${BRAND.ai} carries on from here.` : `Reply later and ${BRAND.ai} carries on from here.`}</span>
+          </div>
+          <a className="fw-btn fw-btn-quiet" href="#/settings/billing">See plans</a>
+        </div>
+      );
   }
 }
 

@@ -9,13 +9,14 @@ from app.services import task_service
 
 @pytest.mark.parametrize("inputs", [{}, {"workflow": "finance.company_analysis"}, {"agent_definition": {"id": "saved"}}])
 @pytest.mark.parametrize("pickup", ["direct", "worker"])
-def test_legacy_worker_denies_revoked_paid_access_before_execution(client, db_session, monkeypatch, inputs, pickup):
+def test_legacy_worker_stops_at_the_usage_limit_before_execution(client, db_session, monkeypatch, inputs, pickup):
+    from app.enterprise.billing import shared
+
     username, _ = paid_auth(client)
-    task = task_service.enqueue(db_session, username, "Queued while paid", input_data=inputs)
+    task = task_service.enqueue(db_session, username, "Queued within the limit", input_data=inputs)
     assert db_session.query(Subscription).first().status == "active"
-    with SessionLocal() as billing:
-        billing.query(Subscription).update({"status": "past_due"})
-        billing.commit()
+    monkeypatch.setattr(shared, "entitlement", lambda db, user, fresh=False: {"plan": "pro", "usage": {
+        "blocked": "session", "message": "You've reached your 5-hour limit. It resets at 8:00 PM UTC."}})
     monkeypatch.setattr(task_service, "_execute_task", lambda *args: pytest.fail("Unpaid task executed"))
     if pickup == "direct":
         assert task_service.run_task(db_session, task).status == "failed"
@@ -23,19 +24,20 @@ def test_legacy_worker_denies_revoked_paid_access_before_execution(client, db_se
         assert task_service.process_next(db_session) is None
     db_session.refresh(task)
     assert task.status == "failed" and task.started_at is None and task.output_json is None
-    assert task.error == "Task execution requires current paid access."
+    assert task.error == "You've reached your 5-hour limit. It resets at 8:00 PM UTC."
     assert db_session.query(AgentTaskEvent).filter_by(task_id=task.id, event_type="execution_denied").count() == 1
     assert task_service.process_next(db_session) is None
     assert task_service.run_task(db_session, task).status == "failed"
 
 
-def test_legacy_worker_cannot_finalize_success_after_payment_revocation(client, db_session, monkeypatch):
+def test_legacy_worker_cannot_finalize_success_after_the_limit_is_reached(client, db_session, monkeypatch):
+    from app.enterprise.billing import shared
+
     username, _ = paid_auth(client)
     task = task_service.enqueue(db_session, username, "Paid legacy work")
     def execute(db, task):
-        with SessionLocal() as billing:
-            billing.query(Subscription).update({"status": "canceled"})
-            billing.commit()
+        monkeypatch.setattr(shared, "entitlement", lambda db, user, fresh=False: {"plan": "pro", "usage": {
+            "blocked": "weekly", "message": "You've reached your weekly limit."}})
         return {"status": "completed", "message": "Unverified completion"}
     monkeypatch.setattr(task_service, "_execute_task", execute)
     assert task_service.process_next(db_session).status == "failed"

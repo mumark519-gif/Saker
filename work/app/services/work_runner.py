@@ -27,7 +27,15 @@ def missing_execution_features(db: Session, job: WorkJob) -> list[str]:
     required = ("work",)
     if "agent_definition" in (job.plan_json or {}):
         required = (*required, "agents")
-    return [feature for feature in required if not feature_allowed(plan, feature)]
+    missing = [feature for feature in required if not feature_allowed(plan, feature)]
+    if not missing:
+        from app.services.work_usage import LimitReached, require_task_available
+
+        try:
+            require_task_available(db, job.username)
+        except LimitReached:
+            missing.append("usage_limit")  # pauses at the next safe boundary; resumes once the limit resets
+    return missing
 
 
 def observed_at() -> datetime:

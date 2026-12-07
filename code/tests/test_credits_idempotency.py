@@ -1,14 +1,14 @@
 from app.db import SessionLocal
 from app.models import User
-from app.services.credits import debit_usage, ensure_wallet
+from app.services.credits import debit_usage
+from app.services.usage_limits import status
 
 
 def test_debit_idempotent(auth_client):
     with SessionLocal() as db:
         user = db.query(User).order_by(User.created_at.desc()).first()
         assert user is not None
-        wallet = ensure_wallet(db, user)
-        before = wallet.balance
+        before = status(db, user)["weekly"]["used"]
         debit_usage(
             db,
             user,
@@ -17,8 +17,8 @@ def test_debit_idempotent(auth_client):
             tokens_out=500,
             idempotency_key="idem-test-1",
         )
-        mid = ensure_wallet(db, user).balance
-        assert mid < before
+        mid = status(db, user)["weekly"]["used"]
+        assert mid > before
         debit_usage(
             db,
             user,
@@ -27,5 +27,5 @@ def test_debit_idempotent(auth_client):
             tokens_out=500,
             idempotency_key="idem-test-1",
         )
-        after = ensure_wallet(db, user).balance
+        after = status(db, user)["weekly"]["used"]
         assert after == mid

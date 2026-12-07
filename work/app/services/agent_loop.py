@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import WorkJob
+from app.services import work_usage
 
 log = logging.getLogger(__name__)
 
@@ -1037,6 +1038,8 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         consumed["model_cost_usd"] = round(float(consumed.get("model_cost_usd", 0)) + cost, 6)
         consumed["total_cost_usd"] = round(float(consumed.get("total_cost_usd", 0)) + cost, 6)
         job.consumed_json = consumed
+        # Count it in the shared 5-hour and weekly limits (Saker Work and Saker Code share one pool).
+        usage = work_usage.report(db, job, agent, consumed["total_cost_usd"])
 
         agent["messages"].append({"role": "assistant", "content": reply["content"]})
         for block in reply["content"]:
@@ -1045,6 +1048,18 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         uses = [b for b in reply["content"] if b["type"] == "tool_use"]
         if not uses:
             _finish(db, job, agent)
+            return job
+        if usage and usage.get("blocked"):
+            # Like Claude: the step that's done stays done, the next one waits for the limit to reset.
+            agent["messages"].append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": use["id"], "is_error": True,
+                 "content": "Not run: the person reached their usage limit. Continue from here when they reply."}
+                for use in uses]})
+            agent["draft"] = ""
+            _add(agent, {"type": "limit", "text": usage.get("message") or "You've reached your usage limit for now.",
+                         "resets_at": (usage.get(usage["blocked"]) or {}).get("resets_at")})
+            agent.pop("turn_start", None)
+            _save(db, job, agent, status="completed", completed_at=_now())
             return job
 
         results = []

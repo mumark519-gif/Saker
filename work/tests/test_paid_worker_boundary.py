@@ -1,6 +1,6 @@
 """Durable workers revalidate paid access without losing recovery evidence."""
 import pytest
-from billing_support import paid_auth
+from billing_support import limit_resets, paid_auth, reach_limit
 from test_work_core import _verified_plan
 
 from app.database import SessionLocal
@@ -33,7 +33,7 @@ def test_downgraded_queued_worker_pauses_before_execution(client, db_session, mo
     # Populate the identity map before the external subscription update.
     cached = db_session.query(Subscription).first()
     assert cached.status == 'active'
-    _subscription_status('past_due')
+    reach_limit(monkeypatch)
 
     def forbidden(*args, **kwargs):
         raise AssertionError('Worker executed after paid access was revoked')
@@ -48,7 +48,7 @@ def test_downgraded_queued_worker_pauses_before_execution(client, db_session, mo
     assert db_session.query(WorkCheckpoint).filter_by(job_id=job_id).count() >= 2
     event = db_session.query(WorkJobEvent).filter_by(
         job_id=job_id, event_type='EXECUTION_ENTITLEMENT_REQUIRED').one()
-    assert event.payload_json['features'] == ['work']
+    assert event.payload_json['features'] == ['usage_limit']
     assert pickup(db_session) is None  # No repeated pickup/spin while unpaid.
     resume = work_core.resume_job
     assert resume(db_session, job).status == 'paused'
@@ -67,7 +67,7 @@ def test_general_worker_pauses_between_steps_and_can_resume_after_payment(client
     def execute_then_revoke(db, run, step):
         result = original(db, run, step)
         executed.append(step.id)
-        _subscription_status('past_due')
+        reach_limit(monkeypatch)
         return result
 
     monkeypatch.setattr(work_core, '_execute_step', execute_then_revoke)
@@ -79,7 +79,7 @@ def test_general_worker_pauses_between_steps_and_can_resume_after_payment(client
     checkpoint = db_session.query(WorkCheckpoint).filter_by(job_id=job_id).order_by(WorkCheckpoint.sequence.desc()).first()
     assert checkpoint.state_json['job']['status'] == 'paused'
     assert checkpoint.state_json['steps'][0]['status'] == 'completed'
-    _subscription_status('active')
+    limit_resets(monkeypatch)
     monkeypatch.setattr(work_core, '_execute_step', original)
     response = client.post(f'/work/jobs/{job_id}/resume', headers=headers)
     assert response.status_code == 200, response.text
@@ -96,7 +96,7 @@ def test_entitlement_checkpoint_failure_rolls_back_pause_and_audit(client, db_se
     job = db_session.get(WorkJob, job_id)
     original_status = job.status
     original_checkpoints = db_session.query(WorkCheckpoint).filter_by(job_id=job_id).count()
-    _subscription_status('past_due')
+    reach_limit(monkeypatch)
 
     def broken_checkpoint(*args, **kwargs):
         raise RuntimeError('Checkpoint storage unavailable')

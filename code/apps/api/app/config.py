@@ -105,6 +105,8 @@ class Settings(BaseSettings):
     paddle_price_pro_yearly: str = ""
     paddle_price_max: str = ""
     paddle_price_max_yearly: str = ""
+    paddle_price_ultra: str = ""
+    paddle_price_ultra_yearly: str = ""
     paddle_price_team: str = ""
     paddle_price_team_yearly: str = ""
     # Shared secret that lets Saker Work read a user's Saker plan. Empty disables the endpoint.
@@ -155,7 +157,7 @@ class Settings(BaseSettings):
             missing = [n for n in ("paddle_api_key", "paddle_webhook_secret", "paddle_client_token") if not getattr(self, n)]
             if missing:
                 errors.append("Paddle billing needs " + ", ".join(m.upper() for m in missing))
-            if not any((self.paddle_price_key, self.paddle_price_pro, self.paddle_price_max, self.paddle_price_team)):
+            if not any((self.paddle_price_pro, self.paddle_price_max, self.paddle_price_ultra, self.paddle_price_team)):
                 errors.append("Paddle billing needs at least one PADDLE_PRICE_* value")
         if (self.mcp_stdio_mode or "").strip().lower() == "open":
             errors.append("MCP_STDIO_MODE=open would let any user run commands on the server; use off or allowlist")

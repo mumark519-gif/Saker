@@ -72,7 +72,7 @@ const FAQ: [string, string][] = [
   ["Does Saker ask before it acts?", "In Auto, Saker works on its own and asks before anything that publishes, sends, pays or changes your accounts. In Ask first, it checks with you before every change. Switch from the message bar at any time."],
   ["Which AI models does Saker use?", "Leading models from Anthropic, OpenAI, Google and xAI. In Saker Code you choose the model, or add your own API key so those requests use no credits."],
   ["Do you train on my data?", "No. Your tasks, files and code are never used to train models, by us or by our model providers."],
-  ["How does pricing work?", "Start with a 7-day trial, then pick a plan. One plan covers Saker Work and Saker Code, at one price worldwide. You're charged only for work that actually happened."],
+  ["How does pricing work?", "Start free, no card needed. Paid plans start at $20 a month. Like Claude and ChatGPT, usage resets every 5 hours with a weekly limit, and one plan covers both Saker Work and Saker Code."],
 ];
 
 export default function Landing() {
@@ -88,7 +88,7 @@ export default function Landing() {
           own computer, where you can watch it, checks its work and hands it back finished.
         </p>
         <div className="lp-cta">
-          <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start your free trial</Link>
+          <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start free</Link>
           <a href="#how" className="mk-btn mk-btn-secondary mk-btn-lg">See how it works</a>
         </div>
         <p className="lp-fine">7 days free, no card needed. One plan for {BRAND.workName} and {BRAND.name}.</p>

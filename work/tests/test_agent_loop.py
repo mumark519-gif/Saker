@@ -201,12 +201,15 @@ def test_repair_closes_tool_calls_cut_off_by_a_crash():
     assert agent["transcript"][0]["status"] == "error"
 
 
-def test_finished_agent_tasks_count_toward_the_plan(client, monkeypatch):
+def test_agent_tasks_report_their_cost_to_the_shared_limits(client, monkeypatch):
+    from app.enterprise.billing import shared
+
+    reported = []
+    monkeypatch.setattr(shared, "report_usage", lambda db, user, cost, key, meta=None: reported.append((cost, key)))
     monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("Done.")]]))
     _, headers = _auth(client)
-    _start(client, headers, "Say done")
-    usage = client.get("/work/usage", headers=headers).json()
-    assert usage["verified"] == 1 and usage["used"] == 1
+    job = _start(client, headers, "Say done")
+    assert len(reported) == 1 and reported[0][0] > 0 and reported[0][1] == f"{job['id']}:1"
 
 
 def _apps(monkeypatch, calls):

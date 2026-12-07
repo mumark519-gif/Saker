@@ -96,7 +96,7 @@ def _legacy_schedule_allowed(db, row: Automation | ScheduledTask, now: datetime)
     reason = None
     if row.project_id and db.query(Project).filter_by(id=row.project_id, username=row.username).first() is None:
         reason = "project_access_unavailable"
-    elif not feature_allowed(effective_plan(db, row.username), "work"):
+    elif not feature_allowed(effective_plan(db, row.username), "automation"):
         reason = "work_entitlement_unavailable"
     if reason is None:
         return True

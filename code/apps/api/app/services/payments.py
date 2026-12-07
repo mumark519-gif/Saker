@@ -32,7 +32,9 @@ from app.services.credits import sync_plan_grant
 
 logger = logging.getLogger(__name__)
 
-PAID_PLANS = ("key", "pro", "max", "team")
+# Plans people can buy now, and every plan a live subscription can be on (Key is no longer sold but still renews).
+SOLD_PLANS = ("pro", "max", "ultra", "team")
+PAID_PLANS = ("key", *SOLD_PLANS)
 SIGNATURE_TOLERANCE_SECONDS = 300
 ACTIVE_STATUSES = {"active", "trialing"}
 
@@ -60,6 +62,8 @@ def price_ids() -> dict[tuple[str, str], str]:
         ("pro", "year"): s.paddle_price_pro_yearly,
         ("max", "month"): s.paddle_price_max,
         ("max", "year"): s.paddle_price_max_yearly,
+        ("ultra", "month"): s.paddle_price_ultra,
+        ("ultra", "year"): s.paddle_price_ultra_yearly,
         ("team", "month"): s.paddle_price_team,
         ("team", "year"): s.paddle_price_team_yearly,
     }
@@ -104,8 +108,8 @@ def _request(method: str, path: str, body: dict[str, Any] | None = None) -> dict
 
 def create_checkout(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
     plan = plan.lower()
-    if plan not in PAID_PLANS:
-        raise BillingError("Choose Key, Pro, Max or Team. Enterprise is arranged with our team.")
+    if plan not in SOLD_PLANS:
+        raise BillingError("Choose Pro, Max, Ultra or Team. Enterprise is arranged with our team.")
     price = price_ids().get((plan, interval))
     if not price:
         raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")

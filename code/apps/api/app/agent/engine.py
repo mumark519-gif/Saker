@@ -17,7 +17,7 @@ from app.ai.adapters import ProviderError, complete_with_fallback, stream_comple
 from app.models import AgentEvent, AgentTask, AgentTaskStatus, Project, UsageEvent, User
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
-from app.services.credits import debit_usage
+from app.services.credits import debit_usage, require_usage
 from app.services.entitlements import limits_for
 from app.services.hooks import run_hook_phase
 from app.services.provider_keys import bind_for_user
@@ -497,6 +497,8 @@ async def run_agent_task(
                         idempotency_key=f"agent:{task.id}:{iteration}:{result.tokens_in}:{result.tokens_out}",
                         meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
                     )
+                    # This answer is counted either way; the next step waits for the limit to reset.
+                    require_usage(db, owner)
                 except PermissionError as exc:
                     task.status = AgentTaskStatus.failed
                     task.error = str(exc)

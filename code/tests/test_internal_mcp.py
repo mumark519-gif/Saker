@@ -62,10 +62,10 @@ def test_an_ended_trial_gets_nothing(monkeypatch):
     assert c.get("/api/internal/mcp/servers", params={"email": "w@example.com"}, headers=H).json() == {"servers": []}
 
 
-def test_an_active_trial_gets_its_servers(monkeypatch):
+def test_tool_servers_come_with_paid_plans(monkeypatch):
     _setup(monkeypatch, plan=PlanTier.free, age_days=1)
     c = TestClient(app)
-    assert c.get("/api/internal/mcp/servers", params={"email": "w@example.com"}, headers=H).json()["servers"][0]["name"] == "notes"
+    assert c.get("/api/internal/mcp/servers", params={"email": "w@example.com"}, headers=H).json()["servers"] == []
 
 
 def test_read_only_rules():

@@ -502,7 +502,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .fw-usage-reset { color: var(--ink-3); }
 .fw-usage-bar { height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
 .fw-usage-bar i { display: block; height: 100%; border-radius: inherit; background: var(--proof); transition: width .4s ease; }
-.fw-usage[data-low] .fw-usage-bar i { background: var(--cere); }
+.fw-usage-bar[data-tone="mid"] i { background: #d9a441; }
+.fw-usage-bar[data-tone="low"] i, .fw-usage[data-low] .fw-usage-compact .fw-usage-bar i { background: var(--cere); }
+.fw-usage-limit { display: grid; gap: 6px; }
+.fw-usage-limit + .fw-usage-limit { margin-top: 6px; }
+.fw-usage-limit .fw-usage-reset { font-size: 0.75rem; }
+.fw-usage-pct { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fw-usage-alert { margin: 0 0 4px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--cere) 12%, transparent);
+  color: var(--ink); font-size: var(--step--1); line-height: 1.4; }
+.sk-usage-btn[data-blocked] span { color: var(--cere); }
 .fw-usage-note { margin: 0; font-size: var(--step--1); color: var(--ink-3); }
 .fw-usage-compact { margin: 0; width: 100%; gap: 5px; }
 .fw-usage-compact .fw-usage-row { font-size: 0.75rem; }

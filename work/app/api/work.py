@@ -221,6 +221,8 @@ def create_work_mission(body: MissionCreate, current_user: str = Depends(get_cur
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     return work_missions.serialize_mission(db, mission)
@@ -376,7 +378,7 @@ def create_work_job(
     try:
         work_usage.require_task_available(db, current_user)
     except PermissionError as exc:
-        raise HTTPException(402, str(exc)) from exc
+        raise HTTPException(429, str(exc)) from exc
     if body.engine == "agent":
         _require_work_access(db, current_user)
         try:
@@ -796,7 +798,7 @@ def retry_agent_answer(job_id: str, body: AgentRetry | None = None, current_user
     try:
         work_usage.require_task_available(db, current_user)
     except PermissionError as exc:
-        raise HTTPException(402, str(exc)) from exc
+        raise HTTPException(429, str(exc)) from exc
     try:
         agent_loop.retry(db, job, body.text if body else None)
     except ValueError as exc:
@@ -844,7 +846,7 @@ def reply_to_agent(job_id: str, body: AgentReply, current_user: str = Depends(ge
         try:
             work_usage.require_task_available(db, current_user)
         except PermissionError as exc:
-            raise HTTPException(402, str(exc)) from exc
+            raise HTTPException(429, str(exc)) from exc
     try:
         from app.services.work_models import validate_choice
         agent_loop.reply(db, job, body.text, model_choice=validate_choice(body.model) if body.model else None,

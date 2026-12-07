@@ -46,10 +46,12 @@ def test_requests_on_own_key_cost_no_credits(auth_client):
     auth_client.put("/api/provider-keys/openai", json={"key": "sk-proj-" + "k" * 40})
     with db_mod.SessionLocal() as db:
         user = db.query(User).order_by(User.created_at.desc()).first()
-        before = ensure_wallet(db, user).balance
+        from app.services.usage_limits import status
+
+        before = status(db, user)["weekly"]["used"]
         debit_usage(db, user, model_id="openai:gpt-4o", tokens_in=5000, tokens_out=5000, idempotency_key="byok-1")
-        assert ensure_wallet(db, user).balance == before
+        assert status(db, user)["weekly"]["used"] == before
         debit_usage(db, user, model_id="anthropic:claude-sonnet-4-5-20250929", tokens_in=5000, tokens_out=5000,
                     idempotency_key="byok-2")
-        assert ensure_wallet(db, user).balance < before
+        assert status(db, user)["weekly"]["used"] > before
 

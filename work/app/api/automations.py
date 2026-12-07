@@ -87,7 +87,7 @@ def list_automations(current_user: str = Depends(get_current_user), db: Session 
 def create_automation(body: AutomationCreate, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     _require_project(db, current_user, body.project_id)
     _validate_schedule(body.schedule)
-    require_feature_http(db, current_user, "work")
+    require_feature_http(db, current_user, "automation")
     now = datetime.now(timezone.utc)
     row = Automation(
         id=uuid4().hex,
@@ -118,7 +118,7 @@ def update_automation(automation_id: str, body: AutomationUpdate, current_user: 
     if values != {"enabled": False}:
         _require_project(db, current_user, values.get("project_id", row.project_id))
         _validate_schedule(values.get("schedule", row.schedule))
-        require_feature_http(db, current_user, "work")
+        require_feature_http(db, current_user, "automation")
     for key, value in values.items():
         if key in {"enabled", "approval_required", "approved"} and value is not None:
             value = int(value)
@@ -146,7 +146,7 @@ def approve_automation(automation_id: str, current_user: str = Depends(get_curre
         raise HTTPException(404, "Automation not found")
     _require_project(db, current_user, row.project_id)
     _validate_schedule(row.schedule)
-    require_feature_http(db, current_user, "work")
+    require_feature_http(db, current_user, "automation")
     row.approved = 1
     row.enabled = 1
     row.updated_at = datetime.now(timezone.utc)

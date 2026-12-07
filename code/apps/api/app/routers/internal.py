@@ -35,30 +35,64 @@ def _require_token(x_saker_internal_token: str = Header(default="")) -> None:
 
 @router.get("/entitlements", dependencies=[Depends(_require_token)])
 def entitlements(email: str = Query(min_length=3, max_length=320), db: Session = Depends(get_db)) -> dict:
-    from app.services.complimentary import complimentary_plan
+    """The person's plan and where they stand on their 5-hour and weekly limits (Work verified the email)."""
+    from app.services.complimentary import apply as apply_complimentary
 
-    user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
-    comp = complimentary_plan(email)
-    if comp is not None and (user is None or user.plan in (PlanTier.free, PlanTier.key)):
-        # Work verified this email itself before asking.
-        return {"plan": comp.value, "status": "complimentary"}
-    if user is None or not user.email_verified:
-        return {"plan": "free", "status": "none"}
+    user = apply_complimentary(db, _account(db, email))
+    if not user.email_verified:
+        # Someone could sign up in Code with this address without owning it: they never pass on a plan.
+        return {"plan": "free", "status": "none", **_usage(db, user)}
     sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
-    if user.plan == PlanTier.free or (sub is not None and sub.status not in ACTIVE):
-        return _trial_entitlement(user, sub)
-    return {"plan": user.plan.value, "status": sub.status if sub else "active"}
+    if sub is not None and sub.status not in ACTIVE and user.plan not in (PlanTier.free,):
+        return {"plan": "free", "status": sub.status, **_usage(db, user)}
+    return {"plan": user.plan.value, "status": sub.status if sub else "active", **_usage(db, user)}
 
 
-def _trial_entitlement(user: User, sub: Subscription | None) -> dict:
-    """Accounts without a paid plan: a trial while it lasts, then nothing until they choose one."""
-    from app.services.plans import trial_active, trial_ends_at
+def _usage(db: Session, user: User) -> dict:
+    from app.services.usage_limits import status
 
-    ends = trial_ends_at(user)
-    if ends is not None and trial_active(user):
-        return {"plan": "trial", "status": "trialing", "trial_ends_at": ends.isoformat()}
-    status = "trial_ended" if ends is not None else (sub.status if sub else "none")
-    return {"plan": "free", "status": status, **({"trial_ends_at": ends.isoformat()} if ends is not None else {})}
+    return {"usage": status(db, user)}
+
+
+# ---- Usage from Saker Work --------------------------------------------------------------------
+# Work and Code share one pool with 5-hour and weekly limits (services/usage_limits.py). Work reports what each
+# model call cost here, and reads the person's standing from /entitlements before starting work.
+
+
+class WorkUsage(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    cost_usd: float = Field(ge=0, le=100)
+    idempotency_key: str = Field(min_length=8, max_length=110)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+def _account(db: Session, email: str) -> User:
+    """The person's Saker account. Work verified the email itself; people who have only used Work so far get an
+    account here so their usage has a home (they sign in to Code through Work, so no password is set)."""
+    from app.security import hash_password, new_token
+
+    clean = email.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == clean).first()
+    if user is None:
+        user = User(email=clean, name=clean.split("@")[0], password_hash=hash_password(new_token(32)), email_verified=True)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
+
+
+@router.post("/usage", dependencies=[Depends(_require_token)])
+def work_usage(body: WorkUsage, db: Session = Depends(get_db)) -> dict:
+    from app.services.complimentary import apply as apply_complimentary
+    from app.services.plans import CREDITS_PER_DOLLAR
+    from app.services.usage_limits import record, status
+
+    user = _account(db, body.email)
+    apply_complimentary(db, user)
+    credits = round(body.cost_usd * CREDITS_PER_DOLLAR)
+    record(db, user, credits, kind="work_usage", idempotency_key=f"work:{body.idempotency_key}",
+           meta={k: v for k, v in body.meta.items() if isinstance(v, (str, int, float, bool))})
+    return {"usage": status(db, user)}
 
 
 # ---- Tool servers for Saker Work -------------------------------------------------------------

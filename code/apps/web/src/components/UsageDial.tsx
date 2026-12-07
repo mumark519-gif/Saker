@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BRAND, planLabel } from "../brand";
 import { api } from "../lib/api";
+import { limitTitle, resetText, tighter, usageLeft, type UsageStatus } from "../lib/usage";
+import UsageBars from "./UsageBars";
 
-// Saker's usage dial: ten segments that empty as the month's credits are used,
+// Saker's usage dial: ten segments that empty as the 5-hour or weekly limit is used (whichever is tighter),
 // shifting from green to gold to coral. Same design as in Saker Work.
 const SEGMENTS = 10;
-type Credits = { balance: number; monthly_grant: number; plan: string; period_end?: string | null };
 
-let cache: { at: number; value: Credits } | null = null;
-async function loadCredits(): Promise<Credits> {
-  if (cache && Date.now() - cache.at < 30_000) return cache.value;
+let cache: { at: number; value: UsageStatus } | null = null;
+async function loadUsage(force = false): Promise<UsageStatus> {
+  if (!force && cache && Date.now() - cache.at < 30_000) return cache.value;
   const value = await api.credits();
   cache = { at: Date.now(), value };
   return value;
@@ -35,16 +35,20 @@ export function Dial({ left, size = 22 }: { left: number; size?: number }) {
   );
 }
 
-const fmt = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`);
-
 export default function UsageDial() {
   const nav = useNavigate();
-  const [credits, setCredits] = useState<Credits | null>(cache?.value ?? null);
+  const [usage, setUsage] = useState<UsageStatus | null>(cache?.value ?? null);
   const [open, setOpen] = useState(false);
   const [down, setDown] = useState(true);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { void loadCredits().then(setCredits).catch(() => undefined); }, [open]);
+  useEffect(() => {
+    let alive = true;
+    const load = (force: boolean) => void loadUsage(force).then((u) => { if (alive) setUsage(u); }).catch(() => undefined);
+    load(open);
+    const timer = window.setInterval(() => load(true), 60_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
@@ -54,34 +58,31 @@ export default function UsageDial() {
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
 
-  if (!credits) return null;
-  const left = Math.max(0, Math.min(1, credits.balance / Math.max(1, credits.monthly_grant)));
-  const pct = Math.round(left * 100);
-  const resets = credits.period_end ? new Date(credits.period_end).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
-  const label = `${pct}% of this month's credits left`;
-  const plan = planLabel(credits.plan);
+  if (!usage?.session || !usage.weekly) return null;
+  const left = usageLeft(usage);
+  const title = limitTitle(usage);
+  const label = `${title}. ${resetText(tighter(usage).resets_at, "")}`;
 
   return (
     <div className="sk-dial-wrap" ref={root}>
-      <button type="button" className="sk-usage-btn" aria-label={label} aria-expanded={open} onClick={() => { setDown((root.current?.getBoundingClientRect().top ?? 0) < window.innerHeight * 0.55); setOpen((v) => !v); }}>
+      <button type="button" className="sk-usage-btn" aria-label={label} aria-expanded={open} data-blocked={usage.blocked ? true : undefined}
+              onClick={() => { setDown((root.current?.getBoundingClientRect().top ?? 0) < window.innerHeight * 0.55); setOpen((v) => !v); }}>
         <Dial left={left} size={16} />
-        <span>{pct}% of this month's credits left</span>
+        <span>{title}</span>
       </button>
       {open && (
         <div className={`sk-dial-pop ${down ? "down" : ""}`} role="dialog" aria-label="Usage">
           <div className="sk-dial-head">
             <Dial left={left} size={52} />
             <div>
-              <strong>{pct}% left</strong>
-              <span>{plan} plan{resets ? `, resets ${resets}` : ""}</span>
+              <strong>{title}</strong>
+              <span>{usage.plan_name || "Your"} plan</span>
             </div>
           </div>
-          <dl className="sk-dial-rows">
-            <div><dt>Credits left</dt><dd>{fmt(credits.balance)}</dd></div>
-            <div><dt>Monthly credits</dt><dd>{fmt(credits.monthly_grant)}</dd></div>
-          </dl>
-          <p className="sk-dial-note">Credits are used only after the work happens. Requests on your own API key are free. Your {BRAND.ai} plan also covers {BRAND.workName}.</p>
-          <button type="button" className="primary sk-dial-cta" onClick={() => { setOpen(false); nav("/app/settings/plans"); }}>Plan and usage</button>
+          <UsageBars usage={usage} />
+          <button type="button" className="primary sk-dial-cta" onClick={() => { setOpen(false); nav(usage.blocked ? "/app/settings/plans" : "/app/settings/usage"); }}>
+            {usage.blocked ? "Upgrade or see plans" : "Plan and usage"}
+          </button>
         </div>
       )}
     </div>

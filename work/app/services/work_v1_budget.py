@@ -14,7 +14,7 @@ DEFAULT_BUDGET = {
     "max_runtime_seconds": 600,
     "max_model_calls": 8,
     # A task may use up to $0.75; work_usage counts it as 1 to 5 tasks by what it used,
-    # so the monthly allowance always covers its model cost (see TASK_UNIT_USD).
+    # and the whole pool is bounded by the plan's 5-hour and weekly limits (see work_usage).
     "max_model_cost_usd": 0.6,
     "max_total_cost_usd": 0.75,
     "max_retries": 3,

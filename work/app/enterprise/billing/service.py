@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 from app.enterprise.commercial import PLANS
 from app.models import Membership, Organization, Subscription
 
-CORE_FEATURES = frozenset({"chat", "read"})
-PAID_FEATURES = frozenset({"work", "code", "agents", "connectors", "research", "generation"})
+# Free is a real plan (like Claude Free): it can do the work, within small usage limits.
+CORE_FEATURES = frozenset({"chat", "read", "work", "code", "agents", "research", "generation"})
+# Paid plans add Gmail/Calendar/Drive and scheduled tasks (see the plan comparison in Saker Code's plans.py).
+PAID_FEATURES = frozenset({"connectors", "automation"})
 ENTERPRISE_FEATURES = frozenset({"enterprise_controls"})
 ACTIVE_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing"})
 
@@ -68,17 +70,31 @@ def _local_plan(db: Session, username: str, organization_id: str | None = None) 
     return organization.plan
 
 
+# Features that use models count against the shared 5-hour and weekly limits.
+METERED_FEATURES = frozenset({"work", "agents", "research", "generation", "automation"})
+
+
 def require_feature(db: Session, username: str, feature: str, organization_id: str | None = None) -> None:
-    if not feature_allowed(effective_plan(db, username, organization_id), feature):
-        plan = effective_plan(db, username, organization_id)
-        if plan == "free":
-            raise PermissionError("Your Saker trial has ended. Choose a plan to keep going.")
-        raise PermissionError(f"A paid plan with {feature} access is required.")
+    if feature_allowed(effective_plan(db, username, organization_id), feature):
+        if feature in METERED_FEATURES:
+            from app.services.work_usage import require_task_available
+
+            require_task_available(db, username)
+        return
+    if feature == "connectors":
+        raise PermissionError("Gmail, Calendar and Drive come with Pro and above. Upgrade to connect them.")
+    if feature == "automation":
+        raise PermissionError("Scheduled tasks come with Pro and above. Upgrade to schedule work.")
+    raise PermissionError("Your plan doesn't include this. Upgrade to use it.")
 
 
 def require_feature_http(db: Session, username: str, feature: str) -> None:
     """Use the shared policy at Saker's HTTP-facing admission boundaries."""
+    from app.services.work_usage import LimitReached
+
     try:
         require_feature(db, username, feature)
+    except LimitReached as exc:
+        raise HTTPException(429, str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
