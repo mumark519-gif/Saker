@@ -74,7 +74,7 @@ export default function CarePanel({ project }: { project: Project }) {
         <form className="sk-care-form" onSubmit={e => { e.preventDefault(); void save(true); }}>
           <label>What is this project?
             <textarea rows={3} maxLength={4000} value={draft.about} onChange={e => setDraft({ ...draft, about: e.target.value })}
-                      placeholder="e.g. My bakery's website (mybakery.com) and Instagram @mybakery. We sell cakes for local delivery." />
+                      placeholder="Anything: a website, app, shop, social page, business, channel, job search or goal. e.g. My bakery's site mybakery.com and Instagram @mybakery." />
           </label>
           <label><span>What does better mean to you? <small>Optional</small></span>
             <input maxLength={2000} value={draft.goals} onChange={e => setDraft({ ...draft, goals: e.target.value })}

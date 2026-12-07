@@ -32,15 +32,16 @@ export interface Source { title: string; url: string }
 export type AgentEntry = { id: string; at: string } & (
   | { type: "user"; text: string }
   | { type: "text"; text: string }
-  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null }
-  | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null }
+  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null; url?: string; browser?: boolean }
+  | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null; browser?: boolean }
+  | { type: "secure_input"; text: string; site: string; status: "waiting" | "done" | "skipped" | "failed"; fields: { ref: string; label: string; secret: boolean }[] }
   | { type: "question"; text: string; status: "waiting" | "answered" | "cancelled" }
   | { type: "artifact"; title: string; kind: string }
   | { type: "file"; title: string; kind: string; url: string; size: number }
   | { type: "note"; text: string }
   | { type: "error"; text: string }
 );
-export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question"; entry: string } | null;
+export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;
   model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean }
 export interface SharedTask { title: string; created_at: string | null;
   transcript: ({ type: "user" | "text"; text: string } | { type: "tool"; label: string; sources: Source[] } | { type: "artifact"; title: string })[] }
@@ -134,6 +135,11 @@ export const workApi = {
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>
     post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
+  agentSecureInput: (jobId: string, values: Record<string, string> | null, note?: string) =>
+    post<Job>(`/work/jobs/${id(jobId)}/agent/secure-input`, { values, ...(note ? { note } : {}) }),
+  browserShot: async (jobId: string) => URL.createObjectURL(await (await workRequest(`/work/jobs/${id(jobId)}/agent/browser.jpg`)).blob()),
+  signIns: (projectId: string) => json<{ sites: string[] }>(`/work/care/projects/${id(projectId)}/sign-ins`),
+  signOutEverywhere: (projectId: string) => json<{ sites: string[] }>(`/work/care/projects/${id(projectId)}/sign-ins`, { method: "DELETE" }),
   agentDecide: (jobId: string, approve: boolean, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/decision`, { approve, ...(note ? { note } : {}) }),
   agentReply: (jobId: string, text: string, opts: { model?: string; documentIds?: string[]; mode?: WorkMode } = {}) =>

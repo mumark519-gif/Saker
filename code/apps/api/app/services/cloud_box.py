@@ -298,3 +298,104 @@ class Terminal:
             self.box.pty.kill(self.pid)
         except Exception:  # noqa: BLE001
             pass
+
+
+# ------------------------------------------------------------------ looking at a web page (the app it builds)
+
+LOOK_SCRIPT = r'''
+import json, sys
+from playwright.sync_api import sync_playwright
+url, mobile, full = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1"
+out = {"console": [], "failed": []}
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--disable-dev-shm-usage"])
+    ctx = b.new_context(viewport={"width": 390, "height": 844} if mobile else {"width": 1280, "height": 800},
+                        device_scale_factor=2 if mobile else 1, is_mobile=mobile, has_touch=mobile)
+    page = ctx.new_page()
+    page.on("console", lambda m: m.type in ("error", "warning") and out["console"].append(f"{m.type}: {m.text}"[:300]))
+    page.on("pageerror", lambda e: out["console"].append(f"uncaught: {e}"[:300]))
+    page.on("requestfailed", lambda r: out["failed"].append(f"{r.method} {r.url[:160]} ({r.failure})"[:240]))
+    page.on("response", lambda r: r.status >= 400 and out["failed"].append(f"{r.status} {r.url[:160]}"))
+    try:
+        resp = page.goto(url, wait_until="load", timeout=30000)
+        out["status"] = resp.status if resp else None
+        try:
+            page.wait_for_load_state("networkidle", timeout=5000)
+        except Exception:
+            pass
+        page.wait_for_timeout(500)
+        out["title"] = page.title()
+        out["text"] = page.locator("body").inner_text(timeout=5000)[:4000]
+        page.screenshot(path="/tmp/saker_look.jpg", type="jpeg", quality=70, full_page=full)
+    except Exception as e:
+        out["error"] = str(e).splitlines()[0][:300]
+    b.close()
+out["console"], out["failed"] = out["console"][:30], out["failed"][:30]
+print("SAKER_LOOK" + json.dumps(out))
+'''
+LOOK_SETUP = ("python3 -c 'import playwright' 2>/dev/null && [ -d ~/.cache/ms-playwright ] || "
+              "(pip install -q playwright >/dev/null 2>&1 || pip install -q --user playwright >/dev/null 2>&1; "
+              "python3 -m playwright install --with-deps chromium >/dev/null 2>&1 || "
+              "sudo -n python3 -m playwright install-deps chromium >/dev/null 2>&1; python3 -m playwright install chromium >/dev/null 2>&1)")
+
+
+def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: int | None = None, path: str = "/",
+                 mobile: bool = False, full_page: bool = False) -> dict[str, Any]:
+    """Open a page in a real browser on the project's cloud computer: the app it's running (by port) or a public page.
+    Returns what's on it, console errors, failed requests and a screenshot (base64 JPEG)."""
+    import base64
+    import json as _json
+
+    if port is not None:
+        if not 1 <= int(port) <= 65535:
+            raise CloudBoxError("Pick a port between 1 and 65535.")
+        target = f"http://localhost:{int(port)}/{str(path or '/').lstrip('/')}"
+    else:
+        target = str(url or "").strip()
+        if not target.startswith(("http://", "https://")):
+            raise CloudBoxError("Give a full http(s) address, or the port your app runs on.")
+        from app.services import webfetch
+
+        try:
+            webfetch._check_public(target)  # public addresses only (the app in the box is reached by port)
+        except webfetch.FetchError as exc:
+            raise CloudBoxError(str(exc)) from exc
+    box, entry = _open(project_id)
+    e2b = _sdk()
+    if not entry.get("browser_ready"):
+        try:
+            box.commands.run(f"bash -lc {shlex.quote(LOOK_SETUP)}", timeout=420)
+        except Exception as exc:  # noqa: BLE001
+            logger.info("browser setup on cloud box failed: %s", type(exc).__name__)
+        with _lock:
+            state = _load()
+            if str(project_id) in state:
+                state[str(project_id)]["browser_ready"] = True
+                _save(state)
+    box.files.write("/tmp/saker_look.py", LOOK_SCRIPT)
+    command = f"python3 /tmp/saker_look.py {shlex.quote(target)} {'1' if mobile else '0'} {'1' if full_page else '0'}"
+    try:
+        result = box.commands.run(command, timeout=90)
+        stdout = result.stdout
+    except e2b.CommandExitException as exc:
+        stdout = exc.stdout or ""
+        if "SAKER_LOOK" not in stdout:
+            raise CloudBoxError("The browser couldn't open on the cloud computer: " + (exc.stderr or "")[-300:]) from exc
+    except e2b.TimeoutException as exc:
+        raise CloudBoxError("The page took too long to open.") from exc
+    marker = stdout.rfind("SAKER_LOOK")
+    if marker < 0:
+        raise CloudBoxError("The browser didn't report back.")
+    report = _json.loads(stdout[marker + len("SAKER_LOOK"):].strip().splitlines()[0])
+    if report.get("error"):
+        hint = " Is the app running? Start it in the background first, e.g. nohup npm run dev > /tmp/dev.log 2>&1 &" if port else ""
+        return {"ok": False, "url": target, "error": report["error"] + hint, "console": report.get("console", [])}
+    image = None
+    try:
+        data = box.files.read("/tmp/saker_look.jpg", format="bytes")
+        image = {"media_type": "image/jpeg", "data": base64.b64encode(bytes(data)).decode()}
+    except Exception:  # noqa: BLE001 - the text report still helps
+        pass
+    return {"ok": True, "url": target, "status": report.get("status"), "title": report.get("title", ""),
+            "text": report.get("text", ""), "console": report.get("console", []), "failed_requests": report.get("failed", []),
+            "viewport": "phone" if mobile else "desktop", "_image": image}

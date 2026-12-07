@@ -69,6 +69,20 @@ def tool_specs() -> list[dict[str, Any]]:
             "parameters": _obj({"url": {**_STR, "description": "Full http(s) address"}}, ["url"]),
         },
         *([{
+            "name": "look_at_page",
+            "description": ("Open a page in a real browser and look at it: the app you're building (give the port it runs on in "
+                            "the project's cloud computer; start it in the background first) or any public address. You get a "
+                            "screenshot, the page text, console errors and failed requests. Use it to check your UI work "
+                            "on desktop and phone sizes, and to see a bug the person describes."),
+            "parameters": _obj({
+                "port": {"type": "integer", "description": "The port your app listens on, e.g. 5173 or 3000"},
+                "path": {**_STR, "description": "Page path with port, e.g. /settings"},
+                "url": {**_STR, "description": "Or a full public address"},
+                "mobile": {**_BOOL, "description": "Phone size (390 wide) instead of desktop"},
+                "full_page": {**_BOOL, "description": "Capture the whole page, not just the first screen"},
+            }),
+        }] if _browser_ready() else []),
+        *([{
             "name": "web_search",
             "description": "Search the web for docs, error messages, library versions or anything current; then open a result with fetch_url",
             "parameters": _obj({"query": {**_STR, "description": "What to search for"}}, ["query"]),
@@ -129,6 +143,12 @@ def _snapshot_before(project_id: uuid.UUID, task_id: uuid.UUID | None, path: str
     if task_id is not None:
         save_file_checkpoint(project_id, task_id, path, before)
     return before
+
+
+def _browser_ready() -> bool:
+    from app.services import cloud_box
+
+    return cloud_box.enabled()
 
 
 def execute_tool(
@@ -251,6 +271,20 @@ def execute_tool(
             return {"ok": False, "error": str(exc)}
         except Exception:  # noqa: BLE001
             return {"ok": False, "error": "Web search didn't work this time."}
+
+    if name == "look_at_page":
+        from app.services import bridge, cloud_box
+
+        if bridge.is_local(project_id):
+            return {"ok": False, "error": "This project is a folder on the person's computer, so Saker can't open its app here. "
+                                          "Check a public address instead, or ask the person to describe or screenshot it."}
+        try:
+            port = args.get("port")
+            return cloud_box.look_at_page(project_id, url=args.get("url") if not port else None,
+                                          port=int(port) if port else None, path=str(args.get("path") or "/"),
+                                          mobile=bool(args.get("mobile")), full_page=bool(args.get("full_page")))
+        except (cloud_box.CloudBoxError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
 
     if name == "fetch_url":
         from app.services import webfetch

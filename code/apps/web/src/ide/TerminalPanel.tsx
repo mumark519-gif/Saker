@@ -196,7 +196,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         <div className="kide-pty-tabs" role="tablist" aria-label="Terminals">
           {tabs.map((t, i) => (
             <button key={t.id} type="button" role="tab" aria-selected={t.id === activeId} className={t.id === activeId ? "active" : ""} onClick={() => setActiveId(t.id)}>
-              <SquareTerminal size={12} />Terminal {i + 1}
+              <SquareTerminal size={12} />{t.mode === "computer" ? `Your computer${tabs.length > 1 ? ` ${i + 1}` : ""}` : t.mode === "cloud" ? `Cloud ${i + 1}` : `Terminal ${i + 1}`}
               <span role="button" tabIndex={0} aria-label={`Close terminal ${i + 1}`}
                     onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}
                     onKeyDown={(e) => e.key === "Enter" && closeTab(t.id)}><X size={11} /></span>
@@ -213,7 +213,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       <div ref={hostRef} className="kide-pty-host" style={{ display: active && tabs.length > 0 ? "block" : "none" }} />
       {tabs.length === 0 ? (
         <div className="kide-pty-empty">
-          <span>Run commands in this project. On the desktop app the terminal runs on your computer; in the browser it runs in the project's sandbox.</span>
+          <span>Run commands in this project. For a folder connected with Saker Connect, the terminal opens on your computer, in that folder. Otherwise it runs on the project's cloud computer.</span>
           <button type="button" className="kbtn kbtn-sm" onClick={() => void openTab()}><SquareTerminal size={13} />Open a terminal</button>
         </div>
       ) : null}

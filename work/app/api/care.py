@@ -64,3 +64,21 @@ def approve(idea_id: str, body: DecisionBody | None = None, current_user: str = 
 def dismiss(idea_id: str, body: DecisionBody | None = None, current_user: str = Depends(get_current_user),
             db: Session = Depends(get_db)):
     return care.dismiss(db, current_user, idea_id, body.note if body else None)
+
+
+@router.get("/projects/{project_id}/sign-ins")
+def sign_ins(project_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Sites Saker's browser is signed in to for this project."""
+    from app.services import agent_browser
+
+    care.get_plan(db, current_user, project_id)  # 404 if it isn't theirs
+    return {"sites": agent_browser.signed_in_sites(db, current_user, project_id)}
+
+
+@router.delete("/projects/{project_id}/sign-ins")
+def sign_out_everywhere(project_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import agent_browser
+
+    care.get_plan(db, current_user, project_id)
+    agent_browser.forget_sign_ins(db, current_user, project_id)
+    return {"sites": []}

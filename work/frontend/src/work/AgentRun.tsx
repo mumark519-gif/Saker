@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
-  Play,
+  Play, KeyRound, Lock, MousePointerClick,
 } from "lucide-react";
 import { TERMINAL, WAITING_ON_YOU, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
@@ -20,7 +20,7 @@ const TOOL_ICONS: Record<string, typeof Search> = {
   web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
   create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
-  run_python: Code2,
+  run_python: Code2, browser: MousePointerClick, ask_person_to_type: KeyRound,
 };
 const TOOL_BRANDS: Record<string, string> = {
   gmail_search: "gmail", send_email: "gmail", calendar_list: "calendar", create_calendar_event: "calendar", drive_search: "drive",
@@ -110,6 +110,11 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const canReply = !working && job.status !== "waiting_approval";
   const ratings = { ...(agent.feedback ?? {}), ...localRatings };
   const lastUserIndex = agent.transcript.map(e => e.type).lastIndexOf("user");
+  // Saker's browser, shown live while it works on a site in this turn.
+  const browserSteps = agent.transcript.filter((e, i) => i > lastUserIndex && e.type === "tool" && e.tool === "browser" && e.status !== "running");
+  const browserSite = (browserSteps[browserSteps.length - 1] as { url?: string } | undefined)?.url ?? "";
+  const browserStamp = `${browserSteps.length}:${browserSteps[browserSteps.length - 1]?.id ?? ""}`;
+  const showBrowser = browserSteps.length > 0 && (working || job.status === "waiting_input") && agent.waiting?.kind !== "approval";
   // Where each reply ends (its last text before the person writes again), and that reply's full text.
   const turnEnds = new Map<number, { entry: string; text: string; last: boolean }>();
   {
@@ -121,7 +126,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     };
     agent.transcript.forEach((entry, i) => {
       if (entry.type === "user") { close(false); return; }
-      if (entry.type === "approval" || entry.type === "question") return;
+      if (entry.type === "approval" || entry.type === "question" || entry.type === "secure_input") return;
       lastAny = i;
       if (entry.type === "text") { texts.push(entry.text); lastText = i; }
     });
@@ -165,7 +170,9 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
                                 ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined} />
                 : <Entry entry={block.entries[0]} first={block.indexes[0] === 0} waiting={agent.waiting?.entry === block.entries[0].id} busy={busy}
-                         onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))} />}
+                         jobId={job.id} shotStamp={browserStamp} shotSite={browserSite}
+                         onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))}
+                         onSecure={(values, note) => void act(() => workApi.agentSecureInput(job.id, values, note))} />}
               {end && !(end.last && working) && (
                 <AnswerActions text={end.text} rating={ratings[end.entry]} busy={busy || working}
                                onRate={rating => void rate(end.entry, rating)}
@@ -175,6 +182,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
             </Fragment>
           );
         })}
+        {showBrowser && <BrowserView jobId={job.id} stamp={browserStamp} live={working} site={browserSite} />}
         {working && (agent.draft
           ? <div className="sk-turn sk-turn-saker"><Markdown text={agent.draft} className="sk-streaming" /></div>
           : <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
@@ -191,6 +199,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                     submitLabel="Send" usage={usage} plan={plan} mode={mode ?? job.mode} onMode={setMode}
                     running={working} onStop={() => void act(() => workApi.cancel(job.id))} locked={!canReply}
                     placeholder={working ? `${BRAND.ai} is working…` : job.status === "waiting_approval" ? "Approve or decline above to continue"
+                      : agent.waiting?.kind === "secure_input" ? "Use the secure box above, or reply here instead"
                       : waitingQuestion ? `Answer ${BRAND.ai}…` : `Reply to ${BRAND.ai}…`}
                     onSubmit={(files, model) => {
                       const text = reply.trim();
@@ -245,6 +254,8 @@ function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
   const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python"]);
   const docs = n(["create_document", "write_file"]); const files = n(["list_files", "read_file", "search_attachments"]);
   const apps = tools.filter(t => t.app || ["gmail_search", "calendar_list", "drive_search"].includes(t.tool)).length;
+  const browsed = n(["browser"]);
+  if (browsed) parts.push(browsed === 1 ? "used the browser" : `took ${browsed} steps in the browser`);
   if (searches) parts.push(searches === 1 ? "searched the web" : `searched the web ${searches} times`);
   if (pages) parts.push(`read ${pages === 1 ? "1 page" : `${pages} pages`}`);
   if (files) parts.push(`looked at ${files === 1 ? "1 file" : `${files} files`}`);
@@ -257,14 +268,16 @@ function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
 
 function thinkingLabel(transcript: AgentEntry[]): string {
   const last = transcript[transcript.length - 1];
+  if (last?.type === "tool" && last.status === "running" && last.tool === "browser") return "Using the browser…";
   if (last?.type === "tool" && last.status === "running") return `${last.label.replace(/^(Searched|Read|Looked at|Saved|Created|Checked|Asked)/, m => ({
     Searched: "Searching", Read: "Reading", "Looked at": "Looking at", Saved: "Saving", Created: "Creating", Checked: "Checking", Asked: "Asking",
   } as Record<string, string>)[m] ?? m)}…`;
   return "Thinking…";
 }
 
-function Entry({ entry, first, waiting, busy, onDecide }: {
+function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotStamp, shotSite }: {
   entry: AgentEntry; first: boolean; waiting: boolean; busy: boolean; onDecide: (approve: boolean, note?: string) => void;
+  onSecure?: (values: Record<string, string> | null, note?: string) => void; jobId?: string; shotStamp?: string; shotSite?: string;
 }) {
   switch (entry.type) {
     case "user":
@@ -296,7 +309,9 @@ function Entry({ entry, first, waiting, busy, onDecide }: {
       );
     }
     case "approval":
-      return <ApprovalCard entry={entry} waiting={waiting} busy={busy} onDecide={onDecide} />;
+      return <ApprovalCard entry={entry} waiting={waiting} busy={busy} onDecide={onDecide} jobId={jobId} shotStamp={shotStamp} shotSite={shotSite} />;
+    case "secure_input":
+      return <SecureInputCard entry={entry} waiting={waiting} busy={busy} onSecure={onSecure ?? (() => undefined)} />;
     case "question":
       return (
         <div className="sk-card sk-question" data-status={entry.status}>
@@ -338,15 +353,16 @@ function ToolRow({ entry }: { entry: Extract<AgentEntry, { type: "tool" }> }) {
   );
 }
 
-function ApprovalCard({ entry, waiting, busy, onDecide }: {
+function ApprovalCard({ entry, waiting, busy, onDecide, jobId, shotStamp, shotSite }: {
   entry: Extract<AgentEntry, { type: "approval" }>; waiting: boolean; busy: boolean; onDecide: (approve: boolean, note?: string) => void;
+  jobId?: string; shotStamp?: string; shotSite?: string;
 }) {
   const p = entry.params as Record<string, unknown>;
   const list = (v: unknown) => Array.isArray(v) ? v.join(", ") : String(v ?? "");
   const done = { approved: "Approved", declined: "Declined", failed: "Approved, but it didn't go through", cancelled: "Stopped", waiting: "" }[entry.status];
   return (
     <div className="sk-card sk-approval" data-status={entry.status}>
-      <p className="sk-approval-title">{entry.app && connectorApp(entry.app) ? <BrandIcon brand={connectorApp(entry.app)!.brand} size={15} /> : <Hand size={15} aria-hidden />}{waiting ? `${BRAND.ai} wants to ${entry.label.toLowerCase()}` : entry.label}</p>
+      <p className="sk-approval-title">{entry.app && connectorApp(entry.app) ? <BrandIcon brand={connectorApp(entry.app)!.brand} size={15} /> : <Hand size={15} aria-hidden />}{waiting ? `${BRAND.ai} wants to ${entry.label.charAt(0).toLowerCase()}${entry.label.slice(1)}` : entry.label}</p>
       {entry.tool === "send_email" && (
         <dl className="sk-approval-body">
           <dt>To</dt><dd>{list(p.to)}</dd>
@@ -368,6 +384,17 @@ function ApprovalCard({ entry, waiting, busy, onDecide }: {
           ))}
         </dl>
       )}
+      {entry.tool === "browser" && (
+        <div className="sk-approval-browser">
+          {(p.text || p.file) ? (
+            <dl className="sk-approval-body">
+              {p.text ? <><dt>Text</dt><dd className="sk-pre sk-clamp">{String(p.text)}</dd></> : null}
+              {p.file ? <><dt>File</dt><dd>{String(p.file)}</dd></> : null}
+            </dl>
+          ) : null}
+          {waiting && jobId && <BrowserView jobId={jobId} stamp={shotStamp ?? ""} live={false} site={shotSite} caption={`What ${BRAND.ai} sees right now`} />}
+        </div>
+      )}
       {(entry.tool === "write_file" || entry.tool === "create_document") && (
         <dl className="sk-approval-body">
           <dt>{entry.tool === "write_file" ? "File" : "Title"}</dt><dd>{String(p.path ?? p.title ?? "")}</dd>
@@ -379,6 +406,63 @@ function ApprovalCard({ entry, waiting, busy, onDecide }: {
           <button className="fw-btn fw-btn-primary" disabled={busy} onClick={() => onDecide(true)}><Check size={14} aria-hidden />Approve</button>
           <button className="fw-btn" disabled={busy} onClick={() => onDecide(false)}>Decline</button>
         </div>
+      ) : <p className="sk-approval-done">{done}</p>}
+    </div>
+  );
+}
+
+/** Saker's browser: the page it's on, refreshed after each step. */
+function BrowserView({ jobId, stamp, live, caption, site }: { jobId: string; stamp: string; live: boolean; caption?: string; site?: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let gone = false; let made: string | null = null;
+    workApi.browserShot(jobId).then(url => { if (gone) { URL.revokeObjectURL(url); return; } made = url; setSrc(old => { if (old) URL.revokeObjectURL(old); return url; }); })
+      .catch(() => undefined);
+    return () => { gone = true; void made; };
+  }, [jobId, stamp]);
+  if (!src) return null;
+  return (
+    <figure className="sk-browser" data-big={big || undefined}>
+      <div className="sk-browser-bar">
+        <span className="sk-browser-dots" aria-hidden><i /><i /><i /></span>
+        <span className="sk-browser-url"><Lock size={11} aria-hidden />{site ? host(site) : "Saker's browser"}</span>
+        {live && <span className="sk-browser-live"><span />Live</span>}
+      </div>
+      <button type="button" className="sk-browser-shot" onClick={() => setBig(b => !b)} aria-label={big ? "Make smaller" : "Make bigger"}>
+        <img src={src} alt={`What ${BRAND.ai}'s browser shows on ${site ? host(site) : "the page"}`} />
+      </button>
+      {caption && <figcaption>{caption}</figcaption>}
+    </figure>
+  );
+}
+
+/** A site needs something only the person should type: it goes into the page and nowhere else. */
+function SecureInputCard({ entry, waiting, busy, onSecure }: {
+  entry: Extract<AgentEntry, { type: "secure_input" }>; waiting: boolean; busy: boolean;
+  onSecure: (values: Record<string, string> | null, note?: string) => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const filled = entry.fields.every(f => (values[f.ref] ?? "").length > 0);
+  const done = { done: "Entered securely", skipped: "You chose to do this another way", failed: "That didn't go in. Saker will look again.", waiting: "" }[entry.status];
+  return (
+    <div className="sk-card sk-secure" data-status={entry.status}>
+      <p className="sk-approval-title"><KeyRound size={15} aria-hidden />{entry.text}</p>
+      {waiting ? (
+        <form autoComplete="off" onSubmit={e => { e.preventDefault(); if (filled) { onSecure(values); setValues({}); } }}>
+          <p className="sk-secure-note"><Lock size={12} aria-hidden />Goes straight into {entry.site || "the site"}. {BRAND.ai} never sees it, and it isn't saved.</p>
+          {entry.fields.map((f, i) => (
+            <label key={f.ref} className="sk-secure-field">{f.label}
+              <input type={f.secret ? "password" : "text"} autoFocus={i === 0} value={values[f.ref] ?? ""} spellCheck={false}
+                     autoComplete={/code|otp|verification/i.test(f.label) ? "one-time-code" : "off"} maxLength={2000}
+                     onChange={e => setValues(v => ({ ...v, [f.ref]: e.target.value }))} />
+            </label>
+          ))}
+          <div className="sk-approval-actions">
+            <button className="fw-btn fw-btn-primary" disabled={busy || !filled}><Lock size={14} aria-hidden />Enter securely</button>
+            <button type="button" className="fw-btn" disabled={busy} onClick={() => onSecure(null, "I'll do this part myself")}>I'll do it myself</button>
+          </div>
+        </form>
       ) : <p className="sk-approval-done">{done}</p>}
     </div>
   );

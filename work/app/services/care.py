@@ -98,16 +98,19 @@ def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
 What this project is: {plan.about}
 What better means to them: {plan.goals or "(not said: grow it, make it work better, save them time)"}
 
-Your job: find what would genuinely make this project better right now, the way a dedicated expert who follows the
-field every day would. Research what's new and what works: competitors and leaders in their space, new features of
-the platforms and tools they use (and of AI tools), changes in search and social algorithms, content and design that
-is performing well, and problems in their current project you can check yourself (open their site or pages if public).
+Your job: find what would genuinely make this project better right now, the way a dedicated expert who follows this
+field every day would. It can be anything: a website or app, a shop, social pages, a business, a channel, a job search,
+studies, an event, a personal goal. Research what's new and what works: leaders and competitors in their space, new
+features of the platforms and tools they use (AI tools included), changes in search and social algorithms, what is
+performing well right now, and problems you can check yourself: open their site or public pages in the browser and look
+(read only: don't change, post or submit anything in this check).
 
 Then call propose_idea for at most {MAX_IDEAS_PER_RUN} ideas, best first. Only ideas that are:
 - specific to them (not generic advice), and worth their time: clear benefit, evidence it works;
 - backed by 1-3 sources you actually opened;
 - shown with a concrete example (a draft post, new copy, a before/after, the exact change);
-- doable by Saker when approved: "action" is the full instruction for the task that does it.
+- doable by Saker when approved: "action" is the full instruction for the task that does it, including which site or
+  account to use. Saker can use a real browser (sign-ins typed by the person), their connected apps, documents and code.
 Mark safe=true only if doing it changes nothing outside this Saker project, can be undone, and does not publish, post,
 send, delete or spend anything. Anything else is safe=false.
 

@@ -98,7 +98,35 @@ async function* walk(dir) {
 }
 
 // ------------------------------------------------------------------ operations
-const WRITE_OPS = new Set(["write", "delete", "mkdir", "rename", "exec"]);
+const WRITE_OPS = new Set(["write", "delete", "mkdir", "rename", "exec", "term_open", "term_write"]);
+
+// ------------------------------------------------------------------ terminals (the IDE's terminal, in this folder)
+// A real terminal without extra installs: `script` gives the shell a pseudo-terminal on macOS and Linux.
+const terms = new Map();
+const MAX_TERMS = 4;
+const TERM_BUFFER = 256 * 1024;
+function shellCommand(cols, rows) {
+  const size = { COLUMNS: String(cols), LINES: String(rows) };
+  if (process.platform === "win32") return { cmd: "powershell.exe", args: ["-NoLogo"], env: size };
+  const shell = process.env.SHELL || "/bin/bash";
+  if (process.platform === "darwin") return { cmd: "script", args: ["-q", "/dev/null", shell, "-i"], env: size };
+  return { cmd: "script", args: ["-qfc", `${shell} -i`, "/dev/null"], env: size };
+}
+function openTerm(cols, rows) {
+  const { cmd, args, env } = shellCommand(cols, rows);
+  const child = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, ...env, TERM: "xterm-256color" }, windowsHide: true });
+  const term = { child, chunks: [], start: 0, end: 0, alive: true, waiters: [] };
+  const push = (d) => {
+    term.chunks.push(Buffer.from(d)); term.end += d.length;
+    while (term.end - term.start > TERM_BUFFER && term.chunks.length > 1) term.start += term.chunks.shift().length;
+    term.waiters.splice(0).forEach((w) => w());
+  };
+  child.stdout.on("data", push);
+  child.stderr.on("data", push);
+  child.on("close", () => { term.alive = false; term.waiters.splice(0).forEach((w) => w()); });
+  child.on("error", (err) => { push(Buffer.from(`\r\n${err.message}\r\n`)); term.alive = false; });
+  return term;
+}
 
 const ops = {
   async tree() {
@@ -158,6 +186,41 @@ const ops = {
       if (hits.length >= limit) break;
     }
     return hits;
+  },
+  term_open({ cols = 80, rows = 24 }) {
+    for (const [id, t] of terms) if (!t.alive) terms.delete(id);
+    if (terms.size >= MAX_TERMS) throw new OpError("Close a terminal first: up to 4 can be open on this computer.");
+    const id = Math.random().toString(36).slice(2, 10);
+    terms.set(id, openTerm(Math.max(20, Math.min(400, Number(cols) || 80)), Math.max(5, Math.min(200, Number(rows) || 24))));
+    log("opened a terminal", ROOT);
+    return { id };
+  },
+  term_write({ id, data }) {
+    const t = terms.get(String(id));
+    if (!t || !t.alive) throw new OpError("This terminal has closed.", 410);
+    t.child.stdin.write(Buffer.from(String(data || ""), "base64"));
+    return true;
+  },
+  async term_read({ id, since = 0, wait = 8 }) {
+    const t = terms.get(String(id));
+    if (!t) throw new OpError("This terminal has closed.", 410);
+    if (since >= t.end && t.alive) {
+      await new Promise((resolve) => { const timer = setTimeout(resolve, Math.min(Number(wait) || 8, 20) * 1000); t.waiters.push(() => { clearTimeout(timer); resolve(); }); });
+    }
+    let from = Math.max(Number(since) || 0, t.start), pos = t.start;
+    const parts = [];
+    for (const chunk of t.chunks) {
+      const next = pos + chunk.length;
+      if (next > from) parts.push(chunk.subarray(Math.max(0, from - pos)));
+      pos = next;
+    }
+    return { data: Buffer.concat(parts).toString("base64"), next: t.end, alive: t.alive };
+  },
+  term_resize() { return true; },
+  term_close({ id }) {
+    const t = terms.get(String(id));
+    if (t) { try { t.child.kill(); } catch { /* already gone */ } terms.delete(String(id)); }
+    return true;
   },
   exec({ command, timeout = 240 }) {
     const started = Date.now();

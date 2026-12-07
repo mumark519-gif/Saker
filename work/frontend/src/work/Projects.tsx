@@ -3,6 +3,7 @@ import { FolderClosed, Plus } from "lucide-react";
 import { workApi, type Job, type Project } from "./api";
 import CarePanel from "./CarePanel";
 import FilesView from "./FilesView";
+import SignedInSites from "./SignedInSites";
 import { JobList } from "./Home";
 
 // Projects keep related tasks and files together. The active one is where new tasks go.
@@ -50,6 +51,7 @@ export default function Projects({ active, onActive }: { active: Project; onActi
         ))}
       </ul>
       <CarePanel key={`care-${active.id}`} project={active} />
+      <SignedInSites key={`signins-${active.id}`} project={active} />
       <section className="sk-project-detail" aria-label={`${active.name} tasks`}>
         <h2 className="fw-section-title">Tasks in {active.name}</h2>
         {tasks.length === 0 ? <p className="fw-empty">No tasks in this project yet.</p> : <div className="fw-panel fw-panel-flush"><JobList jobs={tasks} /></div>}
