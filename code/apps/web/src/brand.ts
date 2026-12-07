@@ -20,9 +20,9 @@ export const BRAND = {
   codeProofs: env.VITE_SAKER_CODE_PROOFS === "on",
   // Public social profiles, set per deployment. Empty ones are hidden.
   social: {
-    x: env.VITE_SAKER_X_URL || "",
+    x: env.VITE_SAKER_X_URL || "https://x.com/sakerai9",
     linkedin: env.VITE_SAKER_LINKEDIN_URL || "",
-    instagram: env.VITE_SAKER_INSTAGRAM_URL || "",
+    instagram: env.VITE_SAKER_INSTAGRAM_URL || "https://www.instagram.com/saker.ai1/",
     facebook: env.VITE_SAKER_FACEBOOK_URL || "",
     youtube: env.VITE_SAKER_YOUTUBE_URL || "",
   },
