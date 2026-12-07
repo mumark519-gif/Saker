@@ -54,10 +54,11 @@ def _safe_url(value: str) -> str:
 
 
 def _response_page(response: requests.Response) -> Page:
-    content_type = response.headers.get("content-type", "")
-    if "html" not in content_type.lower():
+    content_type = response.headers.get("content-type", "").lower()
+    plain = any(kind in content_type for kind in ("text/plain", "json", "text/markdown", "text/csv", "xml"))
+    if "html" not in content_type and not plain:
         response.close()
-        raise HTTPException(422, "Work can currently inspect HTML pages only")
+        raise HTTPException(422, "Work can currently inspect web pages and text only")
     # Big pages (news sites, long docs) are read up to the limit instead of refused: the text that matters is near the top.
     raw = bytearray()
     for chunk in response.iter_content(64 * 1024):
@@ -67,6 +68,9 @@ def _response_page(response: requests.Response) -> Page:
             break
     response.close()
     raw = bytes(raw)
+    if plain:  # text, JSON, CSV, XML feeds: read as they are
+        text = raw.decode(response.encoding or "utf-8", errors="replace")
+        return Page(response.url, "", text[:MAX_TEXT_CHARS], [], response.status_code, len(text) > MAX_TEXT_CHARS)
     soup = BeautifulSoup(raw, "html.parser")
     for node in soup(["script", "style", "noscript", "svg"]):
         node.decompose()

@@ -582,3 +582,16 @@ def test_saker_can_schedule_recurring_work(client, monkeypatch):
     assert "First run: Monday" in result and "09:00" in result
     missions = client.get("/work/missions", headers=headers).json()["missions"]
     assert missions[0]["schedule_cron"] == "0 9 * * 1" and missions[0]["title"] == "Flour and sugar prices"
+
+
+def test_text_and_json_pages_can_be_read():
+    import types
+
+    from app.services import work_browser
+
+    body = b'{"title": "Lahore", "extract": "Lahore is a city."}'
+    response = types.SimpleNamespace(headers={"content-type": "application/json; charset=utf-8"}, encoding="utf-8",
+                                     url="https://api.example/x", status_code=200, iter_content=lambda n: [body],
+                                     close=lambda: None)
+    page = work_browser._response_page(response)
+    assert "Lahore is a city." in page.text and page.forms == []
