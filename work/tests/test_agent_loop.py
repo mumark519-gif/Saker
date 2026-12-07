@@ -545,8 +545,10 @@ def test_look_at_reads_a_pdf_page(monkeypatch):
         class commands:
             @staticmethod
             def run(cmd, timeout=None):
-                ran["cmd"] = cmd
+                ran.setdefault("cmds", []).append(cmd)
 
     monkeypatch.setattr(agent_code, "_box", lambda agent: Box)
     assert agent_code.look_at({}, "/home/user/output/price_list.pdf", 2) == ("image/jpeg", "anBlZw==")
-    assert ran["cmd"].endswith(" 2") and "pymupdf" in ran["script"]
+    look, cleanup = ran["cmds"]
+    assert look.startswith("python3 /home/user/.saker/look_") and look.endswith(" 2") and "pymupdf" in ran["script"]
+    assert cleanup.startswith("rm -f /home/user/.saker/")

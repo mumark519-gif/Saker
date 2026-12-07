@@ -188,13 +188,19 @@ def look_at(agent: dict, path: str, page: int = 1) -> tuple[str, str]:
     if not path.startswith(WORK_DIR + "/") or ".." in path:
         raise CodeRunError(f"Give a path under {WORK_DIR}, like {OUTPUT_DIR}/frame_01.jpg.")
     box = _box(agent)
-    preview = f"/tmp/look_{uuid.uuid4().hex[:6]}.jpg"
-    box.files.write("/tmp/look.py", LOOK_SCRIPT)
+    # Fresh helper files in the person's own folder each time: a shared /tmp file can belong to another user.
+    stem = f"{WORK_DIR}/.saker/look_{uuid.uuid4().hex[:8]}"
+    helper, preview = f"{stem}.py", f"{stem}.jpg"
+    box.files.write(helper, LOOK_SCRIPT)
     try:
-        box.commands.run(f"python3 /tmp/look.py {shlex.quote(path)} {preview} {int(page)}", timeout=90)
+        box.commands.run(f"python3 {helper} {shlex.quote(path)} {preview} {int(page)}", timeout=90)
     except Exception as exc:  # noqa: BLE001
         raise CodeRunError("Couldn't open that file. Check the path; images, video frames (JPEG/PNG) and PDFs can be looked at.") from exc
     data = box.files.read(preview, format="bytes")
+    try:
+        box.commands.run(f"rm -f {helper} {preview}", timeout=30)
+    except Exception:  # noqa: BLE001 - leftovers are harmless
+        pass
     return "image/jpeg", base64.b64encode(bytes(data)).decode()
 
 
