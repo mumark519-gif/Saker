@@ -27,16 +27,37 @@ def _plans_page() -> str:
 
 
 @router.post("/checkout")
-def checkout(plan: str, current_user: str = Depends(get_current_user)):
+def checkout(plan: str, interval: str = "month", current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Buy or switch plans from inside Saker Work. Paddle's form opens on Saker's checkout page and comes back here."""
+    from app.enterprise.billing import shared
+
     plan = plan.lower()
-    if plan not in PLANS or plan == "free":
+    if plan not in PLANS or plan in {"free", "enterprise"}:
         raise HTTPException(400, "Select a paid plan")
-    return {"checkout_url": f"{_plans_page()}?plan={plan}"}
+    if interval not in {"month", "year"}:
+        raise HTTPException(400, "Choose monthly or yearly")
+    if not shared.enabled():
+        return {"checkout_url": f"{_plans_page()}?plan={plan}"}
+    back = f"{settings.public_base_url.rstrip('/')}/#/plan?paid={plan}"
+    try:
+        out = shared.checkout(db, current_user, plan, interval, back)
+    except shared.BillingUnavailable as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if out.get("switched"):
+        return {"switched": True, "plan": plan}
+    return {"checkout_url": out["checkout_url"]}
 
 
 @router.post("/portal")
-def billing_portal(current_user: str = Depends(get_current_user)):
-    return {"portal_url": _plans_page()}
+def billing_portal(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.enterprise.billing import shared
+
+    if not shared.enabled():
+        return {"portal_url": _plans_page()}
+    try:
+        return {"portal_url": shared.portal(db, current_user) or _plans_page()}
+    except shared.BillingUnavailable as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.get("/status")

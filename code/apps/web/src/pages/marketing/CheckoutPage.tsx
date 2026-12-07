@@ -55,6 +55,11 @@ export default function CheckoutPage() {
   const [switching, setSwitching] = useState(false);
   const [problem, setProblem] = useState("");
   const started = useRef(false);
+  // Came from Saker Work: go back there afterwards (only ever to Saker Work's own address).
+  const back = useMemo(() => {
+    const r = params.get("return") || "";
+    return r && BRAND.workUrl && r.startsWith(BRAND.workUrl.replace(/\/$/, "") + "/") ? r : "";
+  }, [params]);
 
   useEffect(() => {
     document.title = "Checkout · Saker";
@@ -117,6 +122,12 @@ export default function CheckoutPage() {
     return () => window.clearInterval(timer);
   }, [state, planCode]);
 
+  useEffect(() => {
+    if (!back || (state !== "paid" && state !== "active")) return;
+    const t = window.setTimeout(() => window.location.assign(back), state === "active" ? 1500 : 4000);
+    return () => window.clearTimeout(t);
+  }, [back, state]);
+
   const plan = plans.find((p) => p.code === planCode);
   const currency = order?.currency_code || "USD";
   const item = order?.items?.[0];
@@ -153,7 +164,8 @@ export default function CheckoutPage() {
             <h1>This checkout link isn't valid any more</h1>
             <p>Checkout links expire after a while. Start again from your plan and it opens right away.</p>
             <div className="ck-actions">
-              <Link className="ck-btn ck-btn-primary" to="/app/settings/plans">Choose a plan</Link>
+              {back ? <a className="ck-btn ck-btn-primary" href={back}>Choose a plan</a>
+                : <Link className="ck-btn ck-btn-primary" to="/app/settings/plans">Choose a plan</Link>}
               <Link className="ck-btn" to="/pricing">Compare plans</Link>
             </div>
           </div>
@@ -165,12 +177,14 @@ export default function CheckoutPage() {
             <h1>{state === "active" ? `You're on ${productName}` : "Payment received"}</h1>
             <p>
               {state === "active"
-                ? "Your plan is active in Saker and Saker Code. A receipt is on its way to your email."
+                ? "Your plan is active in Saker Work and Saker Code. A receipt is on its way to your email."
                 : <><Loader2 size={14} className="ck-spin" aria-hidden /> Activating your plan. This takes a few seconds.</>}
             </p>
             <div className="ck-actions">
-              <a className="ck-btn ck-btn-primary" href={BRAND.workUrl}>Open {BRAND.workName}</a>
-              <Link className="ck-btn" to="/app/chat">Open {BRAND.name} Code</Link>
+              {back ? <a className="ck-btn ck-btn-primary" href={back}>Continue</a> : <>
+                <a className="ck-btn ck-btn-primary" href={BRAND.workUrl}>Open {BRAND.workName}</a>
+                <Link className="ck-btn" to="/app/chat">Open {BRAND.name}</Link>
+              </>}
             </div>
             <p className="ck-fine">Manage your plan, card and receipts any time in Plans and billing.</p>
           </div>
@@ -178,7 +192,8 @@ export default function CheckoutPage() {
       ) : (
         <main className="ck-main">
           <section className="ck-summary" aria-label="Order summary">
-            <Link className="ck-back" to="/app/settings/plans"><ArrowLeft size={14} aria-hidden />Back to plans</Link>
+            {back ? <a className="ck-back" href={back}><ArrowLeft size={14} aria-hidden />Back to plans</a>
+              : <Link className="ck-back" to="/app/settings/plans"><ArrowLeft size={14} aria-hidden />Back to plans</Link>}
             <h1 className="ck-plan">{productName}</h1>
             {plan?.tagline && <p className="ck-tagline">{plan.tagline}</p>}
 

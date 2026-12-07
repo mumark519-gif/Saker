@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 const SITE: Record<string, string> = {
-  "/": "Saker: AI that hands back finished, proven work",
+  "/": "Saker: the AI that does the work for you",
   "/work": "Saker Work",
   "/code": "Saker Code",
   "/pricing": "Pricing · Saker",
@@ -16,7 +16,7 @@ const SITE: Record<string, string> = {
   "/changelog": "Changelog · Saker",
   "/status": "Status · Saker",
   "/contact": "Contact · Saker",
-  "/login": "Sign in · Saker Code",
+  "/login": "Sign in · Saker",
   "/signup": "Create your account · Saker",
   "/reset-password": "Reset your password · Saker",
   "/verify-email": "Verify your email · Saker",

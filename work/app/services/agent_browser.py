@@ -969,6 +969,21 @@ COPY_JS = """() => {
 }"""
 
 
+# Whether the page's focus is now in somewhere you type (so a phone can open its keyboard).
+EDITABLE_JS = """() => {
+  let el = document.activeElement;
+  while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+  if (el.tagName === 'INPUT') {
+    const t = (el.type || 'text').toLowerCase();
+    return !el.readOnly && !el.disabled && !['button','submit','reset','checkbox','radio','file','image','range','color','hidden'].includes(t);
+  }
+  return false;
+}"""
+
+
 def watch(db: Session, job: Any) -> tuple[_Tab, queue.Queue]:
     """Start streaming this task's (or project's) browser to one viewer. Items are ("frame", jpeg_b64) or
     ("state", {"url", "title"})."""
@@ -1015,6 +1030,7 @@ def live_input(tab: _Tab, command: dict) -> dict:
                 page.mouse.up(button=button, click_count=count)
         elif kind == "click":
             page.mouse.click(x, y, button=button, click_count=max(1, min(3, int(command.get("count") or 1))))
+            out["editable"] = bool(page.evaluate(EDITABLE_JS))
         elif kind == "wheel":
             page.mouse.move(x, y)
             page.mouse.wheel(max(-3000, min(3000, float(command.get("dx") or 0))),

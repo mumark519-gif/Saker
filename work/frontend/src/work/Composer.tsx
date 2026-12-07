@@ -95,7 +95,8 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   }
 
   const uploading = attachments.some(a => a.state === "uploading");
-  const canSend = !!value.trim() && !busy && !uploading && !locked && !running;
+  // While Saker works you can still send: the message waits and goes as soon as the answer is done.
+  const canSend = !!value.trim() && !busy && !uploading && !locked;
   const send = () => {
     if (!canSend) return;
     onSubmit(attachments.filter(a => a.state === "ready"), `${current.id}:${currentEffort.id}`);
@@ -229,7 +230,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
               {dictation.listening ? <Square size={13} /> : <Mic size={17} />}
             </button>
           )}
-          {running && onStop ? (
+          {running && onStop && !value.trim() ? (
             <button type="button" className="sk-send sk-stop" aria-label="Stop" title="Stop Saker" onClick={onStop}>
               <Square size={13} fill="currentColor" />
             </button>

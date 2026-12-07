@@ -39,7 +39,14 @@ from app.services import work_usage
 log = logging.getLogger(__name__)
 
 KIND = "agent"
-MAX_TURNS = 24
+FREE_PLAN_NOTE = (
+    "- The person is on Saker Free. You answer like a great assistant: explain, write, plan, calculate, and search the "
+    "web for anything current. You can't use your browser, computer, files, code runs or scheduled tasks on this plan, so "
+    "give them the most useful complete answer you can right here: write the text or code out in full, work the numbers "
+    "out, give exact steps. If they ask you to do something for them (open a site, build and save something, run "
+    "something on a schedule), help as far as an answer can, then add one short line that Saker can do it for them on Pro. "
+    "Don't repeat that line in every reply, and never pretend you did something.")
+MAX_TURNS = 60  # steps for one message you send; the 5-hour and weekly limits are what really count
 
 # How Saker edits photos and videos: like a professional editor, on its cloud computer.
 MEDIA_PLAYBOOK = """Editing photos and videos
@@ -63,8 +70,10 @@ The person attached: {files}. They are on your cloud computer. Edit them like a 
 6. Tell them what you changed in a short list, the final length and format, and offer one or two concrete next tweaks.
 Long encodes: make one quick low-res preview first if the edit is complex, then the final."""
 MAX_TOOL_TEXT = 12_000
-MAX_COST_USD = 0.75  # per message you send: same cap as a 5-unit task (see work_usage)
-MAX_CONVERSATION_COST_USD = 6.0  # safety cap for one conversation, across all its messages
+MAX_COST_USD = 4.0  # safety cap per message you send; the shared usage limits are the everyday control
+MAX_CONVERSATION_COST_USD = 40.0  # safety cap for one conversation, across all its messages
+IMAGE_TOKENS = 1_600  # what one screenshot costs the model, roughly
+EXPECTED_ANSWER_TOKENS = 3_000  # a typical step's output; max_tokens is a ceiling, not what a step writes
 DRAFT_FLUSH_SECONDS = 0.4
 WAITING = {"waiting_approval", "waiting_input"}
 
@@ -280,7 +289,20 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     ]
     specs.extend(spec for capability, spec in google if capability in granted)
     specs.extend(_app_tool_specs(db, job))
+    if not can_act(db, job):
+        from app.enterprise.billing.service import FREE_TOOLS
+        specs = [spec for spec in specs if spec["name"] in FREE_TOOLS]
     return specs
+
+
+def can_act(db: Session, job: WorkJob) -> bool:
+    """Paid plans: Saker does the work. Free: it answers, like Claude Free."""
+    from app.enterprise.billing.service import effective_plan, feature_allowed
+
+    try:
+        return feature_allowed(effective_plan(db, job.username), "computer")
+    except Exception:  # noqa: BLE001 - billing unreachable: don't take away what someone paid for
+        return True
 
 
 MCP_PREFIX = "app__"
@@ -660,6 +682,14 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- Check your own work: numbers add up, links match claims, the file opens. For anything visual you made (a PDF, "
         "a chart, an image, a slide rendered to PDF) look at it with look_at_image before handing it over, and fix what looks off.",
         "- Only ask a question when you truly can't make a reasonable assumption; otherwise state your assumption and go.",
+        "- Do the work in this message with your tools, like Claude does. Never answer with a plan and ask the person to "
+        "reply \"continue\", and never say you can't do something one of your tools does. Open sites with the browser, "
+        "make files with run_python or create_document, set up anything recurring (\"every day\", \"keep taking care of\", "
+        "\"keep an eye on\") with schedule_task and do the first run now.",
+        "- When asked to build a website or page, build the whole thing and save it with create_document (kind website) so "
+        "they get a real page, not code pasted in the chat. Use sensible placeholder content for anything they didn't say.",
+        "- If a site blocks you (a bot check, a sign-in), say so in one line and get the answer another way: the site's "
+        "other pages, its published figures, or a careful calculation you show.",
         "- Sending email, adding calendar events and changing data in connected apps wait for the person's OK. Just call the tool.",
         "- Always end with a complete answer, even if some steps failed. Never stop silently.",
         "",
@@ -682,14 +712,17 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
     ]
     if together:
         parts.append("- The person asked to approve each change, so file and document saves wait for their OK too.")
+    acting = can_act(db, job)
+    if not acting:
+        parts.append(FREE_PLAN_NOTE)
     from app.services import agent_browser
-    if agent_browser.available():
+    if acting and agent_browser.available():
         parts.append(agent_browser.BROWSER_GUIDE)
         parts.append("- The person sees your browser live in the side panel next to the chat (and every step's screenshot). "
                      "When they ask you to open or show a website, open it with the browser right away: never say you can't "
                      "show it. Tell them briefly what's on it.")
     from app.services import agent_desktop
-    if agent_desktop.available():
+    if acting and agent_desktop.available():
         parts.append("- You also have your own Linux desktop (the computer tool) for desktop apps: LibreOffice, GIMP, a file "
                      "manager, a terminal. Use it when a task needs a real app rather than a website or code; the person "
                      "can watch it live in the side panel and take over.")
@@ -893,6 +926,29 @@ KEEP_FULL_TOOL_RESULTS = 4
 SHRUNK_TOOL_RESULT = 1_200
 
 
+def estimate_prompt_tokens(messages: list[dict]) -> int:
+    """Roughly how many tokens these messages cost. Pictures count as pictures, not as their base64 text."""
+    chars, images = 0, 0
+
+    def walk(value) -> None:
+        nonlocal chars, images
+        if isinstance(value, dict):
+            if value.get("type") == "image":
+                images += 1
+                return
+            for key, item in value.items():
+                if key not in {"cache_control", "id", "tool_use_id"}:
+                    walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+        elif isinstance(value, str):
+            chars += len(value)
+
+    walk(messages)
+    return chars // 4 + images * IMAGE_TOKENS
+
+
 def prepare_messages(messages: list[dict]) -> list[dict]:
     """Shrink old tool results (pages already read and summarized) and mark the cache point."""
     out = [dict(m) for m in messages]
@@ -1050,8 +1106,8 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         # Steps and budget count per message you send (like Claude), not across the whole conversation.
         start = agent.setdefault("turn_start", {"cost": total, "calls": int(consumed.get("model_calls", 0)), "clock": clock})
         spent = total - float(start.get("cost") or 0)
-        prompt_tokens = len(json.dumps(agent["messages"], default=str)) // 3 + 1500
-        next_cost = (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000
+        prompt_tokens = estimate_prompt_tokens(prepare_messages(agent["messages"])) + len(system) // 4 + 1500
+        next_cost = (prompt_tokens * rate_in + min(max_tokens, EXPECTED_ANSWER_TOKENS) * rate_out) / 1_000_000
         turn_index = int(consumed.get("model_calls", 0)) - int(start.get("calls") or 0)
         over_conversation = total + 2 * next_cost > MAX_CONVERSATION_COST_USD
         # Leave room for the answer: near the budget or the step limit, answer with what's known.
@@ -1073,8 +1129,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
 
         if wrap_up:
             messages = [*agent["messages"]]
-            note = ("[Saker: this message is close to its step or budget limit. Don't use more tools. Give the person your best "
-                    "complete answer now from what you've found, and say briefly what's left so they can reply 'continue'.]")
+            note = ("[Saker: this message has used most of its steps. Don't use more tools. Give the person your best "
+                    "complete answer from what you've done. Only if something is genuinely unfinished, say in one line what "
+                    "it is; don't apologise and don't tell them which word to reply with.]")
             last = messages[-1]
             if last["role"] == "user" and isinstance(last["content"], list):
                 messages[-1] = {**last, "content": [*last["content"], {"type": "text", "text": note}]}
@@ -1258,8 +1315,8 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     from app.services import agent_code
 
     agent_code.stop(agent)
-    from app.services import agent_browser
-    agent_browser.close(job.id)
+    # The browser stays open after the answer, like Claude's: the person can keep using it, and the next message
+    # picks up where it is. Idle tabs close on their own after agent_browser.IDLE_SECONDS.
     agent["draft"] = ""
     agent["pending"] = None
     if note:

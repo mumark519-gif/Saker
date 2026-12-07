@@ -91,7 +91,7 @@ export default function Landing() {
           <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start free</Link>
           <a href="#how" className="mk-btn mk-btn-secondary mk-btn-lg">See how it works</a>
         </div>
-        <p className="lp-fine">7 days free, no card needed. One plan for {BRAND.workName} and {BRAND.name}.</p>
+        <p className="lp-fine">Free to start, no card needed. One plan for {BRAND.workName} and {BRAND.name}.</p>
         <TaskDemo />
         <p className="lp-models">Runs on leading models from <strong>Anthropic</strong>, <strong>OpenAI</strong>, <strong>Google</strong> and <strong>xAI</strong></p>
       </section>

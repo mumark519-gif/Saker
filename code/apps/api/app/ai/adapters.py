@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -262,15 +263,113 @@ async def complete(
         raise ProviderError(f"Provider {spec.provider} is not configured (missing API key)")
 
     provider, name = _split_model(model_id)
-    if provider == "openai":
-        return await _openai_chat(model_id, name, messages, temperature, tools=tools)
-    if provider == "anthropic":
-        return await _anthropic_chat(model_id, name, messages, temperature, tools=tools)
-    if provider == "google":
-        return await _google_chat(model_id, name, messages, temperature, tools=tools)
-    if provider == "xai":
-        return await _xai_chat(model_id, name, messages, temperature, tools=tools)
-    raise ProviderError(f"No adapter for provider {provider}")
+    messages = clean_messages(messages)
+    tools, original_names = clean_tools(tools)
+    try:
+        if provider == "openai":
+            result = await _openai_chat(model_id, name, messages, temperature, tools=tools)
+        elif provider == "anthropic":
+            result = await _anthropic_chat(model_id, name, messages, temperature, tools=tools)
+        elif provider == "google":
+            result = await _google_chat(model_id, name, messages, temperature, tools=tools)
+        elif provider == "xai":
+            result = await _xai_chat(model_id, name, messages, temperature, tools=tools)
+        else:
+            raise ProviderError(f"No adapter for provider {provider}")
+    except ProviderError as exc:
+        # Keep the provider's own words in the logs: the screen only shows a plain sentence.
+        logger.warning("model call failed model=%s tools=%d messages=%d: %s", model_id, len(tools or []), len(messages), exc)
+        raise
+    for call in result.tool_calls:
+        call["name"] = original_names.get(call["name"], call["name"])
+    return result
+
+
+# ---- Request cleaning: one bad file name or tool from a connected server must not break every model call.
+
+_TOOL_NAME_RE = re.compile(r"[^a-zA-Z0-9_-]")
+_SCHEMA_META_KEYS = ("$schema", "$id", "$comment", "examples")
+
+
+def clean_text(value: Any) -> Any:
+    """Strings the providers accept: no NUL bytes, no lone surrogates (they make the JSON body invalid)."""
+    if not isinstance(value, str):
+        return value
+    if "\x00" in value:
+        value = value.replace("\x00", "")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        value = value.encode("utf-8", "replace").decode("utf-8")
+    return value
+
+
+def clean_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for m in messages or []:
+        m = dict(m)
+        content = m.get("content")
+        if content is None:
+            content = ""
+        if not isinstance(content, str):
+            content = json.dumps(content, ensure_ascii=False) if not isinstance(content, list) else content
+        if isinstance(content, str):
+            content = clean_text(content)
+            if not content.strip():
+                content = "(empty)"  # Anthropic rejects empty text
+        m["content"] = content
+        out.append(m)
+    return out
+
+
+def _clean_schema(value: Any) -> Any:
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if k in _SCHEMA_META_KEYS:
+                continue
+            out[k] = _clean_schema(v)
+        if out.get("type") == "array" and "items" not in out:
+            out["items"] = {}
+        return out
+    if isinstance(value, list):
+        return [_clean_schema(v) for v in value]
+    return clean_text(value)
+
+
+def clean_tools(tools: list[dict[str, Any]] | None) -> tuple[list[dict[str, Any]] | None, dict[str, str]]:
+    """Valid, unique function names (letters, digits, _ and -, at most 64) and tidy schemas.
+
+    Returns the cleaned tools and a map from the cleaned name back to the original.
+    """
+    if not tools:
+        return tools, {}
+    cleaned: list[dict[str, Any]] = []
+    back: dict[str, str] = {}
+    used: set[str] = set()
+    for t in tools:
+        if not isinstance(t, dict):
+            continue
+        wrapped = t.get("type") == "function" and isinstance(t.get("function"), dict)
+        fn = dict(t["function"] if wrapped else t)
+        original = str(fn.get("name") or "").strip()
+        if not original:
+            continue
+        name = _TOOL_NAME_RE.sub("_", _api_tool_name(original))[:64] or "tool"
+        base, n = name, 2
+        while name in used:
+            suffix = f"_{n}"
+            name = base[: 64 - len(suffix)] + suffix
+            n += 1
+        used.add(name)
+        back[name] = original
+        back[_api_tool_name(name)] = original
+        fn["name"] = name
+        fn["description"] = clean_text(str(fn.get("description") or ""))
+        if "parameters" in fn:
+            fn["parameters"] = _clean_schema(fn["parameters"])
+        cleaned.append({"type": "function", "function": fn} if wrapped else fn)
+    return cleaned, back
 
 
 async def complete_with_fallback(
@@ -282,20 +381,32 @@ async def complete_with_fallback(
     from app.ai.registry import fallback_model_ids
 
     errors: list[str] = []
+    own_tools = [t for t in tools or [] if not _is_server_tool(t)]
     for mid in fallback_model_ids(model_id):
+        current = tools
         for attempt in range(3):
             try:
-                return await complete(mid, messages, tools=tools)
+                return await complete(mid, messages, tools=current)
             except ProviderError as exc:
                 if exc.retryable and attempt < 2:
                     await asyncio.sleep(0.25 * (2 ** attempt))
+                    continue
+                if " 400" in str(exc) and current and len(own_tools) < len(current):
+                    # A connected tool server sent a tool the model won't take: answer with Saker's own tools.
+                    current = own_tools or None
                     continue
                 errors.append(f"{mid}: {exc}")
                 break
     raise ProviderError("All configured providers failed: " + "; ".join(errors or ["none configured"]))
 
 
+def _is_server_tool(tool: dict[str, Any]) -> bool:
+    fn = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+    return str(fn.get("name") or "").startswith("mcp:")
+
+
 async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    messages = clean_messages(messages)
     """Yield true SSE token chunks from the provider when supported; else one-shot chunking."""
     from app.ai.registry import fallback_model_ids
 

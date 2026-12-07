@@ -150,7 +150,9 @@
 
 /* ---------- Agent task: a conversation with visible steps ---------- */
 .sk-run { width: min(var(--sk-bar-w, 740px), 100%); margin: 0 auto; padding-bottom: 190px; }
-.sk-run-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 22px; }
+/* The task's header stays at the top while you read, so the computer is one tap away after any number of messages. */
+.sk-run-head { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 10px 0; position: sticky; top: var(--fw-top-h, 64px); z-index: 6;
+  background: var(--paper); box-shadow: 0 0 0 100vmax var(--paper); clip-path: inset(0 -100vmax); }
 .sk-run-head h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--step-1); font-weight: 620; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-run-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--line-soft); color: var(--ink-2); font-size: var(--step--1); font-weight: 600; white-space: nowrap; }
 .sk-run-status[data-tone="needs"] { background: var(--cere-soft); color: var(--ink); }

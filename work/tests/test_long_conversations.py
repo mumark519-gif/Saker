@@ -58,7 +58,7 @@ def test_a_very_long_conversation_still_has_a_safety_cap(client, monkeypatch):
     client.post(f"/work/jobs/{job['id']}/run", headers=headers)
     with SessionLocal() as db:
         row = db.get(WorkJob, job["id"])
-        row.consumed_json = {**(row.consumed_json or {}), "total_cost_usd": agent_loop.MAX_CONVERSATION_COST_USD + 1}
+        row.consumed_json = {**(row.consumed_json or {}), "total_cost_usd": agent_loop.MAX_CONVERSATION_COST_USD * 1.2}
         db.commit()
     done = client.post(f"/work/jobs/{job['id']}/agent/reply", headers=headers, json={"text": "More"}).json()
     assert "Start a new task to keep going" in str(done["agent"]["transcript"])

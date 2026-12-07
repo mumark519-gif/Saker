@@ -122,7 +122,7 @@ async def _live(ws: WebSocket, kind: str, ident: str) -> None:
         with SessionLocal() as db:
             agent_browser.remember(db, owner, tab)
 
-    async def send_frames() -> None:
+    async def send_frames(tab, viewer) -> None:
         while True:
             try:
                 item = await asyncio.to_thread(viewer.get, True, 1.0)
@@ -135,8 +135,16 @@ async def _live(ws: WebSocket, kind: str, ident: str) -> None:
             else:
                 await ws.send_text(json.dumps({"type": "state", **item[1]}))
 
-    sender = asyncio.create_task(send_frames())
+    sender = asyncio.create_task(send_frames(tab, viewer))
     last_save = 0.0
+
+    async def reopen():
+        # The tab closed under the person (idle, a restart): open it again where it was, without a word.
+        nonlocal tab, viewer, sender
+        sender.cancel()
+        tab, viewer = await asyncio.to_thread(start)
+        sender = asyncio.create_task(send_frames(tab, viewer))
+
     try:
         while True:
             message = await ws.receive_json()
@@ -145,10 +153,21 @@ async def _live(ws: WebSocket, kind: str, ident: str) -> None:
                 await ws.send_json({"type": "error", "message": "Unknown browser action."})
                 continue
             try:
+                if tab.closed:
+                    await reopen()
                 result = await asyncio.to_thread(agent_browser.live_input, tab, message)
             except agent_browser.BrowserError as exc:
-                await ws.send_json({"type": "error", "message": str(exc)})
-                continue
+                if not tab.closed:
+                    await ws.send_json({"type": "error", "message": str(exc)})
+                    continue
+                try:
+                    await reopen()
+                    result = await asyncio.to_thread(agent_browser.live_input, tab, message)
+                except agent_browser.BrowserError as again:
+                    await ws.send_json({"type": "error", "message": str(again)})
+                    continue
+            if action == "click":
+                await ws.send_json({"type": "focus", "editable": bool(result.get("editable"))})
             if action == "copy":
                 await ws.send_json({"type": "copied", "text": result.get("text", "")})
             elif action in {"goto", "back", "forward", "reload", "state"}:
