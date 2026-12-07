@@ -267,7 +267,10 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           </section>
         )}
         <section className="sk-recents sk-hide-collapsed" aria-labelledby="recents-title">
-          <h2 id="recents-title">Recents</h2>
+          <h2 id="recents-title">Recents
+            {(() => { const n = recents?.filter(j => j.status === "running" || j.status === "pending").length ?? 0;
+              return n > 0 ? <span className="sk-running-count" title="Tasks working right now"><span className="fw-dot" data-tone="live" aria-hidden />{n} running</span> : null; })()}
+          </h2>
           {recents === null ? null : recents.length === 0
             ? <p className="sk-recents-empty">Your tasks show up here.</p>
             : <ul className="sk-chats">

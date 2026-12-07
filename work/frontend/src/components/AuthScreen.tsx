@@ -1,5 +1,6 @@
 import "@fontsource-variable/newsreader";
 import { useEffect, useId, useRef, useState } from "react";
+import { takeSignIn } from "../lib/arrival";
 import { SakerMark } from "./SakerMark";
 import { BRAND } from "../work/brand";
 import {
@@ -94,6 +95,21 @@ export default function AuthScreen({
       })
       .finally(() => setBusy(false));
   }, [onAuthed]);
+
+  // From the saker.llc homepage: start Google (or GitHub) right away, or carry over the email typed there.
+  const arrived = useRef(takeSignIn());
+  useEffect(() => {
+    const a = arrived.current;
+    if (!a) return;
+    if (a.email) {
+      setEmail(a.email);
+      if (a.signup) setMode("register");
+      else setUsername(a.email);  // signing in: "Username or email" takes the email too
+    }
+    if (a.start && socialProviders[a.start]) { arrived.current = null; void startSocial(a.start); }
+    else if (!a.start) arrived.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socialProviders]);
 
   const startSocial = async (provider: "google" | "github") => {
     setError(null);

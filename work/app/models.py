@@ -1161,6 +1161,7 @@ class CarePlan(Base):
     assets_json = Column(JSON, nullable=True)  # the sites and pages it looks after: [{"url", "label"}]
     checks_json = Column(JSON, nullable=True)  # recent measurements, newest last (see services/guardian_checks.py)
     last_check_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    last_report_at = Column(DateTime(timezone=True), nullable=True)  # the weekly report
     enabled = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     about = Column(Text, nullable=False, default="")  # what it is: website, social pages, business, repo, audience
     goals = Column(Text, nullable=False, default="")  # what "better" means to them

@@ -129,3 +129,74 @@ def test_daily_checks_run_from_the_scheduler_without_using_ai(client, site, monk
         db.commit()
         care.run_due(db)
         assert len(db.get(care.CarePlan, guardian["id"]).checks_json) == 2
+
+
+def test_search_basics_and_certificates_are_checked(site, monkeypatch):
+    monkeypatch.setattr(guardian_checks, "_exists", lambda url: not url.endswith("sitemap.xml"))
+    text = " ".join(guardian_checks.check_site(site + "/")["issues"])
+    assert "no sitemap.xml" in text and "robots.txt" not in text
+    monkeypatch.setattr(guardian_checks, "certificate_days_left", lambda url: 5)
+    monkeypatch.setattr(guardian_checks, "_get", lambda url, **kw: (_Resp(), "https://shop.example/", 120.0))
+    secure = " ".join(guardian_checks.check_site("https://shop.example/")["issues"])
+    assert "certificate expires in 5 days" in secure
+
+
+class _Resp:
+    status_code = 200
+    headers = {"content-type": "text/plain"}
+
+    def close(self):
+        pass
+
+    def iter_content(self, size):
+        yield b"ok"
+
+
+def test_saker_sets_up_a_guardian_from_chat(client, site, monkeypatch):
+    from billing_support import grant_paid_code
+    from test_media_editing import _tool
+
+    from app.services import agent_loop
+
+    headers, project = _setup(client)
+    grant_paid_code(client, headers)
+    turns = [[_tool("start_guardian", {"name": "Maison Noir website", "kind": "website", "urls": [site + "/"],
+                                       "about": "A luxury perfume shop's website", "cadence": "weekly"}, "g1")],
+             [{"type": "text", "text": "Saker Care is looking after your website now."}]]
+    seen = []
+
+    def model(**kw):
+        seen.append(kw)
+        blocks = turns.pop(0)
+        for b in blocks:
+            if b["type"] == "text":
+                kw["on_text"](b["text"])
+        return {"content": blocks, "stop_reason": "end_turn", "input_tokens": 10, "output_tokens": 10}
+
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job = client.post("/work/jobs", headers=headers, json={"project_id": project["id"], "goal": "Keep taking care of my perfume website",
+                                                         "engine": "agent"}).json()
+    done = client.post(f"/work/jobs/{job['id']}/run", headers=headers).json()
+    assert done["status"] == "completed", done.get("error")
+    assert "start_guardian" in [t["name"] for t in seen[0]["tools"]]
+    told = str(seen[1]["messages"][-1])
+    assert 'Guardian "Maison Noir website" is on' in told and "First check of" in told
+    listed = client.get(f"/work/care/projects/{project['id']}/guardians", headers=headers).json()["guardians"]
+    assert [g["name"] for g in listed] == ["Maison Noir website"] and listed[0]["last_check"]
+
+
+def test_a_weekly_report_arrives(client, site):
+    from datetime import timedelta
+
+    headers, project = _setup(client)
+    made = client.post(f"/work/care/projects/{project['id']}/guardians", headers=headers,
+                       json={"kind": "website", "assets": [{"url": site + "/"}]}).json()
+    with SessionLocal() as db:
+        plan = db.get(care.CarePlan, made["id"])
+        plan.created_at = care._now() - timedelta(days=8)
+        db.commit()
+    client.post(f"/work/care/guardians/{made['id']}/check", headers=headers)
+    client.post(f"/work/care/guardians/{made['id']}/check", headers=headers)  # only one report a week
+    with SessionLocal() as db:
+        reports = db.query(Notification).filter(Notification.kind == "care_report").all()
+        assert len(reports) == 1 and "up now" in reports[0].message and "Still worth fixing" in reports[0].message

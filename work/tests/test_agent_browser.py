@@ -295,3 +295,37 @@ def test_the_person_drives_the_same_tab_saker_uses(client, site, monkeypatch):
         for key in list(agent_browser._tabs):
             agent_browser._close_here(key)
         server.should_exit = True
+
+
+def test_tabs_open_switch_and_close_for_saker_and_the_person(client, site):
+    from types import SimpleNamespace
+
+    from app.database import SessionLocal
+    from app.models import Project
+
+    _, headers = _auth(client)
+    project = client.post("/projects", headers=headers, json={"name": "tabs", "description": ""}).json()
+    with SessionLocal() as db:
+        job = SimpleNamespace(id="t-tabs", username=db.get(Project, project["id"]).username, project_id=project["id"])
+        try:
+            agent_browser.act(db, job, {"action": "open", "url": f"{site}/covered"})
+            text, _ = agent_browser.act(db, job, {"action": "new_tab", "url": f"{site}/admin"})
+            assert "Open tabs:" in text and "(this one) Sign in - Bakery Admin" in text
+            first = re.search(r"\[(t\d+)\] ", text.split("Open tabs:")[1]).group(1)
+            text, _ = agent_browser.act(db, job, {"action": "switch_tab", "tab": first})
+            assert agent_browser.tab_url(job.id).endswith("/covered")
+            # The person uses the same tabs through the live view.
+            tab = agent_browser._tabs[job.id]
+            state = agent_browser.live_input(tab, {"kind": "state"})
+            assert len(state["tabs"]) == 2 and [t["active"] for t in state["tabs"]] == [True, False]
+            second = state["tabs"][1]["id"]
+            state = agent_browser.live_input(tab, {"kind": "tab_switch", "tab": second})
+            assert state["url"].endswith("/login")
+            state = agent_browser.live_input(tab, {"kind": "tab_close", "tab": second})
+            assert len(state["tabs"]) == 1 and state["url"].endswith("/covered")
+            state = agent_browser.live_input(tab, {"kind": "tab_new"})
+            assert len(state["tabs"]) == 2 and state["tabs"][1]["active"] and state["url"] == ""
+            with pytest.raises(agent_browser.BrowserError, match="isn't open"):
+                agent_browser.live_input(tab, {"kind": "tab_switch", "tab": "t999"})
+        finally:
+            agent_browser.close(job.id)

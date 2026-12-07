@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { ChevronDown, Code2, Facebook, Instagram, Linkedin, Menu, Moon, Sun, Workflow, X, Youtube } from "lucide-react";
+import { ChevronDown, Code2, Facebook, HeartHandshake, Instagram, Linkedin, Menu, Moon, Sun, Workflow, X, Youtube } from "lucide-react";
 import { BRAND } from "../brand";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
@@ -45,21 +45,23 @@ export default function MarketingLayout() {
                 <div className="mk-products-pop">
                   <Link to="/work" className="mk-product">
                     <span className="mk-product-icon"><Workflow size={18} /></span>
-                    <span><strong>{BRAND.workName}</strong><span>Research, reports, email and calendar work, finished and proven.</span></span>
+                    <span><strong>{BRAND.ai}</strong><span>Hand off a task and get it back done: research, files, websites and the web.</span></span>
                   </Link>
                   <Link to="/code" className="mk-product">
                     <span className="mk-product-icon"><Code2 size={18} /></span>
-                    <span><strong>{BRAND.name}</strong><span>Agents and an IDE that run your tests before calling a change done.</span></span>
+                    <span><strong>{BRAND.name}</strong><span>Coding agents that test their work and open pull requests.</span></span>
+                  </Link>
+                  <Link to="/work#care" className="mk-product">
+                    <span className="mk-product-icon"><HeartHandshake size={18} /></span>
+                    <span><strong>Saker Care</strong><span>Keeps looking after your website, shop or business, and brings you ideas.</span></span>
                   </Link>
                 </div>
               )}
             </div>
-            <NavLink className="mk-link mk-only-mobile" to="/work">{BRAND.workName}</NavLink>
+            <NavLink className="mk-link mk-only-mobile" to="/work">{BRAND.ai}</NavLink>
             <NavLink className="mk-link mk-only-mobile" to="/code">{BRAND.name}</NavLink>
             <NavLink className="mk-link" to="/pricing">Pricing</NavLink>
             <NavLink className="mk-link" to="/enterprise">Enterprise</NavLink>
-            <NavLink className="mk-link" to="/security">Security</NavLink>
-            <NavLink className="mk-link" to="/documentation">Docs</NavLink>
           </nav>
           <div className="mk-actions">
             <button type="button" className="mk-icon-btn" onClick={() => setPref(theme === "dark" ? "light" : "dark")}
@@ -67,11 +69,12 @@ export default function MarketingLayout() {
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </button>
             {user ? (
-              <Link to="/app" className="mk-btn mk-btn-primary">Open {BRAND.name}</Link>
+              <a href={BRAND.workUrl} className="mk-btn mk-btn-primary">Open {BRAND.ai}</a>
             ) : (
               <>
-                <Link to="/login" className="mk-link mk-login">Log in</Link>
-                <Link to="/signup" className="mk-btn mk-btn-primary">Sign up</Link>
+                <a href={BRAND.workUrl} className="mk-link mk-login">Log in</a>
+                <Link to="/contact" className="mk-link mk-login mk-hide-small">Contact sales</Link>
+                <a href={BRAND.workUrl} className="mk-btn mk-btn-primary">Try {BRAND.ai}</a>
               </>
             )}
             <button type="button" className="mk-icon-btn mk-menu-btn" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
@@ -85,13 +88,14 @@ export default function MarketingLayout() {
         <div className="mk-footer-inner">
           <div className="mk-footer-brand">
             <Link className="mk-logo" to="/"><SakerMark size={22} /><span>{BRAND.ai}</span></Link>
-            <p>AI that gets work done and proves it.</p>
+            <p>The AI that does the work for you.</p>
             <SocialLinks />
             <p className="mk-footer-small">© {new Date().getFullYear()} {BRAND.legalName}</p>
           </div>
-          <FooterCol title="Products" links={[["/work", BRAND.workName], ["/code", BRAND.name], ["/pricing", "Pricing"], ...(BRAND.desktopApp ? ([["/download", "Download"]] as [string, string][]) : []), ["/enterprise", "Enterprise"]]} />
-          <FooterCol title="Resources" links={[["/documentation", "Docs"], ["/status", "Status"], ["/changelog", "Changelog"], ["/contact", "Contact"]]} />
-          <FooterCol title="Trust" links={[["/security", "Security"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds"], ["/acceptable-use", "Acceptable use"], ["/subprocessors", "Subprocessors"]]} />
+          <FooterCol title="Products" links={[["/work", BRAND.ai], ["/code", BRAND.name], ["/work#care", "Saker Care"], ["/pricing", "Pricing"], ...(BRAND.desktopApp ? ([["/download", "Download"]] as [string, string][]) : [])]} />
+          <FooterCol title="Business" links={[["/enterprise", "Enterprise"], ["/contact", "Contact sales"], ["/security", "Security"]]} />
+          <FooterCol title="Resources" links={[["/documentation", "Docs"], ["/changelog", "Changelog"], ["/status", "Status"], ["/contact", "Help"]]} />
+          <FooterCol title="Terms and policies" links={[["/privacy", "Privacy"], ["/terms", "Terms"], ["/refunds", "Refunds"], ["/acceptable-use", "Acceptable use"], ["/subprocessors", "Subprocessors"]]} />
         </div>
       </footer>
     </div>

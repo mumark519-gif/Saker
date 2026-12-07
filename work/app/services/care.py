@@ -480,8 +480,61 @@ def run_checks(db: Session, plan: CarePlan) -> dict[str, Any]:
     plan.last_check_at = _now()
     _alert(db, plan, previous, snapshot)
     _measure_results(db, plan, snapshot)
+    _weekly_report(db, plan, snapshot)
     db.commit()
     return snapshot
+
+
+REPORT_EVERY_DAYS = 7
+
+
+def weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> str:
+    """The week in a few lines: is everything up, what's still worth fixing, ideas waiting, and results measured."""
+    sites = snapshot.get("sites") or []
+    week_ago = _now() - timedelta(days=REPORT_EVERY_DAYS)
+    checks = [c for c in plan.checks_json or [] if (_parse(c.get("at")) or _now()) >= week_ago]
+    down_checks = sum(1 for c in checks for site in c.get("sites") or [] if not site.get("up"))
+    lines = []
+    if sites:
+        up = sum(1 for site in sites if site.get("up"))
+        speed = [site["ms"] for site in sites if site.get("ms")]
+        lines.append(f"{up} of {len(sites)} site{'s' if len(sites) != 1 else ''} up now"
+                     + (f", answering in {sum(speed) / len(speed) / 1000:.1f} s on average" if speed else "")
+                     + (f"; it was down in {down_checks} check{'s' if down_checks != 1 else ''} this week" if down_checks else "") + ".")
+        issues = [i for site in sites for i in site.get("issues") or []]
+        if issues:
+            lines.append(f"Still worth fixing: {'; '.join(issues[:3])}" + ("…" if len(issues) > 3 else "."))
+    waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
+    if waiting:
+        lines.append(f"{waiting} idea{'s are' if waiting != 1 else ' is'} waiting for your OK.")
+    measured = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.measured_at.isnot(None),
+                                          CareIdea.measured_at >= week_ago).all())
+    for idea in measured[:3]:
+        verdict = str((idea.result_json or {}).get("verdict") or "measured").rstrip(".")
+        lines.append(f"Result of \"{idea.title}\": {verdict}.")
+    return " ".join(lines) or "All quiet this week."
+
+
+def _parse(value: Any) -> datetime | None:
+    try:
+        return _utc(datetime.fromisoformat(str(value)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> None:
+    from app.services.notification_service import work_enabled
+
+    started = _utc(plan.last_report_at) or _utc(plan.created_at) or _now()
+    if _now() - started < timedelta(days=REPORT_EVERY_DAYS) or not work_enabled(db, plan.username):
+        return
+    plan.last_report_at = _now()
+    key = f"guardian-report:{plan.id}:{_now().date().isoformat()}"
+    identity = hashlib.sha256(f"{plan.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_report", work_job_id=None,
+                            mission_id=None, title=f"{plan.name or 'Saker Care'}: your week"[:200],
+                            message=weekly_report(db, plan, snapshot)[:1000], created_at=_now()))
 
 
 def _alert(db: Session, plan: CarePlan, previous: dict | None, snapshot: dict) -> None:

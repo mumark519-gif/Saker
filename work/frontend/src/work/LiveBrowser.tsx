@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Clipboard, ClipboardCopy, Delete, Keyboard, Loader2, Lock, MousePointerClick, RotateCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clipboard, ClipboardCopy, Delete, Globe, Keyboard, Loader2, Lock, MousePointerClick, Plus, RotateCw, Search, X } from "lucide-react";
 import { BRAND } from "./brand";
 import { getToken, socketUrl } from "../lib/api";
 
@@ -31,7 +31,9 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
   const [mode, setMode] = useState<"connecting" | "live" | "pictures">(stream ? "connecting" : "pictures");
   const [image, setImage] = useState<string | null>(null);
   const [page, setPage] = useState({ url: "", title: "" });
+  const [tabs, setTabs] = useState<{ id: string; title: string; url: string; active: boolean }[]>([]);
   const [address, setAddress] = useState("");
+  const addressBox = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +83,7 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
           return;
         }
         const msg = JSON.parse(event.data);
-        if (msg.type === "state") { showPage(msg.url || "", msg.title || ""); }
+        if (msg.type === "state") { showPage(msg.url || "", msg.title || ""); if (Array.isArray(msg.tabs)) setTabs(msg.tabs); }
         else if (msg.type === "error") { setError(msg.message); setBusy(false); }
         else if (msg.type === "focus") {
           // A tap landed in a text box: keep the keyboard up. Anywhere else: put it away.
@@ -278,6 +280,24 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
   const loading = busy || mode === "connecting";
   return (
     <div className="sk-live">
+      {mode === "live" && tabs.length > 0 && (
+        <div className="sk-live-tabs" role="tablist" aria-label="Browser tabs">
+          {tabs.map(t => (
+            <div key={t.id} className="sk-live-tab" data-active={t.active || undefined}>
+              <button type="button" role="tab" aria-selected={t.active} title={t.title || t.url || "New tab"}
+                      onClick={() => { if (!t.active) send({ kind: "tab_switch", tab: t.id }); }}>
+                {t.url ? <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(t.url))}&sz=32`} alt="" width={14} height={14} />
+                  : <Globe size={13} aria-hidden />}
+                <span>{t.title || hostOf(t.url) || "New tab"}</span>
+              </button>
+              <button type="button" className="sk-live-tab-x" aria-label={`Close ${t.title || "tab"}`}
+                      onClick={() => send({ kind: "tab_close", tab: t.id })}><X size={12} /></button>
+            </div>
+          ))}
+          <button type="button" className="sk-icon-btn sk-live-tab-new" aria-label="New tab" title="New tab"
+                  onClick={() => { send({ kind: "tab_new" }); setEditing(true); setAddress(""); addressBox.current?.focus(); }}><Plus size={15} /></button>
+        </div>
+      )}
       <form className="sk-live-bar" onSubmit={e => { e.preventDefault(); if (address.trim()) go(address.trim()); }}>
         <button type="button" className="sk-icon-btn" onClick={() => send({ kind: "back" })} aria-label="Back" title="Back"><ArrowLeft size={16} /></button>
         <button type="button" className="sk-icon-btn" onClick={() => send({ kind: "forward" })} aria-label="Forward" title="Forward"><ArrowRight size={16} /></button>
@@ -287,7 +307,7 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
         </button>
         <label className="sk-live-address">
           {loading ? <Loader2 size={13} className="sk-spin" aria-hidden /> : editing || !page.url ? <Search size={13} aria-hidden /> : <Lock size={12} aria-hidden />}
-          <input value={address} onChange={e => setAddress(e.target.value)} onFocus={e => { setEditing(true); e.currentTarget.select(); }}
+          <input ref={addressBox} value={address} onChange={e => setAddress(e.target.value)} onFocus={e => { setEditing(true); e.currentTarget.select(); }}
                  onBlur={() => setEditing(false)} placeholder="Search or type an address" aria-label="Address or search"
                  inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" />
         </label>
@@ -322,4 +342,8 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
       )}
     </div>
   );
+}
+
+function hostOf(url: string) {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
 }
