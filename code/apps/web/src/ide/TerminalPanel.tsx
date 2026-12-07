@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Eraser, Plus, SquareTerminal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Copy, Eraser, Plus, SquareTerminal, Trash2, X } from "lucide-react";
 import { Terminal } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "xterm-addon-web-links";
 import "xterm/css/xterm.css";
 import { apiWebSocket, api } from "../lib/api";
 
@@ -23,6 +24,27 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
   const sockets = useRef<Map<string, WebSocket>>(new Map());
   const buffers = useRef<Map<string, string>>(new Map());
   const activeIdRef = useRef<string | null>(null);
+  const [ctrl, setCtrl] = useState(false);
+  const ctrlRef = useRef(false);
+  const [copied, setCopied] = useState(false);
+  const touch = typeof window !== "undefined" && !!window.matchMedia?.("(hover: none)").matches;
+  useEffect(() => { ctrlRef.current = ctrl; }, [ctrl]);
+
+  /** Send keystrokes to the terminal that's showing (used by the extra keys on phones too). */
+  function sendInput(data: string) {
+    const id = activeIdRef.current;
+    const ws = id ? sockets.current.get(id) : undefined;
+    if (ws && (ws.readyState === undefined || ws.readyState === WebSocket.OPEN)) ws.send(JSON.stringify({ type: "input", data }));
+  }
+  async function copySelection() {
+    const text = termRef.current?.getSelection();
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1200); } catch { /* blocked */ }
+  }
+  async function paste() {
+    try { const text = await navigator.clipboard.readText(); if (text) sendInput(text); } catch { /* blocked: long-press paste still works */ }
+    termRef.current?.focus();
+  }
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -37,8 +59,10 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       convertEol: true,
       cursorBlink: true,
       fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace",
-      fontSize: 12.5,
+      fontSize: window.matchMedia?.("(max-width: 640px)").matches ? 12 : 12.5,
       lineHeight: 1.3,
+      scrollback: 5000,
+      macOptionIsMeta: true,
       theme: {
         background: v("--bg-sidebar", "#1f1e1d"),
         foreground: v("--text", "#faf9f5"),
@@ -48,6 +72,16 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    // Links open in a new tab; Ctrl/Cmd+C copies a selection (and is still "interrupt" when nothing is selected).
+    term.loadAddon(new WebLinksAddon((_e, uri) => window.open(uri, "_blank", "noopener,noreferrer")));
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && term.hasSelection()) {
+        void navigator.clipboard?.writeText(term.getSelection());
+        term.clearSelection();
+        return false;
+      }
+      return true;
+    });
     term.open(hostRef.current);
     fit.fit();
     termRef.current = term;
@@ -82,7 +116,13 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     const buf = buffers.current.get(activeId) || "";
     if (buf) term.write(buf);
     const ws = sockets.current.get(activeId);
-    const disposable = term.onData((data) => {
+    const disposable = term.onData((raw) => {
+      let data = raw;
+      // The Ctrl key on the phone's extra keys: the next letter becomes Ctrl+letter (Ctrl+C, Ctrl+D…).
+      if (ctrlRef.current && raw.length === 1 && /[a-z@[\\\]^_ ]/i.test(raw)) {
+        data = raw === " " ? "\x00" : String.fromCharCode(raw.toUpperCase().charCodeAt(0) & 31);
+        setCtrl(false);
+      }
       if (ws && (ws.readyState === undefined || ws.readyState === WebSocket.OPEN)) ws.send(JSON.stringify({ type: "input", data }));
     });
     return () => disposable.dispose();
@@ -203,6 +243,8 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
             </button>
           ))}
           <span className="kpty-actions">
+            <button type="button" aria-label={copied ? "Copied" : "Copy the selection"} title="Copy the selection (Ctrl+C)" onClick={() => void copySelection()}><Copy size={13} /></button>
+            <button type="button" aria-label="Paste" title="Paste" onClick={() => void paste()}><ClipboardPaste size={13} /></button>
             <button type="button" aria-label="New terminal" title="New terminal" onClick={() => void openTab()}><Plus size={14} /></button>
             <button type="button" aria-label="Clear" title="Clear" onClick={() => { if (activeId) buffers.current.set(activeId, ""); termRef.current?.clear(); }}><Eraser size={13} /></button>
             <button type="button" aria-label="Close terminal" title="Close terminal" onClick={() => activeId && closeTab(activeId)}><Trash2 size={13} /></button>
@@ -211,6 +253,19 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       )}
       {error ? <p className="kide-panel-empty" style={{ color: "var(--danger)" }}>{error}</p> : null}
       <div ref={hostRef} className="kide-pty-host" style={{ display: active && tabs.length > 0 ? "block" : "none" }} />
+      {touch && tabs.length > 0 && active && (
+        // Keys a phone keyboard doesn't have, like any good mobile terminal.
+        <div className="kpty-keys" role="toolbar" aria-label="Extra keys" onPointerDown={(e) => e.preventDefault()}>
+          <button type="button" onClick={() => sendInput("\x1b")}>Esc</button>
+          <button type="button" onClick={() => sendInput("\t")}>Tab</button>
+          <button type="button" aria-pressed={ctrl} onClick={() => { setCtrl((c) => !c); termRef.current?.focus(); }}>Ctrl</button>
+          <button type="button" aria-label="Up" onClick={() => sendInput("\x1b[A")}><ArrowUp size={14} /></button>
+          <button type="button" aria-label="Down" onClick={() => sendInput("\x1b[B")}><ArrowDown size={14} /></button>
+          <button type="button" aria-label="Left" onClick={() => sendInput("\x1b[D")}><ArrowLeft size={14} /></button>
+          <button type="button" aria-label="Right" onClick={() => sendInput("\x1b[C")}><ArrowRight size={14} /></button>
+          {["|", "/", "-", "~", "$"].map((k) => <button key={k} type="button" onClick={() => sendInput(k)}>{k}</button>)}
+        </div>
+      )}
       {tabs.length === 0 ? (
         <div className="kide-pty-empty">
           <span>Run commands in this project. For a folder connected with Saker Connect, the terminal opens on your computer, in that folder. Otherwise it runs on the project's cloud computer.</span>

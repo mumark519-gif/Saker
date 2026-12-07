@@ -225,3 +225,73 @@ def test_browser_errors_are_plain():
     assert "didn't respond in time" in agent_browser.plain_error("click", Exception("Locator.click: Timeout 10000ms exceeded."))
     assert "doesn't exist" in agent_browser.plain_error("open", Exception("Page.goto: net::ERR_NAME_NOT_RESOLVED at https://x"))
     assert "Locator" not in agent_browser.plain_error("click", Exception("Locator.click: Element is detached"))
+
+
+def test_the_person_drives_the_same_tab_saker_uses(client, site, monkeypatch):
+    """Saker's worker reaches the browser through the web server; the person drives that same tab and signs in themselves."""
+    import dataclasses
+    import socket
+    import time as _time
+
+    import uvicorn
+
+    from app.core import settings as settings_module
+    from app.core.settings import settings
+    from app.database import SessionLocal
+    from app.main import app
+    monkeypatch.setattr(settings_module, "settings", dataclasses.replace(settings, saker_internal_token="test-internal-token"))
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(100):
+        if server.started:
+            break
+        _time.sleep(0.05)
+    monkeypatch.setenv("SAKER_BROWSER_URL", f"http://127.0.0.1:{port}")
+    try:
+        assert agent_browser.connect_remote()
+        from billing_support import grant_paid_code
+        _, headers = _auth(client)
+        grant_paid_code(client, headers)
+        project = client.post("/projects", headers=headers, json={"name": "Shop", "description": ""}).json()
+        created = client.post("/work/jobs", headers=headers, json={"project_id": project["id"], "goal": "Look at the admin", "engine": "agent"}).json()
+        from app.models import WorkJob
+        with SessionLocal() as db:
+            job = db.get(WorkJob, created["id"])
+            # Saker (through the server) opens the admin and lands on the sign-in page.
+            text, shown = agent_browser.act(db, job, {"action": "open", "url": f"{site}/admin"})
+            assert "Sign in - Bakery Admin" in text and shown["image"]["data"]
+            assert agent_browser.tab_url(job.id).endswith("/login")
+        # The person drives that same tab: clicks the password box, types, presses Enter.
+        drive = lambda body: client.post(f"/work/jobs/{created['id']}/browser/drive", headers=headers, json=body)  # noqa: E731
+        view = drive({"kind": "view"}).json()
+        assert view["url"].endswith("/login") and view["image"]
+        with SessionLocal() as db:
+            box = agent_browser._tabs[created["id"]].run(
+                lambda t: t.page.locator("#pw").bounding_box())
+        drive({"kind": "click", "x": box["x"] + 5, "y": box["y"] + 5})
+        drive({"kind": "type", "text": "hunter2!"})
+        after = drive({"kind": "key", "key": "Enter"}).json()
+        assert after["url"].endswith("/admin") and SIGN_INS[-1] == "hunter2%21"
+        # Saker continues, signed in, in the same tab.
+        with SessionLocal() as db:
+            text, _ = agent_browser.act(db, db.get(WorkJob, created["id"]), {"action": "read"})
+            assert "Dashboard - Bakery Admin" in text and "hunter2" not in text
+        # Typing words in the address bar searches; the project browser keeps the project's sign-ins.
+        assert agent_browser.to_url("best croissant lahore").startswith(agent_browser.SEARCH_URL)
+        assert agent_browser.to_url("nbcnews.com") == "https://nbcnews.com"
+        p = client.post(f"/work/projects/{project['id']}/browser/drive", headers=headers, json={"kind": "goto", "text": f"{site}/admin"}).json()
+        assert p["url"].endswith("/admin")  # signed in already
+        assert client.post(f"/work/projects/{project['id']}/browser/drive", headers=headers, json={"kind": "goto", "text": "http://169.254.169.254/"}).status_code == 422
+        # Others can't drive it, and the internal door needs the token.
+        _, stranger = _auth(client)
+        assert client.post(f"/work/jobs/{created['id']}/browser/drive", headers=stranger, json={"kind": "view"}).status_code == 404
+        assert client.post("/v1/internal/browser/act", json={"job_id": created["id"]}).status_code == 403
+    finally:
+        agent_browser._remote = None
+        for key in list(agent_browser._tabs):
+            agent_browser._close_here(key)
+        server.should_exit = True

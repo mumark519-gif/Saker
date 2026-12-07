@@ -59,8 +59,15 @@ def main(*, once: bool = False) -> int:
     cycles = 0
     ticker = HeartbeatLoop(SessionLocal, instance_id, "worker", cycles)
     ticker.start()
+    from app.services import agent_browser
+
+    browser_checked = 0.0
     try:
         while True:
+            # Use the web server's browser (so the person and Saker share tabs) once it answers.
+            if agent_browser._remote is None and time.monotonic() - browser_checked > 30:
+                browser_checked = time.monotonic()
+                agent_browser.connect_remote()
             ticker.update("busy", cycles)
             result = run_worker_cycle()
             cycles += 1

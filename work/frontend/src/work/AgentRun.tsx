@@ -180,7 +180,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
             <Square size={12} aria-hidden />End task
           </button>
         )}
-        {(panelCounts.browser.length + panelCounts.terminal.length + panelCounts.files.length > 0) && !panel.open && (
+        {!panel.open && (
           <button type="button" className="fw-btn fw-btn-quiet sk-panel-toggle" onClick={() => setPanel(p => ({ ...p, open: true, closedByYou: false }))}
                   title={`Show ${BRAND.ai}'s computer`}>
             <Monitor size={14} aria-hidden />{working && <span className="sk-panel-dot" aria-hidden />}Computer
@@ -229,6 +229,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
       </PanelContext.Provider>
       {panel.open && (
         <ComputerPanel jobId={job.id} transcript={agent.transcript} working={working}
+                       drive={cmd => workApi.driveBrowser(job.id, cmd)}
                        tab={panel.tab} onTab={tab => setPanel(p => ({ ...p, tab, focus: null }))}
                        focus={panel.focus} onFocus={focus => setPanel(p => ({ ...p, focus }))}
                        maximized={panel.max} onMaximize={max => setPanel(p => ({ ...p, max }))}

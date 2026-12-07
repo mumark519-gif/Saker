@@ -1077,9 +1077,7 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
 
 def _site(job: WorkJob) -> str:
     from app.services import agent_browser
-    with agent_browser._tabs_lock:
-        tab = agent_browser._tabs.get(job.id)
-    url = tab.url if tab else ""
+    url = agent_browser.tab_url(job.id)
     return re.sub(r"^www\.", "", urlparse(url).hostname or "") if url else ""
 
 
