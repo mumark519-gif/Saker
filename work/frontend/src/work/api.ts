@@ -141,6 +141,8 @@ export const workApi = {
     post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }).then(remember),
   agentSecureInput: (jobId: string, values: Record<string, string> | null, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/secure-input`, { values, ...(note ? { note } : {}) }),
+  driveBrowser: (jobId: string, cmd: object) => post<{ url: string; title: string; image: string }>(`/work/jobs/${id(jobId)}/browser/drive`, cmd),
+  driveProjectBrowser: (projectId: string, cmd: object) => post<{ url: string; title: string; image: string }>(`/work/projects/${id(projectId)}/browser/drive`, cmd),
   browserStepShot: async (jobId: string, entryId: string) => URL.createObjectURL(await (await workRequest(`/work/jobs/${id(jobId)}/agent/browser/${id(entryId)}.jpg`)).blob()),
   browserShot: async (jobId: string) => URL.createObjectURL(await (await workRequest(`/work/jobs/${id(jobId)}/agent/browser.jpg`)).blob()),
   signIns: (projectId: string) => json<{ sites: string[] }>(`/work/care/projects/${id(projectId)}/sign-ins`),

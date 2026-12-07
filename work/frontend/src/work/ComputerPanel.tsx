@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { workApi, type AgentEntry } from "./api";
 import { BRAND } from "./brand";
+import LiveBrowser, { type DriveCommand, type DriveResult } from "./LiveBrowser";
 
 export type PanelTab = "browser" | "terminal" | "files";
 type Tool = Extract<AgentEntry, { type: "tool" }> & { shot?: boolean; code?: string; output?: string };
@@ -29,8 +30,8 @@ const shotCache = new Map<string, string>();
 function host(url?: string) { try { return url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { return url ?? ""; } }
 
 /** Saker's computer: what it sees in the browser, the code it runs, the files it makes. Like Claude's side panel. */
-export default function ComputerPanel({ jobId, transcript, working, tab, onTab, focus, onFocus, maximized, onMaximize, onClose }: {
-  jobId: string; transcript: AgentEntry[]; working: boolean;
+export default function ComputerPanel({ jobId, transcript, working, tab, onTab, focus, onFocus, maximized, onMaximize, onClose, drive }: {
+  jobId: string; transcript: AgentEntry[]; working: boolean; drive: (cmd: DriveCommand) => Promise<DriveResult>;
   tab: PanelTab; onTab: (t: PanelTab) => void;
   focus: string | null; onFocus: (entry: string | null) => void;
   maximized: boolean; onMaximize: (v: boolean) => void; onClose: () => void;
@@ -76,7 +77,7 @@ export default function ComputerPanel({ jobId, transcript, working, tab, onTab, 
   }
 
   const tabs: { id: PanelTab; label: string; icon: typeof Globe; count: number }[] = [
-    { id: "browser", label: "Browser", icon: Globe, count: content.browser.length },
+    { id: "browser", label: "Browser", icon: Globe, count: Math.max(1, content.browser.length) },
     { id: "terminal", label: "Terminal", icon: SquareTerminal, count: content.terminal.length },
     { id: "files", label: "Files", icon: FileText, count: content.files.length },
   ];
@@ -102,7 +103,7 @@ export default function ComputerPanel({ jobId, transcript, working, tab, onTab, 
         ))}
       </div>
       <div className="sk-panel-body">
-        {tab === "browser" && <BrowserTab jobId={jobId} steps={content.browser} working={working} focus={focus} onFocus={onFocus} />}
+        {tab === "browser" && <BrowserTab jobId={jobId} steps={content.browser} working={working} focus={focus} onFocus={onFocus} drive={drive} />}
         {tab === "terminal" && <TerminalTab runs={content.terminal} focus={focus} />}
         {tab === "files" && <FilesTab files={content.files} />}
       </div>
@@ -125,7 +126,30 @@ function useShot(jobId: string, step: Tool | undefined, latest: boolean, stamp: 
   return src;
 }
 
-function BrowserTab({ jobId, steps, working, focus, onFocus }: {
+function BrowserTab({ jobId, steps, working, focus, onFocus, drive }: {
+  jobId: string; steps: Tool[]; working: boolean; focus: string | null; onFocus: (e: string | null) => void;
+  drive: (cmd: DriveCommand) => Promise<DriveResult>;
+}) {
+  // Live: the browser itself, yours to use (and Saker's while it works). Steps: what Saker did, page by page.
+  const [mode, setMode] = useState<"live" | "steps">(() => (focus || (!working && steps.length) ? "steps" : "live"));
+  useEffect(() => { if (focus) setMode("steps"); }, [focus]);
+  return (
+    <div className="sk-pbrowser-wrap">
+      <div className="sk-seg" role="radiogroup" aria-label="Browser view">
+        <button type="button" role="radio" aria-checked={mode === "live"} onClick={() => { setMode("live"); onFocus(null); }}>Live</button>
+        <button type="button" role="radio" aria-checked={mode === "steps"} onClick={() => setMode("steps")} disabled={!steps.length}>
+          Steps{steps.length ? ` (${steps.length})` : ""}
+        </button>
+      </div>
+      {mode === "live"
+        ? <LiveBrowser drive={drive} poll={working} autoFocus={!working}
+                       hint={working ? `${BRAND.ai} is using this browser. You can watch, or click to help.` : undefined} />
+        : <StepsView jobId={jobId} steps={steps} working={working} focus={focus} onFocus={onFocus} />}
+    </div>
+  );
+}
+
+function StepsView({ jobId, steps, working, focus, onFocus }: {
   jobId: string; steps: Tool[]; working: boolean; focus: string | null; onFocus: (e: string | null) => void;
 }) {
   const at = focus ? Math.max(0, steps.findIndex(s => s.id === focus)) : steps.length - 1;
@@ -134,7 +158,7 @@ function BrowserTab({ jobId, steps, working, focus, onFocus }: {
   const src = useShot(jobId, step, at === steps.length - 1, `${steps.length}`);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => { strip.current?.querySelector<HTMLElement>("[aria-current='true']")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [at]);
-  if (!step) return <p className="sk-panel-empty"><Globe size={18} aria-hidden />When {BRAND.ai} opens a website, you'll see it here as it works.</p>;
+  if (!step) return <p className="sk-panel-empty"><Globe size={18} aria-hidden />When {BRAND.ai} opens a website, each step shows up here.</p>;
   const go = (i: number) => onFocus(i >= steps.length - 1 ? null : steps[Math.max(0, i)].id);
   return (
     <div className="sk-pbrowser">
@@ -145,7 +169,9 @@ function BrowserTab({ jobId, steps, working, focus, onFocus }: {
         {step.url && <a className="sk-icon-btn" href={step.url} target="_blank" rel="noopener noreferrer" aria-label="Open this page in a new tab" title="Open in a new tab"><ExternalLink size={14} /></a>}
       </div>
       <div className="sk-pbrowser-view">
-        {src ? <img src={src} alt={`${BRAND.ai}'s browser on ${host(step.url) || "the page"}`} /> : <div className="sk-pbrowser-blank" />}
+        {src ? <img src={src} alt={`${BRAND.ai}'s browser on ${host(step.url) || "the page"}`} />
+          : step.shot || at === steps.length - 1 ? <div className="sk-pbrowser-blank" />
+          : <p className="sk-panel-empty">No picture was kept for this step.</p>}
         {working && following && <span className="sk-pbrowser-live"><i />{BRAND.ai} is using this page</span>}
       </div>
       <footer className="sk-pbrowser-foot">

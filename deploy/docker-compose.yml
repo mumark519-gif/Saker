@@ -167,7 +167,8 @@ services:
 
   work-worker:
     build: { context: ../work, dockerfile: infra/docker/Dockerfile }
-    environment: { <<: *work-env, FALCON_RUNTIME_CONTAINER_IDENTITY: "true" }
+    # Saker's browser lives in work-api, so the person and Saker use the same tabs.
+    environment: { <<: *work-env, FALCON_RUNTIME_CONTAINER_IDENTITY: "true", SAKER_BROWSER_URL: "http://work-api:8000" }
     volumes: [work_data:/app/data]
     command: ["python", "-m", "scripts.worker"]
     depends_on: { work-migrate: { condition: service_completed_successfully } }
