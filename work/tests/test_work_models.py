@@ -15,12 +15,12 @@ def test_choices_list_real_models_with_providers_and_efforts():
 
 def test_a_model_without_a_cost_ceiling_is_not_offered(monkeypatch):
     monkeypatch.setattr(work_models, "_available_providers", lambda: {"anthropic", "openai"})
-    monkeypatch.delenv("FALCON_WORK_MODEL_COST_CEILINGS_JSON", raising=False)
+    monkeypatch.setattr(work_models, "_ceilings", lambda: {"anthropic:claude-opus-5-5", "openai:gpt-6.2-sol"})
     models = {m["id"]: m for m in work_models.list_choices()["models"]}
-    assert models["claude-opus-5-5"]["available"] is True
+    assert models["claude-opus-5-5"]["available"] is True and models["gpt-6.2-sol"]["available"] is True
     assert models["gpt-6.2-astra"]["available"] is False
     assert models["gpt-6.2-astra"]["reason"] == "Not set up for tasks yet"
-    assert models["gemini-4-argon"]["reason"] == "Not connected on this server"
+    assert models["gemini-4-argon"]["reason"] == "Coming soon to Work tasks"
 
 
 def test_validate_normalizes_aliases_and_effort():

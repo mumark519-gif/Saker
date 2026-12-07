@@ -21,8 +21,8 @@ MODELS = [
      "description": "Fastest, for quick and simple tasks"},
     {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "provider": "openai",
      "description": "OpenAI's frontier model for complex work"},
-    {"id": "gpt-6.1-terra", "label": "GPT-6.1 Terra", "provider": "openai",
-     "description": "OpenAI's balance of speed and smarts"},
+    {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "provider": "openai",
+     "description": "OpenAI's efficient model for everyday work"},
     {"id": "gemini-4-argon", "label": "Gemini 4 Argon", "provider": "gemini",
      "description": "Google's most capable model"},
     {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "provider": "gemini",
@@ -35,7 +35,10 @@ DEFAULT_MODEL = "claude-sonnet-5-5"
 PROVIDER_NAMES = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI"}
 
 # Earlier names for the same choices.
-ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5"}
+ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
+           "gpt-6.1-terra": "gpt-6.2-sol"}
+# Providers Work tasks can run on today. Others stay listed, locked, until they're connected.
+TASK_PROVIDERS = {"anthropic", "openai"}
 
 EFFORTS = {
     "low": {"label": "Low", "description": "Short and quick", "max_tokens": 2048, "complexity": "simple"},
@@ -76,11 +79,13 @@ def list_choices() -> dict:
     for m in MODELS:
         configured = m["provider"] in providers
         priced = f"{m['provider']}:{m['id']}" in ceilings
+        runs = m["provider"] in TASK_PROVIDERS
         models.append({
             "id": m["id"], "label": m["label"], "description": m["description"],
             "provider": m["provider"], "provider_name": PROVIDER_NAMES[m["provider"]],
-            "available": configured and priced,
-            "reason": None if configured and priced else (
+            "available": configured and priced and runs,
+            "reason": None if configured and priced and runs else (
+                "Coming soon to Work tasks" if not runs else
                 "Not connected on this server" if not configured else "Not set up for tasks yet"),
         })
     efforts = [{"id": key, "label": e["label"], "description": e["description"]} for key, e in EFFORTS.items()]

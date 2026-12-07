@@ -595,3 +595,62 @@ def test_text_and_json_pages_can_be_read():
                                      close=lambda: None)
     page = work_browser._response_page(response)
     assert "Lahore is a city." in page.text and page.forms == []
+
+
+def test_gpt_models_run_tasks_through_openai(monkeypatch):
+    import sys
+    import types as t
+
+    from app.core import settings as settings_mod
+
+    seen = {}
+
+    def chunk(content=None, calls=None, finish=None, usage=None):
+        delta = t.SimpleNamespace(content=content, tool_calls=calls)
+        return t.SimpleNamespace(choices=[t.SimpleNamespace(delta=delta, finish_reason=finish)] if (content or calls or finish) else [],
+                                 usage=usage)
+
+    def call(index, id=None, name=None, args=None):
+        return t.SimpleNamespace(index=index, id=id, function=t.SimpleNamespace(name=name, arguments=args))
+
+    class Completions:
+        def create(self, **request):
+            seen.update(request)
+            return iter([chunk("Let me look. "),
+                         chunk(calls=[call(0, "call_1", "web_search", '{"que')]),
+                         chunk(calls=[call(0, args='ry": "Lahore"}')]),
+                         chunk(finish="tool_calls"),
+                         chunk(usage=t.SimpleNamespace(prompt_tokens=1000, completion_tokens=50,
+                                                       prompt_tokens_details=t.SimpleNamespace(cached_tokens=500)))])
+
+    fake = t.ModuleType("openai")
+    fake.OpenAI = lambda **kw: t.SimpleNamespace(chat=t.SimpleNamespace(completions=Completions()))
+    monkeypatch.setitem(sys.modules, "openai", fake)
+    import dataclasses
+
+    monkeypatch.setattr(settings_mod, "settings", dataclasses.replace(settings_mod.settings, openai_api_key="sk-test"))
+    history = [{"role": "user", "content": "Weather?"},
+               {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "look_at_image", "input": {"path": "/p"}}]},
+               {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [
+                   {"type": "text", "text": "Here it is"},
+                   {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "QQ=="}}]}]}]
+    streamed = []
+    reply = agent_loop.call_model(system="Be brief.", messages=history,
+                                  tools=[{"name": "web_search", "description": "Search", "input_schema": {"type": "object"}}],
+                                  model="gpt-6.2-sol", max_tokens=2048, on_text=streamed.append)
+    assert reply["stop_reason"] == "tool_use" and streamed == ["Let me look. "]
+    assert reply["content"][1] == {"type": "tool_use", "id": "call_1", "name": "web_search", "input": {"query": "Lahore"}}
+    assert reply["input_tokens"] == 550 and reply["output_tokens"] == 50
+    sent = seen["messages"]
+    assert seen["model"] == "gpt-6.2-sol" and sent[0] == {"role": "system", "content": "Be brief."}
+    assert sent[2]["tool_calls"][0]["id"] == "toolu_1" and sent[3] == {"role": "tool", "tool_call_id": "toolu_1", "content": "Here it is"}
+    assert sent[4]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert seen["tools"][0]["function"]["name"] == "web_search"
+
+
+def test_models_work_cant_run_are_locked_not_swapped():
+    from app.services import work_models
+
+    choices = {m["id"]: m for m in work_models.list_choices()["models"]}
+    assert choices["gemini-4-argon"]["available"] is False and choices["gemini-4-argon"]["reason"] == "Coming soon to Work tasks"
+    assert "gpt-6.2-sol" in choices and work_models.validate_choice("gpt-6.1-terra:medium") == "gpt-6.2-sol:medium"
