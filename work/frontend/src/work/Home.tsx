@@ -64,7 +64,6 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
     <div className="sk-run">
       <header className="sk-run-head">
         <h1>{sending.split("\n")[0].slice(0, 160)}</h1>
-        <span className="sk-run-status" data-tone="active"><span className="fw-dot" data-tone="active" />Starting</span>
       </header>
       <div className="sk-thread">
         <YouMessage text={sending} />

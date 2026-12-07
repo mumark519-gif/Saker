@@ -79,6 +79,8 @@ def test_engine_repairs_after_a_failed_check_and_marks_task_proven(auth_client, 
 
     with SessionLocal() as db:
         user = db.query(User).order_by(User.created_at.desc()).first()
+        from app.models import PlanTier
+        user.plan = PlanTier.pro  # paid plans change files and run checks; Free only answers
         project = Project(owner_id=user.id, name="Proof", description="")
         db.add(project)
         db.commit()

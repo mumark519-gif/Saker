@@ -19,8 +19,9 @@ from app.models import User
 
 logger = logging.getLogger(__name__)
 
-# Saker Code plan code -> Saker Work plan code. Key is no longer sold: Key subscribers get Free usage on Saker's models.
-PLAN_MAP = {"free": "free", "trial": "free", "key": "free", "pro": "pro", "max": "max", "ultra": "ultra",
+# Saker Code plan code -> Saker Work plan code. Key is no longer sold; people who still pay for it keep paid features
+# (their usage on Saker's models is Free-sized, and their own keys are unlimited).
+PLAN_MAP = {"free": "free", "trial": "free", "key": "pro", "pro": "pro", "max": "max", "ultra": "ultra",
             "team": "business", "enterprise": "enterprise"}
 CACHE_SECONDS = 15
 _cache: dict[str, tuple[float, dict]] = {}
@@ -123,3 +124,41 @@ def delete_code_account(email: str) -> None:
         timeout=30.0,
     )
     response.raise_for_status()
+
+
+def _post(path: str, body: dict) -> dict:
+    response = httpx.post(f"{settings.saker_billing_api_url.rstrip('/')}{path}", json=body,
+                          headers={"X-Saker-Internal-Token": settings.saker_internal_token}, timeout=20.0)
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail")
+        except Exception:  # noqa: BLE001
+            detail = None
+        raise BillingUnavailable(str(detail) if isinstance(detail, str) else "Checkout couldn't start. Try again in a moment.")
+    return response.json()
+
+
+class BillingUnavailable(RuntimeError):
+    pass
+
+
+# Saker Work plan code -> Saker Code plan code, for buying.
+BUY_MAP = {"pro": "pro", "max": "max", "ultra": "ultra", "business": "team", "team": "team"}
+
+
+def checkout(db: Session, username: str, plan: str, interval: str, return_url: str) -> dict:
+    """Start buying (or switch to) a plan for this person, without leaving Saker Work's flow."""
+    email = _email(db, username)
+    if email is None:
+        raise BillingUnavailable("Verify your email first, then choose a plan.")
+    out = _post("/api/internal/billing/checkout", {"email": email, "plan": BUY_MAP.get(plan, plan), "interval": interval,
+                                                   "return_url": return_url})
+    _cache.pop(email, None)
+    return out
+
+
+def portal(db: Session, username: str) -> str:
+    email = _email(db, username)
+    if email is None:
+        raise BillingUnavailable("Verify your email first.")
+    return str(_post("/api/internal/billing/portal", {"email": email}).get("url") or "")

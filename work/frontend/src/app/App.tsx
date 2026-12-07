@@ -93,7 +93,7 @@ export default function App() {
   // Shared receipts are public: they open with or without an account.
   if (receipt) return <PublicReceipt token={receipt} />;
   if (shared) return <SharedConversation token={shared} />;
-  if (busy) return <div className="auth-premium-wait" role="status"><span className="auth-premium-spinner" aria-hidden="true" />{busy}</div>;
+  if (busy) return <QuietWait label={busy} />;
   if (!authed) {
     return (
       <AuthScreen
@@ -107,4 +107,11 @@ export default function App() {
     );
   }
   return <WorkApp onSignOut={onSignOut} />;
+}
+
+/** Moving between Saker Work and Saker Code: nothing on screen if it's quick, a quiet spinner if it isn't. */
+function QuietWait({ label }: { label: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setSlow(true), 700); return () => window.clearTimeout(t); }, []);
+  return <div className="auth-premium-wait" role="status" aria-label={label}>{slow && <span className="auth-premium-spinner" aria-hidden="true" />}</div>;
 }

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
-from app.models import AgentEvent, AgentTask, AgentTaskStatus, Project, UsageEvent, User
+from app.models import AgentEvent, AgentTask, AgentTaskStatus, PlanTier, Project, UsageEvent, User
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
 from app.services.credits import debit_usage, require_usage
@@ -260,6 +260,10 @@ async def run_agent_task(
     open_files = ide_context.get("open_files") or []
     mentions = ide_context.get("mentions") or []
     mode = ide_context.get("mode") or "agent"
+    # Saker Free answers like Claude Free: it reads and explains your project but doesn't change it or run things.
+    answers_only = bool(user and user.plan == PlanTier.free)
+    if answers_only and mode.lower() not in {"ask", "plan", "review"}:
+        mode = "ask"
     slash_mode = mode_hint_from_slash(task.goal or "")
     if slash_mode and (not mode or mode == "agent"):
         mode = slash_mode
@@ -281,6 +285,13 @@ async def run_agent_task(
             mention_bits.append(f"@{path}: (unreadable)")
 
     mode_note = _mode_tool_note(mode)
+    if answers_only:
+        mode_note += (
+            "\nThe person is on Saker Free: you answer, explain and write code out in full in your reply, but you can't "
+            "edit files, run commands or open pull requests on this plan. If they ask you to build or change something, "
+            "give them the complete code and exact steps, then add one short line that Saker can make the changes and run "
+            "them for them on Pro. Never claim you changed a file."
+        )
     builtin_specs = _filtered_tool_specs(mode)
     mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
     from app.services import shared_memory

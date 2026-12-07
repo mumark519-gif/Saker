@@ -25,3 +25,28 @@ def test_checkout_explains_when_code_is_not_connected(client, monkeypatch):
 
 def test_old_payment_webhook_is_gone(client):
     assert client.post("/billing/webhook", content=b"{}").status_code in {404, 405}
+
+
+def test_choosing_a_plan_stays_in_saker_work(client, monkeypatch):
+    """With shared billing on, Work asks Saker Code for the payment form and comes back to Work afterwards."""
+    from app.enterprise.billing import shared
+
+    _, headers = _auth(client)
+    seen = {}
+
+    def fake_post(path, body):
+        seen.update(path=path, body=body)
+        return {"checkout_url": "https://code.saker.test/checkout?_ptxn=txn_1&plan=pro", "switched": False}
+
+    monkeypatch.setattr(shared, "enabled", lambda: True)
+    monkeypatch.setattr(shared, "_email", lambda db, username: "me@example.com")
+    monkeypatch.setattr(shared, "_post", fake_post)
+    res = client.post("/billing/checkout?plan=business&interval=year", headers=headers)
+    assert res.status_code == 200, res.text
+    assert res.json()["checkout_url"].startswith("https://code.saker.test/checkout?_ptxn=")
+    assert seen["path"] == "/api/internal/billing/checkout"
+    assert seen["body"]["plan"] == "team" and seen["body"]["interval"] == "year"
+    assert seen["body"]["return_url"].endswith("/#/plan?paid=business")
+
+    monkeypatch.setattr(shared, "_post", lambda path, body: {"ok": True, "switched": True})
+    assert client.post("/billing/checkout?plan=max", headers=headers).json() == {"switched": True, "plan": "max"}

@@ -64,8 +64,8 @@ export default function PricingPage() {
   return (
     <div className="mk-page mk-pricing">
       <section className="mk-pricing-head">
-        <h1>Pay for work that's done.</h1>
-        <p className="mk-lead">One plan covers {BRAND.workName} and {BRAND.name}. You're charged only for work that actually happened, and your own API key costs you no credits at all.</p>
+        <h1>Plans for every kind of work.</h1>
+        <p className="mk-lead">One plan covers {BRAND.workName} and {BRAND.name}. Chat with {BRAND.ai} for free, and upgrade when you want it to do the work for you.</p>
         <div className="mk-seg mk-seg-small" role="tablist" aria-label="Billing period">
           <button type="button" role="tab" aria-selected={!yearly} onClick={() => setYearly(false)}>Monthly</button>
           <button type="button" role="tab" aria-selected={yearly} onClick={() => setYearly(true)}>Yearly <span className="mk-save">2 months free</span></button>
@@ -94,15 +94,13 @@ export default function PricingPage() {
                 <h2>{p.name}</h2>
                 <p className="mk-plan-line">{p.tagline}</p>
                 <p className="mk-plan-price">{amount}{unit && <span>{unit}</span>}</p>
-                <dl className="mk-plan-includes">
-                  <div><dt>Usage</dt><dd>{p.usage_label}</dd></div>
-                  <div><dt>Resets</dt><dd>{p.contact_sales ? "Custom" : "Every 5 hours, plus a weekly limit"}</dd></div>
-                </dl>
                 {p.contact_sales ? (
                   <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
                 ) : (
-                  <Link to={p.code === "free" ? "/signup" : `/app/settings/plans?buy=${p.code}&interval=${yearly ? "year" : "month"}`}
-                        className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start free" : `Get ${p.name}`}</Link>
+                  p.code === "free"
+                  ? <Link to="/signup" className="mk-btn mk-btn-secondary">Start free</Link>
+                  : <a href={`${BRAND.workUrl}/#/plan?buy=${p.code === "team" ? "business" : p.code}&interval=${yearly ? "year" : "month"}`}
+                       className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{`Get ${p.name}`}</a>
                 )}
                 <ul className="mk-plan-list">{p.highlights.map((h) => <li key={h}><Check size={15} />{h}</li>)}</ul>
               </article>

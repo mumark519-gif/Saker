@@ -284,8 +284,8 @@ export const workApi = {
     json<{ message: string }>("/account", { method: "DELETE", body: JSON.stringify({ current_password, confirmation }) }),
   billing: () => json<BillingStatus>("/billing/status"),
   plans: () => json<{ plans: Record<string, PlanInfo> }>("/commercial/plans").then(r => r.plans),
-  checkout: (plan: string) =>
-    json<{ checkout_url: string }>(`/billing/checkout?plan=${id(plan)}`, { method: "POST" }),
+  checkout: (plan: string, interval: "month" | "year" = "month") =>
+    json<{ checkout_url: string } | { switched: true; plan: string }>(`/billing/checkout?plan=${id(plan)}&interval=${interval}`, { method: "POST" }),
   portal: () => post<{ portal_url: string }>("/billing/portal"),
   files: (projectId: string) =>
     json<{ entries: FileEntry[] }>(`/work/projects/${id(projectId)}/files`).then(r => r.entries),

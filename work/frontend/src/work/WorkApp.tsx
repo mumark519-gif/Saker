@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { tone, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
@@ -189,6 +189,17 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
     workApi.decisions().then(d => setNeedsYou(new Set((Array.isArray(d) ? d : []).map(x => x.job_id)))).catch(() => undefined);
   }, []);
   const { confirm, element: confirmDialog } = useConfirm();
+  // The task header sticks right under the top bar, whatever its height on this screen.
+  const topBar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = topBar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const set = () => document.documentElement.style.setProperty("--fw-top-h", `${el.offsetHeight}px`);
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   async function starTask(id: string, starred: boolean) {
     setRecents(list => list?.map(j => j.id === id ? { ...j, starred } : j) ?? list);
     await workApi.starJob(id, starred).catch(() => setRecents(list => list?.map(j => j.id === id ? { ...j, starred: !starred } : j) ?? list));
@@ -290,7 +301,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
         ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
       ]} />}
       <div className="fw-main">
-        <header className="fw-top sk-top">
+        <header className="fw-top sk-top" ref={topBar}>
           <button type="button" className="fw-menu" aria-label="Open navigation" onClick={() => setNavOpen(v => !v)}>
             <span /><span /><span />
           </button>

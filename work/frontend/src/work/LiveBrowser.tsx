@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Clipboard, ClipboardCopy, CornerDownLeft, Delete, Loader2, Lock, MousePointerClick, RotateCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clipboard, ClipboardCopy, Delete, Keyboard, Loader2, Lock, MousePointerClick, RotateCw, Search, X } from "lucide-react";
 import { BRAND } from "./brand";
 import { getToken, socketUrl } from "../lib/api";
 
@@ -36,7 +36,8 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [typed, setTyped] = useState("");
+  const keys = useRef<HTMLInputElement>(null);   // phones: a hidden box that brings up the keyboard and streams letters
+  const typedSoFar = useRef("");
   const live = useRef<Live | null>(null);
   const waiting = useRef<Record<string, unknown>[]>([]);  // sent while still connecting; replayed once we know how
   const view = useRef<HTMLDivElement>(null);
@@ -82,6 +83,10 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
         const msg = JSON.parse(event.data);
         if (msg.type === "state") { showPage(msg.url || "", msg.title || ""); }
         else if (msg.type === "error") { setError(msg.message); setBusy(false); }
+        else if (msg.type === "focus") {
+          // A tap landed in a text box: keep the keyboard up. Anywhere else: put it away.
+          if (!msg.editable && document.activeElement === keys.current) keys.current?.blur();
+        }
         else if (msg.type === "copied") {
           const text = String(msg.text || "");
           if (!text) { setNotice("Nothing is selected on the page."); return; }
@@ -178,8 +183,38 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
   }
   function onTap(e: React.MouseEvent) {
     if (!touch) return;
-    view.current?.focus();
+    // Focus inside the tap itself, or the phone won't show its keyboard; it closes again if the tap wasn't on a box.
+    typedSoFar.current = "";
+    if (keys.current) { keys.current.value = ""; keys.current.focus({ preventScroll: true }); }
+    else view.current?.focus();
     send({ kind: "click", ...point(e) });
+  }
+  // Every change in the hidden box goes to the page as it happens: new letters are typed, removed ones deleted.
+  // Comparing old and new text also handles autocorrect and swipe typing, which replace whole words.
+  function onKeysInput(e: React.FormEvent<HTMLInputElement>) {
+    const now = e.currentTarget.value;
+    const before = typedSoFar.current;
+    let same = 0;
+    while (same < before.length && same < now.length && before[same] === now[same]) same++;
+    for (let i = 0; i < before.length - same; i++) send({ kind: "key", key: "Backspace" });
+    if (now.length > same) send({ kind: "type", text: now.slice(same) });
+    typedSoFar.current = now;
+  }
+  function onKeysKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    const special: Record<string, string> = { Enter: "Enter", Tab: "Tab", Escape: "Escape", ArrowLeft: "ArrowLeft",
+      ArrowRight: "ArrowRight", ArrowUp: "ArrowUp", ArrowDown: "ArrowDown" };
+    if (special[e.key]) {
+      e.preventDefault();
+      send({ kind: "key", key: special[e.key] });
+      if (e.key === "Enter") { typedSoFar.current = ""; e.currentTarget.value = ""; }
+    } else if (e.key === "Backspace" && !e.currentTarget.value) {
+      e.preventDefault();  // nothing typed here yet: delete what's already in the page's box
+      send({ kind: "key", key: "Backspace" });
+    }
+  }
+  function showKeyboard() {
+    typedSoFar.current = "";
+    if (keys.current) { keys.current.value = ""; keys.current.focus({ preventScroll: true }); }
   }
   const wheel = useRef({ dx: 0, dy: 0, t: 0, x: 0, y: 0 });
   function onWheel(e: React.WheelEvent) {
@@ -273,14 +308,15 @@ export default function LiveBrowser({ drive, stream, poll, start, autoFocus, hin
         {notice && <p className="sk-live-notice" role="status">{notice}</p>}
       </div>
       {touch ? (
-        <form className="sk-live-type" onSubmit={e => { e.preventDefault(); if (typed) { send({ kind: "type", text: typed }); setTyped(""); } }}>
-          <input value={typed} onChange={e => setTyped(e.target.value)} placeholder="Tap a box on the page, then type here" aria-label="Type into the page"
-                 autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-          <button type="submit" className="sk-icon-btn" aria-label="Type it" disabled={!typed}><CornerDownLeft size={15} /></button>
+        <div className="sk-live-type">
+          <input ref={keys} className="sk-live-keys" onInput={onKeysInput} onKeyDown={onKeysKey}
+                 aria-label="Type into the page" autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
+                 enterKeyHint="go" />
+          <button type="button" className="sk-live-key sk-live-key-wide" onClick={showKeyboard}><Keyboard size={15} aria-hidden /> Type</button>
           <button type="button" className="sk-live-key" onClick={() => send({ kind: "key", key: "Backspace" })} aria-label="Delete a character"><Delete size={15} /></button>
           <button type="button" className="sk-live-key" onClick={() => send({ kind: "key", key: "Tab" })}>Tab</button>
           <button type="button" className="sk-live-key" onClick={() => send({ kind: "key", key: "Enter" })}>Enter</button>
-        </form>
+        </div>
       ) : (
         <p className="sk-live-hint"><MousePointerClick size={13} aria-hidden />{hint ?? "Click the page to use it, then type. Select text and press Ctrl+C to copy. Passwords go straight to the site; Saker never sees them."}</p>
       )}

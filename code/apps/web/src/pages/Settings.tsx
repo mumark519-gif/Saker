@@ -415,8 +415,7 @@ export default function Settings() {
                     <div className="set-plan-price">{planPrice(p, yearly)}</div>
                     <p>{String(p.tagline)}</p>
                     <ul className="set-plan-facts">
-                      <li><strong>{String(p.usage_label)}</strong>{code === "free" ? "" : ", resets every 5 hours"}</li>
-                      {(p.highlights as string[] | undefined)?.slice(0, 3).map((h) => <li key={h}>{h}</li>)}
+                      {(p.highlights as string[] | undefined)?.slice(0, 5).map((h) => <li key={h}>{h}</li>)}
                     </ul>
                     {current ? <span className="set-tag set-tag-ok">Current plan</span>
                       : code === "enterprise" ? <Link className="set-btn" to="/contact">Contact sales</Link>

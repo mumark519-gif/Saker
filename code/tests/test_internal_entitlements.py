@@ -60,3 +60,26 @@ def test_complimentary_plan_for_named_email(monkeypatch):
         monkeypatch.setattr(settings, "complimentary_plans", "paid-max@example.com:pro")
         complimentary.apply(db, paid)
         assert paid.plan == PlanTier.max  # never lowers a plan
+
+
+def test_work_can_start_checkout_that_returns_to_work(monkeypatch):
+    from app.services import payments
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "saker_internal_token", "s3cret-token")
+    monkeypatch.setattr(settings, "saker_work_url", "https://work.saker.test")
+    monkeypatch.setattr(payments, "configured", lambda: True)
+    monkeypatch.setattr(payments, "create_checkout", lambda db, user, plan, interval: {
+        "checkout_url": "https://code.saker.test/checkout?_ptxn=txn_1", "plan": plan})
+    client = TestClient(app)
+    headers = {"X-Saker-Internal-Token": "s3cret-token"}
+    body = {"email": "buyer@example.com", "plan": "pro", "interval": "month",
+            "return_url": "https://work.saker.test/#/plan?paid=pro"}
+    res = client.post("/api/internal/billing/checkout", json=body, headers=headers)
+    assert res.status_code == 200, res.text
+    url = res.json()["checkout_url"]
+    assert url.startswith("https://code.saker.test/checkout?_ptxn=txn_1&plan=pro") and "return=https%3A%2F%2Fwork.saker.test" in url
+    # Never back to anywhere else.
+    evil = client.post("/api/internal/billing/checkout", json={**body, "return_url": "https://evil.test/x"}, headers=headers)
+    assert "evil" not in evil.json()["checkout_url"]
+    assert client.post("/api/internal/billing/checkout", json=body).status_code in {401, 403, 404}

@@ -267,7 +267,7 @@ export function EnterprisePage() {
           <dl className="mk-band-facts">
             <div><dt><BadgeCheck size={26} /></dt><dd>Receipts for every finished task</dd></div>
             <div><dt><Hand size={26} /></dt><dd>Approval before anything leaves your accounts</dd></div>
-            <div><dt><ShieldCheck size={26} /></dt><dd>Only proven work counts against your plan</dd></div>
+            <div><dt><ShieldCheck size={26} /></dt><dd>Your work is never used to train models</dd></div>
           </dl>
         </div>
       </section>

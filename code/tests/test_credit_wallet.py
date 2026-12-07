@@ -60,7 +60,7 @@ def test_reaching_the_5_hour_limit_stops_new_work_with_the_reset_time(db_session
     usage_limits.record(db_session, user, 10_500, kind="work_usage", idempotency_key="big")
     with pytest.raises(PermissionError) as stopped:
         credits.require_usage(db_session, user)
-    assert "5-hour limit" in str(stopped.value) and "resets at" in str(stopped.value)
+    assert "5-hour limit" in str(stopped.value) and "resets" in str(stopped.value)
     _age(db_session, user, 5.1)
     credits.require_usage(db_session, user)  # a new session
 

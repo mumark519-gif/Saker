@@ -199,7 +199,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         <div className="sk-worklog" data-open={open || undefined}>
           <button type="button" className="sk-worklog-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {running ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} className="sk-worklog-done" />}
-            <span>{running ? (current ? stepLabel(current, true) : steps.length ? label : "Getting started…") : label || "Finished"}</span>
+            <span>{running ? (current ? stepLabel(current, true) : steps.length ? label : "Thinking…") : label || "Finished"}</span>
             {steps.length > 0 && <ChevronRight size={14} className="sk-worklog-chev" />}
           </button>
           {open && (

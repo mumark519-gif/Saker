@@ -11,10 +11,13 @@ from sqlalchemy.orm import Session
 from app.enterprise.commercial import PLANS
 from app.models import Membership, Organization, Subscription
 
-# Free is a real plan (like Claude Free): it can do the work, within small usage limits.
+# Free is like Claude Free: you chat, and Saker answers (with web search and your attached files).
+# Doing the work for you (its own browser and computer, files, code, scheduled tasks, connected apps) is paid.
 CORE_FEATURES = frozenset({"chat", "read", "work", "code", "agents", "research", "generation"})
-# Paid plans add Gmail/Calendar/Drive and scheduled tasks (see the plan comparison in Saker Code's plans.py).
-PAID_FEATURES = frozenset({"connectors", "automation"})
+# Paid plans add Saker's computer, Gmail/Calendar/Drive and scheduled tasks (see Saker Code's plans.py).
+PAID_FEATURES = frozenset({"computer", "connectors", "automation"})
+# What Saker can use on Free: it answers, it doesn't act.
+FREE_TOOLS = frozenset({"web_search", "web_fetch", "search_attachments", "remember", "forget", "ask_user"})
 ENTERPRISE_FEATURES = frozenset({"enterprise_controls"})
 ACTIVE_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing"})
 
@@ -81,6 +84,8 @@ def require_feature(db: Session, username: str, feature: str, organization_id: s
 
             require_task_available(db, username)
         return
+    if feature == "computer":
+        raise PermissionError("Saker doing the work for you, with its own browser and computer, comes with Pro and above.")
     if feature == "connectors":
         raise PermissionError("Gmail, Calendar and Drive come with Pro and above. Upgrade to connect them.")
     if feature == "automation":

@@ -204,3 +204,57 @@ def account_delete(body: AccountDeleteBody, db: Session = Depends(get_db)) -> di
         db.rollback()
         raise HTTPException(status_code=409, detail="Couldn't stop the subscription; nothing was deleted.") from exc
     return {"ok": True, "deleted": True}
+
+
+# ---------------------------------------------------------------- plans bought from inside Saker Work
+# One product: someone choosing a plan in Saker Work stays in Saker Work. Work asks here for the payment link
+# (Paddle's own form on the Saker checkout page, which returns them to Work), or switches an existing plan.
+
+class WorkCheckout(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    plan: str = Field(min_length=2, max_length=20)
+    interval: str = Field(default="month", pattern="^(month|year)$")
+    return_url: str = Field(default="", max_length=500)
+
+
+def _billing_problem(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/billing/checkout", dependencies=[Depends(_require_token)])
+def work_checkout(body: WorkCheckout, db: Session = Depends(get_db)) -> dict:
+    from urllib.parse import quote, urlparse
+
+    from app.services import payments
+
+    if not payments.configured():
+        raise HTTPException(status_code=503, detail="Checkout isn't available yet. Contact support to upgrade.")
+    user = _account(db, body.email)
+    sub = db.query(Subscription).filter(Subscription.user_id == user.id).first()
+    try:
+        if sub and sub.provider == "paddle" and sub.provider_subscription_id and sub.status not in {"cancelled", "paused"}:
+            return {**payments.change_plan(db, user, body.plan.lower(), body.interval), "switched": True}
+        out = payments.create_checkout(db, user, body.plan.lower(), body.interval)
+    except payments.BillingError as exc:
+        raise _billing_problem(exc) from exc
+    url = out["checkout_url"]
+    # Only ever back to Saker Work itself (no open redirects).
+    work = urlparse(get_settings().saker_work_url or "")
+    target = urlparse(body.return_url)
+    back = body.return_url if target.scheme == "https" and work.netloc and target.netloc == work.netloc else ""
+    extra = f"&plan={quote(body.plan.lower())}&interval={body.interval}" + (f"&return={quote(back, safe='')}" if back else "")
+    return {"checkout_url": url + ("&" if "?" in url else "?") + extra.lstrip("&"), "switched": False}
+
+
+class WorkBilling(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/billing/portal", dependencies=[Depends(_require_token)])
+def work_portal(body: WorkBilling, db: Session = Depends(get_db)) -> dict:
+    from app.services import payments
+
+    try:
+        return {"url": payments.portal_url(db, _account(db, body.email))}
+    except payments.BillingError as exc:
+        raise _billing_problem(exc) from exc

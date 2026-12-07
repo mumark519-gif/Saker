@@ -1,7 +1,7 @@
 {
-  "name": "Saker Code",
-  "short_name": "Saker Code",
-  "description": "AI coding agents that prove their changes with your tests.",
+  "name": "Saker",
+  "short_name": "Saker",
+  "description": "The AI that does the work for you.",
   "start_url": "/app",
   "display": "standalone",
   "background_color": "#262624",

@@ -9,8 +9,12 @@ import Signup from "./Signup";
 import { safeNext, sharedSignIn, signInUrl } from "../lib/sharedSignIn";
 
 function Waiting({ text, error, onRetry }: { text: string; error?: string; onRetry?: () => void }) {
+  // Switching between Saker Work and Saker Code should feel like one app: a quick switch shows nothing at all,
+  // and a slow one shows only a quiet spinner (the words are for screen readers).
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setSlow(true), 700); return () => window.clearTimeout(t); }, []);
   return (
-    <div className="handoff-screen" role="status">
+    <div className="handoff-screen" role="status" aria-label={error ? undefined : text}>
       {error ? (
         <div className="handoff-card">
           <strong>Couldn't sign you in</strong>
@@ -18,7 +22,7 @@ function Waiting({ text, error, onRetry }: { text: string; error?: string; onRet
           {onRetry && <button type="button" className="primary" onClick={onRetry}>Sign in again</button>}
         </div>
       ) : (
-        <><span className="handoff-spinner" aria-hidden="true" />{text}</>
+        slow && <span className="handoff-spinner" aria-hidden="true" />
       )}
     </div>
   );
@@ -40,7 +44,7 @@ export function SakerSignIn({ mode }: { mode: "login" | "register" }) {
 /** /auth/continue#token=…&next=… : finish a sign-in that happened in Saker Work. */
 export function AuthContinue() {
   const navigate = useNavigate();
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const [error, setError] = useState("");
   const started = useRef(false);
   usePageTitle("/login", "Signing in · Saker Code");
@@ -52,7 +56,11 @@ export function AuthContinue() {
     started.current = true;
     const token = hash.get("token");
     window.history.replaceState({}, "", window.location.pathname);
-    if (!token) { setError("This sign-in link is incomplete."); return; }
+    if (!token) {
+      if (user) { navigate(next, { replace: true }); return; }
+      setError("This sign-in link is incomplete.");
+      return;
+    }
     api.handoff(token)
       .then(() => refresh())
       .then(() => navigate(next, { replace: true }))
@@ -60,7 +68,7 @@ export function AuthContinue() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <Waiting text="Signing you in to Saker Code…" error={error} onRetry={() => window.location.assign(signInUrl(next))} />;
+  return <Waiting text="Opening Saker Code" error={error} onRetry={() => window.location.assign(signInUrl(next))} />;
 }
 
 /** /auth/signout?from=work : Saker Work signed out, so sign out here too and go back. */

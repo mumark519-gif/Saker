@@ -134,6 +134,15 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     else if (panel.open && isLive && panel.focus === null && panel.tab !== lastActivity && panel.tab !== "files" && panel.tab !== "task") setPanel(p => ({ ...p, tab: lastActivity }));
   }, [lastActivity, isLive, panel.closedByYou, panel.open, panel.focus, panel.tab]);
 
+  // Type your next message while Saker answers; it's sent the moment the answer is done.
+  const [queued, setQueued] = useState<{ text: string; model?: string } | null>(null);
+  useEffect(() => {
+    if (!queued || !job || job.status === "running" || job.status === "pending" || job.status === "waiting_approval") return;
+    const next = queued;
+    setQueued(null);
+    void act(() => workApi.agentReply(job.id, next.text, { model: next.model, mode: mode ?? undefined }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, job?.status]);
   if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
   const agent = job.agent ?? { transcript: [], draft: "", waiting: null };
   const working = job.status === "running" || job.status === "pending";
@@ -176,10 +185,12 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     <div className="sk-run">
       <header className="sk-run-head">
         <h1 title={job.goal}>{job.title || job.goal}</h1>
-        <span className="sk-run-status" data-tone={tone(job.status)}>
-          {working ? <Loader2 size={13} className="sk-spin" aria-hidden /> : <span className="fw-dot" data-tone={tone(job.status)} />}
-          {statusLabel(job.status)}
-        </span>
+        {/* Like Claude: no status badge while it simply works or after it answers; only when it needs you or failed. */}
+        {(WAITING_ON_YOU.has(job.status) || job.status === "failed") && (
+          <span className="sk-run-status" data-tone={tone(job.status)}>
+            <span className="fw-dot" data-tone={tone(job.status)} />{statusLabel(job.status)}
+          </span>
+        )}
         {/* While working, Stop lives in the message bar. While waiting on you, you can still end the task here. */}
         {WAITING_ON_YOU.has(job.status) && (
           <button className="fw-btn fw-btn-quiet sk-run-stop" disabled={busy} onClick={() => void act(() => workApi.cancel(job.id))}>
@@ -259,13 +270,15 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
         {project ? (
           <Composer project={project} value={reply} onChange={setReply} inputRef={replyInput} busy={busy}
                     submitLabel="Send" usage={usage} plan={plan} mode={mode ?? job.mode} onMode={setMode}
-                    running={working} onStop={() => void act(() => workApi.cancel(job.id))} locked={!canReply}
-                    placeholder={working ? `${BRAND.ai} is working…` : job.status === "waiting_approval" ? "Approve or decline above to continue"
+                    running={working} onStop={() => void act(() => workApi.cancel(job.id))} locked={job.status === "waiting_approval"}
+                    placeholder={queued ? "Sends when this answer is done" : job.status === "waiting_approval" ? "Approve or decline above to continue"
                       : agent.waiting?.kind === "secure_input" ? "Use the secure box above, or reply here instead"
                       : waitingQuestion ? `Answer ${BRAND.ai}…` : `Reply to ${BRAND.ai}…`}
                     onSubmit={(files, model) => {
                       const text = reply.trim();
-                      if (!text || !canReply) return;
+                      if (!text) return;
+                      if (working) { setQueued({ text, model }); setReply(""); return; }
+                      if (!canReply) return;
                       setReply("");
                       void act(() => workApi.agentReply(job.id, text, { model, mode: mode ?? undefined, documentIds: files.flatMap(f => f.docId ? [f.docId] : []) }));
                     }} />
