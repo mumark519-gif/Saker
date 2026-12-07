@@ -542,8 +542,8 @@ async def chat_stream(
                             idempotency_key=f"stream:{conversation_id}:{tokens_in}:{tokens_out}",
                             meta={"surface": surface, "streamed": True},
                         )
-                    except PermissionError:
-                        yield f"data: {json.dumps({'type': 'error', 'message': 'Insufficient credits'})}\n\n"
+                    except PermissionError as exc:
+                        yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
                         return
                 sdb.commit()
             yield f"data: {json.dumps({'type': 'done', 'conversation_id': str(conversation_id), 'content': text, 'model_id': model_id})}\n\n"

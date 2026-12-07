@@ -159,8 +159,29 @@ def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, st
     return out, files
 
 
-def look_at(agent: dict, path: str) -> tuple[str, str]:
-    """An image (or video frame) on the computer, made small enough for the model to look at. Returns (media type, base64)."""
+LOOK_SCRIPT = """import sys
+from PIL import Image, ImageSequence
+path, out, page = sys.argv[1], sys.argv[2], int(sys.argv[3])
+if path.lower().endswith(".pdf"):
+    try:
+        import pymupdf
+    except ImportError:
+        import subprocess
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "pymupdf"], check=True)
+        import pymupdf
+    doc = pymupdf.open(path)
+    pix = doc[min(max(page, 1), len(doc)) - 1].get_pixmap(dpi=110)
+    im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+else:
+    im = next(ImageSequence.Iterator(Image.open(path)))
+im.thumbnail((1280, 1280))
+im.convert("RGB").save(out, quality=82)
+"""
+
+
+def look_at(agent: dict, path: str, page: int = 1) -> tuple[str, str]:
+    """An image, video frame or PDF page on the computer, made small enough for the model to look at.
+    Returns (media type, base64)."""
     import base64
     import shlex
 
@@ -168,14 +189,11 @@ def look_at(agent: dict, path: str) -> tuple[str, str]:
         raise CodeRunError(f"Give a path under {WORK_DIR}, like {OUTPUT_DIR}/frame_01.jpg.")
     box = _box(agent)
     preview = f"/tmp/look_{uuid.uuid4().hex[:6]}.jpg"
-    script = ("from PIL import Image, ImageSequence; import sys\n"
-              "im = Image.open(sys.argv[1]); im = next(ImageSequence.Iterator(im))\n"
-              "im.thumbnail((1280, 1280)); im.convert('RGB').save(sys.argv[2], quality=82)\n")
-    box.files.write("/tmp/look.py", script)
+    box.files.write("/tmp/look.py", LOOK_SCRIPT)
     try:
-        box.commands.run(f"python3 /tmp/look.py {shlex.quote(path)} {preview}", timeout=60)
+        box.commands.run(f"python3 /tmp/look.py {shlex.quote(path)} {preview} {int(page)}", timeout=90)
     except Exception as exc:  # noqa: BLE001
-        raise CodeRunError("Couldn't open that image. Check the path, or save the frame as JPEG or PNG first.") from exc
+        raise CodeRunError("Couldn't open that file. Check the path; images, video frames (JPEG/PNG) and PDFs can be looked at.") from exc
     data = box.files.read(preview, format="bytes")
     return "image/jpeg", base64.b64encode(bytes(data)).decode()
 

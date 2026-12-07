@@ -215,10 +215,10 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "downloads. Print what you need to see. State is not kept between runs, so each run is a whole script."),
          "input_schema": _schema({"code": {"type": "string"}}, ["code"])},
         {"name": "look_at_image", "description": (
-            "Look at an image on the cloud computer: a photo the person attached (in /home/user/input/), a video frame "
-            "or contact sheet you extracted with ffmpeg, or a result you made. Use it to understand a video's content and "
-            "to check your edits before handing them over."),
-         "input_schema": _schema({"path": {"type": "string"}}, ["path"])},
+            "Look at an image or a PDF page on the cloud computer: a photo the person attached (in /home/user/input/), a "
+            "video frame or contact sheet you extracted with ffmpeg, or a result you made (a chart, a PDF: pass page). "
+            "Use it to understand a video's content and to check what you made looks right before handing it over."),
+         "input_schema": _schema({"path": {"type": "string"}, "page": {"type": "integer"}}, ["path"])},
         {"name": "ask_user", "description": "Ask the person a question when you truly can't continue without their answer.",
          "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
     ]
@@ -409,7 +409,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         from app.services import agent_code
 
         agent = state(job)
-        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""))
+        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""), int(args.get("page") or 1))
         return f"Here is {args.get('path')}.", {"summary": str(args.get("path") or "")[-80:], "image": {"media_type": media_type, "data": data}}
     if name == "run_python":
         from app.services import agent_code
@@ -568,7 +568,8 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- If a page can't be read, don't retry the same site. Use the search results or another source.",
         "- When the person asks for a file (spreadsheet, document, deck, PDF, chart), make a real one with run_python and "
         "save it in /home/user/output/. For written pieces they'll keep, use create_document. Then tell them it's ready.",
-        "- Check your own work: numbers add up, links match claims, the file opens.",
+        "- Check your own work: numbers add up, links match claims, the file opens. For anything visual you made (a PDF, "
+        "a chart, an image, a slide rendered to PDF) look at it with look_at_image before handing it over, and fix what looks off.",
         "- Only ask a question when you truly can't make a reasonable assumption; otherwise state your assumption and go.",
         "- Sending email, adding calendar events and changing data in connected apps wait for the person's OK. Just call the tool.",
         "- Always end with a complete answer, even if some steps failed. Never stop silently.",

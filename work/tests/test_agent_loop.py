@@ -525,3 +525,28 @@ def test_saker_knows_the_persons_local_time(client, monkeypatch):
     job = _start(client, headers, "What day is it?", time_zone="Asia/Karachi")
     assert job["status"] == "completed"
     assert "17:46 where the person is (Asia/Karachi" in model.calls[0]["system"]
+
+
+def test_look_at_reads_a_pdf_page(monkeypatch):
+    from app.services import agent_code
+
+    ran = {}
+
+    class Box:
+        class files:
+            @staticmethod
+            def write(path, data):
+                ran["script"] = data
+
+            @staticmethod
+            def read(path, format=None):
+                return b"jpeg"
+
+        class commands:
+            @staticmethod
+            def run(cmd, timeout=None):
+                ran["cmd"] = cmd
+
+    monkeypatch.setattr(agent_code, "_box", lambda agent: Box)
+    assert agent_code.look_at({}, "/home/user/output/price_list.pdf", 2) == ("image/jpeg", "anBlZw==")
+    assert ran["cmd"].endswith(" 2") and "pymupdf" in ran["script"]
