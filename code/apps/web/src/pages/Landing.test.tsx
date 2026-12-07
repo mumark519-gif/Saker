@@ -16,6 +16,6 @@ describe("Landing", () => {
     expect(screen.getByText("How Saker Care works")).toBeTruthy();
     expect(screen.getByText("Explore Saker Work")).toBeTruthy();
     expect(screen.getByText("Explore Saker Code")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: /free trial/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /start free/i }).length).toBeGreaterThan(0);
   });
 });

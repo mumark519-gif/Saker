@@ -22,7 +22,6 @@ def test_enabled_skill_creates_owned_canonical_run_and_preserves_approval(client
         body = {"project_id": project["id"], "instruction": "Research annual revenue trends using cited sources"}
         assert client.post(path + "/work", json=body).status_code == 403
         assert client.put(path + "/installation", json={"enabled": True}).status_code == 200
-        assert client.post(path + "/work", json=body).status_code == 403
         assert db_session.query(WorkJob).filter_by(username=owner).count() == 0
         _grant_work(client, registered_user)
         response = client.post(path + "/work", json=body)

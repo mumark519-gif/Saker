@@ -58,10 +58,5 @@ PLAN_LIMITS: dict[PlanTier, dict[str, int]] = {
 
 
 def limits_for(user: User) -> dict[str, int]:
-    from app.services.plans import trial_active
-
-    limits = dict(PLAN_LIMITS[user.plan])
-    if user.plan == PlanTier.free and not trial_active(user):
-        # The trial has ended: nothing runs until a plan is chosen.
-        limits.update({"tokens_month": 0, "agent_tasks_day": 0, "concurrent_tasks": 0})
-    return limits
+    # How much model use each plan gets is decided by services/usage_limits.py (5-hour and weekly limits).
+    return dict(PLAN_LIMITS[user.plan])

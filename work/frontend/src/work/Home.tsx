@@ -51,9 +51,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
       go(`/run/${job.id}`);
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
-      setError(/verified tasks|support/i.test(message) ? message : /paid plan/i.test(message)
-        ? "Your trial has ended. Choose a plan in Plan and billing, then start this task again."
-        : message || "Saker could not start this task.");
+      setError(message || "Saker could not start this task.");
       setBusy(false); setSending(null);
     }
   }
@@ -82,14 +80,11 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
           <SakerMark size={34} className="sk-greeting-mark" />
           <span>{hello}</span>
         </h1>
-        {plan === "free" && (
+        {usage?.blocked && (
           <div className="fw-upgrade" role="note">
-            <p><strong>Your trial has ended.</strong> Choose a plan to keep {BRAND.ai} working for you.</p>
-            <a className="fw-btn fw-btn-primary" href="#/settings/billing">Choose a plan</a>
+            <p><strong>{usage.message}</strong> Upgrade for more, or come back then.</p>
+            <a className="fw-btn fw-btn-primary" href="#/settings/billing">See plans</a>
           </div>
-        )}
-        {plan === "trial" && (
-          <p className="sk-trial-note">You're on the 7-day trial. <a href="#/settings/billing">Choose a plan</a> any time.</p>
         )}
         {waiting && (
           <a className="sk-waiting" href={`#/run/${waiting.job_id}`}>

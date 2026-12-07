@@ -220,8 +220,10 @@ def create_mission(db: Session, username: str, project_id: str, title: str,
     if schedule:
         if max_scheduled_runs is None or not 1 <= max_scheduled_runs <= 100:
             raise ValueError("Scheduled Missions require a finite run cap between 1 and 100.")
+        from app.enterprise.billing.service import require_feature
         from app.services.agent_loop import valid_time_zone
         from scripts.scheduler import next_run
+        require_feature(db, username, "automation")  # scheduled tasks come with paid plans
         time_zone = valid_time_zone(time_zone)
         next_occurrence = next_run(schedule, timestamp, time_zone, standard=True)
         if deadline and next_occurrence >= deadline:

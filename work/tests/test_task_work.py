@@ -4,14 +4,13 @@ from copy import deepcopy
 
 import pytest
 from auth_support import _auth
-from billing_support import paid_auth
+from billing_support import paid_auth, reach_limit
 
 from app.database import SessionLocal
 from app.models import (
     AgentTask,
     Notification,
     Project,
-    Subscription,
     UsageRecord,
     WorkApproval,
     WorkCheckpoint,
@@ -122,16 +121,16 @@ def test_task_admission_atomic_rollback(client, monkeypatch):
             assert worker.query(model).filter_by(username=username).count() == 0
 
 
-def test_task_new_admission_downgrade_and_cancellation(client):
+def test_task_new_admission_downgrade_and_cancellation(client, monkeypatch):
     username, headers = paid_auth(client)
     created = client.post("/tasks", headers=headers, json={"goal": "Analyze NVDA"}).json()
     with SessionLocal() as worker:
-        worker.query(Subscription).first().status = "past_due"
+        reach_limit(monkeypatch)
         worker.commit()
         job = work_core.process_next_work_run(worker)
         assert job.id == created["id"] and job.status == "paused"
         assert worker.query(AgentTask).count() == 0
-    assert client.post("/tasks", headers=headers, json={"goal": "Another task"}).status_code == 403
+    assert client.post("/tasks", headers=headers, json={"goal": "Another task"}).status_code == 429
     assert client.get(f"/tasks/{created['id']}", headers=headers).status_code == 200
     assert client.post(f"/tasks/{created['id']}/cancel", headers=headers).json()["status"] == "cancelled"
 

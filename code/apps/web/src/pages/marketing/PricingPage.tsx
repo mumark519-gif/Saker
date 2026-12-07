@@ -12,15 +12,16 @@ type Plan = {
   tagline: string;
   price_month_cents: number | null;
   price_year_cents: number | null;
-  monthly_credits: number | null;
-  work_tasks?: number | null;
+  usage_label: string;
+  session_usage: number;
+  weekly_usage: number;
   highlights: string[];
   recommended?: boolean;
   contact_sales?: boolean;
   per_seat?: boolean;
 };
 
-type MatrixRow = { group: string; feature: string; free: string; key?: string; pro: string; max: string; team: string; enterprise: string };
+type MatrixRow = { group: string; feature: string; free: string; pro: string; max: string; ultra?: string; team: string; enterprise: string };
 type FaqRow = { q: string; a: string };
 type Promise_ = { id: string; title: string; text: string };
 const PROMISE_ICON: Record<string, JSX.Element> = {
@@ -28,7 +29,6 @@ const PROMISE_ICON: Record<string, JSX.Element> = {
   "own-key": <KeyRound size={22} />,
 };
 
-const short = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${n / 1000}k` : `${n}`);
 
 export default function PricingPage() {
   const [yearly, setYearly] = useState(false);
@@ -95,14 +95,14 @@ export default function PricingPage() {
                 <p className="mk-plan-line">{p.tagline}</p>
                 <p className="mk-plan-price">{amount}{unit && <span>{unit}</span>}</p>
                 <dl className="mk-plan-includes">
-                  <div><dt>{BRAND.workName}</dt><dd>{p.work_tasks == null ? "Custom" : p.work_tasks === 0 ? "Not included" : p.code === "free" ? `${p.work_tasks} tasks to try` : `${p.work_tasks} verified tasks${p.per_seat ? " / seat" : ""}`}</dd></div>
-                  <div><dt>{BRAND.name}</dt><dd>{p.monthly_credits == null ? "Custom" : `${short(p.monthly_credits)} credits${p.per_seat ? " / seat" : ""} ($${p.monthly_credits / 10_000} of model use)`}</dd></div>
+                  <div><dt>Usage</dt><dd>{p.usage_label}</dd></div>
+                  <div><dt>Resets</dt><dd>{p.contact_sales ? "Custom" : "Every 5 hours, plus a weekly limit"}</dd></div>
                 </dl>
                 {p.contact_sales ? (
                   <Link to="/contact" className="mk-btn mk-btn-secondary">Contact sales</Link>
                 ) : (
                   <Link to={p.code === "free" ? "/signup" : `/app/settings/plans?buy=${p.code}&interval=${yearly ? "year" : "month"}`}
-                        className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start 7-day trial" : `Get ${p.name}`}</Link>
+                        className={`mk-btn ${p.recommended ? "mk-btn-primary" : "mk-btn-secondary"}`}>{p.code === "free" ? "Start free" : `Get ${p.name}`}</Link>
                 )}
                 <ul className="mk-plan-list">{p.highlights.map((h) => <li key={h}><Check size={15} />{h}</li>)}</ul>
               </article>
@@ -119,7 +119,7 @@ export default function PricingPage() {
             <thead>
               <tr>
                 <th scope="col"><span className="mk-sr">Feature</span></th>
-                {["Trial", "Key", "Pro", "Max", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
+                {["Free", "Pro", "Max", "Ultra", "Team", "Enterprise"].map((h) => <th key={h} scope="col">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -129,7 +129,7 @@ export default function PricingPage() {
                   {matrix.filter((m) => m.group === g).map((m) => (
                     <tr key={`${g}-${m.feature}`}>
                       <th scope="row">{m.feature}</th>
-                      {[m.free, m.key ?? "—", m.pro, m.max, m.team, m.enterprise].map((v, i) => <td key={i}><MatrixCell value={v} /></td>)}
+                      {[m.free, m.pro, m.max, m.ultra ?? "—", m.team, m.enterprise].map((v, i) => <td key={i}><MatrixCell value={v} /></td>)}
                     </tr>
                   ))}
                 </Fragment>

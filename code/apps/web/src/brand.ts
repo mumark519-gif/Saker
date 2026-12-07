@@ -31,9 +31,8 @@ export const BRAND = {
   siblingUrl: env.VITE_SAKER_WORK_URL || "https://work.saker.llc",
 } as const;
 
-// How a plan code reads on screen. Accounts without a paid plan are on the 7-day trial until it ends.
-export function planLabel(plan: string | null | undefined, trialActive?: boolean): string {
-  if (!plan || plan === "free") return trialActive === false ? "Trial ended" : "Trial";
-  if (plan === "trial") return "Trial";
+// How a plan code reads on screen. Accounts without a paid plan are on Free.
+export function planLabel(plan: string | null | undefined, _trialActive?: boolean): string {
+  if (!plan || plan === "free" || plan === "trial") return "Free";
   return plan[0].toUpperCase() + plan.slice(1);
 }

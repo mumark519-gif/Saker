@@ -1,10 +1,8 @@
 from app.enterprise.billing.service import feature_allowed
 from app.enterprise.billing.shared import PLAN_MAP
-from app.services.work_usage import TASK_ALLOWANCE
 
 
-def test_trial_runs_a_few_tasks_and_an_ended_trial_runs_none():
-    assert PLAN_MAP["trial"] == "trial" and PLAN_MAP["free"] == "free"
-    assert TASK_ALLOWANCE["trial"] == 5 and TASK_ALLOWANCE["free"] == 0
-    assert feature_allowed("trial", "work") is True
-    assert feature_allowed("free", "work") is False
+def test_free_is_a_real_plan_and_key_maps_to_it():
+    assert PLAN_MAP["trial"] == "free" and PLAN_MAP["key"] == "free" and PLAN_MAP["ultra"] == "ultra"
+    assert feature_allowed("free", "work") is True and feature_allowed("free", "research") is True
+    assert feature_allowed("free", "connectors") is False and feature_allowed("pro", "connectors") is True

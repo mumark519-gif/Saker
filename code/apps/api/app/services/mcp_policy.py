@@ -74,17 +74,8 @@ class McpPolicyError(ValueError):
 
 
 def plan_allows_mcp(who) -> bool:
-    """Paid plans, and accounts still in their trial (so people can judge Saker with their own apps).
-
-    Pass the user; a bare plan is accepted for callers that only have one, and then the
-    trial (PlanTier.free) never qualifies.
-    """
-    plan = getattr(who, "plan", who)
-    if plan == PlanTier.free and hasattr(who, "plan"):
-        from app.services.plans import trial_active
-
-        return trial_active(who)
-    return plan in MCP_PLANS
+    """Tool servers come with paid plans. Pass the user or a bare plan."""
+    return getattr(who, "plan", who) in MCP_PLANS
 
 
 def stdio_mode() -> str:

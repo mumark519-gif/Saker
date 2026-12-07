@@ -82,7 +82,15 @@ def create_task(
         .count()
     )
     if day_count >= limits_for(user)["agent_tasks_day"]:
-        raise HTTPException(status_code=403, detail="Daily agent task limit reached for plan")
+        # A safety cap against runaway scripts; normal use is governed by the 5-hour and weekly limits.
+        raise HTTPException(status_code=429, detail="You've started a lot of agent tasks today. Try again tomorrow, "
+                                                     "or contact support if you need more.")
+    from app.services.credits import require_usage
+
+    try:
+        require_usage(db, user)
+    except PermissionError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     try:
         assert_can_enqueue(db, user)
     except PermissionError as exc:

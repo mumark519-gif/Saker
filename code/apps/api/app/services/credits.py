@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.models import CreditTransaction, CreditWallet, PlanTier, User
-from app.services.plans import estimate_credits, monthly_credits_for
+from app.services.plans import estimate_credits
 
 
 def utcnow() -> datetime:
@@ -21,75 +21,39 @@ def _utc(value: datetime | None) -> datetime | None:
 
 
 def _refresh(db: Session, user: User, wallet: CreditWallet) -> bool:
-    """Keep the wallet in step with time and plan: each new period refills it to the plan's grant (unused credits
-    don't carry over), and moving to a bigger plan adds the difference right away. Returns True if it changed."""
-    now = utcnow()
-    grant = monthly_credits_for(user.plan)
-    end = _utc(wallet.period_end)
-    if end is None or end <= now:
-        start = now if end is None else end + PERIOD * ((now - end) // PERIOD)
-        wallet.period_start, wallet.period_end = start, start + PERIOD
-        wallet.balance = grant
-        wallet.monthly_grant = grant
-        db.add(CreditTransaction(user_id=user.id, kind="monthly_grant", amount=grant, balance_after=grant,
-                                 idempotency_key=f"refill:{user.id}:{start.isoformat()}", meta={"plan": user.plan.value}))
-        return True
-    if grant > wallet.monthly_grant:
-        extra = grant - wallet.monthly_grant
-        wallet.balance += extra
-        wallet.monthly_grant = grant
-        db.add(CreditTransaction(user_id=user.id, kind="plan_upgrade", amount=extra, balance_after=wallet.balance,
-                                 idempotency_key=f"upgrade:{user.id}:{user.plan.value}:{now.isoformat()}",
-                                 meta={"plan": user.plan.value}))
-        return True
-    if grant < wallet.monthly_grant:
-        wallet.monthly_grant = grant  # a smaller plan applies from the next refill; credits already given stay
+    """Wallets from the monthly-credit plans switch once to usage limits: the old monthly allowance is replaced
+    by 5-hour and weekly limits (services/usage_limits.py), and the balance now holds only extra credits."""
+    if wallet.monthly_grant:
+        db.add(CreditTransaction(user_id=user.id, kind="usage_limits_start", amount=-wallet.balance, balance_after=0,
+                                 idempotency_key=f"limits:{user.id}", meta={"plan": user.plan.value,
+                                                                            "old_balance": wallet.balance}))
+        wallet.balance = 0
+        wallet.monthly_grant = 0
         return True
     return False
 
 
 def ensure_wallet(db: Session, user: User) -> CreditWallet:
+    """Every account has a wallet. Its period_start anchors the weekly limit; its balance is extra credits."""
     wallet = db.query(CreditWallet).filter(CreditWallet.user_id == user.id).first()
     if wallet:
         if _refresh(db, user, wallet):
             db.commit()
             db.refresh(wallet)
         return wallet
-    grant = monthly_credits_for(user.plan)
     now = utcnow()
-    wallet = CreditWallet(
-        user_id=user.id,
-        balance=grant,
-        monthly_grant=grant,
-        period_start=now,
-        period_end=now + PERIOD,
-    )
+    wallet = CreditWallet(user_id=user.id, balance=0, monthly_grant=0, period_start=now, period_end=None)
     db.add(wallet)
-    db.flush()
-    db.add(
-        CreditTransaction(
-            user_id=user.id,
-            kind="monthly_grant",
-            amount=grant,
-            balance_after=grant,
-            idempotency_key=f"grant:{user.id}:{now.strftime('%Y%m')}",
-            meta={"plan": user.plan.value},
-        )
-    )
     db.commit()
     db.refresh(wallet)
     return wallet
 
 
 def wallet_summary(db: Session, user: User) -> dict:
-    wallet = ensure_wallet(db, user)
-    return {
-        "balance": wallet.balance,
-        "monthly_grant": wallet.monthly_grant,
-        "period_start": wallet.period_start.isoformat() if wallet.period_start else None,
-        "period_end": wallet.period_end.isoformat() if wallet.period_end else None,
-        "plan": user.plan.value,
-    }
+    from app.services.usage_limits import status
+
+    usage = status(db, user)
+    return {**usage, "balance": usage["extra_credits"]}
 
 
 def list_transactions(db: Session, user: User, limit: int = 50) -> list[dict]:
@@ -122,53 +86,25 @@ def debit_usage(
     tokens_out: int,
     idempotency_key: str,
     meta: dict | None = None,
-) -> CreditWallet:
-    existing = (
-        db.query(CreditTransaction)
-        .filter(CreditTransaction.idempotency_key == idempotency_key)
-        .first()
-    )
-    if existing:
-        return ensure_wallet(db, user)
-
-    from app.services.plans import trial_active
-
-    if user.plan == PlanTier.free and not trial_active(user):
-        raise PermissionError("Your Saker trial has ended. Choose a plan to keep going.")
-    wallet = ensure_wallet(db, user)
+) -> CreditTransaction:
+    """Count one model answer toward the person's 5-hour and weekly limits (none if it ran on their own key)."""
+    from app.services import usage_limits
     from app.services.provider_keys import has_own_key
 
     own_key = has_own_key(db, user.id, model_id.split(":", 1)[0])
-    # Requests on the user's own provider key cost them nothing in Saker credits.
-    amount = 0 if own_key else -estimate_credits(model_id, tokens_in, tokens_out)
-    if own_key:
-        meta = {**(meta or {}), "own_key": True}
-    if wallet.balance + amount < 0:
-        raise PermissionError(out_of_credits_message(wallet))
-    wallet.balance += amount
-    db.add(
-        CreditTransaction(
-            user_id=user.id,
-            kind="usage",
-            amount=amount,
-            balance_after=wallet.balance,
-            idempotency_key=idempotency_key,
-            meta={"model_id": model_id, "tokens_in": tokens_in, "tokens_out": tokens_out, **(meta or {})},
-        )
-    )
-    db.commit()
-    db.refresh(wallet)
-    return wallet
+    return usage_limits.record(
+        db, user, 0 if own_key else estimate_credits(model_id, tokens_in, tokens_out), kind="usage",
+        idempotency_key=idempotency_key, own_key=own_key,
+        meta={"model_id": model_id, "tokens_in": tokens_in, "tokens_out": tokens_out, **(meta or {})})
 
 
-def out_of_credits_message(wallet: CreditWallet | None = None) -> str:
-    """What the person reads when credits run out: what happened and what they can do."""
-    end = _utc(wallet.period_end) if wallet is not None else None
-    when = f" on {end:%B} {end.day}" if end else ""
-    return (f"You've used this month's Saker Code credits. They refill{when}. To keep going now, upgrade your plan "
-            "or add your own model key in Settings.")
+def require_usage(db: Session, user: User) -> None:
+    """Before starting new work: raises PermissionError with a plain message when a limit is reached."""
+    from app.services.usage_limits import check
+
+    check(db, user)
 
 
 def sync_plan_grant(db: Session, user: User) -> CreditWallet:
-    """After a plan change: ensure_wallet tops the wallet up to the new plan."""
+    """After a plan change. Limits follow the plan directly, so this only makes sure the wallet exists."""
     return ensure_wallet(db, user)

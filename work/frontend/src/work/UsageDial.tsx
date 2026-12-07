@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { BRAND } from "./brand";
-import { parseTime, type Usage } from "./api";
+import type { Usage } from "./api";
+import UsageMeter, { resetText, usageLeft } from "./UsageMeter";
 
-// Saker's usage dial: ten segments that empty as the month's allowance is
-// used, shifting from green to gold to coral. It sits in the message bar so
-// you see what's left at the moment you hand Saker more work.
+// Saker's usage dial: ten segments that empty as the 5-hour or weekly limit is used
+// (whichever is tighter), shifting from green to gold to coral. It sits below the message
+// bar so you see what's left at the moment you hand Saker more work.
 const SEGMENTS = 10;
 
 export function toneFor(left: number) {
@@ -30,7 +30,7 @@ export function Dial({ left, size = 22 }: { left: number; size?: number }) {
   );
 }
 
-export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: string | null }) {
+export default function UsageDial({ usage }: { usage: Usage | null; plan?: string | null }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -42,44 +42,34 @@ export default function UsageDial({ usage, plan }: { usage: Usage | null; plan: 
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
 
-  // Only say the trial ended once we actually know: not while the plan or usage is still loading.
-  const free = plan === "free" || (usage != null && usage.allowance === 0 && plan !== null && plan !== "trial");
-  const used = usage ? (Number(usage.used ?? usage.verified) || 0) + (Number(usage.in_progress) || 0) : 0;
-  const allowance = Number(usage?.allowance) || 0;
-  // Until usage is known (or if it's incomplete), show it as full rather than as a broken number.
-  const left = usage && !free ? (allowance > 0 ? Math.max(0, 1 - used / allowance) : 1) : free ? 0 : 1;
+  // Nothing to show until the limits are known (or when this server runs without shared billing).
+  if (!usage?.session || !usage.weekly) return null;
+  const left = usageLeft(usage);
   const pct = Math.round(left * 100);
-  const resets = usage ? parseTime(usage.resets_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-  const label = free ? "Your trial has ended: choose a plan to run tasks" : `${pct}% of this month's verified tasks left`;
+  const tighter = usage.weekly.percent > usage.session.percent ? usage.weekly : usage.session;
+  const short = usage.blocked ? (usage.blocked === "weekly" ? "Weekly limit reached" : "5-hour limit reached")
+    : `${pct}% left`;
+  const label = usage.blocked ? `${short}. ${resetText(tighter.resets_at)}` : `${pct}% of your usage left. ${resetText(tighter.resets_at, "")}`;
 
   return (
     <div className="sk-dial-wrap" ref={root}>
       <button type="button" className="sk-usage-btn" aria-label={label} aria-expanded={open}
-              onClick={() => setOpen(v => !v)}>
+              data-blocked={usage.blocked ? true : undefined} onClick={() => setOpen(v => !v)}>
         <Dial left={left} size={16} />
-        <span>{free ? "Trial ended" : `${pct}% of this month's tasks left`}</span>
+        <span>{short}</span>
       </button>
       {open && (
         <div className="sk-dial-pop" role="dialog" aria-label="Usage">
           <div className="sk-dial-head">
             <Dial left={left} size={52} />
             <div>
-              <strong>{free ? "Trial ended" : `${pct}% left`}</strong>
-              <span>{free ? "Tasks need a paid plan" : `Resets ${resets}`}</span>
+              <strong>{usage.blocked ? short : `${pct}% left`}</strong>
+              <span>{usage.plan_name ? `${usage.plan_name} plan` : "Your plan"}</span>
             </div>
           </div>
-          {usage && !free && (
-            <dl className="sk-dial-rows">
-              <div><dt>Verified tasks</dt><dd>{usage.used ?? usage.verified} of {usage.allowance}</dd></div>
-              <div><dt>Running now</dt><dd>{usage.in_progress}</dd></div>
-              <div><dt>Not counted</dt><dd>{usage.not_charged}</dd></div>
-            </dl>
-          )}
-          <p className="sk-dial-note">
-            Only tasks that finish with proof count. Your {BRAND.ai} plan also covers {BRAND.codeName}.
-          </p>
+          <UsageMeter usage={usage} />
           <a className="fw-btn fw-btn-primary sk-dial-cta" href="#/settings/billing" onClick={() => setOpen(false)}>
-            {free ? "See plans" : "Plan and usage"}
+            {usage.blocked ? "Upgrade or see plans" : "Plan and usage"}
           </a>
         </div>
       )}

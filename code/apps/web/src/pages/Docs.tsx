@@ -94,8 +94,8 @@ const GROUPS: Group[] = [
       },
       {
         id: "allowance",
-        title: "Plans and verified tasks",
-        body: <p>One plan covers both products: a monthly number of verified tasks in {BRAND.workName} and monthly credits in {BRAND.name}, on one bill. In {BRAND.workName}, only tasks that finish with proof count; tasks that fail verification, fail or are cancelled are free. Each task also has a hard limit on time and compute. The usage dial in the message bar shows what's left this month; select it for details.</p>,
+        title: "Plans and usage limits",
+        body: <p>One plan covers both products, with one pool of usage. Like Claude and ChatGPT, it has a limit for each 5-hour session (which starts with your first message) and a limit for the week. Usage follows what the work really costs, so lighter models go further, and requests on your own API key don't count. The usage dial below the message bar shows what's left and when it resets; select it for details.</p>,
       },
       {
         id: "instructions",

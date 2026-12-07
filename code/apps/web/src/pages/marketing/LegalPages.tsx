@@ -148,11 +148,10 @@ export function TermsPage() {
         <li>AI output can be wrong. Don't use Saker as your only source for legal, medical, financial or safety decisions.</li>
       </ul>
 
-      <h2>Plans, billing and verified tasks</h2>
+      <h2>Plans, billing and usage limits</h2>
       <ul>
         <li>Paid plans renew monthly or yearly until you cancel. Cancelling stops the next renewal; you keep access until the period ends.</li>
-        <li>In {BRAND.workName}, your plan includes a monthly number of verified tasks. Tasks that don't pass verification aren't counted. A fair-use limit applies to unverified tasks.</li>
-        <li>In {BRAND.name}, usage is measured in credits. Requests made with your own provider key don't use credits.</li>
+        <li>Each plan includes usage of {BRAND.workName} and {BRAND.name} up to a limit per 5-hour session and a limit per week. Usage is measured by what the work costs at the model provider's list price. Requests made with your own provider key don't count.</li>
         <li>
           Our order process is conducted by our online reseller Paddle.com. Paddle.com is the merchant of record for all our
           orders. Paddle provides all customer service inquiries and handles returns, and charges applicable sales tax and VAT.

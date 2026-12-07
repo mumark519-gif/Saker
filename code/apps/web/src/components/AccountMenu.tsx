@@ -58,7 +58,7 @@ export default function AccountMenu({ collapsed, desktop, usedPct, onToggleRail,
           </div>
           {usedPct != null && (
             <button role="menuitem" className="acct-usage" onClick={() => go("/app/settings/usage")}>
-              <span className="acct-usage-row"><Gauge size={14} />Monthly credits used<span className="acct-trail">{usedPct}%</span></span>
+              <span className="acct-usage-row"><Gauge size={14} />Usage limit used<span className="acct-trail">{usedPct}%</span></span>
               <span className="acct-meter" aria-hidden><i style={{ width: `${usedPct}%` }} /></span>
             </button>
           )}

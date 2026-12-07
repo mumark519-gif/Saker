@@ -342,3 +342,11 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .fw-memory-add .fw-input { flex: 1; }
 .fw-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
 .fw-icon:hover { background: var(--line-soft); color: var(--ink); }
+
+/* A task that paused at a usage limit */
+.sk-limit { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; }
+.sk-limit > svg { flex: none; margin-top: 2px; color: var(--cere, #d97757); }
+.sk-limit > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.sk-limit p { margin: 0; }
+.sk-limit span { color: var(--ink-3, #8a8780); font-size: 0.8125rem; }
+.sk-limit .fw-btn { flex: none; }

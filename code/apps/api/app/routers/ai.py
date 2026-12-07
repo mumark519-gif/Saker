@@ -18,7 +18,7 @@ from app.models import AgentSurface, AgentTask, Conversation, Message, UsageEven
 from app.schemas import ChatRequest, InlineCompleteRequest, InlineEditRequest
 from app.services import files as file_service
 from app.services.diffing import unified_diff
-from app.services.credits import debit_usage
+from app.services.credits import debit_usage, require_usage
 from app.services.entitlements import limits_for
 from app.services.rules import load_project_rules
 from app.services.skills import list_project_skills, resolve_skills_for_prompt
@@ -358,6 +358,10 @@ async def chat(
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + extra, **({"images": images} if images else {})}
 
     try:
+        require_usage(db, user)  # 5-hour and weekly limits
+    except PermissionError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    try:
         bind_for_user(db, user.id)
         result = await complete_with_fallback(body.model_id, messages)
     except ProviderError as exc:
@@ -494,6 +498,10 @@ async def chat_stream(
         extra, images = attach_service.load(user.id, body.project_id, body.attachments)
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + extra, **({"images": images} if images else {})}
 
+    try:
+        require_usage(db, user)  # 5-hour and weekly limits, before anything streams
+    except PermissionError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     conversation_id = conversation.id
     model_id = body.model_id
     user_id = user.id

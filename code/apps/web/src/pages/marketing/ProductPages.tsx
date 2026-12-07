@@ -117,7 +117,7 @@ export function WorkProduct() {
           <div className="mk-band-copy">
             <h2>A receipt for every finished task.</h2>
             <p>See the steps, the evidence and the final check. Share it as a link that never exposes your files, and turn it off whenever you like.</p>
-            <Link to="/signup" className="mk-btn mk-btn-gold">Start your trial</Link>
+            <Link to="/signup" className="mk-btn mk-btn-gold">Start free</Link>
           </div>
           <dl className="mk-band-facts">
             <div><dt><ListChecks size={26} /></dt><dd>Every step backed by evidence</dd></div>
@@ -151,7 +151,7 @@ const CODE_FEATURES: Feature[] = [
 const CODE_FAQ: [string, string][] = [
   ["Which models can I use?", "Frontier models from Anthropic, OpenAI, Google and xAI. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
   ["Where does Saker Code run?", "In your browser: chat, background agents and projects, with the same account and plan as Saker Work. Your code is never used to train models."],
-  ["How do credits work?", "Each plan includes monthly credits for model usage. Requests made with your own API key don't use credits."],
+  ["How does usage work?", "Every plan has a limit that resets every 5 hours and a weekly limit, shared with Saker Work. Requests made with your own API key don't count."],
 ];
 
 export function CodeProduct() {
@@ -196,7 +196,7 @@ export function CodeProduct() {
       <section className="mk-section mk-split">
         <div className="mk-split-copy">
           <h2>Your models, your keys.</h2>
-          <p>Use Saker's models with monthly credits, or add your own provider key in Settings. Requests on your key go to your account and don't use credits. Keys are encrypted and never shown again.</p>
+          <p>Use Saker's models within your plan's limits, or add your own provider key in Settings. Requests on your key go to your account and don't count toward your limits. Keys are encrypted and never shown again.</p>
         </div>
         <Frame src="/screens/code-keys.webp" alt="Saker Code settings with your own API keys" url="code.saker.llc" width={1220} height={520} />
       </section>
@@ -225,7 +225,7 @@ export function CodeProduct() {
         <div className="mk-section-head"><h2>Questions about {BRAND.name}</h2></div>
         <Faq items={CODE_FAQ} />
       </section>
-      <FinalCta title="Ship your next change faster." lead="Start a 7-day trial, or bring your own key." />
+      <FinalCta title="Ship your next change faster." lead="Start free, or bring your own key." />
     </div>
   );
 }

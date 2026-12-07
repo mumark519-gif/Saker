@@ -3,17 +3,22 @@ import { Check } from "lucide-react";
 import { BRAND } from "./brand";
 import { workApi, type BillingStatus, type PlanInfo } from "./api";
 
-// One Saker plan covers Saker Work and Saker Code. Prices and limits come from the API.
-const DESCRIBE: Record<string, { name: string; line: string; code: string }> = {
-  free: { name: "No plan", line: "Your trial has ended.", code: "" },
-  trial: { name: "Trial", line: "7 days to try everything.", code: "" },
-  pro: { name: "Pro", line: "For people who hand Saker real work every week.", code: "60k Saker Code credits ($6 of model use) a month" },
-  max: { name: "Max", line: "For heavy daily use across both products.", code: "350k Saker Code credits ($35 of model use) a month" },
-  business: { name: "Team", line: "A shared workspace with admin controls.", code: "120k Saker Code credits ($12 of model use) per seat" },
-  enterprise: { name: "Enterprise", line: "Custom limits, single sign-on and a dedicated contact.", code: "Custom Saker Code credit pools" },
+// One Saker plan covers Saker Work and Saker Code, with a 5-hour and a weekly usage limit like Claude's.
+// Prices come from the API; usage multiples match Saker Code's plan catalog.
+const DESCRIBE: Record<string, { name: string; line: string; usage: string; extras: string[] }> = {
+  free: { name: "Free", line: "Try Saker Work and Saker Code.", usage: "Light usage", extras: [] },
+  pro: { name: "Pro", line: "For everyday work.", usage: "Base usage, resets every 5 hours",
+         extras: ["Gmail, Calendar and Drive", "Scheduled tasks", "Claude, GPT and your own API keys"] },
+  max: { name: "Max", line: "For heavy daily use.", usage: "5x the usage of Pro",
+         extras: ["Every frontier model, including Claude Opus", "Up to 8 agents at once", "Priority when Saker is busy"] },
+  ultra: { name: "Ultra", line: "For people who run Saker all day.", usage: "10x the usage of Pro",
+           extras: ["Up to 16 agents at once", "Earliest access to new models", "Priority support"] },
+  business: { name: "Team", line: "For teams working together.", usage: "2x the usage of Pro per seat",
+              extras: ["Central billing and admin", "Shared projects and scheduled tasks", "Single sign-on"] },
+  enterprise: { name: "Enterprise", line: "Custom limits, single sign-on and a dedicated contact.", usage: "Custom usage limits",
+                extras: ["Invoices and audit logs", "Your company's own model keys", "An SLA"] },
 };
-// The trial isn't something you buy, so only paid plans are listed.
-const ORDER = ["pro", "max", "business", "enterprise"];
+const ORDER = ["pro", "max", "ultra", "business", "enterprise"];
 
 export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
@@ -53,13 +58,11 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
     <div className={embedded ? "fw-plan-embedded" : "fw-page"}>
       <header className="fw-page-head">
         {embedded ? <span className="fw-page-spacer" /> : <h1>Plan</h1>}
-        {current !== "free" && current !== "trial" && <button className="fw-btn" disabled={busy !== null} onClick={() => void manage()}>Manage billing</button>}
+        {current !== "free" && <button className="fw-btn" disabled={busy !== null} onClick={() => void manage()}>Manage billing</button>}
       </header>
       {returned && <p className="fw-banner" role="status">Thanks. Your plan updates as soon as the payment is confirmed.</p>}
-      <p className="fw-lede">{current === "trial" ? <>You're on the <strong>7-day trial</strong>. Pick a plan any time; the trial ends on its own.</>
-        : current === "free" ? <><strong>Your trial has ended.</strong> Choose a plan to keep using {BRAND.ai}.</>
-        : <>You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>.</>} One plan
-        covers {BRAND.ai} and {BRAND.codeName}{shared ? ", billed in one place" : ""}.</p>
+      <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>. One plan covers {BRAND.workName} and
+        {" "}{BRAND.codeName}{shared ? ", billed in one place" : ""}, with usage that resets every 5 hours and a weekly limit.</p>
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
       <div className="fw-plans">
         {plans && ORDER.filter(code => plans[code]).map(code => {
@@ -67,6 +70,7 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
           const info = DESCRIBE[code];
           const isCurrent = code === current;
           const team = code === "business";
+          if (!info) return null;
           return (
             <article key={code} className="fw-plan" data-current={isCurrent || undefined} data-featured={code === "pro" || undefined}>
               <h2>{info.name}</h2>
@@ -76,11 +80,8 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
               </p>
               <p>{info.line}</p>
               <ul>
-                <li><Check size={14} aria-hidden />{plan.monthly_tasks
-                  ? `${plan.monthly_tasks.toLocaleString()} ${BRAND.ai} tasks a month${team ? " per seat" : ""}`
-                  : `${BRAND.ai} tasks included`}</li>
-                <li><Check size={14} aria-hidden />{info.code}</li>
-                {plan.monthly_tasks ? <li><Check size={14} aria-hidden />Tasks that fail verification are free</li> : null}
+                <li><Check size={14} aria-hidden /><strong>{info.usage}</strong></li>
+                {info.extras.map(item => <li key={item}><Check size={14} aria-hidden />{item}</li>)}
               </ul>
               {isCurrent ? <span className="fw-plan-current">Current plan</span>
                 : code === "enterprise" ? <a className="fw-btn" href={`${BRAND.siteUrl}/contact`}>Contact sales</a>

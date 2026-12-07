@@ -6,18 +6,26 @@ from typing import Any
 from app.models import PlanTier
 
 # Backend source of truth. UI must not invent prices or feature claims.
+#
+# Usage works like Claude's and ChatGPT's plans: one pool shared by Saker Work and Saker Code, with a limit per
+# 5-hour session and a limit per week. Usage is measured in credits (1 credit = $0.0001 of the model's list price),
+# so lighter models go further, and requests on your own API key don't count. Weekly limits are sized so a plan
+# used to the limit every week still covers its model cost: weekly x 4.35 weeks stays under the price after fees.
+#   Pro   35k/week  -> about $15 of model use a month for $20
+#   Max   175k/week -> about $76 for $100
+#   Ultra 350k/week -> about $152 for $200
+#   Team  70k/week  -> about $30 a seat for $40
 PLAN_CATALOG: dict[str, dict[str, Any]] = {
-    # Saker is a paid product. New accounts start on a short trial that ends on its own.
     "free": {
         "code": "free",
-        "work_tasks": 5,
-        "name": "Trial",
+        "name": "Free",
         "audience": "individual",
-        "tagline": "Try everything for 7 days, then pick a plan",
+        "tagline": "Try Saker Work and Saker Code",
         "price_month_cents": 0,
         "price_year_cents": 0,
-        "monthly_credits": 15_000,
-        "trial_days": 7,
+        "session_usage": 1_500,
+        "weekly_usage": 5_000,
+        "usage_label": "Light use",
         "purchasable": False,
         "concurrent_tasks": 1,
         "projects": 3,
@@ -30,54 +38,26 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "7 days, no card needed",
-            "5 Saker tasks and a small credit allowance for Saker Code",
-            "Every core feature, so you can judge it properly",
-            "Pick a plan any time; the trial ends on its own",
-        ],
-        "recommended": False,
-    },
-    "key": {
-        "code": "key",
-        "work_tasks": 0,
-        "name": "Key",
-        "audience": "individual",
-        "tagline": "Bring your own API key and pay only for the machine",
-        "price_month_cents": 900,
-        "price_year_cents": 9000,
-        "monthly_credits": 10_000,
-        "concurrent_tasks": 3,
-        "projects": 50,
-        "models": ["fast", "coding", "general", "reasoning", "frontier"],
-        "third_party_models": True,
-        "cloud_agents": True,
-        "github": True,
-        "skills": True,
-        "marketplace": "install",
-        "team_admin": False,
-        "sso": False,
-        "highlights": [
-            "Saker Code with your own Anthropic, OpenAI, Google or xAI key",
-            "Any model your key can use, at your provider's price",
-            "Up to 3 background coding agents at once",
-            "Import from GitHub and open pull requests",
-            "MCP tool servers, skills, rules and extensions",
-            "Saker Work to explore (verified tasks come with Pro)",
+            "Saker Work and Saker Code, free forever",
+            "A small allowance that resets every 5 hours",
+            "Research, writing, files and code with Claude and GPT",
+            "No card needed",
         ],
         "recommended": False,
     },
     "pro": {
         "code": "pro",
-        "work_tasks": 60,
         "name": "Pro",
         "audience": "individual",
-        "tagline": "For people who hand Saker real work every week",
+        "tagline": "For everyday work",
         "price_month_cents": 2000,
         "price_year_cents": 20000,
-        "monthly_credits": 60_000,
+        "session_usage": 10_000,
+        "weekly_usage": 35_000,
+        "usage_label": "Base usage",
         "concurrent_tasks": 3,
         "projects": 50,
-        "models": ["fast", "coding", "general"],
+        "models": ["fast", "coding", "general", "reasoning"],
         "third_party_models": True,
         "cloud_agents": True,
         "github": True,
@@ -86,25 +66,24 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "Work and Cowork with a proof receipt on every task",
-            "Routines that run on a schedule",
-            "Background coding agents that keep working after you close the tab",
-            "Models from Anthropic, OpenAI, Google and xAI",
-            "Import from GitHub and open pull requests",
-            "Skills, rules and extensions",
-            "Bring your own API key: those requests use no credits",
+            "Everything in Free, with much more usage",
+            "Saker's own browser, files, email, calendar and Drive",
+            "Scheduled tasks that run on their own",
+            "Background coding agents, GitHub and pull requests",
+            "Claude, GPT and more, including your own API keys",
         ],
         "recommended": True,
     },
     "max": {
         "code": "max",
-        "work_tasks": 250,
         "name": "Max",
         "audience": "individual",
-        "tagline": "For heavy daily use across both products",
+        "tagline": "For heavy daily use",
         "price_month_cents": 10000,
         "price_year_cents": 100000,
-        "monthly_credits": 350_000,
+        "session_usage": 50_000,
+        "weekly_usage": 175_000,
+        "usage_label": "5x Pro",
         "concurrent_tasks": 8,
         "projects": 200,
         "models": ["frontier", "agent", "reasoning", "coding"],
@@ -116,24 +95,23 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
-            "Over four times the Pro tasks and nearly six times the credits",
-            "Up to 8 coding agents at once",
-            "Every frontier model, including Claude Opus and GPT-6.2",
-            "Longer agent runs and priority queue",
-            "All extensions, skills and MCP servers",
-            "Bring your own API key: those requests use no credits",
+            "5x the usage of Pro, every session and every week",
+            "Every frontier model, including Claude Opus and GPT-6.2 Astra",
+            "Up to 8 agents at once",
+            "Priority when Saker is busy",
         ],
         "recommended": False,
     },
     "ultra": {
         "code": "ultra",
-        "work_tasks": 500,
         "name": "Ultra",
         "audience": "individual",
-        "tagline": "For power users running many agents at once",
+        "tagline": "For people who run Saker all day",
         "price_month_cents": 20000,
         "price_year_cents": 200000,
-        "monthly_credits": 700_000,
+        "session_usage": 100_000,
+        "weekly_usage": 350_000,
+        "usage_label": "10x Pro",
         "concurrent_tasks": 16,
         "projects": 500,
         "models": ["frontier", "agent", "reasoning", "coding", "all"],
@@ -145,23 +123,23 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": False,
         "sso": False,
         "highlights": [
+            "10x the usage of Pro, every session and every week",
             "Up to 16 agents at once",
-            "Earliest access to new frontier models",
-            "The largest credit pool, with spend caps",
+            "Earliest access to new models and features",
             "Priority support",
-            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
     },
     "team": {
         "code": "team",
-        "work_tasks": 100,
         "name": "Team",
         "audience": "business",
-        "tagline": "Shared workspaces for teams",
+        "tagline": "For teams working together",
         "price_month_cents": 4000,
         "price_year_cents": 40000,
-        "monthly_credits": 120_000,
+        "session_usage": 20_000,
+        "weekly_usage": 70_000,
+        "usage_label": "2x Pro per seat",
         "concurrent_tasks": 5,
         "projects": 200,
         "models": ["fast", "coding", "general", "reasoning"],
@@ -173,25 +151,24 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": True,
         "sso": True,
         "highlights": [
-            "Simple per-seat billing for both products",
-            "Central admin, audit log and usage analytics",
-            "Shared projects, routines and proof",
-            "Team rules, skills and MCP policies",
+            "2x the usage of Pro for every seat",
+            "Central billing, admin, audit log and usage analytics",
+            "Shared projects, scheduled tasks and skills",
             "Single sign-on (SAML or OIDC)",
-            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
         "per_seat": True,
     },
     "enterprise": {
         "code": "enterprise",
-        "work_tasks": None,
         "name": "Enterprise",
         "audience": "business",
         "tagline": "From $60 a seat, billed yearly, with custom limits",
         "price_month_cents": None,
         "price_year_cents": None,
-        "monthly_credits": None,
+        "session_usage": 200_000,
+        "weekly_usage": 700_000,
+        "usage_label": "Custom",
         "concurrent_tasks": 25,
         "projects": 10_000,
         "models": ["all"],
@@ -203,101 +180,105 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "team_admin": True,
         "sso": True,
         "highlights": [
-            "Custom credit pools and spend controls",
-            "Require your company's own model keys for every request",
+            "Custom usage limits and spend controls",
+            "Require your company's own model keys",
             "User provisioning, audit logs and invoice billing",
-            "Control which repositories, models and MCP servers are allowed",
-            "Custom data retention and network policies",
+            "Control which repositories, models and tool servers are allowed",
             "Dedicated support and an SLA",
-            "Bring your own API key: those requests use no credits",
         ],
         "recommended": False,
         "contact_sales": True,
     },
+    # No longer sold. People who still have it keep their subscription with Free usage on Saker's models;
+    # their own API keys stay unlimited.
+    "key": {
+        "code": "key",
+        "name": "Key",
+        "audience": "individual",
+        "tagline": "Your own API key",
+        "price_month_cents": 900,
+        "price_year_cents": 9000,
+        "session_usage": 1_500,
+        "weekly_usage": 5_000,
+        "usage_label": "Your own key",
+        "purchasable": False,
+        "legacy": True,
+        "concurrent_tasks": 3,
+        "projects": 50,
+        "models": ["fast", "coding", "general", "reasoning", "frontier"],
+        "third_party_models": True,
+        "cloud_agents": True,
+        "github": True,
+        "skills": True,
+        "marketplace": "install",
+        "team_admin": False,
+        "sso": False,
+        "highlights": [],
+        "recommended": False,
+    },
 }
 
+_PLANS = ("free", "pro", "max", "ultra", "team", "enterprise")
+
+
+def _row(group: str, feature: str, **values: str) -> dict[str, str]:
+    return {"group": group, "feature": feature, **values}
+
+
 FEATURE_MATRIX: list[dict[str, Any]] = [
-    {"group": "How you pay", "feature": "Saker Work: only tasks that finish with proof count", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "How you pay", "feature": "Saker Code: credits used only after the work happens", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "How you pay", "feature": "Errors from the model provider are never charged", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "How you pay", "feature": "Your own API keys use no credits", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Usage", "feature": "Saker Work verified tasks a month", "free": "Explore", "key": "Explore", "pro": "60", "max": "250", "team": "100 / seat", "enterprise": "Custom"},
-    {"group": "Usage", "feature": "Saker Code credits a month", "free": "10k ($1)", "key": "10k ($1)", "pro": "60k ($6)", "max": "350k ($35)", "team": "120k ($12) / seat", "enterprise": "Custom / pooled"},
-    {"group": "Usage", "feature": "Price (monthly)", "free": "$0", "key": "$9", "pro": "$20", "max": "$100", "team": "$40 / seat", "enterprise": "From $60 / seat"},
-    {"group": "Usage", "feature": "Concurrent cloud agents", "free": "1", "key": "3", "pro": "3", "max": "8", "team": "5 / seat pool", "enterprise": "Custom"},
-    {"group": "Saker Work", "feature": "Work and Cowork modes", "free": "—", "key": "—", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Work", "feature": "Proof receipts you can share", "free": "—", "key": "—", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Work", "feature": "Gmail, Calendar and Drive with approvals", "free": "Connect", "key": "Connect", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Work", "feature": "Routines on a schedule", "free": "—", "key": "—", "pro": "Yes", "max": "Yes", "team": "Shared", "enterprise": "Shared"},
-    {"group": "Saker Code", "feature": "Coding agent", "free": "Limited", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Agents that run after you close the tab", "free": "—", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Pause, resume and cancel agents", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Checkpoints and approvals", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Inline edits and multi-file changes", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Agent in the editor", "free": "Limited", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Ask / Plan / Agent / Debug modes", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Models", "feature": "Frontier models", "free": "Limited", "key": "Your key", "pro": "Yes*", "max": "Yes*", "team": "Yes*", "enterprise": "Yes*"},
-    {"group": "Models", "feature": "Model-aware credit rates", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Customize", "feature": "Project rules", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Customize", "feature": "Skills", "free": "Personal", "key": "Personal+project", "pro": "Personal+project", "max": "Full", "team": "Team skills", "enterprise": "Org-managed"},
-    {"group": "Customize", "feature": "Marketplace plugins", "free": "Browse", "key": "Install", "pro": "Install", "max": "Install", "team": "Team marketplace", "enterprise": "Allowlists"},
-    {"group": "Customize", "feature": "MCP connectors", "free": "—", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Policy-controlled", "enterprise": "Policy-controlled"},
-    {"group": "GitHub", "feature": "Import and pull requests", "free": "—", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Saker Code", "feature": "Desktop IDE for Windows, macOS and Linux", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Business", "feature": "Centralized billing & admin", "free": "—", "key": "—", "pro": "—", "max": "—", "team": "Yes", "enterprise": "Yes"},
-    {"group": "Business", "feature": "SSO (SAML/OIDC)", "free": "—", "key": "—", "pro": "—", "max": "—", "team": "Ready", "enterprise": "Yes"},
-    {"group": "Business", "feature": "SCIM / audit logs / invoice", "free": "—", "key": "—", "pro": "—", "max": "—", "team": "—", "enterprise": "Yes"},
-    {"group": "Security", "feature": "Tests run in isolated sandboxes", "free": "Yes", "key": "Yes", "pro": "Yes", "max": "Yes", "team": "Yes", "enterprise": "Yes"},
+    _row("Usage", "Price (monthly)", free="$0", pro="$20", max="$100", ultra="$200", team="$40 / seat", enterprise="From $60 / seat"),
+    _row("Usage", "Usage", free="Light", pro="Base", max="5x Pro", ultra="10x Pro", team="2x Pro / seat", enterprise="Custom"),
+    _row("Usage", "One pool for Saker Work and Saker Code", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Usage", "Resets every 5 hours, with a weekly limit", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Custom"),
+    _row("Usage", "Your own API keys don't count toward limits", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Usage", "Agents at once", free="1", pro="3", max="8", ultra="16", team="5", enterprise="Custom"),
+    _row("Saker Work", "Research, writing, files and analysis", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Work", "Saker's own browser, with your sign-ins", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Work", "Gmail, Calendar and Drive, with your approval", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Work", "Scheduled tasks", free="—", pro="Yes", max="Yes", ultra="Yes", team="Shared", enterprise="Shared"),
+    _row("Saker Code", "Coding agent and chat", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Code", "Agents that keep working after you close the tab", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Code", "Checkpoints and approvals", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Code", "GitHub import and pull requests", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Code", "Desktop IDE for Windows, macOS and Linux", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Models", "Claude Sonnet and Haiku, GPT-6.2 Sol", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Models", "Frontier models (Claude Opus, GPT-6.2 Astra)", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Customize", "Memory, skills and project rules", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Team skills", enterprise="Org-managed"),
+    _row("Customize", "MCP tool servers", free="—", pro="Yes", max="Yes", ultra="Yes", team="Policy-controlled", enterprise="Policy-controlled"),
+    _row("Business", "Central billing and admin", free="—", pro="—", max="—", ultra="—", team="Yes", enterprise="Yes"),
+    _row("Business", "Single sign-on (SAML or OIDC)", free="—", pro="—", max="—", ultra="—", team="Yes", enterprise="Yes"),
+    _row("Business", "SCIM, audit logs and invoices", free="—", pro="—", max="—", ultra="—", team="—", enterprise="Yes"),
+    _row("Security", "Tests run in isolated sandboxes", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
 ]
 
 PRICING_FAQ: list[dict[str, str]] = [
     {
-        "q": "When am I charged?",
-        "a": "Only for work that actually happened. In Saker Work, a task counts toward your plan only when it finishes with proof; tasks that fail, are cancelled or don't pass verification are free. In Saker Code, credits come off after a model answers, never in advance, and errors from the model provider cost nothing.",
-    },
-    {
-        "q": "Can I use my own API key?",
-        "a": "Yes, on every plan, including Free. Add your Anthropic, OpenAI, Google or xAI key in Settings. Requests that run on your key use no Saker credits; you pay the provider directly at their price. Plan limits like how many agents run at once still apply.",
+        "q": "How do usage limits work?",
+        "a": "Like Claude and ChatGPT. Your plan has a limit for each 5-hour session and a limit for the week. A session starts with your first message and resets 5 hours later. The weekly limit resets 7 days after it started. Settings shows how much of each you've used and when it resets.",
     },
     {
         "q": "Does one plan cover both products?",
-        "a": "Yes. Every plan includes Saker Work and Saker Code. You get a monthly number of verified tasks in Saker Work and monthly credits in Saker Code, on one bill.",
+        "a": "Yes. Saker Work and Saker Code share one pool of usage, so you can spend it on whichever you need that day.",
     },
     {
-        "q": "What is the right plan for me?",
-        "a": "Start on Free to try it. Key is for developers who already have an API key and want Saker Code's agents and IDE for $9. Pro suits people who hand Saker real work every week, Max is for heavy daily use, Team is for shared workspaces, and Enterprise adds single sign-on, invoices and custom limits.",
+        "q": "What uses more of my limit?",
+        "a": "Usage follows what the work really costs. Long tasks, big files, many web pages and the most capable models (Claude Opus, GPT-6.2 Astra) use more. Lighter models like Claude Haiku and GPT-6.2 Sol go much further. Failed requests at the model provider are never counted.",
     },
     {
-        "q": "What counts as a verified task?",
-        "a": "In Saker Work, a task counts only when it finishes with evidence for every step and passes an independent check. Tasks that fail verification, fail or are cancelled are free. A task counts as one if it used up to $0.15 of model use; a bigger task counts as up to five, by what it actually used.",
+        "q": "What happens when I reach a limit?",
+        "a": "Saker tells you when you're getting close, and when you reach a limit it shows the exact time it resets. Tasks already running finish the step they're on. You can wait, upgrade, or use your own API key.",
     },
     {
-        "q": "How do Individual and Business plans differ?",
-        "a": "Individual plans are for one person. Business plans add seats, admin controls, shared projects and security controls.",
+        "q": "Can I use my own API key?",
+        "a": "Yes, on every plan. Add your Anthropic, OpenAI, Google or xAI key in Settings. Requests on your key don't count toward your limits; you pay the provider directly.",
     },
     {
-        "q": "How do Saker Code credits work?",
-        "a": "Credits match what the model really costs: 10,000 credits are $1 of model use at the provider's list price. After a model answers, Saker takes exactly that answer's cost, never more and never in advance. Cheaper models stretch your credits much further. Requests on your own API key don't use credits.",
-    },
-    {
-        "q": "What happens when credits run out?",
-        "a": "New chats and agent runs pause until your credits reset, you upgrade, or you add your own API key. Requests that fail at the provider are never charged.",
-    },
-    {
-        "q": "Which models are included?",
-        "a": "Models from Anthropic, OpenAI, Google and xAI, depending on your plan. You can also add your own key for any of them in Settings.",
-    },
-    {
-        "q": "What do I get on the Key plan?",
-        "a": "Everything in Saker Code with your own model key: background agents (3 at once), GitHub, MCP tool servers, skills and the IDE. Your provider bills you for the model; your $9 covers Saker's machines. Saker Work's verified tasks need Pro or above, because Work runs on Saker's models.",
+        "q": "Which plan is right for me?",
+        "a": "Free to try it. Pro for everyday work. Max if you use Saker heavily every day, with 5x Pro's usage. Ultra for running Saker all day, with 10x Pro's usage. Team for shared workspaces, and Enterprise for single sign-on, invoices and custom limits.",
     },
     {
         "q": "Is there a yearly discount?",
         "a": "Yes. Pay yearly and get two months free.",
-    },
-    {
-        "q": "Do you offer a free trial?",
-        "a": "Yes. Every new account gets 7 days with 5 Saker tasks and some Saker Code credits, no card needed. After that, pick a plan to keep going.",
     },
     {
         "q": "Are prices inclusive of taxes?",
@@ -305,11 +286,11 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "Can I cancel or change plans?",
-        "a": "Yes. Change or cancel any time from Settings. Cancelling stops the next renewal and you keep access until the period ends.",
+        "a": "Yes, any time from Settings. An upgrade applies right away. Cancelling stops the next renewal and you keep your plan until the period ends.",
     },
     {
-        "q": "How does Saker use my code?",
-        "a": "Your code is never used to train models. Tests run in isolated sandboxes, and your keys are encrypted and never sent to the browser.",
+        "q": "How does Saker use my data?",
+        "a": "Your work and code are never used to train models. Tests run in isolated sandboxes, and your keys are encrypted and never sent to the browser.",
     },
     {
         "q": "Is there a desktop app?",
@@ -317,18 +298,17 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
 ]
 
-# The two pricing ideas Saker leads with. Each one must stay true in code:
-# Work counting lives in work/app/services/work_usage.py, Code credits in services/credits.py.
+# The pricing ideas Saker leads with. Each one must stay true in code (services/usage_limits.py).
 PRICING_PROMISES: list[dict[str, str]] = [
     {
-        "id": "finished-work",
-        "title": "Pay only for work that happened",
-        "text": "A Saker Work task counts only when it finishes with proof. Saker Code takes credits after a model answers, never before. Failed, cancelled and unverified work is free, and so are provider errors.",
+        "id": "one-pool",
+        "title": "One plan, both products",
+        "text": "Saker Work and Saker Code share one pool of usage that resets every 5 hours, with a weekly limit, just like the AI tools you already know.",
     },
     {
-        "id": "own-key",
-        "title": "Your own key, zero credits",
-        "text": "In Saker Code, add your Anthropic, OpenAI, Google or xAI key on any plan, including Free. Those requests use no Saker credits. You pay the provider directly, at their price. The $9 Key plan is built for this.",
+        "id": "fair-usage",
+        "title": "Usage follows the real cost",
+        "text": "Lighter models stretch your limits further, provider errors are never counted, and requests on your own API key don't count at all.",
     },
 ]
 
@@ -345,7 +325,7 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "openai:gpt-6.2-sol": {"in_per_1k": 20, "out_per_1k": 100},
     "anthropic:claude-opus-5-5": {"in_per_1k": 40, "out_per_1k": 200},
     "anthropic:claude-sonnet-5-5": {"in_per_1k": 20, "out_per_1k": 100},
-    "anthropic:claude-haiku-5-5": {"in_per_1k": 1, "out_per_1k": 5},
+    "anthropic:claude-haiku-5-5": {"in_per_1k": 5, "out_per_1k": 25},
     "anthropic:claude-fable-5-2": {"in_per_1k": 80, "out_per_1k": 400},
     "anthropic:claude-sonnet-4-5-20250929": {"in_per_1k": 30, "out_per_1k": 150},
     "google:gemini-4-carbon": {"in_per_1k": 40, "out_per_1k": 200},
@@ -358,7 +338,7 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
 
 
 def list_plans(audience: str | None = None) -> list[dict[str, Any]]:
-    plans = [dict(PLAN_CATALOG[k]) for k in ("free", "key", "pro", "max", "team", "enterprise")]
+    plans = [dict(PLAN_CATALOG[k]) for k in _PLANS]
     if audience in {"individual", "business"}:
         plans = [p for p in plans if p.get("audience") == audience]
     return plans
@@ -383,8 +363,8 @@ def _offered_features() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     for item in PRICING_FAQ:
         if item["q"] in hidden:
             continue
-        if item["q"] == "How does Saker use my code?" and not settings.sandbox_enabled:
-            item = {**item, "a": "Your code is never used to train models, and your keys are encrypted and never sent to the browser."}
+        if item["q"] == "How does Saker use my data?" and not settings.sandbox_enabled:
+            item = {**item, "a": "Your work and code are never used to train models, and your keys are encrypted and never sent to the browser."}
         faq.append(item)
     return matrix, faq
 
@@ -403,27 +383,19 @@ def pricing_payload() -> dict[str, Any]:
     }
 
 
-TRIAL_DAYS = 7
-
-
 def trial_ends_at(user) -> datetime | None:
-    """When a trial account's trial ends; None for paid plans."""
-    if user.plan != PlanTier.free:
-        return None
-    started = user.created_at or datetime.now(timezone.utc)
-    if started.tzinfo is None:
-        started = started.replace(tzinfo=timezone.utc)
-    return started + timedelta(days=TRIAL_DAYS)
+    """Saker has a Free plan instead of a trial now; kept so older callers keep working."""
+    return None
 
 
 def trial_active(user, now: datetime | None = None) -> bool:
-    ends = trial_ends_at(user)
-    return ends is not None and (now or datetime.now(timezone.utc)) < ends
+    return False
 
 
-def monthly_credits_for(plan: PlanTier) -> int:
+def usage_limits_for(plan: PlanTier) -> tuple[int, int]:
+    """(5-hour session limit, weekly limit) in credits."""
     entry = PLAN_CATALOG.get(plan.value) or PLAN_CATALOG["free"]
-    return int(entry.get("monthly_credits") or 10_000)
+    return int(entry["session_usage"]), int(entry["weekly_usage"])
 
 
 def estimate_credits(model_id: str, tokens_in: int, tokens_out: int) -> int:

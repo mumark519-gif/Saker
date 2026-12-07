@@ -1,6 +1,6 @@
+"""Saker has a Free plan (like Claude Free) instead of a 7-day trial."""
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
@@ -17,30 +17,23 @@ def _user(email: str, *, plan=PlanTier.free, age_days: float = 0) -> None:
         db.commit()
 
 
-def test_new_accounts_get_a_seven_day_trial_then_nothing(monkeypatch):
+def test_free_accounts_keep_working_with_their_limits(monkeypatch):
     monkeypatch.setattr(get_settings(), "saker_internal_token", "s3cret-token")
-    _user("fresh@example.com", age_days=1)
-    _user("expired@example.com", age_days=8)
+    _user("old-free@example.com", age_days=90)
     _user("paying@example.com", plan=PlanTier.pro, age_days=30)
     client, h = TestClient(app), {"X-Saker-Internal-Token": "s3cret-token"}
-    fresh = client.get("/api/internal/entitlements", params={"email": "fresh@example.com"}, headers=h).json()
-    assert fresh["plan"] == "trial" and fresh["status"] == "trialing" and fresh["trial_ends_at"]
-    ended = client.get("/api/internal/entitlements", params={"email": "expired@example.com"}, headers=h).json()
-    assert ended == {"plan": "free", "status": "trial_ended", "trial_ends_at": ended["trial_ends_at"]}
-    assert client.get("/api/internal/entitlements", params={"email": "paying@example.com"}, headers=h).json()["plan"] == "pro"
-
+    free = client.get("/api/internal/entitlements", params={"email": "old-free@example.com"}, headers=h).json()
+    assert free["plan"] == "free" and free["usage"]["session"]["limit"] == 1_500 and free["usage"]["blocked"] is None
+    paying = client.get("/api/internal/entitlements", params={"email": "paying@example.com"}, headers=h).json()
+    assert paying["plan"] == "pro" and paying["usage"]["weekly"]["limit"] == 35_000
     with SessionLocal() as db:
-        fresh_user = db.query(User).filter_by(email="fresh@example.com").one()
-        expired_user = db.query(User).filter_by(email="expired@example.com").one()
-        assert fresh_user.trial_active and not expired_user.trial_active
-        assert entitlements.limits_for(fresh_user)["agent_tasks_day"] > 0
-        assert entitlements.limits_for(expired_user)["agent_tasks_day"] == 0
-        with pytest.raises(PermissionError, match="trial has ended"):
-            credits.debit_usage(db, expired_user, model_id="anthropic:claude-haiku-5-5", tokens_in=10, tokens_out=10,
-                                idempotency_key="trial-test-1")
+        user = db.query(User).filter_by(email="old-free@example.com").one()
+        assert entitlements.limits_for(user)["agent_tasks_day"] > 0
+        credits.debit_usage(db, user, model_id="anthropic:claude-haiku-5-5", tokens_in=10, tokens_out=10,
+                            idempotency_key="free-test-1")
 
 
-def test_the_trial_is_listed_as_a_trial_not_a_free_plan():
-    trial = plans.PLAN_CATALOG["free"]
-    assert trial["name"] == "Trial" and trial["trial_days"] == 7 and trial["purchasable"] is False
-    assert trial["monthly_credits"] <= 15_000 and trial["work_tasks"] <= 5
+def test_free_is_listed_as_a_plan():
+    free = plans.PLAN_CATALOG["free"]
+    assert free["name"] == "Free" and free["purchasable"] is False and free["price_month_cents"] == 0
+    assert free["weekly_usage"] < plans.PLAN_CATALOG["pro"]["weekly_usage"]

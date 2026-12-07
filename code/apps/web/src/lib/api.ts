@@ -518,7 +518,7 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ content }),
     }),
-  credits: () => request<{ balance: number; monthly_grant: number; plan: string; period_end?: string | null }>("/api/billing/credits"),
+  credits: () => request<import("./usage").UsageStatus>("/api/billing/credits"),
   creditTransactions: () => request<{ transactions: Record<string, unknown>[] }>("/api/billing/credits/transactions"),
   billingPortal: () => request<{ url: string }>("/api/billing/portal", { method: "POST" }),
   previewPlanChange: (plan: string, interval: "month" | "year") =>

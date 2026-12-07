@@ -27,10 +27,13 @@ class TaskExecutionAccessDenied(RuntimeError):
 
 def _require_execution_access(db: Session, task: AgentTask) -> None:
     feature = "agents" if isinstance((task.input_json or {}).get("agent_definition"), Mapping) else "work"
+    from app.services.work_usage import require_task_available
+
     try:
         require_feature(db, task.username, feature)
+        require_task_available(db, task.username)  # the shared 5-hour and weekly limits
     except PermissionError as exc:
-        raise TaskExecutionAccessDenied("Task execution requires current paid access.") from exc
+        raise TaskExecutionAccessDenied(str(exc)) from exc
     if task.project_id and db.query(Project).populate_existing().filter_by(
         id=task.project_id, username=task.username,
     ).first() is None:

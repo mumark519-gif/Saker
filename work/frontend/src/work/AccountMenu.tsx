@@ -69,7 +69,7 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
         <span className="fw-avatar" aria-hidden>{name.slice(0, 1).toUpperCase()}</span>
         <span className="fw-user-text">
           <strong>{name}</strong>
-          <span>{account ? (account.plan === "free" ? "No plan" : `${planLabel(account.plan)}${account.plan === "trial" ? "" : " plan"}`) : " "}</span>
+          <span>{account ? `${planLabel(account.plan)} plan` : " "}</span>
         </span>
         <ChevronsUpDown size={15} aria-hidden />
       </button>
