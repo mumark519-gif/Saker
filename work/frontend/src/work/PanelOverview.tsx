@@ -18,6 +18,7 @@ function stepIcon(t: Tool) {
 function stepTab(t: Tool): PanelTab | null {
   if (t.tool === "browser") return "browser";
   if (t.tool === "run_python") return "terminal";
+  if (t.tool === "computer") return "desktop";
   return null;
 }
 

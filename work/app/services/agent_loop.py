@@ -71,6 +71,7 @@ WAITING = {"waiting_approval", "waiting_input"}
 # What each tool looks like on the task page.
 LABELS = {
     "look_at_image": "Looked at an image",
+    "computer": "Used Saker's computer",
     "propose_idea": "Brought an idea",
     "browser": "Used the browser",
     "ask_person_to_type": "Asked you to type something",
@@ -236,9 +237,11 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     ]
     if not agent_code.enabled():
         specs = [spec for spec in specs if spec["name"] not in {"run_python", "look_at_image"}]
-    from app.services import agent_browser
+    from app.services import agent_browser, agent_desktop
     if agent_browser.available():
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
+    if agent_desktop.available():
+        specs.append(agent_desktop.DESKTOP_SPEC)
     if (job.plan_json or {}).get("care_plan_id"):
         from app.services.care import PROPOSE_IDEA_SPEC
         specs.append(PROPOSE_IDEA_SPEC)
@@ -478,6 +481,19 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         return (f"Scheduled \"{mission.title}\". First run: {first}. The person can pause or remove it on the Scheduled page."
                 + ("" if zone else " Their time zone isn't known, so the time is in UTC: tell them.")), {
             "summary": f"{mission.title} · first run {first}"}
+    if name == "computer":
+        from app.services import agent_desktop
+
+        agent = state(job)
+        try:
+            text, shown = agent_desktop.act(agent, args)
+        except agent_desktop.DesktopError as exc:
+            raise ValueError(str(exc)) from exc
+        plan_agent = dict((job.plan_json or {}).get("agent") or {})
+        plan_agent.update({k: agent[k] for k in ("desktop_id", "desktop_view") if k in agent})
+        job.plan_json = {**(job.plan_json or {}), "agent": plan_agent}
+        flag_modified(job, "plan_json")
+        return text, shown
     if name == "look_at_image":
         from app.services import agent_code
 
@@ -672,6 +688,11 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         parts.append("- The person sees your browser live in the side panel next to the chat (and every step's screenshot). "
                      "When they ask you to open or show a website, open it with the browser right away: never say you can't "
                      "show it. Tell them briefly what's on it.")
+    from app.services import agent_desktop
+    if agent_desktop.available():
+        parts.append("- You also have your own Linux desktop (the computer tool) for desktop apps: LibreOffice, GIMP, a file "
+                     "manager, a terminal. Use it when a task needs a real app rather than a website or code; the person "
+                     "can watch it live in the side panel and take over.")
     media = _media_names(db, job)
     if media:
         parts += ["", MEDIA_PLAYBOOK.format(files=", ".join(f"/home/user/input/{m}" for m in media))]
@@ -1207,6 +1228,10 @@ def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
         return {"type": "tool_result", "tool_use_id": use["id"], "content": f"Error: {message}", "is_error": True}
     if name == "run_python":  # the tool saved the sandbox id on the job; keep it in this copy too
         agent["sandbox_id"] = state(job).get("sandbox_id")
+    if name == "computer":  # the same for the desktop and its live view
+        for key in ("desktop_id", "desktop_view"):
+            if state(job).get(key):
+                agent[key] = state(job)[key]
     image = shown.pop("image", None)
     if name == "browser" and image:
         from app.services import agent_browser
@@ -1443,6 +1468,8 @@ def view(job: WorkJob) -> dict:
         "model_choice": agent.get("model_choice"),
         "feedback": agent.get("feedback") or {},
         "shared": bool((job.plan_json or {}).get("proof_share")),
+        # Saker's desktop, live (password-protected; only the task's owner gets this view).
+        "desktop": agent.get("desktop_view") if agent.get("desktop_id") else None,
     }
 
 

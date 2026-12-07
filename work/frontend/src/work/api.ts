@@ -50,7 +50,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "error"; text: string }
 );
 export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;
-  model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean }
+  model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean; desktop?: string | null }
 export interface SharedTask { title: string; created_at: string | null;
   transcript: ({ type: "user" | "text"; text: string } | { type: "tool"; label: string; sources: Source[] } | { type: "artifact"; title: string })[] }
 export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string;

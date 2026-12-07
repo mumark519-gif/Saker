@@ -123,8 +123,8 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const transcriptForPanel = job?.agent?.transcript;
   const panelCounts = useMemo(() => panelContent(transcriptForPanel ?? []), [transcriptForPanel]);
   const lastActivity = useMemo(() => {
-    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python"));
-    return last?.type === "tool" ? (last.tool === "browser" ? "browser" : "terminal") : null;
+    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python" || e.tool === "computer"));
+    return last?.type === "tool" ? (last.tool === "browser" ? "browser" : last.tool === "computer" ? "desktop" : "terminal") as PanelTab : null;
   }, [transcriptForPanel]);
   const isLive = job ? job.status === "running" || job.status === "pending" : false;
   useEffect(() => {
@@ -241,7 +241,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                    onClose={() => setPanel(p => ({ ...p, open: false, closedByYou: true }))} />
       )}
       {panel.open && (!panel.mini || panel.max) && (
-        <ComputerPanel jobId={job.id} transcript={agent.transcript} working={working}
+        <ComputerPanel jobId={job.id} transcript={agent.transcript} working={working} desktop={agent.desktop ?? null}
                        state={{ status: job.status, waiting: agent.waiting }} deciding={busy}
                        onDecide={approve => void act(() => workApi.agentDecide(job.id, approve))}
                        onMinimize={() => { rememberMini(true); setPanel(p => ({ ...p, mini: true, max: false })); }}
