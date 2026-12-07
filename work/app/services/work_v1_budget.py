@@ -31,6 +31,9 @@ DEFAULT_MODEL_COST_CEILINGS = {
     # Haiku's long-prompt rate, so the ceiling holds for any prompt length.
     "anthropic:claude-haiku-5-5": {"input_usd_per_million": 0.5, "output_usd_per_million": 2.5},
     "xai:grok-4.6": {"input_usd_per_million": 2, "output_usd_per_million": 6},
+    # OpenAI's long-prompt (over 272K tokens) rates, so the ceiling holds for any prompt length.
+    "openai:gpt-6.2-astra": {"input_usd_per_million": 16, "output_usd_per_million": 60},
+    "openai:gpt-6.2-sol": {"input_usd_per_million": 4, "output_usd_per_million": 20},
 }
 
 

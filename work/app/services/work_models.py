@@ -21,8 +21,8 @@ MODELS = [
      "description": "Fastest, for quick and simple tasks"},
     {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "provider": "openai",
      "description": "OpenAI's frontier model for complex work"},
-    {"id": "gpt-6.1-terra", "label": "GPT-6.1 Terra", "provider": "openai",
-     "description": "OpenAI's balance of speed and smarts"},
+    {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "provider": "openai",
+     "description": "OpenAI's fast, capable model for everyday work"},
     {"id": "gemini-4-argon", "label": "Gemini 4 Argon", "provider": "gemini",
      "description": "Google's most capable model"},
     {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "provider": "gemini",
@@ -35,7 +35,8 @@ DEFAULT_MODEL = "claude-sonnet-5-5"
 PROVIDER_NAMES = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI"}
 
 # Earlier names for the same choices.
-ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5"}
+ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
+           "gpt-6.1-terra": "gpt-6.2-sol"}  # an earlier, wrong name in the picker
 
 EFFORTS = {
     "low": {"label": "Low", "description": "Short and quick", "max_tokens": 2048, "complexity": "simple"},

@@ -567,26 +567,48 @@ def _system(db: Session, job: WorkJob) -> str:
     return "\n".join(parts)
 
 
+AGENT_PROVIDERS = {"anthropic", "openai"}  # providers the agent loop can drive with tools
+
+
+def _provider(model: str) -> str:
+    from app.services.work_models import BY_ID
+
+    return BY_ID.get(model, {}).get("provider", "anthropic")
+
+
+def _keys() -> dict[str, str]:
+    from app.core.settings import settings
+
+    return {"anthropic": settings.anthropic_api_key or "", "openai": settings.openai_api_key or ""}
+
+
 def _routing(job: WorkJob) -> tuple[str, int]:
-    from app.services.work_models import BY_ID, DEFAULT_MODEL, routing_for
+    from app.services.work_models import DEFAULT_MODEL, routing_for
 
     routing = routing_for(state(job).get("model_choice"))
     model = routing.get("model") or DEFAULT_MODEL
-    if BY_ID.get(model, {}).get("provider") != "anthropic":
-        model = DEFAULT_MODEL  # the agent loop speaks Anthropic's tool format today
+    provider = _provider(model)
+    if provider not in AGENT_PROVIDERS or not _keys().get(provider):
+        model = DEFAULT_MODEL  # fall back to Claude when the chosen provider can't run the agent here
     return model, int(routing.get("max_tokens") or 2048)
 
 
 def _rates(model: str) -> tuple[float, float]:
     from app.services.work_v1_budget import DEFAULT_MODEL_COST_CEILINGS
 
-    rate = DEFAULT_MODEL_COST_CEILINGS.get(f"anthropic:{model}") or {"input_usd_per_million": 4, "output_usd_per_million": 20}
+    rate = (DEFAULT_MODEL_COST_CEILINGS.get(f"{_provider(model)}:{model}")
+            or {"input_usd_per_million": 16, "output_usd_per_million": 60})
     return float(rate["input_usd_per_million"]), float(rate["output_usd_per_million"])
 
 
 def call_model(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
                on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
-    """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}."""
+    """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}.
+
+    The loop keeps its history in Anthropic's format; other providers are translated in and out here."""
+    if _provider(model) == "openai":
+        return _call_openai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+                            on_text=on_text, tool_choice=tool_choice)
     import anthropic
 
     from app.core.settings import settings
@@ -617,6 +639,106 @@ def call_model(*, system: str, messages: list[dict], tools: list[dict], model: s
     effective_in = usage.input_tokens + cached * 0.1 + written * 1.25
     return {"content": blocks, "stop_reason": final.stop_reason,
             "input_tokens": effective_in, "output_tokens": usage.output_tokens}
+
+
+def _openai_messages(system: str, messages: list[dict]) -> list[dict]:
+    """Saker's history (Anthropic format) as OpenAI chat messages."""
+    out: list[dict] = [{"role": "system", "content": system}]
+    for m in prepare_messages(messages):
+        content = m.get("content")
+        if m["role"] == "assistant":
+            blocks = content if isinstance(content, list) else [{"type": "text", "text": str(content or "")}]
+            text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+            calls = [{"id": b["id"], "type": "function",
+                      "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}}
+                     for b in blocks if b.get("type") == "tool_use"]
+            msg: dict = {"role": "assistant", "content": text or None}
+            if calls:
+                msg["tool_calls"] = calls
+            out.append(msg)
+            continue
+        if isinstance(content, str):
+            out.append({"role": "user", "content": content})
+            continue
+        parts: list[dict] = []
+        for b in content or []:
+            kind = b.get("type")
+            if kind == "tool_result":
+                inner = b.get("content")
+                if isinstance(inner, list):
+                    inner = "\n".join(x.get("text", "") for x in inner if isinstance(x, dict) and x.get("type") == "text")
+                out.append({"role": "tool", "tool_call_id": b.get("tool_use_id"), "content": str(inner or "")})
+            elif kind == "text" and b.get("text"):
+                parts.append({"type": "text", "text": b["text"]})
+            elif kind == "image" and (b.get("source") or {}).get("type") == "base64":
+                src = b["source"]
+                parts.append({"type": "image_url", "image_url": {"url": f"data:{src.get('media_type')};base64,{src.get('data')}"}})
+            elif kind == "document":
+                title = b.get("title") or "an attached document"
+                parts.append({"type": "text", "text": f"[{title} is attached; read it with your file tools if needed.]"})
+        if parts:
+            out.append({"role": "user", "content": parts})
+    return out
+
+
+def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
+                 on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    import openai
+
+    key = _keys()["openai"]
+    if not key:
+        raise RuntimeError("OpenAI isn't connected on this server yet.")
+    client = openai.OpenAI(api_key=key, timeout=180, max_retries=2)
+    request: dict = {"model": model, "messages": _openai_messages(system, messages), "stream": True,
+                     "max_completion_tokens": max_tokens, "stream_options": {"include_usage": True}}
+    if tools:
+        request["tools"] = [{"type": "function", "function": {
+            "name": t["name"], "description": t.get("description", ""), "parameters": t.get("input_schema") or {"type": "object"}}}
+            for t in tools]
+        if tool_choice and tool_choice.get("type") == "none":
+            request["tool_choice"] = "none"
+    text_parts: list[str] = []
+    calls: dict[int, dict] = {}
+    finish = None
+    usage = None
+    for chunk in client.chat.completions.create(**request):
+        if getattr(chunk, "usage", None):
+            usage = chunk.usage
+        if not chunk.choices:
+            continue
+        choice = chunk.choices[0]
+        delta = choice.delta
+        if getattr(delta, "content", None):
+            text_parts.append(delta.content)
+            on_text(delta.content)
+        for tc in getattr(delta, "tool_calls", None) or []:
+            slot = calls.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
+            if tc.id:
+                slot["id"] = tc.id
+            if tc.function and tc.function.name:
+                slot["name"] += tc.function.name
+            if tc.function and tc.function.arguments:
+                slot["arguments"] += tc.function.arguments
+        if choice.finish_reason:
+            finish = choice.finish_reason
+    blocks: list[dict] = []
+    if "".join(text_parts).strip():
+        blocks.append({"type": "text", "text": "".join(text_parts)})
+    for i in sorted(calls):
+        call = calls[i]
+        try:
+            args = json.loads(call["arguments"] or "{}")
+        except json.JSONDecodeError:
+            args = {}
+        blocks.append({"type": "tool_use", "id": call["id"] or f"call_{i}", "name": call["name"], "input": args})
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    cached = int(getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0)
+    stop = {"tool_calls": "tool_use", "length": "max_tokens"}.get(finish or "", "end_turn")
+    if calls:
+        stop = "tool_use"
+    # Cached input costs about a twentieth at OpenAI.
+    return {"content": blocks, "stop_reason": stop, "input_tokens": (prompt - cached) + cached * 0.05,
+            "output_tokens": int(getattr(usage, "completion_tokens", 0) or 0)}
 
 
 KEEP_FULL_TOOL_RESULTS = 4
