@@ -93,6 +93,12 @@ class JobCreate(BaseModel):
     engine: str = Field(default="pipeline", pattern="^(pipeline|agent)$")
 
 
+class SecureInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    values: dict[str, str] | None = Field(default=None, max_length=6)
+    note: str | None = Field(default=None, max_length=300)
+
+
 class AgentDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approve: bool
@@ -718,6 +724,35 @@ def decide_agent_action(job_id: str, body: AgentDecision, current_user: str = De
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
+
+
+@router.post("/jobs/{job_id}/agent/secure-input")
+def secure_agent_input(job_id: str, body: SecureInput, current_user: str = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    """The person types a password or code for a site. It goes into Saker's browser and is never stored or shown."""
+    job = _job(db, current_user, job_id)
+    _require_work_access(db, current_user)
+    if job.kind != agent_loop.KIND:
+        raise HTTPException(409, "This task doesn't take this.")
+    if body.values is not None and any(len(v) > 2000 for v in body.values.values()):
+        raise HTTPException(422, "That's too long.")
+    try:
+        agent_loop.secure_input(db, job, values=body.values, note=body.note)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
+
+
+@router.get("/jobs/{job_id}/agent/browser.jpg")
+def agent_browser_screenshot(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """What Saker's browser shows right now on this task."""
+    from app.services import agent_browser
+
+    job = _job(db, current_user, job_id)
+    path = agent_browser.screenshot_for(job)
+    if path is None:
+        raise HTTPException(404, "Saker hasn't opened the browser on this task.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/jobs/{job_id}/agent/feedback")

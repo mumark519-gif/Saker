@@ -145,6 +145,23 @@ def _mode_tool_note(mode: str) -> str:
 HeartbeatFn = Callable[[], bool]
 
 
+def _preview(image: dict) -> dict:
+    """A small copy of a screenshot for the task view."""
+    import base64
+    import io
+
+    try:
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(base64.b64decode(image["data"])))
+        img.thumbnail((720, 720))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=62)
+        return {"media_type": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}
+    except Exception:  # noqa: BLE001 - no Pillow: skip the preview, the model still sees the full image
+        return {}
+
+
 def _feedback_text(feedback: list[dict]) -> str:
     """Tool results for the model: every result kept, long ones trimmed so one big file can't crowd out the rest."""
     budget = 14000
@@ -550,6 +567,7 @@ async def run_agent_task(
 
             allowed_tools = _allowed_tools_for_mode(mode)
             tool_feedback = []
+            round_images: list[dict] = []
             for call in calls:
                 name = str(call.get("name") or "")
                 args = call.get("args") or {}
@@ -624,6 +642,12 @@ async def run_agent_task(
                         approve_dangerous=approve_dangerous,
                         task_id=task.id,
                     )
+                    shot = out.pop("_image", None) if isinstance(out, dict) else None
+                    if shot:
+                        round_images.append(shot)
+                        out["screenshot"] = "attached below"
+                        _emit(db, task, "screenshot", {"name": name, "url": out.get("url"), "viewport": out.get("viewport"),
+                                                       "image": _preview(shot)})
                 post_hooks = run_hook_phase(
                     task.project_id, "post_tool", name, {"ok": bool(out.get("ok")), "result": out}
                 )
@@ -680,11 +704,16 @@ async def run_agent_task(
             said = (result.text or "").strip()
             called = json.dumps([{"name": c.get("name"), "args": c.get("args") or {}} for c in calls])[:6000]
             messages.append({"role": "assistant", "content": (said + "\n\n" if said else "") + f"(I called these tools: {called})"})
+            for earlier in messages:  # only the newest screenshots stay: older ones cost a lot and are out of date
+                if earlier.get("_shots"):
+                    earlier.pop("images", None)
+                    earlier.pop("_shots", None)
             messages.append(
                 {
                     "role": "user",
                     "content": "Tool results (JSON), in the same order. Continue, or finish with a summary for the person.\n"
                     + _feedback_text(tool_feedback),
+                    **({"images": round_images[:3], "_shots": True} if round_images else {}),
                 }
             )
 

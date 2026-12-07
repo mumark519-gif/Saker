@@ -24,7 +24,9 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -67,6 +69,8 @@ WAITING = {"waiting_approval", "waiting_input"}
 LABELS = {
     "look_at_image": "Looked at an image",
     "propose_idea": "Brought an idea",
+    "browser": "Used the browser",
+    "ask_person_to_type": "Asked you to type something",
     "web_search": "Searched the web",
     "web_fetch": "Read a page",
     "list_files": "Looked at your files",
@@ -192,6 +196,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     ]
     if not agent_code.enabled():
         specs = [spec for spec in specs if spec["name"] not in {"run_python", "look_at_image"}]
+    from app.services import agent_browser
+    if agent_browser.available():
+        specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
     if (job.plan_json or {}).get("care_plan_id"):
         from app.services.care import PROPOSE_IDEA_SPEC
         specs.append(PROPOSE_IDEA_SPEC)
@@ -342,6 +349,18 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             content=str(args.get("content") or ""), project_id=job.project_id)
         return f"Saved the document \"{row.title}\". The person can open it in Artifacts.", {
             "summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
+    if name == "browser":
+        from app.services import agent_browser
+
+        args = dict(args)
+        target = args.pop("_target", None)
+        upload = None
+        if args.get("action") == "upload":
+            upload = _find_file(db, job, str(args.get("file") or ""))
+        try:
+            return agent_browser.act(db, job, args, approved_target=target, upload=upload)
+        except agent_browser.BrowserError as exc:
+            raise ValueError(str(exc)) from exc
     if name == "propose_idea":
         from app.services import care
 
@@ -531,6 +550,9 @@ def _system(db: Session, job: WorkJob) -> str:
     ]
     if together:
         parts.append("- The person asked to approve each change, so file and document saves wait for their OK too.")
+    from app.services import agent_browser
+    if agent_browser.available():
+        parts.append(agent_browser.BROWSER_GUIDE)
     media = _media_names(db, job)
     if media:
         parts += ["", MEDIA_PLAYBOOK.format(files=", ".join(f"/home/user/input/{m}" for m in media))]
@@ -729,6 +751,8 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     _repair(agent)
     agent["draft"] = ""
     _save(db, job, agent, status="running", started_at=job.started_at or _now(), error=None)
+    if agent.get("resume"):
+        _resume(db, job, agent)
     model, max_tokens = _routing(job)
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
@@ -808,6 +832,44 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                 agent["pending"] = {"kind": "question", "entry": entry["id"], "tool_use_id": use["id"], "results": results}
                 _save(db, job, agent, status="waiting_input")
                 return job
+            if name == "ask_person_to_type":
+                from app.services import agent_browser
+                try:
+                    fields = agent_browser.sign_in_fields(db, job, list(args.get("fields") or []))
+                except agent_browser.BrowserError as exc:
+                    results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
+                    continue
+                entry = _add(agent, {"type": "secure_input", "tool_use_id": use["id"], "status": "waiting",
+                                     "text": str(args.get("reason") or "Saker needs you to type something on this site.")[:300],
+                                     "site": _site(job), "fields": [{"ref": f["ref"], "label": f["label"], "secret": f["secret"]} for f in fields]})
+                agent["pending"] = {"kind": "secure_input", "entry": entry["id"], "tool_use_id": use["id"], "results": results,
+                                    "fields": fields, "submit_ref": str(args.get("submit_ref") or "") or None}
+                _save(db, job, agent, status="waiting_input")
+                return job
+            if name == "browser":
+                from app.services import agent_browser
+                label = agent_browser.needs_ok(db, job, args)
+                if label is None and together and args.get("action") not in {"open", "read", "scroll", "back"}:
+                    label = f"{str(args.get('action')).capitalize()} on {_site(job) or 'the page'}"
+                if label and (job.plan_json or {}).get("care_plan_id"):
+                    # A Saker Care check only looks: changes come later, as ideas the person approves.
+                    results.append({"type": "tool_result", "tool_use_id": use["id"], "is_error": True,
+                                    "content": f"Not in a Saker Care check ({label}). Only look and read here; "
+                                               "propose the change with propose_idea instead."})
+                    continue
+                if label:
+                    params = {k: v for k, v in args.items() if isinstance(v, (str, bool, int))}
+                    found = agent_browser.element(db, job, str(args.get("ref") or "")) if args.get("ref") else None
+                    if found:
+                        params["_target"] = agent_browser.identity(found)
+                    entry = _add(agent, {"type": "approval", "tool": name, "label": label, "app": None,
+                                         "params": {k: v for k, v in params.items() if k != "_target"},
+                                         "status": "waiting", "tool_use_id": use["id"], "browser": True})
+                    agent["pending"] = {"kind": "approval", "entry": entry["id"], "tool_use_id": use["id"],
+                                        "tool": name, "params": params, "results": results,
+                                        "rest": [u for u in uses if u is not use and u["id"] not in {r["tool_use_id"] for r in results}]}
+                    _save(db, job, agent, status="waiting_approval")
+                    return job
             target = app_tool(job, name)
             app_write = bool(target and not target["read_only"])
             if name in EXTERNAL_ACTIONS or app_write or (together and name in TOGETHER_ACTIONS):
@@ -889,6 +951,8 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     from app.services import agent_code
 
     agent_code.stop(agent)
+    from app.services import agent_browser
+    agent_browser.close(job.id)
     agent["draft"] = ""
     agent["pending"] = None
     if note:
@@ -931,6 +995,14 @@ def decide(db: Session, job: WorkJob, *, approve: bool, note: str | None = None)
                 content, status = f"Error: {str(exc)[:300]}", "failed"
             results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "content": content,
                             **({"is_error": True} if status == "failed" else {})})
+        elif name == "browser":
+            # Runs in the worker, in the same live tab Saker was using (not here in the web request).
+            _update_entry(agent, pending["entry"], status="approved")
+            agent["resume"] = {"kind": "tool", "results": results, "rest": [u["id"] for u in pending.get("rest") or []],
+                               "use": {"id": pending["tool_use_id"], "name": name, "input": params}}
+            agent["pending"] = None
+            _save(db, job, agent, status="pending")
+            return job
         else:
             results.append(_execute(db, job, agent, {"id": pending["tool_use_id"], "name": name, "input": params}))
             status = "approved"
@@ -971,6 +1043,12 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
         results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "content": text})
         _update_entry(agent, pending["entry"], status="answered")
         agent["messages"].append({"role": "user", "content": results})
+    elif job.status == "waiting_input" and pending.get("kind") == "secure_input":
+        results = list(pending.get("results") or [])
+        results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "is_error": True,
+                        "content": f"The person didn't type into the secure box. They wrote instead: {text}"})
+        _update_entry(agent, pending["entry"], status="skipped")
+        agent["messages"].append({"role": "user", "content": results})
     elif job.status == "waiting_approval":
         raise ValueError("Approve or decline the waiting action first.")
     else:
@@ -978,6 +1056,97 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
     agent["pending"] = None
     _save(db, job, agent, status="pending", completed_at=None, cancel_requested=0)
     return job
+
+
+def _site(job: WorkJob) -> str:
+    from app.services import agent_browser
+    with agent_browser._tabs_lock:
+        tab = agent_browser._tabs.get(job.id)
+    url = tab.url if tab else ""
+    return re.sub(r"^www\.", "", urlparse(url).hostname or "") if url else ""
+
+
+def _find_file(db: Session, job: WorkJob, name: str) -> tuple[str, str] | None:
+    """A file to upload to a site: one the person attached, or one Saker made in this task."""
+    from app.services.artifact_storage import user_artifact_root
+
+    wanted = Path(name).name.lower()
+    for title, path in _attached_files(db, job):
+        if Path(title).name.lower() == wanted:
+            return title, path
+    for entry in reversed(state(job).get("transcript") or []):
+        if entry.get("type") == "file" and str(entry.get("title") or "").lower() == wanted:
+            path = user_artifact_root(job.username) / Path(str(entry.get("url") or "")).name
+            if path.is_file():
+                return entry["title"], str(path)
+    return None
+
+
+def secure_input(db: Session, job: WorkJob, *, values: dict[str, str] | None, note: str | None = None) -> WorkJob:
+    """The person typed into the secure box (or chose not to). The values go into the page and nowhere else."""
+
+    agent = state(job)
+    pending = agent.get("pending") or {}
+    if job.status != "waiting_input" or pending.get("kind") != "secure_input":
+        raise ValueError("Saker isn't waiting for you to type anything on this task.")
+    results = list(pending.get("results") or [])
+    use_id = pending["tool_use_id"]
+    if values is None:
+        reason = (note or "").strip()[:300]
+        results.append({"type": "tool_result", "tool_use_id": use_id, "is_error": True,
+                        "content": "The person chose not to type this." + (f" They said: {reason}" if reason else "")})
+        status = "skipped"
+    else:
+        from app.services.security_service import encrypt_secret
+
+        fields = pending.get("fields") or []
+        allowed = {f["ref"] for f in fields}
+        clean = {ref: str(v) for ref, v in values.items() if ref in allowed and isinstance(v, str)}
+        # The worker types these into its live tab, then deletes them. Encrypted for the few seconds they wait.
+        agent["resume"] = {"kind": "secure", "results": results, "use_id": use_id, "entry": pending["entry"],
+                           "fields": fields, "submit_ref": pending.get("submit_ref"),
+                           "values": encrypt_secret(json.dumps(clean))}
+        agent["pending"] = None
+        _update_entry(agent, pending["entry"], status="done")
+        _save(db, job, agent, status="pending")
+        return job
+    _update_entry(agent, pending["entry"], status=status)
+    agent["messages"].append({"role": "user", "content": results})
+    agent["pending"] = None
+    _save(db, job, agent, status="pending")
+    return job
+
+
+def _resume(db: Session, job: WorkJob, agent: dict) -> None:
+    """A step the person approved (or details they typed), carried out here in the worker's live browser tab."""
+    from app.services import agent_browser
+    from app.services.security_service import decrypt_secret
+
+    todo = agent.pop("resume")
+    _save(db, job, agent)  # the typed values are gone from storage before anything else happens
+    results = list(todo.get("results") or [])
+    if todo["kind"] == "tool":
+        results.append(_execute(db, job, agent, todo["use"]))
+        for other in todo.get("rest") or []:
+            results.append({"type": "tool_result", "tool_use_id": other, "is_error": True,
+                            "content": "Not run yet: it was waiting behind an approval. Call it again if it's still needed."})
+    else:
+        try:
+            values = json.loads(decrypt_secret(todo["values"]))
+            text, shown = agent_browser.fill_by_person(db, job, todo["fields"], values, todo.get("submit_ref"))
+            values = None
+            image = shown.get("image")
+            content: Any = f"The person typed it in themselves (you don't see what they typed).\n\n{text}"
+            if image:
+                content = [{"type": "text", "text": content},
+                           {"type": "image", "source": {"type": "base64", "media_type": image["media_type"], "data": image["data"]}}]
+            results.append({"type": "tool_result", "tool_use_id": todo["use_id"], "content": content})
+        except Exception as exc:  # noqa: BLE001 - the model sees it and can try again
+            _update_entry(agent, todo["entry"], status="failed")
+            message = str(exc) if isinstance(exc, agent_browser.BrowserError) else "The details couldn't be entered."
+            results.append({"type": "tool_result", "tool_use_id": todo["use_id"], "is_error": True, "content": message})
+    agent["messages"].append({"role": "user", "content": results})
+    _save(db, job, agent)
 
 
 def view(job: WorkJob) -> dict:

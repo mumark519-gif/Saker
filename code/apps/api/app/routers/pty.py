@@ -10,7 +10,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
-from app.deps import get_current_user, owned_project, user_from_session_token, websocket_session
+from app.deps import (
+    get_current_user,
+    owned_project,
+    user_from_session_token,
+    websocket_session,
+)
 from app.models import User
 from app.services import pty_sessions as pty
 
@@ -58,7 +63,7 @@ def create_session(
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail=f"PTY unavailable: {exc}") from exc
+        raise HTTPException(status_code=503, detail=str(exc) or "The terminal couldn't open. Try again.") from exc
     return {
         "id": session.id,
         "mode": session.mode,

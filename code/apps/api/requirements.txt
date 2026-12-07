@@ -22,3 +22,4 @@ rich>=14,<15
 sentry-sdk>=2,<3
 e2b>=2.67,<3
 pypdf>=5,<7
+pillow>=10,<12

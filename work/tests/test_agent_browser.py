@@ -1,0 +1,178 @@
+"""Saker's browser in tasks, against a real Chromium and a small local site:
+sign in (the person types the password, the model never sees it), write a post, and publish only after approval."""
+from __future__ import annotations
+
+import http.server
+import json
+import re
+import threading
+
+import pytest
+from auth_support import _auth
+from test_media_editing import FakeModel, _tool
+
+from app.services import agent_browser, agent_loop
+
+pytest.importorskip("playwright.sync_api")
+
+PUBLISHED: list[str] = []
+SIGN_INS: list[str] = []
+
+LOGIN = b"""<html><title>Sign in - Bakery Admin</title><body><h1>Sign in</h1>
+<form method=post action=/login><label for=em>Email</label><input id=em name=email type=email>
+<label for=pw>Password</label><input id=pw name=password type=password><button type=submit>Sign in</button></form></body></html>"""
+ADMIN = b"""<html><title>Dashboard - Bakery Admin</title><body><h1>Welcome back</h1>
+<form method=post action=/publish><textarea name=body aria-label="New post"></textarea>
+<button type=submit>Publish post</button></form><a href=/stats>Stats</a></body></html>"""
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, body: bytes, status=200, headers=None):
+        self.send_response(status)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        signed = "session=ok" in (self.headers.get("Cookie") or "")
+        if self.path.startswith("/admin"):
+            return self._send(ADMIN) if signed else self._send(b"", 302, {"Location": "/login"})
+        self._send(LOGIN)
+
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        fields = dict(p.split("=", 1) for p in data.split("&") if "=" in p)
+        if self.path == "/login":
+            SIGN_INS.append(fields.get("password", ""))
+            if fields.get("password") == "hunter2%21":
+                return self._send(b"", 302, {"Location": "/admin", "Set-Cookie": "session=ok; Path=/"})
+            return self._send(LOGIN)
+        if self.path == "/publish":
+            PUBLISHED.append(fields.get("body", ""))
+            return self._send(b"<html><title>Published</title><body>Your post is live.</body></html>")
+
+
+@pytest.fixture()
+def site(monkeypatch):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    monkeypatch.setattr(agent_browser, "safe_url", lambda url: url if url.startswith(base) or url.startswith("about:") else (_ for _ in ()).throw(agent_browser.BrowserError("Private address blocked")))
+    PUBLISHED.clear()
+    SIGN_INS.clear()
+    yield base
+    server.shutdown()
+
+
+def _ref(results, label):
+    texts = []
+    for result in results if isinstance(results, list) else []:
+        content = result.get("content")
+        texts += [b["text"] for b in content if b.get("type") == "text"] if isinstance(content, list) else [str(content)]
+    for line in "\n".join(texts).splitlines():
+        if f'"{label}' in line and line.startswith("[e"):
+            return line[1:line.index("]")]
+    raise AssertionError(f"{label} not on the page: {texts}")
+
+
+def test_sign_in_write_and_publish_with_approval(client, monkeypatch, site):
+    from billing_support import grant_paid_code
+
+    _, headers = _auth(client)
+    grant_paid_code(client, headers)
+    project = client.post("/projects", headers=headers, json={"name": "Bakery", "description": ""}).json()
+
+    class Driver(FakeModel):
+        """Plays the model: reads the refs from the real page it was shown."""
+
+        def __init__(self):
+            super().__init__([])
+            self.step = 0
+
+        def __call__(self, *, system, messages, tools, model, max_tokens, on_text, tool_choice=None):
+            import copy
+            self.calls.append({"system": system, "messages": copy.deepcopy(messages), "tools": [t["name"] for t in tools]})
+            self.step += 1
+            last = messages[-1]["content"] if messages else ""
+            plan = {
+                1: lambda: _tool("browser", {"action": "open", "url": f"{site}/admin"}, "s1"),
+                2: lambda: _tool("browser", {"action": "type", "ref": _ref(last, 'Email'), "text": "owner@bakery.test"}, "s2"),
+                3: lambda: _tool("ask_person_to_type", {"reason": "Sign in to your bakery admin", "submit_ref": _ref(last, 'Sign in'),
+                                                        "fields": [{"ref": _ref(last, 'Password')}]}, "s3"),
+                4: lambda: _tool("browser", {"action": "type", "ref": _ref(last, 'New post'), "text": "Fresh croissants at 7am!"}, "s4"),
+                5: lambda: _tool("browser", {"action": "click", "ref": _ref(last, 'Publish post')}, "s5"),
+                6: lambda: {"type": "text", "text": "Your post is live."},
+            }
+            block = plan[self.step]()
+            if block["type"] == "text":
+                on_text(block["text"])
+            return {"content": [block], "stop_reason": "tool_use" if block["type"] == "tool_use" else "end_turn",
+                    "input_tokens": 10, "output_tokens": 10, "cost_usd": 0.0}
+
+    model = Driver()
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    created = client.post("/work/jobs", headers=headers, json={"project_id": project["id"], "goal": "Post about croissants", "engine": "agent"}).json()
+    job = client.post(f"/work/jobs/{created['id']}/run", headers=headers).json()
+
+    # Saker had the browser, saw the real sign-in page (with a screenshot), and handed the password to the person.
+    assert "browser" in model.calls[0]["tools"] and "ask_person_to_type" in model.calls[0]["tools"]
+    first_page = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert "Sign in - Bakery Admin" in first_page[0]["text"] and first_page[1]["type"] == "image"
+    assert "(sensitive: ask the person)" in first_page[0]["text"]
+    assert job["status"] == "waiting_input"
+    card = next(e for e in job["agent"]["transcript"] if e["type"] == "secure_input")
+    assert card["fields"][0]["secret"] is True and card["site"] == "127.0.0.1"
+    shot = client.get(f"/work/jobs/{job['id']}/agent/browser.jpg", headers=headers)
+    assert shot.status_code == 200 and shot.content[:2] == b"\xff\xd8"
+
+    # The person types it; it reaches the site and nothing stores it.
+    pw_ref = card["fields"][0]["ref"]
+    job = client.post(f"/work/jobs/{job['id']}/agent/secure-input", headers=headers, json={"values": {pw_ref: "hunter2!"}}).json()
+    assert SIGN_INS == ["hunter2%21"]
+    everything = json.dumps(job) + json.dumps(model.calls)
+    assert "hunter2" not in everything
+    from app.database import SessionLocal
+    from app.models import WorkJob, WorkSession
+    with SessionLocal() as db:
+        row = db.query(WorkSession).filter(WorkSession.project_id == project["id"]).one()
+        assert "hunter2" not in json.dumps(db.get(WorkJob, job["id"]).plan_json) and "session" not in (row.browser_state_encrypted or "")
+
+    # Publishing waits for approval, then goes through.
+    assert job["status"] == "waiting_approval" and PUBLISHED == []
+    approval = next(e for e in job["agent"]["transcript"] if e["type"] == "approval")
+    assert approval["label"] == 'Click "Publish post" on 127.0.0.1'
+    job = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
+    assert job["status"] == "completed", job.get("error")
+    assert PUBLISHED == ["Fresh+croissants+at+7am%21"]
+
+    # Signed in for later tasks in this project; the person can sign Saker out.
+    assert client.get(f"/work/care/projects/{project['id']}/sign-ins", headers=headers).json()["sites"] == ["127.0.0.1"]
+    assert client.delete(f"/work/care/projects/{project['id']}/sign-ins", headers=headers).json()["sites"] == []
+
+
+def test_typing_a_password_is_refused_and_private_addresses_are_blocked(client, site):
+    from types import SimpleNamespace
+
+    from app.database import SessionLocal
+    from app.models import Project
+
+    _, headers = _auth(client)
+    project = client.post("/projects", headers=headers, json={"name": "x", "description": ""}).json()
+    with SessionLocal() as db:
+        owner = db.get(Project, project["id"]).username
+        job = SimpleNamespace(id="t-refuse", username=owner, project_id=project["id"])
+        try:
+            text, _ = agent_browser.act(db, job, {"action": "open", "url": f"{site}/login"})
+            pw = re.search(r"\[(e\d+)\] input\[password\]", text).group(1)
+            with pytest.raises(agent_browser.BrowserError, match="ask_person_to_type"):
+                agent_browser.act(db, job, {"action": "type", "ref": pw, "text": "guess"})
+            with pytest.raises(agent_browser.BrowserError, match="Private"):
+                agent_browser.act(db, job, {"action": "open", "url": "http://169.254.169.254/latest"})
+            assert agent_browser.needs_ok(db, job, {"action": "click", "ref": re.search(r"\[(e\d+)\][^\n]*Sign in", text).group(1)})
+        finally:
+            agent_browser.close(job.id)

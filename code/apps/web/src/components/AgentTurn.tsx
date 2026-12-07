@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Globe, Loader2, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -8,6 +8,7 @@ import { friendlyError } from "../lib/friendlyError";
 import { notify } from "../lib/notify";
 
 type Step = { id: number; tool: string; args: Record<string, unknown>; ok?: boolean; result?: unknown };
+type Shot = { url: string; viewport: string; src: string };
 type Todo = { text?: string; title?: string; done?: boolean; status?: string };
 
 const RUNNING = new Set(["queued", "pending", "running", "leased"]);
@@ -27,6 +28,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const [files, setFiles] = useState<string[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   const [openDiff, setOpenDiff] = useState<string | null>(null);
   const [approval, setApproval] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 
   useEffect(() => {
     let alive = true;
-    setSteps([]); setTodos([]); setDraft(""); setFiles([]); setDiffs({}); setApproval(null);
+    setSteps([]); setTodos([]); setDraft(""); setFiles([]); setDiffs({}); setApproval(null); setShots([]);
     let n = 0;
     const es = new EventSource(api.agentEventsStreamUrl(taskId), { withCredentials: true } as EventSourceInit);
     es.onmessage = (msg) => {
@@ -66,6 +68,12 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
             return next;
           });
           break;
+        case "screenshot": {
+          const img = p.image as { media_type?: string; data?: string } | undefined;
+          if (img?.data) setShots((all) => [...all.slice(-5), { url: String(p.url || ""), viewport: String(p.viewport || "desktop"),
+                                                             src: `data:${img.media_type || "image/jpeg"};base64,${img.data}` }]);
+          break;
+        }
         case "assistant_delta":
           setDraft((d) => d + String(p.text || ""));
           break;
@@ -195,6 +203,17 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         </div>
       )}
 
+      {shots.length > 0 && (
+        <div className="sk-shots" aria-label="What Saker saw in the browser">
+          {shots.slice(-2).map((shot, i) => (
+            <figure key={i} className="sk-shot" data-viewport={shot.viewport}>
+              <div className="sk-shot-bar"><span aria-hidden><i /><i /><i /></span><code>{shot.url.replace(/^https?:\/\//, "")}</code></div>
+              <img src={shot.src} alt={`What Saker saw at ${shot.url}`} />
+            </figure>
+          ))}
+        </div>
+      )}
+
       {answer && <ChatMarkdown text={answer} />}
       {running && !answer && steps.length === 0 && (
         <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div>
@@ -229,7 +248,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 
 const ICON: Record<string, typeof Search> = {
   read_file: FileCode2, list_files: FolderSearch, glob: FolderSearch, search_code: Search,
-  write_file: FilePen, edit_file: FilePen, run_terminal: Terminal, fetch_url: Globe,
+  write_file: FilePen, edit_file: FilePen, run_terminal: Terminal, fetch_url: Globe, look_at_page: MonitorSmartphone,
 };
 
 function stepLabel(s: Step, live: boolean): string {
@@ -238,6 +257,10 @@ function stepLabel(s: Step, live: boolean): string {
   const short = (t: string) => (t.length > 60 ? `${t.slice(0, 57)}…` : t);
   switch (s.tool) {
     case "read_file": return `${live ? "Reading" : "Read"} ${short(path)}`;
+    case "look_at_page": {
+      const where = s.args.port ? `the app${s.args.path && s.args.path !== "/" ? ` at ${String(s.args.path)}` : ""}` : short(String(s.args.url || "a page"));
+      return `${live ? "Looking at" : "Looked at"} ${where}${s.args.mobile ? " on a phone" : ""}`;
+    }
     case "list_files": return live ? "Looking through the project" : "Looked through the project";
     case "glob": case "search_code": return `${live ? "Searching for" : "Searched for"} ${short(path)}`;
     case "write_file": return `${live ? "Writing" : "Wrote"} ${short(path)}`;
@@ -259,11 +282,13 @@ function describe(steps: Step[]): string {
   const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool)).map((s) => String(s.args.path))).size;
   const ran = count(["run_terminal"]);
   const pages = count(["fetch_url"]);
+  const looked = count(["look_at_page"]);
   const apps = steps.filter((s) => !ICON[s.tool] && s.tool !== "update_todos").length;
   if (read) parts.push(`read ${read === 1 ? "1 file" : `${read} files`}`);
   if (searched) parts.push("searched the code");
   if (edited) parts.push(`edited ${edited === 1 ? "1 file" : `${edited} files`}`);
   if (ran) parts.push(`ran ${ran === 1 ? "1 command" : `${ran} commands`}`);
+  if (looked) parts.push(`checked the app in a browser${looked > 1 ? ` ${looked} times` : ""}`);
   if (pages) parts.push(`read ${pages === 1 ? "1 web page" : `${pages} web pages`}`);
   if (apps) parts.push(`used ${apps === 1 ? "1 app" : `${apps} apps`}`);
   const text = parts.join(", ");

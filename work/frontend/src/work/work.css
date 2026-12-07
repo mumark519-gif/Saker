@@ -754,3 +754,31 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
   .sk-idea-status { min-width: 0; }
   .sk-care-done li { flex-direction: column; gap: 2px; }
 }
+
+/* Saker's browser */
+.sk-browser { margin: 10px 0 14px; border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; background: var(--surface); max-width: 640px; }
+.sk-browser[data-big] { max-width: none; }
+.sk-browser-bar { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--line-soft); background: var(--paper); }
+.sk-browser-dots { display: flex; gap: 5px; }
+.sk-browser-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.sk-browser-url { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-browser-live { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--proof); }
+.sk-browser-live span { width: 6px; height: 6px; border-radius: 50%; background: var(--proof); animation: sk-live 1.4s ease-in-out infinite; }
+@keyframes sk-live { 50% { opacity: .3; } }
+.sk-browser-shot { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.sk-browser[data-big] .sk-browser-shot { cursor: zoom-out; }
+.sk-browser-shot img { display: block; width: 100%; height: auto; }
+.sk-browser figcaption { padding: 6px 10px; font-size: 12px; color: var(--ink-2); border-top: 1px solid var(--line-soft); }
+.sk-approval .sk-browser { margin: 10px 0 4px; }
+.sk-secure form { display: grid; gap: 10px; margin-top: 8px; }
+.sk-secure-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--ink-2); }
+.sk-secure-field { display: grid; gap: 5px; font-size: 13px; font-weight: 550; color: var(--ink); }
+.sk-secure-field input { padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; }
+.sk-secure-field input:focus { outline: 2px solid var(--cere); outline-offset: -1px; border-color: transparent; }
+.sk-signins { display: flex; align-items: center; gap: 10px; margin: -8px 0 24px; padding: 10px 14px; border: 1px solid var(--line-soft); border-radius: var(--radius-m); color: var(--ink-2); font-size: 13px; }
+.sk-signins p { flex: 1; margin: 0; min-width: 0; }
+.sk-signins strong { color: var(--ink); font-weight: 600; }
+@media (max-width: 640px) { .sk-signins { flex-wrap: wrap; } }
+.sk-approval .sk-approval-browser { flex: 1 1 100%; display: block; }
+.sk-approval .sk-browser { max-width: 520px; }
+.sk-approval .sk-browser-shot img { max-height: 340px; object-fit: cover; object-position: top; }

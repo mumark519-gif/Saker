@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import contextlib
 import logging
 import os
 import subprocess
@@ -114,8 +116,11 @@ def create_session(
     sandbox_container: str | None = None,
 ) -> PtySession:
     settings = get_settings()
-    from app.services import cloud_box
+    from app.services import bridge, cloud_box
 
+    if bridge.is_local(project_id) and not sandbox_container:
+        # A folder on the person's own computer (Saker Connect): the terminal opens there.
+        return _computer_session(user_id=user_id, project_id=project_id, cols=cols, rows=rows)
     if cloud_box.enabled() and not sandbox_container:
         return _cloud_session(user_id=user_id, project_id=project_id, cols=cols, rows=rows)
     if not (sandbox_container and docker_available()) and not settings.host_shell_allowed:
@@ -242,6 +247,67 @@ def create_session(
     return session
 
 
+def _emit(session: PtySession, chunk: bytes) -> None:
+    with session._lock:
+        session._scrollback.extend(chunk)
+        if len(session._scrollback) > SCROLLBACK_BYTES:
+            del session._scrollback[: len(session._scrollback) - SCROLLBACK_BYTES]
+        cbs = list(session._readers)
+    for cb in cbs:
+        try:
+            cb(chunk)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _computer_call(session: PtySession, op: str, args: dict, timeout: float = 15) -> Any:
+    from fastapi import HTTPException
+
+    from app.services import bridge
+
+    try:
+        return bridge.call(uuid.UUID(session.project_id), op, args, timeout=timeout)
+    except HTTPException as exc:
+        if exc.status_code == 400 and "Unknown request" in str(exc.detail):
+            raise RuntimeError("Update Saker Connect on your computer to use the terminal there (download it again from Saker).") from exc
+        raise RuntimeError(str(exc.detail)) from exc
+
+
+def _computer_session(*, user_id: uuid.UUID, project_id: uuid.UUID, cols: int, rows: int) -> PtySession:
+    """A shell on the person's own computer, in the connected folder, through Saker Connect."""
+    session = PtySession(id=uuid.uuid4().hex[:12], user_id=str(user_id), project_id=str(project_id),
+                         mode="computer", cols=cols, rows=rows, cwd="")
+    opened = _computer_call(session, "term_open", {"cols": cols, "rows": rows})
+    session._pty = str((opened or {}).get("id") or "")
+
+    def loop() -> None:
+        since, failures = 0, 0
+        while session.alive:
+            try:
+                out = _computer_call(session, "term_read", {"id": session._pty, "since": since, "wait": 8}, timeout=20)
+                failures = 0
+            except RuntimeError as exc:
+                failures += 1
+                if failures >= 3 or "closed" in str(exc):
+                    _emit(session, f"\r\n[{exc}]\r\n".encode())
+                    session.alive = False
+                    break
+                time.sleep(1)
+                continue
+            data = base64.b64decode(out.get("data") or "")
+            if data:
+                _emit(session, data)
+            since = int(out.get("next") or since)
+            if not out.get("alive", True):
+                _emit(session, b"\r\n[The terminal closed.]\r\n")
+                session.alive = False
+
+    threading.Thread(target=loop, daemon=True, name=f"pty-computer-{session.id}").start()
+    with _sessions_lock:
+        _sessions[session.id] = session
+    return session
+
+
 def _cloud_session(*, user_id: uuid.UUID, project_id: uuid.UUID, cols: int, rows: int) -> PtySession:
     """A shell on the project's cloud computer (see cloud_box)."""
     from app.services import cloud_box
@@ -275,6 +341,10 @@ def write_stdin(session_id: str, data: bytes) -> None:
     session = get_session(session_id)
     if not session or not session.alive:
         raise RuntimeError("session dead")
+    if session.mode == "computer":
+        _computer_call(session, "term_write", {"id": session._pty, "data": base64.b64encode(
+            data if isinstance(data, bytes) else data.encode("utf-8")).decode()})
+        return
     if session.mode == "cloud":
         if not session._pty.alive:
             session.alive = False
@@ -299,6 +369,8 @@ def resize(session_id: str, cols: int, rows: int) -> None:
         raise KeyError("session not found")
     session.cols = cols
     session.rows = rows
+    if session.mode == "computer":
+        return
     if session.mode == "cloud":
         session._pty.resize(cols, rows)
         return
@@ -325,7 +397,10 @@ def close_session(session_id: str) -> None:
     if not session:
         return
     session.alive = False
-    if session.mode == "cloud" and session._pty is not None:
+    if session.mode == "computer":
+        with contextlib.suppress(Exception):
+            _computer_call(session, "term_close", {"id": session._pty})
+    elif session.mode == "cloud" and session._pty is not None:
         session._pty.close()
     try:
         if session._proc:
