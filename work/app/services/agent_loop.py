@@ -99,6 +99,31 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def valid_time_zone(name: str | None) -> str | None:
+    """A real IANA time zone name from the person's device, or None."""
+    from zoneinfo import ZoneInfo
+
+    if not name or len(name) > 64:
+        return None
+    try:
+        ZoneInfo(name)
+    except Exception:  # noqa: BLE001 - unknown names are simply ignored
+        return None
+    return name
+
+
+def _clock(zone: str | None) -> str:
+    """The date and time, in the person's own time zone when their device told us (no tool needed to answer "what day is it")."""
+    from zoneinfo import ZoneInfo
+
+    now = _now()
+    if zone:
+        local = now.astimezone(ZoneInfo(zone))
+        offset = local.strftime("%z")
+        return f"It is {local:%A, %B %d, %Y, %H:%M} where the person is ({zone}, UTC{offset[:3]}:{offset[3:]})."
+    return f"It is {now:%A, %B %d, %Y, %H:%M} UTC; the person's time zone isn't known."
+
+
 # --------------------------------------------------------------------------- state
 
 def state(job: WorkJob) -> dict:
@@ -130,7 +155,7 @@ def _update_entry(agent: dict, entry_id: str, **fields: Any) -> None:
 
 def create(db: Session, username: str, project_id: str, goal: str, *, mode: str = "autonomous",
            model_choice: str | None = None, document_ids: list[str] | None = None,
-           persist: bool = True, title: str | None = None) -> WorkJob:
+           persist: bool = True, title: str | None = None, time_zone: str | None = None) -> WorkJob:
     from app.services import code_workspace
     from app.services.work_models import DEFAULT_EFFORT, DEFAULT_MODEL, validate_choice
 
@@ -145,7 +170,8 @@ def create(db: Session, username: str, project_id: str, goal: str, *, mode: str 
     job = WorkJob(
         id=uuid4().hex, username=username, project_id=project_id, goal=goal,
         title=(title or goal.splitlines()[0])[:160], kind=KIND, status="pending",
-        plan_json={"agent": agent, "mode": mode, "model_choice": choice},
+        plan_json={"agent": agent, "mode": mode, "model_choice": choice,
+                   **({"time_zone": zone} if (zone := valid_time_zone(time_zone)) else {})},
         permissions_json={}, budget_json={"max_model_cost_usd": MAX_COST_USD, "max_turns": MAX_TURNS},
         consumed_json={}, tools_used_json=[], artifacts_json=[],
     )
@@ -170,8 +196,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     specs = [
         {"name": "web_search", "description": "Search the web for current information. Returns results with titles, URLs and text.",
          "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
-        {"name": "web_fetch", "description": "Open a public web page and read its text.",
-         "input_schema": _schema({"url": {"type": "string"}}, ["url"])},
+        {"name": "web_fetch", "description": ("Open a public web page and read its text. Long pages come in parts: to read on, "
+                                               "call again with start set to where the last part ended."),
+         "input_schema": _schema({"url": {"type": "string"}, "start": {"type": "integer"}}, ["url"])},
         {"name": "list_files", "description": "List the files in the person's current project.",
          "input_schema": _schema({}, [])},
         {"name": "read_file", "description": "Read one file from the person's project.",
@@ -323,7 +350,12 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         return _clip([{k: i.get(k) for k in ("title", "url", "content")} for i in items]), {"summary": query, "sources": sources}
     if name == "web_fetch":
         url, title, text = read_page(str(args.get("url") or ""))
-        return _clip({"url": url, "title": title, "text": text}, MAX_PAGE_TEXT), {
+        start = max(0, int(args.get("start") or 0))
+        part = text[start:start + MAX_PAGE_TEXT]
+        end = start + len(part)
+        if end < len(text):  # long pages are read in parts, like scrolling
+            part += f"\n\n[Characters {start}–{end} of {len(text)}. To read on, call web_fetch again with start={end}.]"
+        return json.dumps({"url": url, "title": title, "text": part}, ensure_ascii=False), {
             "summary": title or url, "sources": [{"title": title or url, "url": url}]}
     if name == "list_files":
         tree = code_workspace.tree(db, job.project_id, job.username)
@@ -511,7 +543,7 @@ def _media_names(db: Session, job: WorkJob) -> list[str]:
     return [name for name, _ in _attached_files(db, job)] if state(job).get("document_ids") else []
 
 
-def _system(db: Session, job: WorkJob) -> str:
+def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
     from app.services.work_modes import guidance_prompt, instructions_prompt
 
     try:
@@ -524,7 +556,7 @@ def _system(db: Session, job: WorkJob) -> str:
     together = (job.plan_json or {}).get("mode") == "together"
     parts = [
         "You are Saker, made by Falcon. You are warm, direct and genuinely helpful, and you can get real work done end to end.",
-        f"Today is {_now():%A, %B %d, %Y} (UTC). The person's current project is \"{project_name}\".",
+        f"{clock or _clock((job.plan_json or {}).get('time_zone'))} The person's current project is \"{project_name}\".",
         "",
         "How you work",
         "- Before acting, picture what a great finished result looks like for this person, then work toward exactly that.",
@@ -761,7 +793,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
     db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below
-    system = _system(db, job)
+    # The clock is read once per message, so the cached prompt stays the same across its steps.
+    clock = (agent.get("turn_start") or {}).get("clock") or _clock((job.plan_json or {}).get("time_zone"))
+    system = _system(db, job, clock)
     together = (job.plan_json or {}).get("mode") == "together"
 
     for _ in range(MAX_TURNS):
@@ -775,7 +809,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         consumed = dict(job.consumed_json or {})
         total = float(consumed.get("total_cost_usd") or 0)
         # Steps and budget count per message you send (like Claude), not across the whole conversation.
-        start = agent.setdefault("turn_start", {"cost": total, "calls": int(consumed.get("model_calls", 0))})
+        start = agent.setdefault("turn_start", {"cost": total, "calls": int(consumed.get("model_calls", 0)), "clock": clock})
         spent = total - float(start.get("cost") or 0)
         prompt_tokens = len(json.dumps(agent["messages"], default=str)) // 3 + 1500
         next_cost = (prompt_tokens * rate_in + max_tokens * rate_out) / 1_000_000
@@ -1038,7 +1072,7 @@ def decide(db: Session, job: WorkJob, *, approve: bool, note: str | None = None)
 
 
 def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = None,
-          document_ids: list[str] | None = None, mode: str | None = None) -> WorkJob:
+          document_ids: list[str] | None = None, mode: str | None = None, time_zone: str | None = None) -> WorkJob:
     """The person writes back: answer a question, or continue a finished task (optionally on another model, with files)."""
     text = text.strip()
     if not text:
@@ -1049,6 +1083,8 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
     agent.pop("turn_start", None)  # a new message gets its own steps and budget
     if mode:
         job.plan_json = {**(job.plan_json or {}), "mode": mode}
+    if zone := valid_time_zone(time_zone):
+        job.plan_json = {**(job.plan_json or {}), "time_zone": zone}
     if model_choice:
         agent["model_choice"] = model_choice
     if document_ids:

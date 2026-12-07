@@ -778,7 +778,7 @@ def tab_url(job_id: str) -> str:
 
 # --------------------------------------------------------------------------- the person drives the browser
 
-SEARCH_URL = "https://duckduckgo.com/?q="
+SEARCH_URL = "https://www.bing.com/search?q="
 
 
 def to_url(text: str) -> str:

@@ -123,13 +123,16 @@ def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, st
     files = []
     # Ask the machine itself which files are new: robust to how listings are reported.
     try:
-        found = box.commands.run(f"find {OUTPUT_DIR} -maxdepth 2 -type f -newer {script} 2>/dev/null | head -20", timeout=30)
+        # New files only, without Python's cache files or hidden files (they're not something to hand over).
+        found = box.commands.run(f"find {OUTPUT_DIR} -maxdepth 2 -type f -newer {script} -not -path '*/__pycache__/*' "
+                                 f"-not -name '*.pyc' -not -name '.*' 2>/dev/null | head -20", timeout=30)
         paths = [line.strip() for line in (found.stdout or "").splitlines() if line.strip()]
     except Exception:  # noqa: BLE001
         paths = []
     if not paths:
         paths = [entry.path for entry in box.files.list(OUTPUT_DIR)
-                 if entry.path not in before and not str(getattr(entry, "type", "")).lower().endswith("dir")]
+                 if entry.path not in before and not str(getattr(entry, "type", "")).lower().endswith("dir")
+                 and not Path(entry.path).name.startswith(".") and not entry.path.endswith(".pyc")]
     for path in paths[:MAX_FILES_PER_RUN]:
         data = box.files.read(path, format="bytes")
         cap = MAX_MEDIA_BYTES if Path(path).suffix.lower() in MEDIA_SUFFIXES else MAX_FILE_BYTES

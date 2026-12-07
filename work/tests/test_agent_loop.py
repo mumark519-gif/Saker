@@ -304,6 +304,8 @@ def test_run_python_makes_downloadable_files_and_stops_the_sandbox(client, monke
                 def run(self, cmd, timeout=None):
                     if "python3" in cmd:
                         box.listing.append(types.SimpleNamespace(path="/home/user/output/sales.xlsx", type="file"))
+                        box.listing.append(types.SimpleNamespace(path="/home/user/output/helper.cpython-311.pyc", type="file"))
+                        box.listing.append(types.SimpleNamespace(path="/home/user/output/.ipynb_checkpoints", type="file"))
                         return types.SimpleNamespace(stdout="total 4200", stderr="", exit_code=0)
                     return types.SimpleNamespace(stdout="", stderr="", exit_code=0)
 
@@ -342,6 +344,7 @@ def test_run_python_makes_downloadable_files_and_stops_the_sandbox(client, monke
     assert "total 4200" in result and "sales.xlsx" in result
     file_entry = next(e for e in job["agent"]["transcript"] if e["type"] == "file")
     assert file_entry["title"] == "sales.xlsx" and file_entry["kind"] == "spreadsheet"
+    assert [a["title"] for a in job["artifacts"]] == ["sales.xlsx"]  # no Python cache or hidden files
     assert job["artifacts"][0]["title"] == "sales.xlsx" and job["artifacts"][0]["url"].startswith("/api/v1/artifacts/")
     assert state_["killed"] == ["sbx_work"]  # shut down when the task finished
 
@@ -495,3 +498,30 @@ def test_edit_last_message_and_answer_again(client, monkeypatch):
     edited = client.post(f"/work/jobs/{job['id']}/agent/retry", headers=headers, json={"text": "Name a warm color"}).json()
     assert [e.get("text") for e in edited["agent"]["transcript"]] == ["Name a warm color", "Red."]
     assert model.calls[1]["messages"] == [{"role": "user", "content": "Name a warm color"}]
+
+
+def test_long_pages_are_read_in_parts(monkeypatch):
+    import json
+
+    text = "a" * agent_loop.MAX_PAGE_TEXT + "b" * 500
+    monkeypatch.setattr(agent_loop, "read_page", lambda url: (url, "Long", text))
+    first, _ = agent_loop.run_tool(None, None, "web_fetch", {"url": "https://long.example"})
+    part = json.loads(first)["text"]
+    assert part.startswith("a") and f"start={agent_loop.MAX_PAGE_TEXT}" in part
+    rest, _ = agent_loop.run_tool(None, None, "web_fetch", {"url": "https://long.example", "start": agent_loop.MAX_PAGE_TEXT})
+    assert json.loads(rest)["text"] == "b" * 500
+
+
+def test_saker_knows_the_persons_local_time(client, monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr(agent_loop, "_now", lambda: datetime(2026, 12, 7, 12, 46, tzinfo=timezone.utc))
+    assert agent_loop._clock("Asia/Karachi") == "It is Monday, December 07, 2026, 17:46 where the person is (Asia/Karachi, UTC+05:00)."
+    assert "isn't known" in agent_loop._clock(None)
+    assert agent_loop.valid_time_zone("Not/AZone") is None and agent_loop.valid_time_zone("Asia/Karachi") == "Asia/Karachi"
+    model = FakeModel([[_text("It's Monday.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "What day is it?", time_zone="Asia/Karachi")
+    assert job["status"] == "completed"
+    assert "17:46 where the person is (Asia/Karachi" in model.calls[0]["system"]

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import shlex
 import shutil
 import subprocess
 import uuid
@@ -33,7 +35,35 @@ ALLOW_PREFIXES = (
     "git status",
     "git diff",
     "git log",
+    "git show",
+    "git branch",
+    # Read-only tools: they look, they don't change anything.
+    "head",
+    "tail",
+    "wc ",
+    "grep ",
+    "rg ",
+    "find ",
+    "echo",
+    "pwd",
+    "which ",
+    "sort ",
+    "uniq ",
+    "diff ",
+    "stat ",
+    "file ",
+    "du ",
+    "tree",
+    "jq ",
+    "sed -n ",
+    "sleep ",
+    "true",
 )
+
+# Pieces of a command that could change things even after an allowed program name.
+_RISKY_FLAGS = {"find": ("-exec", "-execdir", "-delete", "-ok", "-fprint")}
+_SEPARATORS = {";", "&&", "||", "|", "&"}
+_LOCAL_URL = re.compile(r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(/|$)")
 
 
 @dataclass
@@ -63,12 +93,69 @@ def docker_available() -> bool:
         return False
 
 
+def _segments(command: str) -> list[list[str]] | None:
+    """Split a shell command into its simple commands (quotes respected). None when it can't be read safely."""
+    if "`" in command or "$(" in command or "\n" in command.strip():
+        return None
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=";&|<>")
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        return None
+    segments: list[list[str]] = [[]]
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in _SEPARATORS:
+            segments.append([])
+        elif tok in {">", ">>", "&>", "2>", "1>"} or tok.endswith(">"):
+            # Only throwing output away is harmless; writing to a file needs a yes.
+            target = tokens[i + 1] if i + 1 < len(tokens) else ""
+            if target != "/dev/null":
+                return None
+            if segments[-1] and segments[-1][-1] in {"1", "2"}:
+                segments[-1].pop()
+            i += 1
+        elif tok == ">&":
+            target = tokens[i + 1] if i + 1 < len(tokens) else ""
+            if target not in {"1", "2"}:
+                return None
+            if segments[-1] and segments[-1][-1] in {"1", "2"}:
+                segments[-1].pop()
+            i += 1
+        elif tok == "<":
+            i += 1  # reading a file in is fine
+        else:
+            segments[-1].append(tok)
+        i += 1
+    return [seg for seg in segments if seg]
+
+
+def _segment_is_safe(words: list[str]) -> bool:
+    program = words[0]
+    line = " ".join(words).lower()
+    if program == "curl":
+        # Checking your own running app is fine; sending data or saving files is not.
+        urls = [w for w in words[1:] if not w.startswith("-") and "://" in w]
+        flags = [w for w in words[1:] if w.startswith("-")]
+        writes = any(f in {"-X", "-d", "-F", "-T", "-O", "--data", "--data-raw", "--form", "--upload-file", "--request"}
+                     or f.startswith(("--data", "-d")) for f in flags)
+        saves = "-o" in words and words[words.index("-o") + 1:words.index("-o") + 2] != ["/dev/null"]
+        return bool(urls) and all(_LOCAL_URL.match(u) for u in urls) and not writes and not saves
+    if any(flag in words for flag in _RISKY_FLAGS.get(program, ())):
+        return False
+    if program == "sed" and any(w.startswith("-i") or w == "--in-place" for w in words):
+        return False
+    return any(line == p.strip() or line.startswith(p.strip() + " ") for p in ALLOW_PREFIXES)
+
+
 def needs_approval(command: str) -> bool:
-    cmd = " ".join(command.strip().split())
-    lower = cmd.lower()
-    if any(ch in cmd for ch in [";", "&&", "||", "`", "$(", "|", ">", "<"]):
+    """True unless every part of the command only runs project code or looks at things (like Claude's own rule)."""
+    segments = _segments(" ".join(command.strip().split(" ")))
+    if not segments:
         return True
-    return not any(lower == p.strip() or lower.startswith(p) for p in ALLOW_PREFIXES)
+    return not all(_segment_is_safe(seg) for seg in segments)
 
 
 def run_command(
