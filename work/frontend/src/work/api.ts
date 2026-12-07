@@ -32,7 +32,7 @@ export interface Source { title: string; url: string }
 export type AgentEntry = { id: string; at: string } & (
   | { type: "user"; text: string }
   | { type: "text"; text: string }
-  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null; url?: string; browser?: boolean }
+  | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null; url?: string; browser?: boolean; shot?: boolean; code?: string; output?: string }
   | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null; browser?: boolean }
   | { type: "secure_input"; text: string; site: string; status: "waiting" | "done" | "skipped" | "failed"; fields: { ref: string; label: string; secret: boolean }[] }
   | { type: "question"; text: string; status: "waiting" | "answered" | "cancelled" }
@@ -112,6 +112,10 @@ const post = <T>(path: string, body?: unknown) =>
   json<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 const id = encodeURIComponent;
 
+/** Tasks we already have: opening one shows it at once while the latest is fetched. */
+export const jobCache = new Map<string, Job>();
+const remember = (job: Job) => { jobCache.set(job.id, job); return job; };
+
 export const workApi = {
   projects: () => json<Project[]>("/projects"),
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
@@ -132,11 +136,12 @@ export const workApi = {
   renameJob: (jobId: string, title: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "PATCH", body: JSON.stringify({ title }), headers: { "Content-Type": "application/json" } }),
   starJob: (jobId: string, starred: boolean) => json<{ id: string; starred: boolean }>(`/work/jobs/${id(jobId)}/star`, { method: "PUT", body: JSON.stringify({ starred }) }),
   deleteJob: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "DELETE" }),
-  job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`),
+  job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`).then(remember),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }),
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }).then(remember),
   agentSecureInput: (jobId: string, values: Record<string, string> | null, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/secure-input`, { values, ...(note ? { note } : {}) }),
+  browserStepShot: async (jobId: string, entryId: string) => URL.createObjectURL(await (await workRequest(`/work/jobs/${id(jobId)}/agent/browser/${id(entryId)}.jpg`)).blob()),
   browserShot: async (jobId: string) => URL.createObjectURL(await (await workRequest(`/work/jobs/${id(jobId)}/agent/browser.jpg`)).blob()),
   signIns: (projectId: string) => json<{ sites: string[] }>(`/work/care/projects/${id(projectId)}/sign-ins`),
   signOutEverywhere: (projectId: string) => json<{ sites: string[] }>(`/work/care/projects/${id(projectId)}/sign-ins`, { method: "DELETE" }),

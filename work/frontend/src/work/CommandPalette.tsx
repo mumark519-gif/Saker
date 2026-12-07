@@ -37,8 +37,8 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
       { id: "instructions", label: "Personal instructions", hint: "Settings", group: "Go to", run: go("#/settings/personalization") },
       { id: "security", label: "Security and two-step verification", hint: "Settings", group: "Go to", run: go("#/settings/security") },
       { id: "billing", label: "Plan and billing", hint: "Settings", group: "Go to", run: go("#/settings/billing") },
-      { id: "mode-work", label: "Let Saker work on its own", hint: BRAND.modes.autonomous.explain.split(".")[0], group: "Actions", run: () => onMode("autonomous") },
-      { id: "mode-cowork", label: "Ask before acting", hint: BRAND.modes.together.explain.split(".")[0], group: "Actions", run: () => onMode("together") },
+      { id: "mode-auto", label: "Switch to Auto", hint: BRAND.modes.autonomous.explain.split(".")[0], group: "Actions", run: () => onMode("autonomous") },
+      { id: "mode-ask-first", label: "Switch to Ask first", hint: BRAND.modes.together.explain.split(".")[0], group: "Actions", run: () => onMode("together") },
       { id: "theme-light", label: "Use light theme", group: "Actions", run: () => onTheme("light") },
       { id: "theme-dark", label: "Use dark theme", group: "Actions", run: () => onTheme("dark") },
       { id: "theme-system", label: "Match system theme", group: "Actions", run: () => onTheme("system") },
@@ -55,6 +55,14 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
   }, [jobs, query, onMode, onTheme]);
 
   useEffect(() => { setActive(0); }, [query]);
+  // Escape closes it wherever focus is, and the search box always takes focus when it opens.
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
+    window.addEventListener("keydown", esc);
+    const t = window.setTimeout(() => input.current?.focus(), 0);
+    return () => { window.removeEventListener("keydown", esc); window.clearTimeout(t); };
+  }, [open, onClose]);
   if (!open) return null;
 
   const choose = (item?: Item) => { if (!item) return; onClose(); item.run(); };
@@ -62,7 +70,6 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
     if (e.key === "ArrowDown") { e.preventDefault(); setActive(a => Math.min(items.length - 1, a + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(0, a - 1)); }
     else if (e.key === "Enter") { e.preventDefault(); choose(items[active]); }
-    else if (e.key === "Escape") onClose();
   };
 
   let lastGroup = "";

@@ -146,9 +146,9 @@ def _snapshot_before(project_id: uuid.UUID, task_id: uuid.UUID | None, path: str
 
 
 def _browser_ready() -> bool:
-    from app.services import cloud_box
+    from app.services import cloud_box, page_look
 
-    return cloud_box.enabled()
+    return cloud_box.enabled() or page_look.available()
 
 
 def execute_tool(
@@ -278,8 +278,10 @@ def execute_tool(
         if bridge.is_local(project_id):
             return {"ok": False, "error": "This project is a folder on the person's computer, so Saker can't open its app here. "
                                           "Check a public address instead, or ask the person to describe or screenshot it."}
+        port = args.get("port")
+        if port and not cloud_box.enabled():
+            return {"ok": False, "error": "This project has no cloud computer to run the app on. Look at a public address instead."}
         try:
-            port = args.get("port")
             return cloud_box.look_at_page(project_id, url=args.get("url") if not port else None,
                                           port=int(port) if port else None, path=str(args.get("path") or "/"),
                                           mobile=bool(args.get("mobile")), full_page=bool(args.get("full_page")))

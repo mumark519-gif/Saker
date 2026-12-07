@@ -10,8 +10,8 @@ export const BRAND = {
   codeUrl: env.VITE_SAKER_CODE_URL || "https://code.saker.llc",
   siteUrl: env.VITE_SAKER_SITE_URL || "https://saker.llc",
   modes: {
-    autonomous: { label: "On its own", explain: "Saker plans the task and finishes it. It only stops for decisions that need you." },
-    together: { label: "Ask before acting", explain: "Saker shows each step before it runs. Approve it, steer it, or take over at any point." },
+    autonomous: { label: "Auto", explain: "Saker works on its own. It asks before anything that publishes, sends, pays or changes your apps." },
+    together: { label: "Ask first", explain: "Saker checks with you before every change. Approve it, steer it, or stop it." },
   },
 } as const;
 

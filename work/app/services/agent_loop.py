@@ -553,6 +553,9 @@ def _system(db: Session, job: WorkJob) -> str:
     from app.services import agent_browser
     if agent_browser.available():
         parts.append(agent_browser.BROWSER_GUIDE)
+        parts.append("- The person sees your browser live in the side panel next to the chat (and every step's screenshot). "
+                     "When they ask you to open or show a website, open it with the browser right away: never say you can't "
+                     "show it. Tell them briefly what's on it.")
     media = _media_names(db, job)
     if media:
         parts += ["", MEDIA_PLAYBOOK.format(files=", ".join(f"/home/user/input/{m}" for m in media))]
@@ -933,6 +936,13 @@ def _execute(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
     if name == "run_python":  # the tool saved the sandbox id on the job; keep it in this copy too
         agent["sandbox_id"] = state(job).get("sandbox_id")
     image = shown.pop("image", None)
+    if name == "browser" and image:
+        from app.services import agent_browser
+        agent_browser.keep_step_shot(job, entry["id"], image["data"])
+        shown["shot"] = True
+    if name == "run_python":  # the side panel's terminal shows what ran and what it printed
+        shown["code"] = str(args.get("code") or "")[:8000]
+        shown["output"] = text[:8000]
     _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files"}})
     if shown.get("artifact"):
         _add(agent, {"type": "artifact", **shown["artifact"]})

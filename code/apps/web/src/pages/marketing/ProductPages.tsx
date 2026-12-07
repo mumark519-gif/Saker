@@ -1,10 +1,9 @@
 import { Link } from "react-router-dom";
 import {
-  BadgeCheck, Bot, Building2, ClipboardList, Fingerprint, Gauge, Lock, ServerCog, Users, CalendarClock, Check, Code2, FileText, FolderOpen, GitPullRequest, Hand, KeyRound, ListChecks, Mail, MessageSquare,
-  Plug, Puzzle, RotateCcw, ShieldCheck, Sparkles, Terminal, Workflow,
+  BadgeCheck, Bot, Building2, ClipboardList, Fingerprint, Gauge, Lock, ServerCog, Users, CalendarClock, Check, Code2, FileText, GitPullRequest, Hand, KeyRound, ListChecks, Mail, MessageSquare,
+  Film, HeartHandshake, Laptop, MonitorSmartphone, MousePointerClick, PanelRight, Plug, Puzzle, RotateCcw, ShieldCheck, Terminal, Workflow,
 } from "lucide-react";
 import { BRAND } from "../../brand";
-import { useThemeOptional } from "../../lib/theme";
 import { AgentRun } from "../Landing";
 import { Faq, FinalCta, Frame } from "./parts";
 
@@ -35,19 +34,20 @@ function Steps({ items }: { items: [string, string][] }) {
 }
 
 const WORK_FEATURES: Feature[] = [
-  { icon: Hand, title: "Work or Cowork, mid-task", text: "Start hands-off and switch to step-by-step the moment you want a closer look, or the other way round." },
-  { icon: MessageSquare, title: "Steer as it runs", text: "Add a note like “only official sources” and it applies to every remaining step." },
+  { icon: MousePointerClick, title: "Its own browser", text: "Saker opens sites, signs in with you, fills in forms, uploads files and edits pages, like a person at a computer." },
+  { icon: PanelRight, title: "Watch it live", text: "Its browser, terminal and files sit beside the chat. Step back through every page it opened, or go full screen." },
+  { icon: KeyRound, title: "Passwords stay yours", text: "Sign-in passwords, codes and card details go from a secure box straight into the site. Saker never sees them." },
+  { icon: HeartHandshake, title: "Saker Care", text: "Saker keeps researching for your website, shop or page and brings ideas with sources and examples to approve." },
+  { icon: Film, title: "Photos and video", text: "Upload a clip and say what you want: cuts, captions, sizes for every platform, color and sound, done like an editor." },
+  { icon: Hand, title: "Auto or Ask first", text: "Let Saker work on its own and ask before anything goes out, or have it check with you before every change." },
   { icon: Mail, title: "Email and calendar", text: "Connect Google and Saker drafts emails and invites. Nothing is sent until you approve the exact text." },
   { icon: CalendarClock, title: "Routines", text: "Run the Monday report or the monthly vendor check on a schedule, with a receipt for every run." },
-  { icon: FolderOpen, title: "Your files", text: "Give Saker notes and documents to work from inside a project." },
-  { icon: Sparkles, title: "Standing instructions", text: "Tell Saker once how you like work done. It applies that to every task, without ever gaining extra permissions." },
-  { icon: Puzzle, title: "Notion, Linear, Jira and more", text: "Use the tool servers you connected in Saker Code. Lookups run as part of the task; changes wait for your approval." },
   { icon: RotateCcw, title: "Checked against your request", text: "A separate reviewer compares the result with what you asked. Gaps get fixed before it reaches you, and you can still reject it." },
-  { icon: ListChecks, title: "Thinks before it acts", text: "Saker turns your request into a checklist of everything the result must include, shows you its assumptions, and ticks each item off when the work is checked." },
 ];
 
 const WORK_FAQ: [string, string][] = [
-  ["What kinds of tasks can Saker Work do?", "Research with sources, comparisons and recommendations, reports and briefs, drafting and sending approved emails, scheduling events, and recurring checks. If a task is software, Saker Code is built for it."],
+  ["What kinds of tasks can Saker Work do?", "Research with sources, reports and briefs, updating websites and online stores, posting with your approval, editing photos and video, drafting and sending approved emails, scheduling events, and recurring checks. If a task is software, Saker Code is built for it."],
+  ["Can Saker sign in to my accounts?", "Yes, with you. Saker fills in what it knows, and when a site needs a password or a code you type it into a secure box that goes straight to the site. The sign-in is kept for that project, encrypted, and you can sign Saker out of every site at any time."],
   ["What does Saker need access to?", "Nothing by default. If you connect Google, Saker asks only to send email you approve, manage calendar events, and use Drive files it created or you opened with it."],
   ["What happens if a step fails?", "Saker retries within the task's limits, then either finishes with proof or tells you it's done but not proven, with the reason. Unproven tasks don't count against your plan."],
   ["What if the result isn't what I asked for?", "A separate reviewer checks every finished task against your request and Saker fixes what's missing first. If it still misses, or you mark it as not what you asked within three days, it isn't charged."],
@@ -55,7 +55,6 @@ const WORK_FAQ: [string, string][] = [
 ];
 
 export function WorkProduct() {
-  const theme = useThemeOptional();
   return (
     <div className="mk-page">
       <section className="mk-hero mk-hero-product">
@@ -70,14 +69,14 @@ export function WorkProduct() {
         </div>
       </section>
       <section className="mk-showcase">
-        <Frame src={theme === "dark" ? "/screens/work-home-dark.webp" : "/screens/work-home.webp"} alt="Saker Work home" url="work.saker.llc" />
+        <Frame src="/screens/work-computer.webp" alt="A Saker Work task with its browser open beside the chat" url="work.saker.llc" />
       </section>
 
       <section className="mk-section">
         <div className="mk-section-head"><h2>How it works</h2></div>
         <Steps items={[
           ["Describe the outcome", "“Find hotels in Lahore for two nights under $120 and shortlist three.” Plain language, no prompt tricks."],
-          ["Choose how involved you are", "Work runs on its own and stops only for decisions. Cowork shows each step for you to approve or steer."],
+          ["Watch it work", "Saker plans, then works in its own browser and terminal, right beside the chat. In Auto it asks before anything goes out; in Ask first, before every change."],
           ["Get it back with proof", "Every step has evidence, an independent check runs, and a reviewer confirms the result matches what you asked before Saker calls it done."],
         ]} />
       </section>
@@ -85,22 +84,27 @@ export function WorkProduct() {
       <section className="mk-section mk-split">
         <div className="mk-split-copy">
           <h2>Approve exactly what goes out.</h2>
-          <p>When a step would send an email or create an event, Saker shows you the exact recipients, subject and text first. Approve it, steer it, or stop the task there.</p>
+          <p>When a step would publish, post, send, pay or delete, on a website or in your email, Saker stops and shows you exactly what it's about to do, with a screenshot of the page. Approve it, or decline and tell it why.</p>
           <ul className="mk-checks">
-            <li><Check size={16} />Drafts shown in full before sending</li>
-            <li><Check size={16} />One click to approve or stop</li>
-            <li><Check size={16} />Every action recorded in the task's activity</li>
+            <li><Check size={16} />The approval is tied to the exact button you saw</li>
+            <li><Check size={16} />Emails shown in full before sending</li>
+            <li><Check size={16} />Every step kept, with its screenshot</li>
           </ul>
         </div>
-        <Frame src="/screens/work-approval.webp" alt="An email drafted by Saker waiting for approval" />
+        <Frame src="/screens/work-approval.webp" alt="Saker asking before it clicks Publish on a store admin page" width={1440} height={1000} />
       </section>
 
-      <section className="mk-section mk-split mk-split-reverse">
+      <section className="mk-section mk-split mk-split-reverse" id="care">
         <div className="mk-split-copy">
-          <h2>Cowork when it matters.</h2>
-          <p>Some decisions should be yours. In Cowork, Saker lays out the plan and asks before each step, so you can compare options, add guidance, or take over.</p>
+          <h2>Saker Care keeps looking after it.</h2>
+          <p>Finished isn't the end. Turn on Saker Care for a website, a shop, a social page or a business, and Saker keeps checking what's working for others like you. It brings back a few ideas, each with the reason, the sources and an example you can see.</p>
+          <ul className="mk-checks">
+            <li><Check size={16} />Do it, change it, or not now</li>
+            <li><Check size={16} />Learns from the ideas you pass on</li>
+            <li><Check size={16} />Safe fixes on their own only if you allow it; publishing always waits for you</li>
+          </ul>
         </div>
-        <Frame src="/screens/work-cowork.webp" alt="A Cowork task asking for a decision before continuing" />
+        <Frame src="/screens/work-care.webp" alt="Saker Care ideas for a bakery website, waiting for approval" width={1440} height={1000} />
       </section>
 
       <section className="mk-section">
@@ -134,6 +138,9 @@ export function WorkProduct() {
 
 const CODE_FEATURES: Feature[] = [
   { icon: Bot, title: "Background agents", text: "Hand an agent a task and close the tab. It keeps working in the cloud and asks before risky steps." },
+  { icon: PanelRight, title: "Its computer, beside the chat", text: "Watch the commands it runs, the app it opens and every change, live. Open your own terminal there too." },
+  { icon: MonitorSmartphone, title: "Sees the app it builds", text: "Saker runs your app and looks at it on a laptop and a phone, then fixes what looks wrong, console errors included." },
+  { icon: Laptop, title: "Works on your computer", text: "Connect a folder with Saker Connect and Saker edits it, runs commands and opens a terminal there, after you trust it." },
   { icon: RotateCcw, title: "Plan before it edits", text: "Each agent starts with a checklist of what it understood and what it will change, so you can correct it early." },
   { icon: Terminal, title: "Diffs you review", text: "Every change comes back as a diff with a plain explanation. Nothing is merged without you." },
   { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI, Google or xAI key. Those requests use your account and don't use credits." },
@@ -154,7 +161,7 @@ export function CodeProduct() {
         <div className="mk-hero-copy">
           <span className="mk-product-tag"><Code2 size={15} /> {BRAND.name}</span>
           <h1>Describe the change. Review the diff.</h1>
-          <p className="mk-lead">Chat and background agents in your browser. Saker plans the change, edits your code, and hands it back as a diff with a plain explanation, ready for you to accept or open as a pull request.</p>
+          <p className="mk-lead">Chat and background agents for your repos and your own computer. Saker plans the change, edits the code, runs the tests, looks at the result on a laptop and a phone, and hands it back as a pull request.</p>
           <div className="mk-cta-row">
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start coding free</Link>
             <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
@@ -171,6 +178,19 @@ export function CodeProduct() {
           ["Saker plans and edits", "The agent writes a short checklist of what it will change, then makes the edits."],
           ["You review the diff", "See every changed line with an explanation. Accept it, ask for changes, or open a pull request."],
         ]} />
+      </section>
+
+      <section className="mk-section mk-split mk-split-reverse">
+        <div className="mk-split-copy">
+          <h2>A terminal you can watch, and use.</h2>
+          <p>Every command Saker runs shows up beside the chat with its output, along with the pages it looked at and the changes it made. Switch to your own terminal in the same project, on the cloud computer or on your own machine.</p>
+          <ul className="mk-checks">
+            <li><Check size={16} />Tests, builds and installs, live</li>
+            <li><Check size={16} />Screenshots of your app on desktop and phone</li>
+            <li><Check size={16} />Every change as a diff you can read</li>
+          </ul>
+        </div>
+        <Frame src="/screens/code-terminal.webp" alt="Saker Code's terminal beside the chat, after the tests passed" url="code.saker.llc" />
       </section>
 
       <section className="mk-section mk-split">
@@ -266,10 +286,23 @@ export function EnterprisePage() {
 
 const CHANGES: { title: string; date: string; items: string[] }[] = [
   {
-    title: "Saker preview",
+    title: "Saker's computer and Saker Care",
     date: "December 2026",
     items: [
-      "Saker Work: Work and Cowork modes you can switch mid-task, with a proof receipt for every finished task.",
+      "Saker's computer: a side panel next to the chat with its browser, terminal and files, live. Step back through every page, resize it, or go full screen.",
+      "A real browser in every Saker Work task: Saker opens sites, clicks, types, uploads and edits pages, and asks before anything publishes, sends, pays or deletes.",
+      "Secure sign-in: passwords, codes and card details go from a secure box straight into the site. Saker never sees them. Sign-ins are kept per project and can be removed at any time.",
+      "Saker Care: Saker keeps researching for your website, shop, page or business and brings ideas with sources and examples to approve.",
+      "Photo and video editing: upload clips up to 500 MB and get back a professional edit, sized for every platform.",
+      "Saker Code sees the app it builds, on desktop and phone, and its terminal opens on your own computer for connected folders.",
+      "Tasks start instantly, and prices like “$3 to $5” no longer turn into math.",
+    ],
+  },
+  {
+    title: "Saker preview",
+    date: "November 2026",
+    items: [
+      "Saker Work: hand off a task and get it back with a proof receipt for every finished task.",
       "Share receipts as signed links that show what was checked, never your files. Turn a link off at any time.",
       "Only verified tasks count against your monthly allowance; tasks that fail verification are free.",
       "Google connections for sending approved email, creating events and working with your Drive files.",

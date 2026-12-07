@@ -67,6 +67,8 @@ def app_port(monkeypatch):
     monkeypatch.setattr(cloud_box, "enabled", lambda: True)
     monkeypatch.setattr(cloud_box, "_open", lambda pid, create=True: (box, {"browser_ready": True}))
     monkeypatch.setattr(cloud_box, "_sdk", lambda: types.SimpleNamespace(CommandExitException=RuntimeError, TimeoutException=TimeoutError))
+    from app.services import page_look
+    monkeypatch.setattr(page_look, "available", lambda: False)  # these run the browser on the cloud computer
     yield server.server_address[1]
     server.shutdown()
 
@@ -81,6 +83,23 @@ def test_saker_code_sees_its_app_and_the_errors(app_port):
     assert image[:2] == b"\xff\xd8" and len(image) > 2000
     phone = execute_tool(uuid.uuid4(), "look_at_page", {"port": app_port, "mobile": True})
     assert phone["viewport"] == "phone"
+
+
+def test_on_the_server_the_app_is_reached_at_its_preview_address(app_port, monkeypatch):
+    """The fast path: the Saker Code server's own browser opens the app's preview address."""
+    from app.services import page_look
+
+    monkeypatch.setattr(page_look, "available", lambda: True)
+    box = cloud_box._open(None)[0]
+    box.get_host = lambda port: f"127.0.0.1:{port}"
+    real_look = page_look.look
+    monkeypatch.setattr(page_look, "look", lambda url, **k: real_look(url.replace("https://", "http://"), check=lambda u: u.startswith("http://127.0.0.1"), **k))
+    out = execute_tool(uuid.uuid4(), "look_at_page", {"port": app_port, "path": "/checkout"})
+    assert out["ok"] and out["title"] == "Shop checkout" and out["url"] == f"http://localhost:{app_port}/checkout"
+    assert any("reading 'price'" in line for line in out["console"]) and out["_image"]["data"]
+    # Requests to private addresses are blocked unless allowed.
+    with pytest.raises(page_look.LookError):
+        real_look(f"http://127.0.0.1:{app_port}/")
 
 
 def test_only_public_addresses_and_clear_errors(app_port):

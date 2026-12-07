@@ -11,8 +11,8 @@ test("one brand file names both products and both ways of working", () => {
   const brand = read("src/work/brand.ts");
   assert.match(brand, /ai: "Saker"/);
   assert.match(brand, /codeName: "Saker Code"/);
-  assert.match(brand, /label: "On its own"/);
-  assert.match(brand, /label: "Ask before acting"/);
+  assert.match(brand, /label: "Auto"/);
+  assert.match(brand, /label: "Ask first"/);
   assert.doesNotMatch(brand, /Cowork|Falcon/);
 });
 
@@ -73,10 +73,11 @@ test("proof is shown only when verification passed", () => {
   assert.match(run, /Done, not proven|did not pass verification/);
 });
 
-test("Work and Cowork sit in the middle; Saker | Code is a separate app switch, like Claude's", () => {
-  const sw = read("src/work/ModeSwitch.tsx");
-  assert.match(sw, /\["autonomous", "together"\]/);
-  assert.doesNotMatch(sw, /"code"/);
+test("Auto / Ask first lives in the message bar; Saker | Code is a separate app switch, like Claude's", () => {
+  const bar = read("src/work/Composer.tsx");
+  assert.match(bar, /onMode\("autonomous"\)/);
+  assert.match(bar, /onMode\("together"\)/);
+  assert.match(bar, /Ask first/);
   const apps = read("src/work/AppSwitch.tsx");
   assert.match(apps, /aria-current="page"/);
   assert.match(apps, /href=\{BRAND\.codeUrl\}/);
