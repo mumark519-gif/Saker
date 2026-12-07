@@ -22,7 +22,14 @@ from fastapi.testclient import TestClient
 SCRIPT = Path(__file__).resolve().parents[1] / "apps" / "web" / "public" / "saker-connect.mjs"
 client = TestClient(app)
 
-pytestmark = pytest.mark.skipif(not shutil.which("node") or not shutil.which("script"), reason="needs Node and script")
+def _node_major() -> int:
+    try:
+        return int(subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip().lstrip("v").split(".")[0])
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+pytestmark = pytest.mark.skipif(not shutil.which("script") or _node_major() < 22, reason="needs Node 22+ and script")
 
 
 def _auth_headers() -> dict[str, str]:

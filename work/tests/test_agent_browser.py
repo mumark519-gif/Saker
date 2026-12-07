@@ -15,6 +15,19 @@ from app.services import agent_browser, agent_loop
 
 pytest.importorskip("playwright.sync_api")
 
+
+def _chromium_ready() -> bool:
+    from playwright.sync_api import sync_playwright
+    try:
+        with sync_playwright() as p:
+            p.chromium.launch().close()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _chromium_ready(), reason="BLOCKED BY EXTERNAL DEPENDENCY: install Playwright Chromium")
+
 PUBLISHED: list[str] = []
 SIGN_INS: list[str] = []
 

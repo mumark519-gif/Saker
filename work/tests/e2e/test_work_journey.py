@@ -113,9 +113,50 @@ def stack(client, monkeypatch):
     server.should_exit = True
 
 
+class _Model:
+    """Plays the model: saves a file (which waits for approval in "Ask first"), then answers."""
+
+    def __init__(self):
+        self.turn = 0
+
+    def __call__(self, *, system, messages, tools, model, max_tokens, on_text, tool_choice=None):
+        self.turn += 1
+        if self.turn == 1:
+            block = {"type": "tool_use", "id": "w1", "name": "write_file",
+                     "input": {"path": "crm-comparison.md", "content": "# CRM tools for a ten person team"}}
+        else:
+            block = {"type": "text", "text": "Saved crm-comparison.md with the three CRM tools compared."}
+            on_text(block["text"])
+        return {"content": [block], "stop_reason": "tool_use" if block["type"] == "tool_use" else "end_turn",
+                "input_tokens": 10, "output_tokens": 10, "cost_usd": 0.0}
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    """The background worker that picks up tasks, as in production."""
+    from app.database import SessionLocal
+    from app.services import agent_loop
+
+    monkeypatch.setattr(agent_loop, "call_model", _Model())
+    stop = threading.Event()
+
+    def loop():
+        while not stop.is_set():
+            try:
+                with SessionLocal() as db:
+                    agent_loop.process_next(db)
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.3)
+
+    threading.Thread(target=loop, daemon=True).start()
+    yield
+    stop.set()
+
+
 @pytest.mark.parametrize("viewport", [{"width": 1280, "height": 900}, {"width": 390, "height": 844}],
                          ids=["desktop", "mobile"])
-def test_cowork_then_hand_back_to_work_finishes_with_proof(stack, viewport, tmp_path):
+def test_ask_first_task_approve_and_finish(stack, worker, viewport, tmp_path):
     with sync_playwright() as runtime:
         local_chrome = os.getenv("E2E_CHROME_PATH")  # optional, for machines without Playwright's Chromium
         if not local_chrome and not Path(runtime.chromium.executable_path).is_file():
@@ -129,23 +170,26 @@ def test_cowork_then_hand_back_to_work_finishes_with_proof(stack, viewport, tmp_
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(stack["url"] + "/")
 
-        # Work | Cowork in the middle; Saker | Code app switch in the sidebar.
-        expect(page.get_by_role("radio", name="Work", exact=True)).to_have_attribute("aria-checked", "true")
+        # The Saker | Code app switch in the sidebar (in the drawer on phones).
+        if viewport["width"] < 820:
+            page.get_by_role("button", name="Open navigation").click()
         expect(page.get_by_role("link", name="Code", exact=True)).to_have_attribute("href", "https://code.saker.llc")
-        page.get_by_role("radio", name="Cowork").click()
-        expect(page.get_by_role("radio", name="Cowork")).to_have_attribute("aria-checked", "true")
+        if viewport["width"] < 820:
+            page.keyboard.press("Escape")
+
+        # "Ask first" from the message bar: Saker checks before every change.
+        page.get_by_role("button", name="Auto", exact=True).click()
+        page.get_by_role("menuitemradio", name="Ask first").click()
+        expect(page.get_by_role("button", name="Ask first", exact=True)).to_be_visible()
 
         page.get_by_label("Describe the task").fill("Compare three CRM tools for a ten person sales team")
-        page.get_by_role("button", name="Plan it with me").click()
+        page.get_by_role("button", name="Start").click()
 
-        # Cowork: Saker stops before its first substantive step.
-        expect(page.get_by_text("Needs you").first).to_be_visible(timeout=15000)
-        expect(page.get_by_role("button", name="Approve step")).to_be_visible()
-
-        # Hand it back mid-run: Saker finishes on its own and proves it.
-        page.get_by_role("radio", name="Work", exact=True).click()
-        expect(page.get_by_text("Done and proven").first).to_be_visible(timeout=15000)
-        expect(page.get_by_text("Proof of work")).to_be_visible()
+        # Saker stops for approval before saving, then finishes once approved.
+        expect(page.get_by_role("button", name="Approve")).to_be_visible(timeout=20000)
+        expect(page.get_by_text("crm-comparison.md").first).to_be_visible()
+        page.get_by_role("button", name="Approve").click()
+        expect(page.get_by_text("Saved crm-comparison.md with the three CRM tools compared.")).to_be_visible(timeout=20000)
 
         # Both themes: the account menu flips the document theme (it lives in the nav drawer on phones).
         if viewport["width"] < 820:
@@ -154,7 +198,7 @@ def test_cowork_then_hand_back_to_work_finishes_with_proof(stack, viewport, tmp_
         page.get_by_role("menuitemradio", name="Dark", exact=True).click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
 
-        # Settings opens from the account menu.
+        # Settings.
         page.goto(stack["url"] + "/#/settings/security")
         expect(page.get_by_role("heading", name="Security", level=2)).to_be_visible()
         expect(page.get_by_text("Where you're signed in")).to_be_visible()
