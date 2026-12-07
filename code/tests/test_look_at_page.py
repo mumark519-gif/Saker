@@ -15,6 +15,19 @@ from app.services import cloud_box
 
 pytest.importorskip("playwright.sync_api")
 
+
+def _chromium_ready() -> bool:
+    from playwright.sync_api import sync_playwright
+    try:
+        with sync_playwright() as p:
+            p.chromium.launch().close()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_needs_browser = pytest.mark.skipif(not _chromium_ready(), reason="BLOCKED BY EXTERNAL DEPENDENCY: install Playwright Chromium")
+
 PAGE = b"""<html><head><title>Shop checkout</title></head><body><h1>Checkout</h1><p>Total: $42</p>
 <img src="/missing.png"><script>console.error("Cannot read properties of undefined (reading 'price')")</script></body></html>"""
 
@@ -73,6 +86,7 @@ def app_port(monkeypatch):
     server.shutdown()
 
 
+@_needs_browser
 def test_saker_code_sees_its_app_and_the_errors(app_port):
     assert "look_at_page" in [t["name"] for t in tool_specs()]
     out = execute_tool(uuid.uuid4(), "look_at_page", {"port": app_port, "path": "/checkout"})
@@ -85,6 +99,7 @@ def test_saker_code_sees_its_app_and_the_errors(app_port):
     assert phone["viewport"] == "phone"
 
 
+@_needs_browser
 def test_on_the_server_the_app_is_reached_at_its_preview_address(app_port, monkeypatch):
     """The fast path: the Saker Code server's own browser opens the app's preview address."""
     from app.services import page_look
@@ -102,6 +117,7 @@ def test_on_the_server_the_app_is_reached_at_its_preview_address(app_port, monke
         real_look(f"http://127.0.0.1:{app_port}/")
 
 
+@_needs_browser
 def test_only_public_addresses_and_clear_errors(app_port):
     blocked = execute_tool(uuid.uuid4(), "look_at_page", {"url": "http://169.254.169.254/latest/meta-data"})
     assert blocked["ok"] is False
