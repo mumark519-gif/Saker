@@ -32,7 +32,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
   useEffect(() => {
     let live = true;
     workApi.jobs().then(j => live && setJobs(j)).catch(() => live && setJobs([]));
-    workApi.decisions().then(d => live && setDecisions(d)).catch(() => undefined);
+    workApi.decisions().then(d => live && setDecisions(Array.isArray(d) ? d : [])).catch(() => undefined);
     input.current?.focus();
     return () => { live = false; };
   }, []);

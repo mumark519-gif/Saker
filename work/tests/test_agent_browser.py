@@ -39,6 +39,11 @@ ADMIN = b"""<html><title>Dashboard - Bakery Admin</title><body><h1>Welcome back<
 <button type=submit>Publish post</button></form><a href=/stats>Stats</a></body></html>"""
 
 
+COVERED = b"""<html><title>News</title><body><a href="/story" style="display:block;margin:200px">Top story</a>
+<div id="cookie-banner" role="dialog" aria-label="Cookies" style="position:fixed;inset:0;background:rgba(0,0,0,.5)">
+<button onclick="document.getElementById('cookie-banner').remove()">Reject all</button></div></body></html>"""
+
+
 class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -53,6 +58,8 @@ class Site(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         signed = "session=ok" in (self.headers.get("Cookie") or "")
+        if self.path.startswith("/covered"):
+            return self._send(COVERED)
         if self.path.startswith("/admin"):
             return self._send(ADMIN) if signed else self._send(b"", 302, {"Location": "/login"})
         self._send(LOGIN)
@@ -189,3 +196,32 @@ def test_typing_a_password_is_refused_and_private_addresses_are_blocked(client, 
             assert agent_browser.needs_ok(db, job, {"action": "click", "ref": re.search(r"\[(e\d+)\][^\n]*Sign in", text).group(1)})
         finally:
             agent_browser.close(job.id)
+
+
+def test_pop_ups_are_pointed_out_and_covered_clicks_say_why(client, site):
+    from types import SimpleNamespace
+
+    from app.database import SessionLocal
+    from app.models import Project
+
+    _, headers = _auth(client)
+    project = client.post("/projects", headers=headers, json={"name": "news", "description": ""}).json()
+    with SessionLocal() as db:
+        job = SimpleNamespace(id="t-popup", username=db.get(Project, project["id"]).username, project_id=project["id"])
+        try:
+            text, _ = agent_browser.act(db, job, {"action": "open", "url": f"{site}/covered"})
+            assert "A pop-up is open" in text and '"Reject all"' in text.split("Things you can use")[0]
+            story = re.search(r"\[(e\d+)\] a \"Top story\"", text).group(1)
+            with pytest.raises(agent_browser.BrowserError, match="covering that"):
+                agent_browser.act(db, job, {"action": "click", "ref": story})
+            reject = re.search(r"\[(e\d+)\] button \"Reject all\"", text).group(1)
+            text, _ = agent_browser.act(db, job, {"action": "click", "ref": reject})
+            assert "A pop-up is open" not in text
+        finally:
+            agent_browser.close(job.id)
+
+
+def test_browser_errors_are_plain():
+    assert "didn't respond in time" in agent_browser.plain_error("click", Exception("Locator.click: Timeout 10000ms exceeded."))
+    assert "doesn't exist" in agent_browser.plain_error("open", Exception("Page.goto: net::ERR_NAME_NOT_RESOLVED at https://x"))
+    assert "Locator" not in agent_browser.plain_error("click", Exception("Locator.click: Element is detached"))

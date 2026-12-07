@@ -218,7 +218,7 @@ export const workApi = {
   sharedTask: (token: string) => json<SharedTask>(`/work/shared/${encodeURIComponent(token)}`),
   publicReceipt: (token: string) => json<PublicReceipt>(`/work/receipts/${encodeURIComponent(token)}`),
   proofLibrary: () => json<{ proof: ProofReceiptRow[] }>("/work/proof?limit=50").then(r => r.proof),
-  decisions: () => json<{ decisions: Decision[] }>("/work/decisions").then(r => r.decisions),
+  decisions: () => json<{ decisions: Decision[] }>("/work/decisions").then(r => r.decisions ?? []),
   metrics: () => json<Metrics>("/work/metrics"),
   usage: () => json<Usage>("/work/usage"),
   routines: () => json<{ missions: Routine[] }>("/work/missions").then(r => r.missions),
