@@ -5,6 +5,11 @@ import {
   Play, KeyRound, Lock, MousePointerClick, Monitor,
 } from "lucide-react";
 import ComputerPanel, { PanelContext, panelContent, usePanel, type PanelTab } from "./ComputerPanel";
+import { MiniPanel } from "./PanelOverview";
+
+const MINI_KEY = "saker_panel_mini";
+function miniPreferred() { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } }
+function rememberMini(on: boolean) { try { localStorage.setItem(MINI_KEY, on ? "1" : "0"); } catch { /* not kept */ } }
 import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
 import Markdown from "./Markdown";
@@ -44,13 +49,14 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const stick = useRef(true);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   // Saker's computer: the side panel with its browser, terminal and files.
-  const [panel, setPanel] = useState<{ open: boolean; tab: PanelTab; focus: string | null; max: boolean; closedByYou: boolean }>(
-    { open: false, tab: "browser", focus: null, max: false, closedByYou: false });
+  // Three sizes, like a real working panel: mini (a small card), normal (beside the chat), full screen.
+  const [panel, setPanel] = useState<{ open: boolean; tab: PanelTab; focus: string | null; max: boolean; mini: boolean; closedByYou: boolean }>(
+    { open: false, tab: "browser", focus: null, max: false, mini: miniPreferred(), closedByYou: false });
   const panelApi = useMemo(() => ({
-    show: (tab: PanelTab, entry?: string) => setPanel(p => ({ ...p, open: true, tab, focus: entry ?? null })),
+    show: (tab: PanelTab, entry?: string) => setPanel(p => ({ ...p, open: true, mini: false, tab, focus: entry ?? null })),
   }), []);
   useEffect(() => {
-    setPanel({ open: false, tab: "browser", focus: null, max: false, closedByYou: false });
+    setPanel({ open: false, tab: "browser", focus: null, max: false, mini: miniPreferred(), closedByYou: false });
     setJob(jobCache.get(jobId) ?? null);
   }, [jobId]);
 
@@ -117,15 +123,15 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const transcriptForPanel = job?.agent?.transcript;
   const panelCounts = useMemo(() => panelContent(transcriptForPanel ?? []), [transcriptForPanel]);
   const lastActivity = useMemo(() => {
-    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python"));
-    return last?.type === "tool" ? (last.tool === "browser" ? "browser" : "terminal") : null;
+    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python" || e.tool === "computer"));
+    return last?.type === "tool" ? (last.tool === "browser" ? "browser" : last.tool === "computer" ? "desktop" : "terminal") as PanelTab : null;
   }, [transcriptForPanel]);
   const isLive = job ? job.status === "running" || job.status === "pending" : false;
   useEffect(() => {
     // Opens by itself when Saker starts using its browser or running code (unless you closed it), and follows along.
     if (!lastActivity || panel.closedByYou) return;
     if (!panel.open && isLive) setPanel(p => ({ ...p, open: true, tab: lastActivity, focus: null }));
-    else if (panel.open && isLive && panel.focus === null && panel.tab !== lastActivity && panel.tab !== "files") setPanel(p => ({ ...p, tab: lastActivity }));
+    else if (panel.open && isLive && panel.focus === null && panel.tab !== lastActivity && panel.tab !== "files" && panel.tab !== "task") setPanel(p => ({ ...p, tab: lastActivity }));
   }, [lastActivity, isLive, panel.closedByYou, panel.open, panel.focus, panel.tab]);
 
   if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
@@ -227,8 +233,18 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
         <div ref={end} />
       </div>
       </PanelContext.Provider>
-      {panel.open && (
-        <ComputerPanel jobId={job.id} transcript={agent.transcript} working={working}
+      {panel.open && panel.mini && !panel.max && (
+        <MiniPanel transcript={agent.transcript} state={{ status: job.status, waiting: agent.waiting }} deciding={busy}
+                   onDecide={approve => void act(() => workApi.agentDecide(job.id, approve))}
+                   onNormal={() => { rememberMini(false); setPanel(p => ({ ...p, mini: false })); }}
+                   onExpand={() => setPanel(p => ({ ...p, mini: false, max: true }))}
+                   onClose={() => setPanel(p => ({ ...p, open: false, closedByYou: true }))} />
+      )}
+      {panel.open && (!panel.mini || panel.max) && (
+        <ComputerPanel jobId={job.id} transcript={agent.transcript} working={working} desktop={agent.desktop ?? null}
+                       state={{ status: job.status, waiting: agent.waiting }} deciding={busy}
+                       onDecide={approve => void act(() => workApi.agentDecide(job.id, approve))}
+                       onMinimize={() => { rememberMini(true); setPanel(p => ({ ...p, mini: true, max: false })); }}
                        drive={cmd => workApi.driveBrowser(job.id, cmd)}
                        tab={panel.tab} onTab={tab => setPanel(p => ({ ...p, tab, focus: null }))}
                        focus={panel.focus} onFocus={focus => setPanel(p => ({ ...p, focus }))}

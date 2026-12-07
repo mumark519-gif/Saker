@@ -24,6 +24,34 @@ class PlanBody(BaseModel):
     auto_apply: bool = False
 
 
+class Asset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=3, max_length=500)
+    label: str = Field(default="", max_length=80)
+
+
+class GuardianBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["website", "growth", "social", "general"] = "general"
+    name: str | None = Field(default=None, max_length=120)
+    about: str = Field(default="", max_length=4000)
+    goals: str = Field(default="", max_length=2000)
+    assets: list[Asset] = Field(default_factory=list, max_length=10)
+    cadence: Literal["daily", "weekly", "monthly"] = "weekly"
+    auto_apply: bool = False
+
+
+class GuardianChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, max_length=120)
+    about: str | None = Field(default=None, max_length=4000)
+    goals: str | None = Field(default=None, max_length=2000)
+    assets: list[Asset] | None = Field(default=None, max_length=10)
+    cadence: Literal["daily", "weekly", "monthly"] | None = None
+    auto_apply: bool | None = None
+    enabled: bool | None = None
+
+
 class DecisionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     note: str | None = Field(default=None, max_length=2000)
@@ -82,3 +110,41 @@ def sign_out_everywhere(project_id: str, current_user: str = Depends(get_current
     care.get_plan(db, current_user, project_id)
     agent_browser.forget_sign_ins(db, current_user, project_id)
     return {"sites": []}
+
+
+# ---- Guardians: several per project, each looking after its own sites, with real daily checks
+
+@router.get("/projects/{project_id}/guardians")
+def list_guardians(project_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    return {"guardians": care.list_guardians(db, current_user, project_id)}
+
+
+@router.post("/projects/{project_id}/guardians", status_code=201)
+def create_guardian(project_id: str, body: GuardianBody, current_user: str = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    require_feature_http(db, current_user, "work")
+    data = body.model_dump()
+    data["assets"] = [a for a in data["assets"]]
+    return care.create_guardian(db, current_user, project_id, **data)
+
+
+@router.patch("/guardians/{guardian_id}")
+def update_guardian(guardian_id: str, body: GuardianChange, current_user: str = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    return care.update_guardian(db, current_user, guardian_id, **body.model_dump())
+
+
+@router.delete("/guardians/{guardian_id}", status_code=204)
+def delete_guardian(guardian_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    care.delete_guardian(db, current_user, guardian_id)
+
+
+@router.post("/guardians/{guardian_id}/run", status_code=202)
+def run_guardian(guardian_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_feature_http(db, current_user, "work")
+    return care.run_guardian(db, current_user, guardian_id)
+
+
+@router.post("/guardians/{guardian_id}/check")
+def check_guardian(guardian_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    return care.check_now(db, current_user, guardian_id)

@@ -1,12 +1,15 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Globe, Lock, Maximize2, Minimize2, Monitor, SquareTerminal, X,
+  ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Globe, ListChecks, Lock, Maximize2, Minimize2, Minus, Monitor,
+  MonitorSmartphone,
+  SquareTerminal, X,
 } from "lucide-react";
+import { TaskOverview, type TaskState } from "./PanelOverview";
 import { workApi, type AgentEntry } from "./api";
 import { BRAND } from "./brand";
 import LiveBrowser, { type DriveCommand, type DriveResult } from "./LiveBrowser";
 
-export type PanelTab = "browser" | "terminal" | "files";
+export type PanelTab = "task" | "browser" | "desktop" | "terminal" | "files";
 type Tool = Extract<AgentEntry, { type: "tool" }> & { shot?: boolean; code?: string; output?: string };
 type FileEntry = Extract<AgentEntry, { type: "file" }>;
 type ArtifactEntry = Extract<AgentEntry, { type: "artifact" }>;
@@ -30,8 +33,11 @@ const shotCache = new Map<string, string>();
 function host(url?: string) { try { return url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { return url ?? ""; } }
 
 /** Saker's computer: what it sees in the browser, the code it runs, the files it makes. Like Claude's side panel. */
-export default function ComputerPanel({ jobId, transcript, working, tab, onTab, focus, onFocus, maximized, onMaximize, onClose, drive }: {
+export default function ComputerPanel({ jobId, transcript, working, tab, onTab, focus, onFocus, maximized, onMaximize, onClose, drive,
+  state, deciding, onDecide, onMinimize, desktop }: {
+  desktop: string | null;
   jobId: string; transcript: AgentEntry[]; working: boolean; drive: (cmd: DriveCommand) => Promise<DriveResult>;
+  state: TaskState; deciding: boolean; onDecide: (approve: boolean) => void; onMinimize: () => void;
   tab: PanelTab; onTab: (t: PanelTab) => void;
   focus: string | null; onFocus: (entry: string | null) => void;
   maximized: boolean; onMaximize: (v: boolean) => void; onClose: () => void;
@@ -77,7 +83,9 @@ export default function ComputerPanel({ jobId, transcript, working, tab, onTab, 
   }
 
   const tabs: { id: PanelTab; label: string; icon: typeof Globe; count: number }[] = [
+    { id: "task", label: "Task", icon: ListChecks, count: 1 },
     { id: "browser", label: "Browser", icon: Globe, count: Math.max(1, content.browser.length) },
+    ...(desktop ? [{ id: "desktop" as PanelTab, label: "Desktop", icon: MonitorSmartphone, count: 1 }] : []),
     { id: "terminal", label: "Terminal", icon: SquareTerminal, count: content.terminal.length },
     { id: "files", label: "Files", icon: FileText, count: content.files.length },
   ];
@@ -89,6 +97,7 @@ export default function ComputerPanel({ jobId, transcript, working, tab, onTab, 
                           onKeyDown={e => { if (e.key === "ArrowLeft") setWidth(w => Math.min(window.innerWidth - 420, w + 40)); if (e.key === "ArrowRight") setWidth(w => Math.max(360, w - 40)); }} />}
       <header className="sk-panel-head">
         <span className="sk-panel-title"><Monitor size={15} aria-hidden />{BRAND.ai}'s computer{working && <span className="sk-panel-live"><i />Live</span>}</span>
+        <button type="button" className="sk-icon-btn" onClick={onMinimize} aria-label="Make it small" title="Make it small"><Minus size={15} /></button>
         <button type="button" className="sk-icon-btn sk-panel-max" onClick={() => onMaximize(!maximized)}
                 aria-label={maximized ? "Exit full screen" : "Full screen"} title={maximized ? "Exit full screen" : "Full screen"}>
           {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -103,7 +112,10 @@ export default function ComputerPanel({ jobId, transcript, working, tab, onTab, 
         ))}
       </div>
       <div className="sk-panel-body">
+        {tab === "task" && <TaskOverview transcript={transcript} state={state} deciding={deciding} onDecide={onDecide}
+                                         onShow={(t, entry) => { onTab(t); if (entry) onFocus(entry); }} />}
         {tab === "browser" && <BrowserTab jobId={jobId} steps={content.browser} working={working} focus={focus} onFocus={onFocus} drive={drive} />}
+        {tab === "desktop" && desktop && <DesktopTab url={desktop} working={working} />}
         {tab === "terminal" && <TerminalTab runs={content.terminal} focus={focus} />}
         {tab === "files" && <FilesTab files={content.files} />}
       </div>
@@ -233,5 +245,21 @@ function FilesTab({ files }: { files: (FileEntry | ArtifactEntry)[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Saker's own desktop, live. You can watch it work, and click in to take over at any time. */
+function DesktopTab({ url, working }: { url: string; working: boolean }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="sk-desktop">
+      <div className="sk-desktop-bar">
+        <span>{working ? `${BRAND.ai} is using its computer. Click in to take over.` : `${BRAND.ai}'s computer. Click in to use it.`}</span>
+        <a className="fw-btn fw-btn-quiet fw-btn-small" href={url} target="_blank" rel="noreferrer noopener"><ExternalLink size={13} aria-hidden />New window</a>
+      </div>
+      {!loaded && <p className="sk-desktop-wait">Connecting to the desktop…</p>}
+      <iframe title={`${BRAND.ai}'s desktop`} src={url} onLoad={() => setLoaded(true)} allow="clipboard-read; clipboard-write"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock" referrerPolicy="no-referrer" />
+    </div>
   );
 }

@@ -50,7 +50,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "error"; text: string }
 );
 export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;
-  model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean }
+  model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean; desktop?: string | null }
 export interface SharedTask { title: string; created_at: string | null;
   transcript: ({ type: "user" | "text"; text: string } | { type: "tool"; label: string; sources: Source[] } | { type: "artifact"; title: string })[] }
 export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string;
@@ -113,7 +113,14 @@ export interface ToolServer { name: string; tools: number }
 export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface CarePlan { project_id: string; enabled: boolean; about: string; goals: string; cadence: "daily" | "weekly" | "monthly"; auto_apply: boolean; next_run_at: string | null; last_run_at: string | null; last_job_id: string | null; exists: boolean }
-export interface CareIdea { id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto"; note: string | null; job_id: string | null; created_at: string | null }
+export interface SiteCheck { url: string; final_url?: string; at: string; up: boolean; status?: number; ms?: number; https?: boolean;
+  title?: string; description?: string; issues: string[]; broken_links?: string[]; images_without_alt?: number; links_checked?: number }
+export interface GuardianCheck { at: string; sites: SiteCheck[] }
+export interface Guardian extends CarePlan { id: string; name: string; kind: "website" | "growth" | "social" | "general";
+  assets: { url: string; label: string }[]; last_check: GuardianCheck | null; last_check_at: string | null;
+  checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number }
+export interface IdeaResult { verdict: string; checked_at: string; changes: { what: string; before: number; after: number; better: boolean }[] }
+export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto"; note: string | null; job_id: string | null; created_at: string | null }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -132,6 +139,15 @@ export const workApi = {
   saveCarePlan: (projectId: string, plan: Pick<CarePlan, "enabled" | "about" | "goals" | "cadence" | "auto_apply">) =>
     json<CarePlan>(`/work/care/projects/${id(projectId)}`, { method: "PUT", body: JSON.stringify(plan) }),
   runCare: (projectId: string) => post<{ job_id: string }>(`/work/care/projects/${id(projectId)}/run`),
+  guardians: (projectId: string) => json<{ guardians: Guardian[] }>(`/work/care/projects/${id(projectId)}/guardians`),
+  createGuardian: (projectId: string, body: { kind: Guardian["kind"]; name?: string; about: string; goals: string;
+    assets: { url: string; label?: string }[]; cadence: Guardian["cadence"]; auto_apply: boolean }) =>
+    post<Guardian>(`/work/care/projects/${id(projectId)}/guardians`, body),
+  updateGuardian: (guardianId: string, body: Partial<Pick<Guardian, "name" | "about" | "goals" | "cadence" | "auto_apply" | "enabled">> & { assets?: { url: string; label?: string }[] }) =>
+    json<Guardian>(`/work/care/guardians/${id(guardianId)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteGuardian: (guardianId: string) => workRequest(`/work/care/guardians/${id(guardianId)}`, { method: "DELETE" }).then(() => undefined),
+  runGuardian: (guardianId: string) => post<{ job_id: string }>(`/work/care/guardians/${id(guardianId)}/run`),
+  checkGuardian: (guardianId: string) => post<Guardian>(`/work/care/guardians/${id(guardianId)}/check`),
   careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
   approveIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null }),
   dismissIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null }),

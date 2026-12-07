@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import CareIdea, CarePlan, Notification, Project, WorkJob
+from app.services import guardian_checks
 
 log = logging.getLogger(__name__)
 
@@ -47,19 +48,27 @@ def _project(db: Session, username: str, project_id: str) -> Project:
 
 # ------------------------------------------------------------------ plans
 
+def _iso(value: datetime | None) -> str | None:
+    return _utc(value).isoformat() if value else None
+
+
 def plan_out(plan: CarePlan | None, project: Project) -> dict[str, Any]:
     if plan is None:
         return {"project_id": project.id, "enabled": False, "about": "", "goals": "", "cadence": "weekly",
-                "auto_apply": False, "next_run_at": None, "last_run_at": None, "last_job_id": None, "exists": False}
-    return {"project_id": plan.project_id, "enabled": plan.enabled, "about": plan.about, "goals": plan.goals,
+                "auto_apply": False, "next_run_at": None, "last_run_at": None, "last_job_id": None, "exists": False,
+                "id": None, "name": "Saker Care", "kind": "general", "assets": [], "last_check": None, "last_check_at": None}
+    checks = plan.checks_json or []
+    return {"id": plan.id, "project_id": plan.project_id, "name": plan.name or "Saker Care", "kind": plan.kind or "general",
+            "enabled": plan.enabled, "about": plan.about, "goals": plan.goals, "assets": plan.assets_json or [],
             "cadence": plan.cadence, "auto_apply": plan.auto_apply, "exists": True, "last_job_id": plan.last_job_id,
-            "next_run_at": _utc(plan.next_run_at).isoformat() if plan.next_run_at else None,
-            "last_run_at": _utc(plan.last_run_at).isoformat() if plan.last_run_at else None}
+            "next_run_at": _iso(plan.next_run_at), "last_run_at": _iso(plan.last_run_at),
+            "last_check_at": _iso(plan.last_check_at), "last_check": checks[-1] if checks else None,
+            "checks": [{"at": c.get("at"), **guardian_checks.score(c)} for c in checks[-14:]]}
 
 
 def get_plan(db: Session, username: str, project_id: str) -> dict[str, Any]:
     project = _project(db, username, project_id)
-    return plan_out(db.query(CarePlan).filter(CarePlan.project_id == project.id).first(), project)
+    return plan_out(db.query(CarePlan).filter(CarePlan.project_id == project.id).order_by(CarePlan.created_at).first(), project)
 
 
 def save_plan(db: Session, username: str, project_id: str, *, enabled: bool, about: str, goals: str,
@@ -69,7 +78,7 @@ def save_plan(db: Session, username: str, project_id: str, *, enabled: bool, abo
         raise HTTPException(422, "Choose daily, weekly or monthly.")
     if enabled and len(about.strip()) < 10:
         raise HTTPException(422, "Tell Saker what this project is (a website, a page, a business…) so it knows what to look after.")
-    plan = db.query(CarePlan).filter(CarePlan.project_id == project.id).first()
+    plan = db.query(CarePlan).filter(CarePlan.project_id == project.id).order_by(CarePlan.created_at).first()
     now = _now()
     if plan is None:
         plan = CarePlan(id=uuid4().hex, username=username, project_id=project.id, created_at=now)
@@ -91,9 +100,21 @@ def save_plan(db: Session, username: str, project_id: str, *, enabled: bool, abo
 def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
     past = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(25).all())
     history = "\n".join(
-        f"- {i.title} [{i.status}{': ' + i.note[:160] if i.note else ''}]" for i in past
+        f"- {i.title} [{i.status}{': ' + i.note[:160] if i.note else ''}]"
+        + (f" Result measured: {(i.result_json or {}).get('verdict')}" if i.result_json else "") for i in past
     ) or "- (none yet)"
-    return f"""Saker Care check for "{project.name}".
+    checks = plan.checks_json or []
+    measured = ""
+    if checks:
+        latest = checks[-1]
+        lines = []
+        for site in latest.get("sites") or []:
+            facts = f"{site.get('url')}: {'up' if site.get('up') else 'DOWN'}" + (f", {site.get('ms')} ms" if site.get("ms") else "")
+            lines.append(facts + ("; " + " ".join(site.get("issues") or []) if site.get("issues") else "; no problems found"))
+        measured = ("\n\nWhat Saker measured on their sites today (real checks, use them):\n" + "\n".join(f"- {line}" for line in lines))
+    assets = ", ".join(a.get("url", "") for a in plan.assets_json or []) or "(none given)"
+    return f"""{plan.name or 'Saker Care'} check for "{project.name}".
+Sites and pages it looks after: {assets}{measured}
 
 What this project is: {plan.about}
 What better means to them: {plan.goals or "(not said: grow it, make it work better, save them time)"}
@@ -149,18 +170,32 @@ def start_run(db: Session, plan: CarePlan) -> WorkJob | None:
 
 def run_now(db: Session, username: str, project_id: str) -> dict[str, Any]:
     project = _project(db, username, project_id)
-    plan = db.query(CarePlan).filter(CarePlan.project_id == project.id).first()
+    plan = db.query(CarePlan).filter(CarePlan.project_id == project.id).order_by(CarePlan.created_at).first()
     if plan is None or not plan.enabled:
         raise HTTPException(409, "Turn on Saker Care for this project first.")
+    return _run_or_explain(db, plan)
+
+
+def _run_or_explain(db: Session, plan: CarePlan) -> dict[str, Any]:
     job = start_run(db, plan)
     if job is None:
-        raise HTTPException(402, "You've used this month's tasks. Saker Care will run again when you have more.")
+        raise HTTPException(429, "You've reached your usage limit for now. It runs again on its own once the limit resets.")
     return {"job_id": job.id}
 
 
 def run_due(db: Session, now: datetime | None = None) -> int:
-    """Scheduler: start every plan that's due."""
+    """Scheduler: daily checks of every Guardian's sites (no AI, no usage), then research runs that are due."""
     now = now or _now()
+    stale = now - timedelta(hours=CHECK_EVERY_HOURS)
+    for plan in (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.assets_json.is_not(None))
+                 .filter((CarePlan.last_check_at.is_(None)) | (CarePlan.last_check_at <= stale)).limit(20).all()):
+        if not plan.assets_json:
+            continue
+        try:
+            run_checks(db, plan)
+        except Exception as exc:  # noqa: BLE001 - one site never stops the others
+            db.rollback()
+            log.error("Guardian check failed (%s)", type(exc).__name__)
     started = 0
     due = (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.next_run_at.is_not(None),
                                      CarePlan.next_run_at <= now).limit(50).all())
@@ -183,7 +218,8 @@ def care_plan_id(job: WorkJob) -> str | None:
 def idea_out(idea: CareIdea) -> dict[str, Any]:
     return {"id": idea.id, "project_id": idea.project_id, "title": idea.title, "why": idea.why, "example": idea.example,
             "evidence": idea.evidence_json or [], "action": idea.action, "impact": idea.impact, "effort": idea.effort,
-            "safe": idea.safe, "status": idea.status, "note": idea.note, "job_id": idea.job_id,
+            "safe": idea.safe, "status": idea.status, "note": idea.note, "job_id": idea.job_id, "plan_id": idea.plan_id,
+            "result": idea.result_json, "measured_at": _iso(idea.measured_at),
             "created_at": _utc(idea.created_at).isoformat() if idea.created_at else None}
 
 
@@ -247,6 +283,9 @@ def approve(db: Session, username: str, idea_id: str, note: str | None = None) -
     except PermissionError as exc:
         raise HTTPException(402, str(exc)) from exc
     job = _apply(db, idea, note=(note or "").strip()[:2000] or None, status="approved")
+    plan = db.get(CarePlan, idea.plan_id)
+    if plan is not None and plan.checks_json:
+        idea.baseline_json = plan.checks_json[-1]  # measured again after its task finishes
     db.commit()
     return {**idea_out(idea), "job_id": job.id}
 
@@ -316,3 +355,170 @@ PROPOSE_IDEA_SPEC = {
         "required": ["title", "why", "example", "action", "impact", "safe"],
     },
 }
+
+
+# ------------------------------------------------------------------ Guardians: several per project, real checks
+
+CHECK_EVERY_HOURS = 24
+KEEP_CHECKS = 30
+MAX_GUARDIANS = 10
+MAX_ASSETS = 10
+KINDS = {
+    "website": ("Website Guardian", "Keep the site healthy, fast and easy to find, and fix what holds it back."),
+    "growth": ("Growth Guardian", "Find realistic ways to get more customers, sales or sign-ups."),
+    "social": ("Social Guardian", "Grow the audience on social pages with content that works right now."),
+    "general": ("Saker Care", "Keep looking after this and make it better."),
+}
+
+
+def _clean_assets(assets: list[dict] | None) -> list[dict]:
+    cleaned = []
+    for item in (assets or [])[:MAX_ASSETS]:
+        url = str((item or {}).get("url") or "").strip()
+        if not url:
+            continue
+        if not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        if not url.split("//", 1)[1].split("/")[0].count("."):
+            raise HTTPException(422, f"\"{url}\" doesn't look like a web address.")
+        cleaned.append({"url": url[:500], "label": str((item or {}).get("label") or "").strip()[:80]})
+    return cleaned
+
+
+def _guardian(db: Session, username: str, guardian_id: str) -> CarePlan:
+    plan = db.get(CarePlan, guardian_id)
+    if not plan or plan.username != username:
+        raise HTTPException(404, "Guardian not found")
+    return plan
+
+
+def list_guardians(db: Session, username: str, project_id: str) -> list[dict[str, Any]]:
+    project = _project(db, username, project_id)
+    plans = db.query(CarePlan).filter(CarePlan.project_id == project.id).order_by(CarePlan.created_at).all()
+    out = []
+    for plan in plans:
+        waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
+        out.append({**plan_out(plan, project), "ideas_waiting": waiting})
+    return out
+
+
+def create_guardian(db: Session, username: str, project_id: str, *, kind: str, name: str | None, about: str, goals: str,
+                    assets: list[dict] | None, cadence: str, auto_apply: bool) -> dict[str, Any]:
+    project = _project(db, username, project_id)
+    if kind not in KINDS:
+        raise HTTPException(422, "Choose website, growth, social or general.")
+    if cadence not in CADENCE_DAYS:
+        raise HTTPException(422, "Choose daily, weekly or monthly.")
+    if db.query(CarePlan).filter(CarePlan.project_id == project.id).count() >= MAX_GUARDIANS:
+        raise HTTPException(409, f"A project can have up to {MAX_GUARDIANS} Guardians.")
+    clean = _clean_assets(assets)
+    if kind == "website" and not clean:
+        raise HTTPException(422, "Add the address of the site this Guardian looks after.")
+    if len(about.strip()) < 10 and not clean:
+        raise HTTPException(422, "Tell Saker what to look after (a website, a page, a business…).")
+    now = _now()
+    plan = CarePlan(id=uuid4().hex, username=username, project_id=project.id, created_at=now, updated_at=now,
+                    name=(name or KINDS[kind][0]).strip()[:120], kind=kind, assets_json=clean or None,
+                    about=about.strip()[:4000] or ", ".join(a["url"] for a in clean), goals=goals.strip()[:2000] or KINDS[kind][1],
+                    cadence=cadence, auto_apply=auto_apply, enabled=True, next_run_at=now + timedelta(minutes=2))
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    if clean:
+        run_checks(db, plan)  # the first measurements right away
+    return {**plan_out(plan, project), "ideas_waiting": 0}
+
+
+def update_guardian(db: Session, username: str, guardian_id: str, **changes: Any) -> dict[str, Any]:
+    plan = _guardian(db, username, guardian_id)
+    if "assets" in changes and changes["assets"] is not None:
+        plan.assets_json = _clean_assets(changes.pop("assets")) or None
+    changes.pop("assets", None)
+    if changes.get("cadence") and changes["cadence"] not in CADENCE_DAYS:
+        raise HTTPException(422, "Choose daily, weekly or monthly.")
+    for key in ("name", "about", "goals", "cadence", "auto_apply", "enabled"):
+        if changes.get(key) is not None:
+            setattr(plan, key, changes[key].strip() if isinstance(changes[key], str) else changes[key])
+    if changes.get("enabled") is True and plan.next_run_at is None:
+        plan.next_run_at = _now() + timedelta(minutes=2)
+    if changes.get("enabled") is False:
+        plan.next_run_at = None
+    plan.updated_at = _now()
+    db.commit()
+    project = db.get(Project, plan.project_id)
+    return plan_out(plan, project)
+
+
+def delete_guardian(db: Session, username: str, guardian_id: str) -> None:
+    plan = _guardian(db, username, guardian_id)
+    db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").delete()
+    db.delete(plan)
+    db.commit()
+
+
+def run_guardian(db: Session, username: str, guardian_id: str) -> dict[str, Any]:
+    plan = _guardian(db, username, guardian_id)
+    if not plan.enabled:
+        raise HTTPException(409, "This Guardian is paused. Turn it back on first.")
+    return _run_or_explain(db, plan)
+
+
+def check_now(db: Session, username: str, guardian_id: str) -> dict[str, Any]:
+    plan = _guardian(db, username, guardian_id)
+    if not plan.assets_json:
+        raise HTTPException(409, "Add a site or page for this Guardian to check.")
+    snapshot = run_checks(db, plan)
+    return {**plan_out(plan, db.get(Project, plan.project_id)), "last_check": snapshot}
+
+
+def run_checks(db: Session, plan: CarePlan) -> dict[str, Any]:
+    """Measure every site the Guardian looks after, alert on what broke, and record results of applied ideas."""
+    snapshot = {"at": _now().isoformat(), "sites": [guardian_checks.check_site(a["url"]) for a in plan.assets_json or []]}
+    previous = (plan.checks_json or [])[-1] if plan.checks_json else None
+    plan.checks_json = [*(plan.checks_json or []), snapshot][-KEEP_CHECKS:]
+    flag_modified(plan, "checks_json")
+    plan.last_check_at = _now()
+    _alert(db, plan, previous, snapshot)
+    _measure_results(db, plan, snapshot)
+    db.commit()
+    return snapshot
+
+
+def _alert(db: Session, plan: CarePlan, previous: dict | None, snapshot: dict) -> None:
+    """Tell the person right away when a site goes down or new links break (not every day for the same thing)."""
+    from app.services.notification_service import work_enabled
+
+    before = {s.get("url"): s for s in (previous or {}).get("sites") or []}
+    problems = []
+    for site in snapshot["sites"]:
+        old = before.get(site.get("url"))
+        if not site.get("up") and (old is None or old.get("up")):
+            problems.append(f"{site['url']} is down: {(site.get('issues') or ['no answer'])[0]}")
+        new_broken = set(site.get("broken_links") or []) - set((old or {}).get("broken_links") or [])
+        if new_broken and old is not None:
+            problems.append(f"{len(new_broken)} link{'s' if len(new_broken) != 1 else ''} broke on {site['url']}")
+    if not problems or not work_enabled(db, plan.username):
+        return
+    key = f"guardian:{plan.id}:{snapshot['at']}"
+    identity = hashlib.sha256(f"{plan.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_alert", work_job_id=None,
+                            mission_id=None, title=f"{plan.name or 'Saker Care'} found a problem"[:200],
+                            message=("; ".join(problems) + ".")[:1000], created_at=_now()))
+
+
+def _measure_results(db: Session, plan: CarePlan, snapshot: dict) -> None:
+    """For approved ideas whose task has finished: compare today's check with the one from when it was approved."""
+    for idea in (db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status.in_(("approved", "auto")),
+                                           CareIdea.result_json.is_(None), CareIdea.job_id.is_not(None)).all()):
+        job = db.get(WorkJob, idea.job_id)
+        if job is None:
+            continue
+        if not idea.baseline_json:
+            if job.status != "completed":
+                idea.baseline_json = snapshot  # measured before its task changes anything
+            continue
+        if job.status != "completed":
+            continue
+        idea.result_json = {**guardian_checks.compare(idea.baseline_json, snapshot), "checked_at": snapshot["at"]}
+        idea.measured_at = _now()

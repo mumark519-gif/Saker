@@ -1,0 +1,131 @@
+"""Guardians: several per project, real checks of real sites, alerts, and measured results of applied ideas."""
+from __future__ import annotations
+
+import http.server
+import threading
+
+import pytest
+from test_saker_care import _setup
+
+from app.database import SessionLocal
+from app.models import CareIdea, Notification, WorkJob
+from app.services import care, guardian_checks
+
+PAGES = {"state": "bad", "down": False}
+BAD = b"""<html><head></head><body><h1>Rise</h1><h1>Bakery</h1><img src=a.png><img src=b.png alt="Bread">
+<a href="/menu">Menu</a><a href="/gone">Old page</a></body></html>"""
+GOOD = b"""<html><head><title>Rise Bakery, Lahore</title><meta name=description content="Fresh bread every morning.">
+<meta name=viewport content="width=device-width"></head><body><h1>Rise Bakery</h1><img src=a.png alt="Our sourdough">
+<a href="/menu">Menu</a></body></html>"""
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_HEAD(self):
+        self.do_GET(body=False)
+
+    def do_GET(self, body=True):
+        if PAGES["down"]:
+            self.send_response(503)
+            self.end_headers()
+            return
+        if self.path == "/gone":
+            self.send_response(404)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        if body:
+            self.wfile.write(GOOD if PAGES["state"] == "good" else BAD if self.path == "/" else b"<html><title>Menu</title></html>")
+
+
+@pytest.fixture()
+def site(monkeypatch):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    # The test site lives on this machine; real Guardians only ever reach public addresses.
+    monkeypatch.setattr(guardian_checks, "_safe_url", lambda url: url if url.startswith(base) else (_ for _ in ()).throw(
+        guardian_checks.HTTPException(422, "Private or reserved network targets are not allowed")))
+    PAGES.update(state="bad", down=False)
+    yield base
+    server.shutdown()
+
+
+def test_checks_find_real_problems(site):
+    result = guardian_checks.check_site(site + "/")
+    assert result["up"] and result["status"] == 200 and result["h1"] == 2 and result["images_without_alt"] == 1
+    assert result["broken_links"] == [site + "/gone"]
+    text = " ".join(result["issues"])
+    assert "no page title" in text and "no meta description" in text and "2 main headings" in text and "broken link" in text
+    assert guardian_checks.check_site("http://10.0.0.5/admin")["up"] is False  # never internal addresses
+
+
+def test_guardians_look_after_sites_alert_and_measure_results(client, site):
+    headers, project = _setup(client)
+    pid = project["id"]
+    made = client.post(f"/work/care/projects/{pid}/guardians", headers=headers, json={
+        "kind": "website", "assets": [{"url": site + "/", "label": "Shop"}]})
+    assert made.status_code == 201, made.text
+    guardian = made.json()
+    assert guardian["name"] == "Website Guardian" and guardian["last_check"]["sites"][0]["broken_links"]
+    growth = client.post(f"/work/care/projects/{pid}/guardians", headers=headers, json={
+        "kind": "growth", "about": "A bakery in Lahore that wants more online orders"}).json()
+    listed = client.get(f"/work/care/projects/{pid}/guardians", headers=headers).json()["guardians"]
+    assert [g["name"] for g in listed] == ["Website Guardian", "Growth Guardian"]
+    assert client.post(f"/work/care/guardians/{growth['id']}/check", headers=headers).status_code == 409
+
+    # The site goes down: one alert, right away.
+    PAGES["down"] = True
+    assert client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers).json()["last_check"]["sites"][0]["up"] is False
+    client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers)
+    with SessionLocal() as db:
+        alerts = db.query(Notification).filter(Notification.kind == "care_alert").all()
+        assert len(alerts) == 1 and "is down" in alerts[0].message
+    PAGES["down"] = False
+    client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers)
+
+    # An idea is approved, its task finishes, the site is better: the next check proves it.
+    with SessionLocal() as db:
+        idea = CareIdea(id="i" * 32, plan_id=guardian["id"], username=db.get(care.CarePlan, guardian["id"]).username,
+                        project_id=pid, title="Fix titles, alt text and the broken link", action="Fix them", status="new",
+                        evidence_json=[], created_at=care._now())
+        db.add(idea)
+        db.commit()
+    approved = client.post(f"/work/care/ideas/{'i' * 32}/approve", headers=headers)
+    assert approved.status_code == 200, approved.text
+    with SessionLocal() as db:
+        job = db.get(WorkJob, approved.json()["job_id"])
+        job.status = "completed"
+        db.commit()
+    PAGES["state"] = "good"
+    client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers)
+    idea = next(i for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json() if i["id"] == "i" * 32)
+    assert idea["result"]["verdict"] == "Better on every measure that changed."
+    assert any(c["what"] == "broken links" and c["before"] == 1 and c["after"] == 0 for c in idea["result"]["changes"])
+
+    # Pause, and only the owner can see or change it.
+    assert client.patch(f"/work/care/guardians/{guardian['id']}", headers=headers, json={"enabled": False}).json()["enabled"] is False
+    stranger, _ = _setup(client)
+    assert client.get(f"/work/care/projects/{pid}/guardians", headers=stranger).status_code == 404
+    assert client.delete(f"/work/care/guardians/{guardian['id']}", headers=stranger).status_code == 404
+    assert client.delete(f"/work/care/guardians/{guardian['id']}", headers=headers).status_code == 204
+
+
+def test_daily_checks_run_from_the_scheduler_without_using_ai(client, site, monkeypatch):
+    from app.services import agent_loop
+
+    monkeypatch.setattr(agent_loop, "call_model", lambda **kw: (_ for _ in ()).throw(AssertionError("no AI for checks")))
+    headers, project = _setup(client)
+    guardian = client.post(f"/work/care/projects/{project['id']}/guardians", headers=headers, json={
+        "kind": "website", "assets": [{"url": site + "/"}]}).json()
+    with SessionLocal() as db:
+        plan = db.get(care.CarePlan, guardian["id"])
+        plan.last_check_at = care._now() - care.timedelta(days=2)
+        plan.next_run_at = None  # research isn't due; only the check is
+        db.commit()
+        care.run_due(db)
+        assert len(db.get(care.CarePlan, guardian["id"]).checks_json) == 2

@@ -1155,7 +1155,12 @@ class CarePlan(Base):
     __tablename__ = "care_plans"
     id = Column(String(32), primary_key=True)
     username = Column(String, ForeignKey("users.username"), nullable=False, index=True)
-    project_id = Column(String(64), nullable=False, unique=True, index=True)
+    project_id = Column(String(64), nullable=False, index=True)  # a project can have several Guardians
+    name = Column(String(120), nullable=False, default="Saker Care", server_default="Saker Care")
+    kind = Column(String(32), nullable=False, default="general", server_default="general")  # website | growth | social | general
+    assets_json = Column(JSON, nullable=True)  # the sites and pages it looks after: [{"url", "label"}]
+    checks_json = Column(JSON, nullable=True)  # recent measurements, newest last (see services/guardian_checks.py)
+    last_check_at = Column(DateTime(timezone=True), nullable=True, index=True)
     enabled = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     about = Column(Text, nullable=False, default="")  # what it is: website, social pages, business, repo, audience
     goals = Column(Text, nullable=False, default="")  # what "better" means to them
@@ -1187,5 +1192,8 @@ class CareIdea(Base):
     note = Column(Text, nullable=True)  # the person's changes or reason
     job_id = Column(String(64), nullable=True)
     source_job_id = Column(String(64), nullable=True)
+    baseline_json = Column(JSON, nullable=True)  # the measurements when it was approved
+    result_json = Column(JSON, nullable=True)  # the measurements after its task finished, and what changed
+    measured_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
     decided_at = Column(DateTime(timezone=True), nullable=True)
