@@ -397,7 +397,7 @@ export default function AgentComposer({
                     onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setEnvOpen(false); }}>
               {isAuto ? <Sparkles size={14} className="sk-auto-icon" /> : selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
               <span className="sk-model-full">{isAuto ? "Auto" : selected?.name || "Model"}</span>
-              <span className="sk-model-short">{isAuto ? "Auto" : (selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Grok|Llama)\s+/i, "")}</span>
+              <span className="sk-model-short">{isAuto ? "Auto" : (selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Llama)\s+/i, "")}</span>
               {effort !== "medium" && <span className="sk-model-effort">{EFFORTS.find((e) => e.id === effort)?.label}</span>}
               <ChevronDown size={13} />
             </button>

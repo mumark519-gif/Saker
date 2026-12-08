@@ -129,7 +129,7 @@ export default function IdeWorkspace() {
   const [problems, setProblems] = useState<IdeProblem[]>([]);
   const [outputLog, setOutputLog] = useState("");
   const [debugLog, setDebugLog] = useState("");
-  const [modelId, setModelId] = useState("xai:grok-4.7");
+  const [modelId, setModelId] = useState("auto");
   const [models, setModels] = useState<{ id: string; configured: boolean; name: string; popular?: boolean; tier?: string }[]>([]);
   const [prompt, setPrompt] = useState("");
   type AgentMsg = { role: "user" | "assistant" | "note"; text: string };

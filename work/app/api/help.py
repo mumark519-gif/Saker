@@ -18,8 +18,8 @@ ARTICLES = [
         "id": "models",
         "title": "Models",
         "body": (
-            "The Modules menu includes Fable 5, GPT Astra, Grok, Kimi K3 and Saker's own module. "
-            "Provider-backed modules use the configured OpenAI, xAI and Kimi credentials when available; "
+            "The model picker includes Claude, GPT and Gemini models, plus Auto. "
+            "Each provider is used when its key is configured on the server; "
             "Saker modules remain available through Saker's own runtime."
         ),
     },

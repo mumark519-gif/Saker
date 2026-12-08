@@ -134,13 +134,13 @@ const CODE_FEATURES: Feature[] = [
   { icon: Laptop, title: "Works on your computer", text: "Connect a folder with Saker Connect and Saker edits it, runs commands and opens a terminal there, after you trust it." },
   { icon: RotateCcw, title: "Plan before it edits", text: "Each agent starts with a checklist of what it understood and what it will change, so you can correct it early." },
   { icon: Terminal, title: "Diffs you review", text: "Every change comes back as a diff with a plain explanation. Nothing is merged without you." },
-  { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI, Google or xAI key. Those requests use your account and don't count toward your limits." },
+  { icon: KeyRound, title: "Bring your own key", text: "Add your Anthropic, OpenAI or Google key. Those requests use your account and don't count toward your limits." },
   { icon: Puzzle, title: "Skills and MCP", text: "Teach Saker your team's workflows with skills, and connect tools like Linear, Notion or Sentry through MCP servers with one-click sign-in." },
   { icon: GitPullRequest, title: "GitHub", text: "Import repositories and open pull requests with the test results attached." },
 ];
 
 const CODE_FAQ: [string, string][] = [
-  ["Which models can I use?", "Frontier models from Anthropic, OpenAI, Google and xAI. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
+  ["Which models can I use?", "Frontier models from Anthropic, OpenAI and Google. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
   ["Where does Saker Code run?", "In your browser: chat, background agents and projects, with the same account and plan as Saker. Your code is never used to train models."],
   ["How does usage work?", "Every plan has a limit that resets every 5 hours and a weekly limit, shared with Saker Work. Requests made with your own API key don't count."],
 ];
@@ -157,7 +157,7 @@ export function CodeProduct() {
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start coding free</Link>
             <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
           </div>
-          <p className="mk-hero-note">Models from Anthropic, OpenAI, Google and xAI, or your own key.</p>
+          <p className="mk-hero-note">Models from Anthropic, OpenAI and Google, or your own key.</p>
         </div>
         <div className="mk-hero-visual"><AgentRun /></div>
       </section>
@@ -298,7 +298,7 @@ const CHANGES: { title: string; date: string; items: string[] }[] = [
       "Only verified tasks count against your monthly allowance; tasks that fail verification are free.",
       "Google connections for sending approved email, creating events and working with your Drive files.",
       "Saker Code: chat and background agents in the browser that hand back reviewable diffs.",
-      "Bring your own Anthropic, OpenAI, Google or xAI key; those requests don't use credits.",
+      "Bring your own Anthropic, OpenAI or Google key; those requests don't use credits.",
       "Settings, two-step verification, session control, data export and account deletion in both apps.",
       "An independent reviewer checks every Saker Work result against your request, and Saker fixes gaps before handing work back. Accept or reject any result for three days.",
       "Tool servers (MCP) with one-click sign-in, usable from both products: Notion, Linear, Jira and more.",

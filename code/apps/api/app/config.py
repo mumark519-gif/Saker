@@ -155,8 +155,8 @@ class Settings(BaseSettings):
         for name in ("app_base_url", "api_base_url"):
             if not str(getattr(self, name) or "").startswith("https://"):
                 errors.append(f"{name.upper()} must be an https:// address in production")
-        if not any((self.anthropic_api_key, self.openai_api_key, self.google_api_key, self.xai_api_key)):
-            errors.append("Set at least one model key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY or XAI_API_KEY)")
+        if not any((self.anthropic_api_key, self.openai_api_key, self.google_api_key)):
+            errors.append("Set at least one model key (ANTHROPIC_API_KEY, OPENAI_API_KEY or GOOGLE_API_KEY)")
         if self.billing_provider not in {"none", "paddle"}:
             errors.append("BILLING_PROVIDER must be none or paddle")
         if self.billing_provider == "paddle":

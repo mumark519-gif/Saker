@@ -25,25 +25,37 @@ MODELS = [
      "description": "For complex work"},
     {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "provider": "openai",
      "description": "Most efficient for everyday tasks"},
-    {"id": "gemini-4-argon", "label": "Gemini 4 Argon", "provider": "gemini",
+    {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "provider": "gemini",
      "description": "Google's model for complex work"},
-    {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "provider": "gemini",
-     "description": "Google's fast model for agents"},
-    {"id": "grok-4.6", "label": "Grok 4.6", "provider": "xai",
-     "description": "xAI's flagship for code and agents"},
+    {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "provider": "gemini",
+     "description": "Google's model for deeper analysis"},
+    {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "provider": "gemini",
+     "description": "Google's fastest, for quick tasks"},
 ]
 BY_ID = {m["id"]: m for m in MODELS}
 DEFAULT_MODEL = "auto"
-PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI"}
+PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google"}
 
 # ---------------------------------------------------------------- Auto, and switching providers when one fails
 # Auto uses the provider set in SAKER_AUTO_PROVIDER (OpenAI unless set otherwise) when it's connected and working:
 # an efficient model for everyday messages, a frontier one for high effort and Research. A provider that runs out of
 # credit or fails is avoided for a while, and the same task carries on with the other one.
-EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5"}
-FRONTIER = {"openai": "gpt-6.2-astra", "anthropic": "claude-opus-5-5"}
+EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon"}
+FRONTIER = {"openai": "gpt-6.2-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon"}
 COUNTERPART = {"claude-opus-5-5": "gpt-6.2-astra", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
-               "gpt-6.2-astra": "claude-opus-5-5", "gpt-6.2-sol": "claude-sonnet-5-5"}
+               "gpt-6.2-astra": "claude-opus-5-5", "gpt-6.2-sol": "claude-sonnet-5-5",
+               "gemini-4-carbon": "gpt-6.2-astra", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol"}
+# The same tier on each provider, so a turn can move to whichever provider is still answering.
+TIER = {"claude-opus-5-5": "frontier", "gpt-6.2-astra": "frontier", "gemini-4-carbon": "frontier"}
+
+
+def stand_ins(model: str) -> list[str]:
+    """Models of the same tier on the other providers, in the order to try them."""
+    table = FRONTIER if TIER.get(model) == "frontier" else EFFICIENT
+    mine = BY_ID.get(model, {}).get("provider")
+    first = COUNTERPART.get(model)
+    rest = [table[p] for p in ("openai", "anthropic", "gemini") if p != mine and table[p] != first]
+    return [m for m in [first, *rest] if m]
 _down: dict[str, float] = {}
 
 
@@ -63,9 +75,10 @@ def task_providers() -> list[str]:
     """Providers that can run tasks now, the preferred one first."""
     from app.core.settings import settings
 
-    keys = {"openai": bool(settings.openai_api_key), "anthropic": bool(settings.anthropic_api_key)}
+    keys = {"openai": bool(settings.openai_api_key), "anthropic": bool(settings.anthropic_api_key),
+            "gemini": bool(settings.google_api_key)}
     first = (os.getenv("SAKER_AUTO_PROVIDER") or "openai").strip().lower()
-    order = [first] + [p for p in ("openai", "anthropic") if p != first]
+    order = [first] + [p for p in ("openai", "anthropic", "gemini") if p != first]
     ready = [p for p in order if keys.get(p)]
     return [p for p in ready if not is_down(p)] or ready
 
@@ -77,9 +90,11 @@ def auto_model(effort: str, *, heavy: bool = False) -> str:
 
 # Earlier names for the same choices.
 ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
-           "gpt-6.1-terra": "gpt-6.2-sol"}
+           "gpt-6.1-terra": "gpt-6.2-sol",
+           # Older Gemini names, and Grok (removed): saved choices keep working.
+           "gemini-4-argon": "gemini-4-carbon", "gemini-3.8-flash": "gemini-4-hydrogen", "grok-4.6": "gpt-6.2-sol"}
 # Providers Work tasks can run on today. Others stay listed, locked, until they're connected.
-TASK_PROVIDERS = {"anthropic", "openai"}
+TASK_PROVIDERS = {"anthropic", "openai", "gemini"}
 
 EFFORTS = {
     "low": {"label": "Low", "description": "Quick replies · uses the least of your limits", "max_tokens": 2048, "complexity": "simple"},

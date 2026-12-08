@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from app.ai.registry import resolve_model_id
 from app.models import AgentSurface, AgentTask, AgentTaskStatus, Automation, Project, User
 from app.services.entitlements import limits_for
 from app.services.files import project_root
@@ -70,7 +71,7 @@ def enqueue_automation(
         project_id=pid,
         surface=AgentSurface.agent,
         goal=goal,
-        model_id=model_id or "xai:grok-4.7",
+        model_id=resolve_model_id(model_id),
         status=AgentTaskStatus.queued,
         cloud=True,
         context={

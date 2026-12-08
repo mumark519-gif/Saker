@@ -19,7 +19,7 @@ const GLYPHS: Record<string, Glyph> = {
   stackoverflow: siStackoverflow, supabase: siSupabase, todoist: siTodoist, vercel: siVercel, webflow: siWebflow,
   wix: siWix, zoom: siZoom,
 };
-const LETTERS: Record<string, string> = { openai: "O", xai: "x", slack: "S" };
+const LETTERS: Record<string, string> = { openai: "O", slack: "S" };
 // Marks that are black (or nearly) need to follow the text colour to stay visible in dark mode.
 const INK = new Set(["notion", "github", "sentry", "vercel", "railway", "netlify", "square", "prisma", "miro"]);
 

@@ -936,10 +936,12 @@ def _routing(job: WorkJob) -> tuple[str, int]:
     model = routing.get("model") or auto_model("medium")
     provider = BY_ID.get(model, {}).get("provider")
     if provider == "openai" and not settings.openai_api_key:
-        raise ModelUnavailable("OpenAI isn't connected on this server, so GPT models can't run tasks yet. Pick a Claude model.")
-    if provider not in {"anthropic", "openai"}:
+        raise ModelUnavailable("OpenAI isn't connected on this server, so GPT models can't run tasks yet. Pick another model.")
+    if provider == "gemini" and not settings.google_api_key:
+        raise ModelUnavailable("Google isn't connected on this server, so Gemini models can't run tasks yet. Pick another model.")
+    if provider not in {"anthropic", "openai", "gemini"}:
         name = BY_ID.get(model, {}).get("label", model)
-        raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude or GPT model.")
+        raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude, GPT or Gemini model.")
     return model, int(routing.get("max_tokens") or 2048)
 
 
@@ -987,14 +989,28 @@ def call_model(*, system: str, messages: list[dict], tools: list[dict], model: s
                           on_text=on_text, tool_choice=tool_choice)
     except Exception as exc:  # noqa: BLE001 - decide below whether another provider should take over
         wait = _outage(exc)
-        other = work_models.COUNTERPART.get(model)
-        if wait is None or not other or _provider(other) not in work_models.task_providers():
+        ready = work_models.task_providers()
+        others = [m for m in work_models.stand_ins(model) if _provider(m) in ready]
+        if wait is None or not others:
             raise
         work_models.mark_down(provider, wait)
-        log.warning("model %s failed (%s); continuing on %s", model, type(exc).__name__, other)
-        reply = _call_one(system=system, messages=messages, tools=tools, model=other, max_tokens=max_tokens,
-                          on_text=on_text, tool_choice=tool_choice)
-        model = other
+        last: Exception = exc
+        for other in others:
+            log.warning("model %s failed (%s); continuing on %s", model, type(last).__name__, other)
+            try:
+                reply = _call_one(system=system, messages=messages, tools=tools, model=other, max_tokens=max_tokens,
+                                  on_text=on_text, tool_choice=tool_choice)
+            except Exception as again:  # noqa: BLE001 - try the next provider, or give up below
+                pause = _outage(again)
+                if pause is None:
+                    raise
+                work_models.mark_down(_provider(other), pause)
+                last = again
+                continue
+            model = other
+            break
+        else:
+            raise last
     reply.setdefault("model_used", model)
     return reply
 
@@ -1004,6 +1020,9 @@ def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: st
     """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}."""
     if _provider(model) == "openai":
         return _call_openai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+                            on_text=on_text, tool_choice=tool_choice)
+    if _provider(model) == "gemini":
+        return _call_gemini(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
                             on_text=on_text, tool_choice=tool_choice)
     import anthropic
 
@@ -1084,6 +1103,71 @@ def openai_messages(system: str, messages: list[dict]) -> list[dict]:
         if parts:
             out.append({"role": "user", "content": parts})
     return out
+
+
+GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+def _call_gemini(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
+                 on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    """The same turn on Gemini, through Google's OpenAI-compatible Chat Completions endpoint."""
+    import openai
+
+    from app.core.settings import settings
+
+    if not settings.google_api_key:
+        raise RuntimeError("Google isn't connected on this server yet.")
+    client = openai.OpenAI(api_key=settings.google_api_key, base_url=GEMINI_OPENAI_BASE, timeout=180, max_retries=2)
+    request: dict = {"model": model, "messages": openai_messages(system, messages), "stream": True,
+                     "stream_options": {"include_usage": True},
+                     # Gemini 4 models think before answering; that thinking counts toward this limit.
+                     "max_tokens": max_tokens + 8000}
+    if tools:
+        request["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                                                               "parameters": t.get("input_schema") or {"type": "object", "properties": {}}}}
+                            for t in tools]
+        kind = (tool_choice or {}).get("type")
+        request["tool_choice"] = ("none" if kind == "none" else "required" if kind == "any" else
+                                  {"type": "function", "function": {"name": tool_choice.get("name")}} if kind == "tool"
+                                  else "auto")
+    text: list[str] = []
+    calls: dict[int, dict] = {}
+    finish = None
+    usage = None
+    for chunk in client.chat.completions.create(**request):
+        if getattr(chunk, "usage", None):
+            usage = chunk.usage
+        for choice in chunk.choices or []:
+            delta = choice.delta
+            if delta and delta.content:
+                text.append(delta.content)
+                on_text(delta.content)
+            for position, call in enumerate((delta.tool_calls or []) if delta else []):
+                index = call.index if call.index is not None else position
+                slot = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
+                if call.id:
+                    slot["id"] = call.id
+                if call.function and call.function.name:
+                    slot["name"] += call.function.name
+                if call.function and call.function.arguments:
+                    slot["arguments"] += call.function.arguments
+            if choice.finish_reason:
+                finish = choice.finish_reason
+    blocks: list[dict] = []
+    if text:
+        blocks.append({"type": "text", "text": "".join(text)})
+    for index in sorted(calls):
+        call = calls[index]
+        try:
+            arguments = json.loads(call["arguments"] or "{}")
+        except ValueError:
+            arguments = {}
+        blocks.append({"type": "tool_use", "id": call["id"] or f"call_{uuid.uuid4().hex[:12]}", "name": call["name"],
+                       "input": arguments if isinstance(arguments, dict) else {}})
+    stop = "max_tokens" if finish == "length" else ("tool_use" if calls else "end_turn")
+    return {"content": blocks, "stop_reason": stop,
+            "input_tokens": int(getattr(usage, "prompt_tokens", 0) or 0),
+            "output_tokens": int(getattr(usage, "completion_tokens", 0) or 0)}
 
 
 def responses_input(chat: list[dict]) -> list[dict]:

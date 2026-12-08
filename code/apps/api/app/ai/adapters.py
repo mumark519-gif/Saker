@@ -120,7 +120,7 @@ def _object_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_tool_schema(params: Any) -> dict[str, Any]:
-    """Return a JSON Schema (draft 2020-12) object schema that Anthropic, OpenAI, Google and xAI accept.
+    """Return a JSON Schema (draft 2020-12) object schema that Anthropic, OpenAI and Google accept.
 
     Accepts proper schemas, MCP inputSchemas, and the shorthand {"path": "string"}.
     """
@@ -164,9 +164,17 @@ def _anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _google_system(messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """System messages go to Gemini's systemInstruction rather than into the conversation."""
+    text = "\n\n".join(str(m["content"]) for m in messages if m["role"] == "system" and m.get("content"))
+    return {"parts": [{"text": text}]} if text else None
+
+
 def _google_contents(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     contents = []
     for m in messages:
+        if m["role"] == "system":
+            continue
         role = "user" if m["role"] != "assistant" else "model"
         parts: list[dict[str, Any]] = [{"text": m["content"]}]
         for i in (m.get("images") or []) if role == "user" else []:
@@ -284,8 +292,6 @@ async def complete(
             result = await _anthropic_chat(model_id, name, messages, temperature, tools=tools)
         elif provider == "google":
             result = await _google_chat(model_id, name, messages, temperature, tools=tools)
-        elif provider == "xai":
-            result = await _xai_chat(model_id, name, messages, temperature, tools=tools)
         else:
             raise ProviderError(f"No adapter for provider {provider}")
     except ProviderError as exc:
@@ -435,7 +441,7 @@ async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> Asyn
             continue
         provider, name = _split_model(mid)
         try:
-            if provider in {"openai", "xai"}:
+            if provider == "openai":
                 async for chunk in _openai_compatible_stream(mid, name, messages, provider=provider):
                     yield chunk
                 return
@@ -468,12 +474,8 @@ async def _openai_compatible_stream(
     provider: str,
 ) -> AsyncIterator[str]:
     settings = get_settings()
-    if provider == "openai":
-        url = "https://api.openai.com/v1/chat/completions"
-        key = provider_key("openai")
-    else:
-        url = "https://api.x.ai/v1/chat/completions"
-        key = provider_key("xai")
+    url = "https://api.openai.com/v1/chat/completions"
+    key = provider_key("openai")
     body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages), "stream": True}
     if provider == "openai" and OUTPUT_TOKENS.get():
         body["max_completion_tokens"] = OUTPUT_TOKENS.get()
@@ -558,7 +560,7 @@ async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]
             "POST",
             url,
             params={"key": provider_key("google"), "alt": "sse"},
-            json={"contents": contents},
+            json={"contents": contents, **({"systemInstruction": _google_system(messages)} if _google_system(messages) else {})},
         ) as resp:
             if resp.status_code >= 400:
                 text = (await resp.aread()).decode("utf-8", errors="replace")[:300]
@@ -753,6 +755,8 @@ async def _google_chat(
     contents = _google_contents(messages)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:generateContent"
     body: dict[str, Any] = {"contents": contents}
+    if system := _google_system(messages):
+        body["systemInstruction"] = system
     gtools = _google_tools_payload(tools)
     if gtools:
         body["tools"] = gtools
@@ -775,42 +779,4 @@ async def _google_chat(
         provider="google",
         raw=data,
         tool_calls=_parse_google_tool_calls(parts, reverse),
-    )
-
-
-async def _xai_chat(
-    model_id: str,
-    name: str,
-    messages: list[dict[str, str]],
-    temperature: float,
-    *,
-    tools: list[dict[str, Any]] | None = None,
-) -> CompletionResult:
-    settings = get_settings()
-    reverse = _build_name_map(tools)
-    body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages)}
-    payload_tools = _openai_tools_payload(tools)
-    if payload_tools:
-        body["tools"] = payload_tools
-        body["tool_choice"] = "auto"
-    async with httpx.AsyncClient(timeout=90) as client:
-        resp = await client.post(
-            "https://api.x.ai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {provider_key("xai")}"},
-            json=body,
-        )
-    if resp.status_code >= 400:
-        raise ProviderError(f"xAI error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
-    data = resp.json()
-    message = data["choices"][0]["message"]
-    text = message.get("content") or ""
-    usage = data.get("usage") or {}
-    return CompletionResult(
-        text=text,
-        model_id=model_id,
-        tokens_in=int(usage.get("prompt_tokens") or 0),
-        tokens_out=int(usage.get("completion_tokens") or 0),
-        provider="xai",
-        raw=data,
-        tool_calls=_parse_openai_tool_calls(message, reverse),
     )

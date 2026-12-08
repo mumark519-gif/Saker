@@ -141,7 +141,7 @@ def run_automation(
         owned_project(db, user, project_id)
 
     lim = limits_for(user)
-    model_id = (body.model_id if body and body.model_id else None) or "xai:grok-4.7"
+    model_id = (body.model_id if body and body.model_id else None) or "auto"
     result = enqueue_automation(db, row, project_id=project_id, model_id=model_id)
     if not result:
         raise HTTPException(status_code=400, detail="Could not enqueue automation (limits or missing project)")

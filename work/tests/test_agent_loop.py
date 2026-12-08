@@ -656,7 +656,7 @@ def test_models_work_cant_run_are_locked_not_swapped():
     from app.services import work_models
 
     choices = {m["id"]: m for m in work_models.list_choices()["models"]}
-    assert choices["gemini-4-argon"]["available"] is False and choices["gemini-4-argon"]["reason"] == "Coming soon to Work tasks"
+    assert not any(m.startswith("grok") for m in choices)
     assert "gpt-6.2-sol" in choices and work_models.validate_choice("gpt-6.1-terra:medium") == "gpt-6.2-sol:medium"
 
 
@@ -699,3 +699,61 @@ def test_screenshots_dont_count_as_their_base64_text():
     rate_in, rate_out = agent_loop._rates("claude-opus-5-5")
     cost = (tokens * 20 * rate_in + agent_loop.EXPECTED_ANSWER_TOKENS * rate_out) / 1_000_000
     assert cost * 10 < agent_loop.MAX_COST_USD
+
+
+def test_gemini_runs_tasks_through_googles_openai_endpoint(monkeypatch):
+    import dataclasses
+    import sys
+    import types as t
+
+    from app.core import settings as settings_mod
+
+    seen = {}
+    ns = t.SimpleNamespace
+
+    def chunk(content=None, calls=None, finish=None, usage=None):
+        return ns(choices=[ns(delta=ns(content=content, tool_calls=calls), finish_reason=finish)] if (content or calls or finish) else [],
+                  usage=usage)
+
+    class Completions:
+        def create(self, **request):
+            seen.update(request)
+            return iter([chunk("Checking. "),
+                         chunk(calls=[ns(index=None, id="g1", function=ns(name="web_search", arguments='{"query": "x"}'))]),
+                         chunk(finish="tool_calls"), chunk(usage=ns(prompt_tokens=10, completion_tokens=5))])
+
+    def client(**kw):
+        seen["client"] = kw
+        return ns(chat=ns(completions=Completions()))
+
+    fake = t.ModuleType("openai")
+    fake.OpenAI = client
+    monkeypatch.setitem(sys.modules, "openai", fake)
+    monkeypatch.setattr(settings_mod, "settings", dataclasses.replace(settings_mod.settings, google_api_key="AIza-test"))
+    reply = agent_loop.call_model(system="Be brief.", messages=[{"role": "user", "content": "Hi"}],
+                                  tools=[{"name": "web_search", "description": "Search", "input_schema": {"type": "object"}}],
+                                  model="gemini-4-neon", max_tokens=1000, on_text=lambda _: None)
+    assert seen["client"]["base_url"] == agent_loop.GEMINI_OPENAI_BASE and seen["client"]["api_key"] == "AIza-test"
+    assert seen["model"] == "gemini-4-neon" and seen["tools"][0]["function"]["name"] == "web_search"
+    assert reply["stop_reason"] == "tool_use" and reply["model_used"] == "gemini-4-neon"
+    assert reply["content"][1] == {"type": "tool_use", "id": "g1", "name": "web_search", "input": {"query": "x"}}
+    assert (reply["input_tokens"], reply["output_tokens"]) == (10, 5)
+
+
+def test_a_turn_moves_on_when_two_providers_are_out_of_credit(monkeypatch):
+    from app.services import work_models
+
+    tried = []
+
+    def one(**kw):
+        tried.append(kw["model"])
+        if kw["model"] != "gemini-4-carbon":
+            raise RuntimeError("Your credit balance is too low")
+        return {"content": [{"type": "text", "text": "done"}], "stop_reason": "end_turn", "input_tokens": 1, "output_tokens": 1}
+
+    monkeypatch.setattr(agent_loop, "_call_one", one)
+    monkeypatch.setattr(work_models, "task_providers", lambda: ["anthropic", "openai", "gemini"])
+    monkeypatch.setattr(work_models, "_down", {})
+    reply = agent_loop.call_model(system="s", messages=[{"role": "user", "content": "Hi"}], tools=[],
+                                  model="claude-opus-5-5", max_tokens=100, on_text=lambda _: None)
+    assert tried == ["claude-opus-5-5", "gpt-6.2-astra", "gemini-4-carbon"] and reply["model_used"] == "gemini-4-carbon"

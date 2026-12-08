@@ -58,7 +58,7 @@ class FalconSettings:
     xai_api_key: str | None = env_secret("XAI_API_KEY")
     xai_model: str = os.getenv("XAI_MODEL", "grok-3")
     google_api_key: str | None = env_secret("GOOGLE_API_KEY")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-4-neon")
     openai_compatible_base_url: str | None = os.getenv("OPENAI_COMPATIBLE_BASE_URL")
     openai_compatible_api_key: str | None = env_secret("OPENAI_COMPATIBLE_API_KEY")
     openai_compatible_model: str | None = os.getenv("OPENAI_COMPATIBLE_MODEL")

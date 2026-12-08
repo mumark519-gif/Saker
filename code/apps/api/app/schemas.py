@@ -109,7 +109,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     project_id: uuid.UUID | None = None
     conversation_id: uuid.UUID | None = None
-    model_id: str = "xai:grok-4.7"
+    model_id: str = "auto"
     surface: AgentSurface = AgentSurface.ide
     selection: str | None = None
     open_files: list[str] = Field(default_factory=list)
@@ -128,7 +128,7 @@ class InlineEditRequest(BaseModel):
     selection: str | None = None
     start_line: int | None = None
     end_line: int | None = None
-    model_id: str = "xai:grok-4.7"
+    model_id: str = "auto"
     apply: bool = False
 
     _model = field_validator("model_id")(_auto_model("routine"))
@@ -141,7 +141,7 @@ class InlineCompleteRequest(BaseModel):
     path: str
     prefix: str = Field(default="", max_length=12000)
     suffix: str = Field(default="", max_length=8000)
-    model_id: str = "xai:grok-4.7"
+    model_id: str = "auto"
     max_tokens: int = Field(default=180, ge=16, le=512)
 
     _model = field_validator("model_id")(_auto_model("routine"))
@@ -150,7 +150,7 @@ class InlineCompleteRequest(BaseModel):
 class AgentTaskCreate(BaseModel):
     project_id: uuid.UUID
     goal: str = Field(min_length=1)
-    model_id: str = "xai:grok-4.7"
+    model_id: str = "auto"
     surface: AgentSurface = AgentSurface.agent
     context: dict[str, Any] = Field(default_factory=dict)
     approve_dangerous: bool = False

@@ -4,7 +4,7 @@ from app.ai.registry import list_models, provider_configured
 def test_model_registry_lists_priority_providers():
     models = list_models()
     providers = {m["provider"] for m in models}
-    assert {"openai", "anthropic", "google", "xai"} <= providers
+    assert {"openai", "anthropic", "google"} <= providers and "xai" not in providers  # Grok was removed
     for m in models:
         assert "configured" in m
         assert isinstance(m["configured"], bool)

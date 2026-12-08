@@ -15,7 +15,7 @@ type Model = {
   tier?: string;
 };
 
-const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
+const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" };
 const providerName = (p: string) => PROVIDERS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
 const ROLE: Record<string, string> = { agent: "agents", reasoning: "reasoning", coding: "coding", chat: "chat", fast: "quick tasks" };
 
@@ -61,7 +61,7 @@ export default function AppModels() {
     <Page>
       <PageHeader
         title="Models"
-        description="Every model Saker can use, from Anthropic, OpenAI, Google and xAI. Pick one in the message bar, or let Saker choose."
+        description="Every model Saker can use, from Anthropic, OpenAI and Google. Pick one in the message bar, or let Saker choose."
         actions={<Link className="set-btn" to="/app/settings/models"><KeyRound size={14} />Your API keys</Link>}
       />
       <div className="pg-toolbar">
