@@ -303,6 +303,8 @@ async def run_agent_task(
         "If the message is a greeting, small talk or a question that needs no code, just reply naturally in a sentence "
         "or two: no tools, no checklist, no summary of changed files.\n"
         "Prefer edit_file for surgical changes; use write_file for new files.\n"
+        "To explain architecture or a flow, draw it with a ```mermaid block; for numbers, a ```chart block with JSON "
+        "{\"type\": \"bar\"|\"line\"|\"pie\", \"title\", \"labels\": [...], \"series\": [{\"name\", \"values\": [...]}]}.\n"
         "Use glob/search_code before large edits. Use run_terminal for tests.\n"
         f"{mode_note}\n"
         f"Permission mode: {permission_mode}.\n"

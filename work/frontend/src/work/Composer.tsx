@@ -215,12 +215,12 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
               <button type="button" className="sk-mode" aria-haspopup="menu" aria-expanded={menu === "mode"}
                       title={mode === "together" ? "Saker asks before each change" : "Saker works on its own and asks only before sending or changing things"}
                       onClick={() => setMenu(m => m === "mode" ? null : "mode")}>
-                {mode === "together" ? <Hand size={14} /> : <Zap size={14} />}<span>{mode === "together" ? "Ask first" : "Auto"}</span><ChevronDown size={13} />
+                {mode === "together" ? <Hand size={14} /> : <Zap size={14} />}<span>{mode === "together" ? "Ask first" : "On its own"}</span><ChevronDown size={13} />
               </button>
               {menu === "mode" && (
                 <div className="sk-menu sk-menu-right" role="menu" aria-label="How Saker works">
                   <button role="menuitemradio" aria-checked={mode !== "together"} onClick={() => { onMode("autonomous"); setMenu(null); }}>
-                    <Zap size={15} /><span>Auto<small>Works on its own. Asks before sending email or changing your apps.</small></span>
+                    <Zap size={15} /><span>On its own<small>Works by itself. Asks before sending email or changing your apps.</small></span>
                     {mode !== "together" && <Check size={14} className="sk-trail sk-model-on" />}
                   </button>
                   <button role="menuitemradio" aria-checked={mode === "together"} onClick={() => { onMode("together"); setMenu(null); }}>

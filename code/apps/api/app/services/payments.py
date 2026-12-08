@@ -67,14 +67,125 @@ def price_ids() -> dict[tuple[str, str], str]:
         ("team", "month"): s.paddle_price_team,
         ("team", "year"): s.paddle_price_team_yearly,
     }
-    return {k: v for k, v in raw.items() if v}
+    out = {k: v for k, v in raw.items() if v}
+    for key, pid in _found.items():
+        out.setdefault(key, pid)
+    return out
 
 
 def plan_for_price(price_id: str | None) -> str | None:
     for (plan, _), pid in price_ids().items():
         if pid and pid == price_id:
             return plan
+    if price_id and configured():
+        # A price this process hasn't seen yet (made in Paddle, or by another server): look it up once.
+        try:
+            _discover(force=True)
+        except BillingError:
+            return None
+        for (plan, _), pid in price_ids().items():
+            if pid == price_id:
+                return plan
     return None
+
+
+# --------------------------------------------------------------------------------------------
+# Prices that aren't set in the environment: found in Paddle, or made there once
+# --------------------------------------------------------------------------------------------
+# PADDLE_PRICE_* settings win. For a plan without one (Ultra, at first), Saker looks in the Paddle catalog for a
+# price it made before (custom_data.saker_plan) or a product named for the plan at the plan's price, and if there
+# is none it creates the product and its monthly and yearly prices. So a new plan can be sold without setup.
+_found: dict[tuple[str, str], str] = {}
+_products: dict[str, str] = {}  # plan -> Paddle product, so a missing price joins the plan's existing product
+_checked_at = 0.0
+DISCOVER_EVERY_SECONDS = 600
+
+
+def _expected_cents(plan: str, interval: str) -> int | None:
+    from app.services.plans import PLAN_CATALOG
+
+    info = PLAN_CATALOG.get(plan) or {}
+    cents = info.get("price_month_cents" if interval == "month" else "price_year_cents")
+    return int(cents) if cents else None
+
+
+def _all_prices() -> list[dict[str, Any]]:
+    prices: list[dict[str, Any]] = []
+    after = ""
+    for _ in range(10):
+        page = _request("GET", f"/prices?status=active&per_page=200&include=product{after}")
+        items = page if isinstance(page, list) else []
+        prices.extend(items)
+        if len(items) < 200:
+            break
+        after = f"&after={quote(items[-1]['id'])}"
+    return prices
+
+
+def _discover(*, force: bool = False) -> None:
+    global _checked_at
+    if not configured() or (not force and time.monotonic() - _checked_at < DISCOVER_EVERY_SECONDS):
+        return
+    _checked_at = time.monotonic()
+    for price in _all_prices():
+        cycle = (price.get("billing_cycle") or {}).get("interval")
+        if cycle not in {"month", "year"} or (price.get("billing_cycle") or {}).get("frequency", 1) != 1:
+            continue
+        tagged = (price.get("custom_data") or {}).get("saker_plan")
+        product_name = str(((price.get("product") or {}).get("name")) or "").lower()
+        amount = int(((price.get("unit_price") or {}).get("amount")) or 0)
+        currency = ((price.get("unit_price") or {}).get("currency_code")) or ""
+        for plan in SOLD_PLANS:
+            if tagged == plan or (not tagged and plan in product_name.split() and currency == "USD"
+                                  and amount == _expected_cents(plan, cycle)):
+                _found.setdefault((plan, cycle), price["id"])
+                if price.get("product_id"):
+                    _products.setdefault(plan, price["product_id"])
+
+
+def _create_plan_prices(plan: str) -> None:
+    """Make the plan's product and its monthly and yearly prices in Paddle (one price for the whole world)."""
+    from app.services.plans import PLAN_CATALOG
+
+    info = PLAN_CATALOG[plan]
+    name = f"Saker {info['name']}"
+    if plan not in _products:
+        product = _request("POST", "/products", {
+            "name": name, "tax_category": "standard", "description": f"{name}: {info.get('tagline', '')}"[:200],
+            "custom_data": {"saker_plan": plan},
+        })
+        if not isinstance(product, dict) or not product.get("id"):
+            raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")
+        _products[plan] = product["id"]
+    product = {"id": _products[plan]}
+    for interval in ("month", "year"):
+        cents = _expected_cents(plan, interval)
+        if not cents or (plan, interval) in _found:
+            continue
+        price = _request("POST", "/prices", {
+            "product_id": product["id"], "description": f"{name}, billed {'monthly' if interval == 'month' else 'yearly'}",
+            "name": f"{name} ({'monthly' if interval == 'month' else 'yearly'})",
+            "unit_price": {"amount": str(cents), "currency_code": "USD"},
+            "billing_cycle": {"interval": interval, "frequency": 1},
+            "custom_data": {"saker_plan": plan, "interval": interval},
+        })
+        if not isinstance(price, dict) or not price.get("id"):
+            raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")
+        _found[(plan, interval)] = price["id"]
+        logger.info("Created Paddle price for %s (%s): %s", plan, interval, price["id"])
+
+
+def ensure_price(plan: str, interval: str) -> str | None:
+    """The plan's price ID: from settings, found in Paddle, or created there."""
+    configured_id = price_ids().get((plan, interval))
+    if configured_id:
+        return configured_id
+    if plan not in SOLD_PLANS or not configured():
+        return None
+    _discover(force=True)
+    if (plan, interval) not in _found and _expected_cents(plan, interval):
+        _create_plan_prices(plan)
+    return _found.get((plan, interval))
 
 
 def _request(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -110,7 +221,7 @@ def create_checkout(db: Session, user: User, plan: str, interval: str = "month")
     plan = plan.lower()
     if plan not in SOLD_PLANS:
         raise BillingError("Choose Pro, Max, Ultra or Team. Enterprise is arranged with our team.")
-    price = price_ids().get((plan, interval))
+    price = ensure_price(plan, interval)
     if not price:
         raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")
     body: dict[str, Any] = {
@@ -173,7 +284,7 @@ def change_plan(db: Session, user: User, plan: str, interval: str = "month") -> 
 
 
 def _change_body(plan: str, interval: str) -> dict[str, Any]:
-    price = price_ids().get((plan, interval))
+    price = ensure_price(plan, interval)
     if not price:
         raise BillingError("That plan isn't on sale yet.")
     return {"items": [{"price_id": price, "quantity": 1}], "proration_billing_mode": "prorated_immediately"}

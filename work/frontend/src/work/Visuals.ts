@@ -80,6 +80,15 @@ export function chartSvg(spec: ChartSpec): string {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(spec.title || "Chart")}">${title}${grid}${marks}${xlabels}${legend}</svg>`;
 }
 
+/** Visual sources travel base64-encoded in data attributes: the sanitizer drops attribute values with "-->". */
+export function encodeSource(text: string): string {
+  return btoa(unescape(encodeURIComponent(text)));
+}
+function decodeSource(value: string | undefined): string {
+  if (!value) return "";
+  try { return decodeURIComponent(escape(atob(value))); } catch { return ""; }
+}
+
 let mermaidReady: Promise<typeof import("mermaid").default> | null = null;
 let count = 0;
 
@@ -88,7 +97,7 @@ export async function hydrateVisuals(root: HTMLElement | null) {
   if (!root) return;
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(".sk-chart:not([data-done])"))) {
     el.dataset.done = "1";
-    const spec = parseChart(el.dataset.chart || "");
+    const spec = parseChart(decodeSource(el.dataset.chart));
     if (spec) el.innerHTML = DOMPurify.sanitize(chartSvg(spec), { USE_PROFILES: { svg: true } });
   }
   const diagrams = Array.from(root.querySelectorAll<HTMLElement>(".sk-diagram:not([data-done])"));
@@ -101,13 +110,18 @@ export async function hydrateVisuals(root: HTMLElement | null) {
   const mermaid = await mermaidReady;
   for (const el of diagrams) {
     el.dataset.done = "1";
-    const source = el.dataset.mermaid || "";
+    const source = decodeSource(el.dataset.mermaid);
+    const id = `sk-mermaid-${++count}`;
     try {
-      const { svg } = await mermaid.render(`sk-mermaid-${++count}`, source);
+      // Check first: a failed render would otherwise leave mermaid's error picture on the page.
+      if (!source || !(await mermaid.parse(source, { suppressErrors: true }))) throw new Error("not a diagram");
+      const { svg } = await mermaid.render(id, source);
       el.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ["foreignObject"] });
       el.classList.add("is-drawn");
     } catch {
       el.classList.add("is-failed");  // keep the source visible if it can't be drawn
+    } finally {
+      document.getElementById(`d${id}`)?.remove();  // mermaid's scratch element
     }
   }
 }
