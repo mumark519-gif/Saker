@@ -99,7 +99,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "highlights": [
             "Everything in Pro",
             "5x more usage than Pro",
-            "Claude Opus, GPT-6.2 Astra and every frontier model",
+            "Claude Fable, Claude Opus, GPT-6.2 Astra and every frontier model",
             "Up to 8 tasks and agents working at once",
             "Priority access when demand is high",
             "Early access to new features",
@@ -327,6 +327,13 @@ CREDITS_PER_DOLLAR = 10_000
 # Like Claude's top tier: the most expensive models run on extra usage only, never on the plan's limits,
 # so a plan used to the limit can't cost more than it brings in.
 EXTRA_ONLY_MODELS = {"anthropic:claude-fable-5-2"}
+# Max and Ultra include those models in their limits (they use the limits faster, like any heavy model).
+TOP_MODEL_PLANS = {"max", "ultra"}
+
+
+def needs_extra_usage(model_id: str | None, plan: str | None) -> bool:
+    """True when this model runs on extra usage only for this plan."""
+    return bool(model_id) and model_id in EXTRA_ONLY_MODELS and str(plan or "free") not in TOP_MODEL_PLANS
 
 
 def usage_weight(model_id: str) -> float | None:

@@ -63,8 +63,8 @@ def provider_configured(provider: str) -> bool:
     return bool(provider_key(provider))
 
 
-def list_models() -> list[dict]:
-    from app.services.plans import EXTRA_ONLY_MODELS, usage_weight
+def list_models(plan: str | None = None) -> list[dict]:
+    from app.services.plans import needs_extra_usage, usage_weight
 
     out = []
     for m in MODELS:
@@ -79,7 +79,7 @@ def list_models() -> list[dict]:
                 "popular": m.popular,
                 "tier": m.tier,
                 "usage": usage_weight(m.id),
-                "extra_only": m.id in EXTRA_ONLY_MODELS,
+                "extra_only": needs_extra_usage(m.id, plan),
             }
         )
     # Popular frontier first

@@ -97,6 +97,8 @@ def create_task(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     context = dict(body.context or {})
+    if context.get("effort") not in {"low", "medium", "high", "max"}:
+        context.pop("effort", None)
     if body.approve_dangerous:
         context["approve_dangerous"] = True
 

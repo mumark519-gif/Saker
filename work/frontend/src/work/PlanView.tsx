@@ -15,7 +15,7 @@ const DESCRIBE: Record<string, { name: string; line: string; benefits: string[] 
                     "Real documents, spreadsheets, decks and websites", "Coding agents that edit, test and open pull requests",
                     "Gmail, Calendar and Drive, with your approval", "Scheduled tasks and Guardians"] },
   max: { name: "Max", line: "For people who rely on Saker every day.",
-         benefits: ["Everything in Pro", "5x more usage than Pro", "Claude Opus, GPT-6.2 Astra and every frontier model",
+         benefits: ["Everything in Pro", "5x more usage than Pro", "Claude Fable, Claude Opus, GPT-6.2 Astra and every frontier model",
                     "Up to 8 tasks working at once", "Priority access when demand is high"] },
   ultra: { name: "Ultra", line: "For people who run their work on Saker.",
            benefits: ["Everything in Max", "10x more usage than Pro", "Up to 16 tasks working at once",

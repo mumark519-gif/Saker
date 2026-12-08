@@ -58,6 +58,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const modelRow = (m: (typeof models)[number]) => (
     <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
             className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
+      <span className="sk-model-icon"><BrandIcon brand={m.provider} size={16} /></span>
       <span><b>{m.label}</b>
         <small>{!m.available ? m.reason : m.usage != null && m.usage >= 1.5
           ? `${m.description} · uses your limits ${m.usage}× faster`

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
+from app.ai.adapters import ProviderError, complete_with_fallback, set_effort, stream_complete
 from app.ai.registry import bind_user_keys
 from app.services.provider_keys import bind_for_user, user_keys
 from app.ai.registry import list_models, provider_health
@@ -261,7 +261,9 @@ def models(db: Session = Depends(get_db), user: User | None = Depends(get_option
     # Signed-in users see models as available when they've added their own key.
     bind_for_user(db, user.id if user else None)
     try:
-        return {"models": list_models()}
+        from app.services.credits import _plan_of
+
+        return {"models": list_models(_plan_of(user) if user else None)}
     finally:
         bind_user_keys({})
 
@@ -359,6 +361,7 @@ async def chat(
 
     try:
         require_usage(db, user, getattr(body, "model_id", None))  # 5-hour and weekly limits
+        set_effort(body.effort)
     except PermissionError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     try:
@@ -500,6 +503,7 @@ async def chat_stream(
 
     try:
         require_usage(db, user, getattr(body, "model_id", None))  # 5-hour and weekly limits, before anything streams
+        set_effort(body.effort)
     except PermissionError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     conversation_id = conversation.id
@@ -513,6 +517,7 @@ async def chat_stream(
     own_keys = user_keys(db, user.id)
 
     async def gen():
+        set_effort(body.effort)  # the response streams in its own context
         assembled: list[str] = []
         try:
             yield f"data: {json.dumps({'type': 'meta', 'conversation_id': str(conversation_id), 'model_id': model_id})}\n\n"

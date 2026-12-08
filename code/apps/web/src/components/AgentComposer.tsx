@@ -18,6 +18,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
+import BrandIcon from "./BrandIcon";
+import { getEffort, setEffortPref, type Effort } from "../lib/api";
 import type { CloudEnvironment } from "../lib/api";
 import { SLASH_HINTS, parseSlashInvokes } from "../lib/slash";
 
@@ -29,9 +31,18 @@ type Model = { id: string; name: string; configured: boolean; popular?: boolean;
   usage?: number | null; extra_only?: boolean };
 
 /** What a model is for, the way Claude describes its models, plus how fast it uses the limits. */
+const brandOf = (provider?: string) => (provider === "google" ? "gemini" : provider || "");
+const EFFORTS: { id: Effort; label: string; note: string }[] = [
+  { id: "low", label: "Low", note: "Quick replies · uses the least of your limits" },
+  { id: "medium", label: "Medium", note: "Balanced depth and speed" },
+  { id: "high", label: "High", note: "Thinks harder and writes more · uses your limits faster" },
+  { id: "max", label: "Max", note: "Deepest work · uses your limits fastest" },
+];
+
 function modelBlurb(m: Model): string {
   if (!m.configured) return "Needs a key";
   if (m.extra_only) return "Most capable, for the hardest work";
+  if (/fable/i.test(m.id)) return `Most capable, for the hardest work · uses your limits ${m.usage ?? 4}× faster`;
   const u = m.usage ?? 1;
   if (u >= 1.5) return `For complex work · uses your limits ${u >= 10 ? Math.round(u) : Math.round(u * 10) / 10}× faster`;
   if (u <= 0.5) return "Fastest, for quick tasks · stretches your limits";
@@ -143,6 +154,7 @@ export default function AgentComposer({
 
   const isAuto = modelId === "auto" || !modelId;
   const [showMore, setShowMore] = useState(false);
+  const [effort, setEffort] = useState<Effort>(() => getEffort());
   // Like Claude: a short list of the models most people need, the rest under "More models".
   const mainModels = useMemo(() => {
     const main = models.filter((m) => (m.provider === "openai" || m.provider === "anthropic") && m.tier !== "legacy");
@@ -153,6 +165,7 @@ export default function AgentComposer({
     <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === modelId} disabled={!m.configured}
             className="sk-model-row" onClick={() => { onModelChange(m.id); setModelOpen(false); }}
             title={m.configured ? undefined : "Add a key for this provider in Settings to use it"}>
+      <span className="sk-model-icon"><BrandIcon brand={brandOf(m.provider)} size={16} /></span>
       <span>
         <b>{m.name}{m.extra_only && <em className="sk-model-tag">Extra usage</em>}</b>
         <small>{modelBlurb(m)}</small>
@@ -382,12 +395,14 @@ export default function AgentComposer({
           <div className="sk-menu-anchor">
             <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model"
                     onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setEnvOpen(false); }}>
+              {isAuto ? <Sparkles size={14} className="sk-auto-icon" /> : selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
               <span className="sk-model-full">{isAuto ? "Auto" : selected?.name || "Model"}</span>
               <span className="sk-model-short">{isAuto ? "Auto" : (selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Grok|Llama)\s+/i, "")}</span>
+              {effort !== "medium" && <span className="sk-model-effort">{EFFORTS.find((e) => e.id === effort)?.label}</span>}
               <ChevronDown size={13} />
             </button>
             {modelOpen && (
-              <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model">
+              <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">
                 {models.length > 8 && (
                   <input className="sk-model-search" placeholder="Search models" value={modelQuery}
                          onChange={(e) => setModelQuery(e.target.value)} autoFocus />
@@ -396,7 +411,8 @@ export default function AgentComposer({
                   {!modelQuery.trim() && (
                     <button type="button" role="menuitemradio" aria-checked={isAuto} className="sk-model-row"
                             onClick={() => { onModelChange("auto"); setModelOpen(false); }}>
-                      <span>Auto<small>Picks the most efficient model for each task</small></span>
+                      <span className="sk-model-icon"><Sparkles size={16} className="sk-auto-icon" /></span>
+                      <span><b>Auto</b><small>Picks the most efficient model for each task</small></span>
                       {isAuto && <Check size={15} className="sk-trail sk-model-on" />}
                     </button>
                   )}
@@ -409,6 +425,16 @@ export default function AgentComposer({
                       {showMore && moreModels.map((m) => modelRow(m))}
                     </>
                   )}
+                </div>
+                <div className="sk-effort-wrap">
+                  <p className="sk-effort-head">Effort</p>
+                  <div className="sk-effort" role="radiogroup" aria-label="Effort">
+                    {EFFORTS.map((e) => (
+                      <button key={e.id} type="button" role="radio" aria-checked={e.id === effort} title={e.note}
+                              onClick={() => { setEffort(e.id); setEffortPref(e.id); }}>{e.label}</button>
+                    ))}
+                  </div>
+                  <p className="sk-effort-note">{EFFORTS.find((e) => e.id === effort)?.note}</p>
                 </div>
               </div>
             )}

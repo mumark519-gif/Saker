@@ -82,10 +82,10 @@ ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-
 TASK_PROVIDERS = {"anthropic", "openai"}
 
 EFFORTS = {
-    "low": {"label": "Low", "description": "Short and quick", "max_tokens": 2048, "complexity": "simple"},
+    "low": {"label": "Low", "description": "Quick replies · uses the least of your limits", "max_tokens": 2048, "complexity": "simple"},
     "medium": {"label": "Medium", "description": "Balanced depth and speed", "max_tokens": 4096, "complexity": None},
-    "high": {"label": "High", "description": "Thinks harder, writes more", "max_tokens": 8192, "complexity": "complex"},
-    "max": {"label": "Max", "description": "Deepest work, slowest", "max_tokens": 16000, "complexity": "complex"},
+    "high": {"label": "High", "description": "Thinks harder and writes more · uses your limits faster", "max_tokens": 8192, "complexity": "complex"},
+    "max": {"label": "Max", "description": "Deepest work · uses your limits fastest", "max_tokens": 16000, "complexity": "complex"},
 }
 DEFAULT_EFFORT = "medium"
 LEGACY = {"auto", "fast", "thorough"}

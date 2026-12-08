@@ -239,6 +239,9 @@ async def run_agent_task(
         return task
 
     user = db.get(User, task.user_id)
+    from app.ai.adapters import set_effort
+
+    set_effort(str((task.context or {}).get("effort") or "medium"))
     exec_limit = limits_for(user)["max_execution_seconds"] if user else 600
     bind_for_user(db, task.user_id)
 
