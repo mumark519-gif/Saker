@@ -77,6 +77,43 @@ def issue_session(
     return {"access_token": token, "token_type": "bearer"}
 
 
+def renew_session(
+    db: Session,
+    token: str,
+    *,
+    user_agent: str | None = None,
+    ip_address: str | None = None,
+) -> dict[str, str] | None:
+    """Swap a still-valid sign-in for a fresh one, so people who keep using Saker never
+    have to sign in again. The old session is revoked; API keys are not renewed."""
+    from app.auth import ALGORITHM, jwt
+
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM])
+    except Exception:
+        return None
+    username, jti = payload.get("sub"), payload.get("jti")
+    if not username or not jti:
+        return None
+    current = (
+        db.query(AuthSession)
+        .filter(AuthSession.id == str(jti), AuthSession.username == str(username), AuthSession.revoked == 0)
+        .first()
+    )
+    if not current:
+        return None
+    # Keep the device details from the original sign-in so renewing never looks like a new device.
+    fresh = issue_session(
+        db,
+        str(username),
+        user_agent=current.user_agent or user_agent,
+        ip_address=current.ip_address or ip_address,
+    )
+    current.revoked = 1
+    db.commit()
+    return fresh
+
+
 logger = logging.getLogger(__name__)
 
 

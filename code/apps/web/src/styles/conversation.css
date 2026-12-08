@@ -107,7 +107,7 @@
 .sk-chat:hover, .sk-chat[data-menu], .sk-chat[data-active] { background: color-mix(in srgb, currentColor 8%, transparent); }
 .sk-chat-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 9px; border: 0; background: none;
   color: inherit; font: inherit; font-size: .86rem; text-align: left; text-decoration: none; cursor: pointer; }
-.sk-chat-open > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-chat-open > span:not(.fw-dot):not(.sk-dot) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-chat-more { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-right: 3px; border: 0; border-radius: 7px;
   background: none; color: inherit; opacity: 0; cursor: pointer; }
 .sk-chat:hover .sk-chat-more, .sk-chat[data-menu] .sk-chat-more, .sk-chat-more:focus-visible { opacity: .75; }

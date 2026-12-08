@@ -1,3 +1,4 @@
+import { useOnReturn } from "../lib/onReturn";
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { BRAND } from "./brand";
@@ -34,6 +35,7 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [plans, setPlans] = useState<Record<string, PlanInfo> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  useOnReturn(() => { setBusy(null); void load(); });
   const [error, setError] = useState<string | null>(null);
   const [yearly, setYearly] = useState(false);
   const { confirm, element: confirmDialog } = useConfirm();

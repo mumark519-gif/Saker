@@ -1,3 +1,4 @@
+import { useOnReturn } from "../lib/onReturn";
 import { openWork } from "../lib/sharedSignIn";
 import { useIdeDialog } from "../ide/useIdeDialog";
 import { FormEvent, useEffect, useMemo, useState } from "react";
@@ -98,6 +99,7 @@ export default function Settings() {
   const [yearly, setYearly] = useState(false);
   const [sub, setSub] = useState<Record<string, unknown> | null>(null);
   const [billingBusy, setBillingBusy] = useState("");
+  useOnReturn(() => { setBillingBusy(""); void refreshBilling(); });
   const billingDialog = useIdeDialog();
   const [ledger, setLedger] = useState<Record<string, unknown>[]>([]);
   const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
@@ -422,7 +424,7 @@ export default function Settings() {
                       : code === "free" ? <span className="set-plan-hint">Free forever</span>
                       : <button type="button" className="set-btn set-btn-primary" disabled={!!billingBusy}
                                 onClick={() => void (paidSub ? switchPlan(code, String(p.name)) : checkout(code))}>
-                          {busy ? "Opening…" : paidSub ? `Switch to ${String(p.name)}` : `Choose ${String(p.name)}`}
+                          {busy ? "Opening…" : paidSub ? `Switch to ${String(p.name)}` : `Get ${String(p.name)}`}
                         </button>}
                   </div>
                 );
@@ -510,7 +512,7 @@ export default function Settings() {
 
         {active === "mcp" && (
           <>
-            <Group title="Your MCP servers" note={<>Keys stay on the server. <Link to="/app/customize/tools">Add or edit them in Skills and tools</Link></>}>
+            <Group title="Your MCP servers" note={<>Keys stay on the server. <Link to="/app/customize/tools">Add or edit them in Customize</Link></>}>
               {mcpServers.length === 0 && <Row label="No servers yet" hint="Connect tools like databases, issue trackers or docs so agents can use them." />}
               {mcpServers.map((sv) => (
                 <Row key={String(sv.id)} label={String(sv.name)} hint={`${sv.transport === "stdio" ? "Command" : "Address"} · ${(sv.tools as unknown[] | undefined)?.length || 0} tools`}>
@@ -747,6 +749,7 @@ function YourData({ onError }: { onError: (m: string) => void }) {
 /** Extra usage, like Claude's: more usage when you reach a limit, paid once, spent only after a limit. */
 function ExtraUsage({ balance, plan }: { balance: number; plan: string }) {
   const [busy, setBusy] = useState<number | null>(null);
+  useOnReturn(() => setBusy(null));
   const [error, setError] = useState<string | null>(null);
   const dollars = balance / 10_000;
   async function buy(usd: number) {

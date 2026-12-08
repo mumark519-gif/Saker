@@ -1,3 +1,4 @@
+import { useOnReturn } from "../lib/onReturn";
 import { useState } from "react";
 import { handoffToCode } from "../lib/api";
 import { BRAND } from "./brand";
@@ -7,6 +8,7 @@ export { SakerMark };
 // Saker | Code: the same switch as in Saker Code, with Saker active here.
 export default function AppSwitch({ compact = false }: { compact?: boolean }) {
   const [opening, setOpening] = useState(false);
+  useOnReturn(() => setOpening(false));
   // Open Saker Code already signed in. If that isn't set up, the plain link still works.
   const openCode = async (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;

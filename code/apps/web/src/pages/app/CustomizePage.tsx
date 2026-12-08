@@ -210,7 +210,7 @@ export default function CustomizePage() {
   return (
     <Page>
       {dialog}
-      <PageHeader title="Skills and tools" description="Teach Saker how your team works and give agents the tools they need. Everything here applies to chats, agents and the IDE." />
+      <PageHeader title="Customize" description="Teach Saker how your team works and give agents the tools they need. Everything here applies to chats, agents and the IDE." />
       <div className="pg-toolbar">
         <Segmented label="Section" value={section} options={SECTIONS} onChange={(s) => navigate(`/app/customize/${s}`)} />
         {(section === "extensions" || section === "rules" || (section === "skills" && adding)) && projects.length > 0 && projectPicker(section === "extensions" ? "Add to" : "Project")}

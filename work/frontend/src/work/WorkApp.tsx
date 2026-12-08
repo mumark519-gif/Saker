@@ -1,3 +1,4 @@
+import { useOnReturn } from "../lib/onReturn";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
@@ -189,6 +190,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
     workApi.jobs().then(list => setRecents([...list.filter(j => j.starred), ...list.filter(j => !j.starred).slice(0, 20)])).catch(() => undefined);
     workApi.decisions().then(d => setNeedsYou(new Set((Array.isArray(d) ? d : []).map(x => x.job_id)))).catch(() => undefined);
   }, []);
+  useOnReturn(() => { refreshPulse(); loadAccount(); });
   const { confirm, element: confirmDialog } = useConfirm();
   // The task header sticks right under the top bar, whatever its height on this screen.
   const topBar = useRef<HTMLElement>(null);

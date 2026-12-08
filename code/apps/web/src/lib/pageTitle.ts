@@ -27,7 +27,7 @@ const APP: [RegExp, string][] = [
   [/^\/app\/agents/, "Agents"],
   [/^\/app\/projects/, "Projects"],
   [/^\/app\/automations/, "Automations"],
-  [/^\/app\/customize/, "Skills and tools"],
+  [/^\/app\/customize/, "Customize"],
   [/^\/app\/models/, "Models"],
   [/^\/app\/(usage|billing)/, "Usage and billing"],
   [/^\/app\/settings\/plans/, "Plans and billing"],
