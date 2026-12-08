@@ -1,6 +1,6 @@
 """Bring your own model provider key.
 
-Users can add their own Anthropic, OpenAI, Google or xAI key. Requests that
+Users can add their own Anthropic, OpenAI or Google key. Requests that
 run on a user's own key use it instead of Saker's and are not charged credits.
 Keys are encrypted at rest and never returned to the browser.
 """
@@ -18,13 +18,12 @@ PROVIDERS = {
     "anthropic": "Anthropic",
     "openai": "OpenAI",
     "google": "Google Gemini",
-    "xai": "xAI",
 }
 
 
 def _validate(provider: str, key: str) -> str:
     if provider not in PROVIDERS:
-        raise ValueError("Choose Anthropic, OpenAI, Google Gemini or xAI.")
+        raise ValueError("Choose Anthropic, OpenAI or Google Gemini.")
     key = key.strip()
     if len(key) < 20 or len(key) > 400 or any(c.isspace() for c in key):
         raise ValueError(f"That doesn't look like a {PROVIDERS[provider]} API key. Paste the whole key without spaces.")

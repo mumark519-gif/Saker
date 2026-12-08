@@ -278,7 +278,7 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "Can I use my own API key?",
-        "a": "Yes, on every plan. Add your Anthropic, OpenAI, Google or xAI key in Settings. Requests on your key don't count toward your limits; you pay the provider directly.",
+        "a": "Yes, on every plan. Add your Anthropic, OpenAI or Google key in Settings. Requests on your key don't count toward your limits; you pay the provider directly.",
     },
     {
         "q": "Which plan is right for me?",
@@ -357,10 +357,9 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "anthropic:claude-sonnet-4-5-20250929": {"in_per_1k": 30, "out_per_1k": 150},
     "google:gemini-4-carbon": {"in_per_1k": 40, "out_per_1k": 200},
     "google:gemini-4-argon": {"in_per_1k": 40, "out_per_1k": 200},
-    "google:gemini-4-neon": {"in_per_1k": 20, "out_per_1k": 100},
-    "google:gemini-4-hydrogen": {"in_per_1k": 10, "out_per_1k": 50},
+    "google:gemini-4-neon": {"in_per_1k": 30, "out_per_1k": 150},  # $3 / $15 per million
+    "google:gemini-4-hydrogen": {"in_per_1k": 15, "out_per_1k": 75},  # $1.50 / $7.50 per million
     "google:gemini-2.5-pro": {"in_per_1k": 13, "out_per_1k": 100},
-    "xai:grok-4.7": {"in_per_1k": 20, "out_per_1k": 60},
 }
 
 

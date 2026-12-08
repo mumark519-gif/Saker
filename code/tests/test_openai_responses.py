@@ -45,3 +45,31 @@ def test_openai_tools_go_through_the_responses_api(monkeypatch):
     assert body["tools"][0]["name"] == "read_file" and body["tools"][0]["strict"] is False
     assert result.text == "Reading it now." and result.tool_calls == [{"name": "read_file", "args": {"path": "a.py"}}]
     assert (result.tokens_in, result.tokens_out) == (120, 30)
+
+
+def test_gemini_gets_system_text_as_a_system_instruction(monkeypatch):
+    seen = {}
+
+    class FakeClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, params=None, json=None):
+            seen["url"], seen["body"] = url, json
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Hi."}]}}],
+                                              "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 2}})
+
+    monkeypatch.setattr(adapters.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(adapters, "provider_key", lambda provider: "AIza-test")
+    result = asyncio.run(adapters._google_chat("google:gemini-4-neon", "gemini-4-neon",
+                                               [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hello"}], 0.2))
+    assert seen["url"].endswith("/models/gemini-4-neon:generateContent")
+    assert seen["body"]["systemInstruction"] == {"parts": [{"text": "Be brief."}]}
+    assert seen["body"]["contents"] == [{"role": "user", "parts": [{"text": "Hello"}]}]
+    assert result.text == "Hi."

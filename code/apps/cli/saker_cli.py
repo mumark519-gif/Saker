@@ -115,7 +115,7 @@ def list_projects(api: str = typer.Option(DEFAULT_API, "--api")) -> None:
 def agent(
     goal: str = typer.Argument(..., help="What you want the agent to do"),
     project_id: str = typer.Option(..., "--project", "-p", help="Project UUID"),
-    model: str = typer.Option("xai:grok-4.7", "--model", "-m"),
+    model: str = typer.Option("auto", "--model", "-m"),
     yolo: bool = typer.Option(False, "--yolo", help="Auto-approve dangerous commands"),
     api: str = typer.Option(DEFAULT_API, "--api"),
     poll: float = typer.Option(1.0, "--poll", help="Seconds between status polls"),
@@ -176,7 +176,7 @@ def agent(
 @app.command()
 def ask(
     prompt: str = typer.Argument(...),
-    model: str = typer.Option("xai:grok-4.7", "--model", "-m"),
+    model: str = typer.Option("auto", "--model", "-m"),
     api: str = typer.Option(DEFAULT_API, "--api"),
 ) -> None:
     """One-shot chat completion (no tools)."""

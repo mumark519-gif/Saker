@@ -138,7 +138,7 @@ class Conversation(Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     surface: Mapped[AgentSurface] = mapped_column(Enum(AgentSurface), default=AgentSurface.ide, nullable=False)
     title: Mapped[str] = mapped_column(String(200), default="New chat", nullable=False)
-    model_id: Mapped[str] = mapped_column(String(120), default="xai:grok-4.7", nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), default="auto", nullable=False)
     # Set while the chat is shared as a read-only link; cleared to stop sharing (every copy of the link stops working).
     share_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -173,7 +173,7 @@ class AgentTask(Base):
     status: Mapped[AgentTaskStatus] = mapped_column(
         Enum(AgentTaskStatus), default=AgentTaskStatus.queued, nullable=False
     )
-    model_id: Mapped[str] = mapped_column(String(120), default="xai:grok-4.7", nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), default="auto", nullable=False)
     context: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     plan: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     result: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)

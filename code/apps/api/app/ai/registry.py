@@ -21,14 +21,14 @@ class ModelSpec:
 # Frontier / popular models first — API name is the segment after ":".
 # Unconfigured providers stay unavailable; never fake completions.
 MODELS: tuple[ModelSpec, ...] = (
-    ModelSpec("xai:grok-4.7", "xai", "Grok 4.7", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "frontier"),
     ModelSpec("openai:gpt-6.2-astra", "openai", "GPT-6.2 Astra", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
     ModelSpec("openai:gpt-6.2-sol", "openai", "GPT-6.2 Sol", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "frontier"),
     ModelSpec("anthropic:claude-opus-5-5", "anthropic", "Claude Opus 5.5", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
     ModelSpec("anthropic:claude-fable-5-2", "anthropic", "Claude Fable 5.2", ("agent", "reasoning", "coding"), ("stream", "tools"), False, "frontier"),
     ModelSpec("anthropic:claude-sonnet-5-5", "anthropic", "Claude Sonnet 5.5", ("coding", "reasoning", "agent"), ("stream", "tools"), True, "standard"),
     ModelSpec("google:gemini-4-carbon", "google", "Gemini 4 Carbon", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
-    ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "frontier"),
+    ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "standard"),
+    ModelSpec("google:gemini-4-hydrogen", "google", "Gemini 4 Hydrogen", ("agent", "coding"), ("stream", "tools"), False, "fast"),
 )
 
 
@@ -54,7 +54,6 @@ def provider_key(provider: str) -> str:
         "openai": s.openai_api_key,
         "anthropic": s.anthropic_api_key,
         "google": s.google_api_key,
-        "xai": s.xai_api_key,
     }
     return (mapping.get(provider) or "").strip()
 
@@ -110,6 +109,8 @@ COUNTERPART = {
     "anthropic:claude-sonnet-5-5": "openai:gpt-6.2-sol", "anthropic:claude-haiku-5-5": "openai:gpt-6.2-sol",
     "openai:gpt-6.2-astra": "anthropic:claude-opus-5-5", "openai:gpt-6.2-sol": "anthropic:claude-sonnet-5-5",
 }
+# When Claude and GPT both can't answer, Gemini of the same tier takes the turn.
+GEMINI_FOR_TIER = {"frontier": "google:gemini-4-carbon", "standard": "google:gemini-4-neon", "fast": "google:gemini-4-hydrogen"}
 _down: dict[str, float] = {}
 
 
@@ -133,6 +134,9 @@ def fallback_model_ids(preferred: str) -> list[str]:
     twin = COUNTERPART.get(preferred)
     if twin and get_model(twin) and provider_configured(get_model(twin).provider):
         ordered.append(twin)
+    third = GEMINI_FOR_TIER.get(preferred_spec.tier if preferred_spec else "standard")
+    if third and third not in ordered and get_model(third) and provider_configured("google"):
+        ordered.append(third)
     settings = get_settings()
     for mid in [x.strip() for x in settings.model_fallback_ids.split(",") if x.strip()]:
         if mid != preferred and mid not in ordered and get_model(mid):
@@ -169,14 +173,12 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
             "openai:gpt-6.2-astra",
             "anthropic:claude-opus-5-5",
             "google:gemini-4-carbon",
-            "xai:grok-4.7",
         )
     else:
         candidates = (
             "openai:gpt-6.2-sol",
             "anthropic:claude-sonnet-5-5",
             "google:gemini-4-neon",
-            "xai:grok-4.7",
         )
     ready = [mid for mid in candidates if get_model(mid) and provider_configured(get_model(mid).provider)]
     for mid in ready:
@@ -216,12 +218,4 @@ async def provider_health() -> dict[str, dict[str, object]]:
                 checks["google"] = {"ok": False, "error": str(exc)}
         else:
             checks["google"] = {"ok": False, "status": "not_configured"}
-        if settings.xai_api_key:
-            try:
-                r = await client.get("https://api.x.ai/v1/models", headers={"Authorization": f"Bearer {settings.xai_api_key}"})
-                checks["xai"] = {"ok": r.status_code == 200, "status": r.status_code}
-            except Exception as exc:
-                checks["xai"] = {"ok": False, "error": str(exc)}
-        else:
-            checks["xai"] = {"ok": False, "status": "not_configured"}
     return checks

@@ -125,7 +125,7 @@ const GROUPS: Group[] = [
       {
         id: "keys",
         title: "Models and your own keys",
-        body: <p>Pick a model per chat or let Saker choose by task. To use your own account with Anthropic, OpenAI, Google or xAI, add a key in <strong>Settings → Models</strong>. Requests on your key don't use credits. Keys are encrypted and only the last four characters are ever shown.</p>,
+        body: <p>Pick a model per chat or let Saker choose by task. To use your own account with Anthropic, OpenAI or Google, add a key in <strong>Settings → Models</strong>. Requests on your key don't use credits. Keys are encrypted and only the last four characters are ever shown.</p>,
       },
       {
         id: "projects",

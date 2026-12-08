@@ -46,7 +46,7 @@ const SECTIONS = [
   { id: "teams", label: "Teams", icon: Users, group: "Billing" },
 ] as const;
 const GROUPS = ["You", "Saker Code", "Billing"] as const;
-const PROVIDER_NAMES: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
+const PROVIDER_NAMES: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" };
 
 function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
   return (

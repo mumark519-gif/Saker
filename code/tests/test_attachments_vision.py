@@ -64,6 +64,6 @@ def test_every_provider_gets_the_image():
     a = _anthropic_messages(msgs)
     assert len(a) == 1 and a[0]["content"][0]["source"]["data"] == "AAA" and a[0]["content"][1]["text"] == "what's wrong?"
     g = _google_contents(msgs)
-    assert g[1]["parts"][1]["inline_data"]["data"] == "AAA"
+    assert len(g) == 1 and g[0]["parts"][1]["inline_data"]["data"] == "AAA"  # system text goes to systemInstruction
     plain = _openai_messages([{"role": "user", "content": "hi"}])
     assert plain == [{"role": "user", "content": "hi"}]
