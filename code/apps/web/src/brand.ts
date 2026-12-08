@@ -24,7 +24,7 @@ export const BRAND = {
     linkedin: env.VITE_SAKER_LINKEDIN_URL || "",
     instagram: env.VITE_SAKER_INSTAGRAM_URL || "https://www.instagram.com/saker.ai1/",
     facebook: env.VITE_SAKER_FACEBOOK_URL || "",
-    youtube: env.VITE_SAKER_YOUTUBE_URL || "",
+    youtube: env.VITE_SAKER_YOUTUBE_URL || "https://www.youtube.com/@saker.ai1",
   },
   // Backward-compatible aliases used by older components.
   sibling: "Saker Work",
