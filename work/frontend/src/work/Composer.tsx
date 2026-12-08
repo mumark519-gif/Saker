@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
-  Film, Music,
+  Film, Music, PenLine, Telescope,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
@@ -17,20 +17,34 @@ const isMedia = (f: File) => f.type.startsWith("video/") || f.type.startsWith("a
 
 // The Saker message bar: one "+" for everything you can hand Saker, voice input,
 // the usage dial, and send. Saker Code uses the same layout.
+export type Style = "normal" | "concise" | "explanatory" | "formal";
+export type SendExtras = { style: Style; research: boolean };
+const STYLES: { id: Style; label: string; hint: string }[] = [
+  { id: "normal", label: "Normal", hint: "Default answers" },
+  { id: "concise", label: "Concise", hint: "Shorter, more direct" },
+  { id: "explanatory", label: "Explanatory", hint: "Teaches as it goes" },
+  { id: "formal", label: "Formal", hint: "Clear and professional" },
+];
+
 export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder, running, onStop, locked }: {
   project: Project; value: string; onChange: (v: string) => void; mode?: WorkMode; onMode?: (m: WorkMode) => void; placeholder?: string;
   /** While Saker works, the send button becomes Stop. */ running?: boolean; onStop?: () => void;
   /** Typing is paused (e.g. waiting on an approval above). */ locked?: boolean;
-  onSubmit: (attachments: Attachment[], model: string) => void; busy: boolean; submitLabel: string;
+  onSubmit: (attachments: Attachment[], model: string, extras: SendExtras) => void; busy: boolean; submitLabel: string;
   usage: Usage | null; plan: string | null; inputRef: React.RefObject<HTMLTextAreaElement>;
 }) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [menu, setMenu] = useState<null | "main" | "files" | "model" | "mode">(null);
+  const [menu, setMenu] = useState<null | "main" | "files" | "model" | "mode" | "style">(null);
+  // Like Claude: a response style that sticks, and Research switched on for the next message.
+  const [style, setStyle] = useState<Style>(() => (stored("saker_style", "normal") as Style));
+  const [research, setResearch] = useState(false);
+  useEffect(() => { try { localStorage.setItem("saker_style", style); } catch { /* storage unavailable */ } }, [style]);
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
-  const [model, setModel] = useState(() => stored("saker_model_id", "claude-sonnet-5-5"));
+  // Auto by default: Saker picks the right model for each message (a new key, so everyone moves to Auto once).
+  const [model, setModel] = useState(() => stored("saker_model_v2", "auto"));
   const [effort, setEffort] = useState(() => stored("saker_effort", "medium"));
   useEffect(() => { workApi.models().then(setCatalog).catch(() => setCatalog(null)); }, []);
-  useEffect(() => { try { localStorage.setItem("saker_model_id", model); localStorage.setItem("saker_effort", effort); } catch { /* storage unavailable */ } }, [model, effort]);
+  useEffect(() => { try { localStorage.setItem("saker_model_v2", model); localStorage.setItem("saker_effort", effort); } catch { /* storage unavailable */ } }, [model, effort]);
   const models = catalog?.models ?? [];
   const efforts = catalog?.efforts ?? [];
   // If the saved model isn't offered on this server, fall back to the first one that is.
@@ -99,8 +113,9 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const canSend = !!value.trim() && !busy && !uploading && !locked;
   const send = () => {
     if (!canSend) return;
-    onSubmit(attachments.filter(a => a.state === "ready"), `${current.id}:${currentEffort.id}`);
+    onSubmit(attachments.filter(a => a.state === "ready"), `${current.id}:${currentEffort.id}`, { style, research });
     setAttachments([]);
+    setResearch(false);
   };
   const googleOn = google?.connected;
 
@@ -137,6 +152,12 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                 onChange={e => onChange(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
                 onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); void upload(e.clipboardData.files); } }} />
+      {(research || style !== "normal") && (
+        <div className="sk-chips-row">
+          {research && <button type="button" className="sk-chip" onClick={() => setResearch(false)} title="Turn off Research"><Telescope size={13} />Research<X size={12} /></button>}
+          {style !== "normal" && <button type="button" className="sk-chip" onClick={() => setStyle("normal")} title="Back to the normal style"><PenLine size={13} />{STYLES.find(x => x.id === style)?.label}<X size={12} /></button>}
+        </div>
+      )}
       <div className="sk-bar">
         <div className="sk-bar-left">
           <div className="sk-menu-anchor">
@@ -148,12 +169,30 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                 <button role="menuitem" onClick={() => photoPicker.current?.click()}><ImageIcon size={15} /><span>Add photos<small>Saker reads what's in them</small></span></button>
                 <button role="menuitem" onClick={() => setMenu("files")}><FolderOpen size={15} /><span>From your Files</span><ChevronRight size={14} className="sk-trail" /></button>
                 <hr />
+                <button role="menuitemcheckbox" aria-checked={research} onClick={() => { setResearch(r => !r); setMenu(null); }}>
+                  <Telescope size={15} /><span>Research<small>A thorough, cited report from many sources</small></span>
+                  <i className="sk-state" data-on={research || undefined} aria-hidden />
+                </button>
+                <button role="menuitem" onClick={() => setMenu("style")}>
+                  <PenLine size={15} /><span>Use style<small>{STYLES.find(x => x.id === style)?.label}</small></span><ChevronRight size={14} className="sk-trail" />
+                </button>
+                <hr />
                 <a role="menuitem" href="#/customize" onClick={() => setMenu(null)}>
                   <Plug size={15} /><span>Connectors<small>{google ? (googleOn ? "Connected" : "Not connected") : " "}</small></span>
                   <i className="sk-state" data-on={googleOn || undefined} aria-hidden />
                 </a>
                 <a role="menuitem" href="#/scheduled" onClick={() => setMenu(null)}><CalendarClock size={15} /><span>Run on a schedule</span></a>
                 <a role="menuitem" href="#/settings/personalization" onClick={() => setMenu(null)}><SlidersHorizontal size={15} /><span>Personal instructions</span></a>
+              </div>
+            )}
+            {menu === "style" && (
+              <div className="sk-menu" role="menu" aria-label="Response style">
+                <button role="menuitem" className="sk-menu-back" onClick={() => setMenu("main")}><ChevronRight size={14} className="sk-flip" /><span>Use style</span></button>
+                {STYLES.map(x => (
+                  <button key={x.id} role="menuitemradio" aria-checked={style === x.id} onClick={() => { setStyle(x.id); setMenu(null); }}>
+                    <span>{x.label}<small>{x.hint}</small></span>{style === x.id && <Check size={14} className="sk-trail sk-model-on" />}
+                  </button>
+                ))}
               </div>
             )}
             {menu === "files" && (
@@ -206,7 +245,13 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                     <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
                             className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
                       <span className="sk-model-icon"><BrandIcon brand={m.provider} size={16} /></span>
-                      <span>{m.label}<small>{m.available ? m.description : m.reason}</small></span>
+                      <span>{m.label}<small>{m.available ? m.description : m.reason}</small>
+                        {m.available && m.usage != null && m.usage !== 1 && (
+                          <em className="sk-model-usage" data-heavy={m.usage > 1 || undefined}>
+                            {m.usage > 1 ? `Uses your limits ${m.usage}× faster` : "Uses the least of your limits"}
+                          </em>
+                        )}
+                      </span>
                       {m.id === current.id ? <Check size={14} className="sk-trail sk-model-on" />
                         : !m.available ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
                     </button>

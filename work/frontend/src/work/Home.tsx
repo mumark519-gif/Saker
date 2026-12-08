@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EyeOff } from "lucide-react";
 import { askToNotify } from "./systemNotify";
 import { takeTask } from "../lib/arrival";
 import { BRAND } from "./brand";
-import Composer, { type Attachment } from "./Composer";
+import Composer, { type Attachment, type SendExtras } from "./Composer";
 import { useUsage } from "./UsageMeter";
 import { statusLabel, tone, when, workApi, type Decision, type Job, type Project, type WorkMode } from "./api";
 import { go } from "./WorkApp";
@@ -21,6 +22,8 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
   project: Project; mode: WorkMode; onMode: (m: WorkMode) => void; onStarted: () => void; plan: string | null; username: string | null;
 }) {
   const [goal, setGoal] = useState(() => takeTask() ?? "");
+  // Like Claude's incognito chats: not in your history, not used for memory, and deleted after a day.
+  const [incognito, setIncognito] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
     return () => { live = false; };
   }, []);
 
-  async function start(attachments: Attachment[] = [], model = "claude-sonnet-5-5:medium") {
+  async function start(attachments: Attachment[] = [], model = "auto:medium", extras: SendExtras = { style: "normal", research: false }) {
     let text = goal.trim();
     if (!text || busy) return;
     askToNotify();
@@ -47,7 +50,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
     const docs = attachments.flatMap(a => a.docId ? [a.docId] : []);
     setBusy(true); setError(null); setSending(text);
     try {
-      const job = await workApi.create(project.id, text, mode, docs, model, "agent");
+      const job = await workApi.create(project.id, text, mode, docs, model, "agent", { ...extras, incognito });
       onStarted();
       go(`/run/${job.id}`);
     } catch (e) {
@@ -76,10 +79,22 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
   return (
     <div className="sk-home">
       <section className="sk-hero">
-        <h1 className="sk-greeting">
-          <SakerMark size={34} className="sk-greeting-mark" />
-          <span>{hello}</span>
-        </h1>
+        <button type="button" className="sk-incognito" aria-pressed={incognito} onClick={() => setIncognito(v => !v)}
+                title={incognito ? "Back to a normal chat" : "Private chat: not saved to your history or memory"}>
+          <EyeOff size={16} aria-hidden /><span>{incognito ? "Private chat on" : "Private chat"}</span>
+        </button>
+        {incognito ? (
+          <div className="sk-greeting sk-greeting-private">
+            <EyeOff size={30} aria-hidden />
+            <span>You're in a private chat</span>
+            <p>It won't show in your history or be used for memory, and it's deleted after a day.</p>
+          </div>
+        ) : (
+          <h1 className="sk-greeting">
+            <SakerMark size={34} className="sk-greeting-mark" />
+            <span>{hello}</span>
+          </h1>
+        )}
         {usage?.blocked && (
           <div className="fw-upgrade" role="note">
             <p><strong>{usage.message}</strong> Upgrade for more, or come back then.</p>
@@ -92,7 +107,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
             <span><strong>Saker needs your OK</strong> on “{waiting.step_title}”{decisions.length > 1 ? ` and ${decisions.length - 1} more` : ""}</span>
           </a>
         )}
-        <Composer project={project} value={goal} onChange={setGoal} onSubmit={(a, m) => void start(a, m)} busy={busy}
+        <Composer project={project} value={goal} onChange={setGoal} onSubmit={(a, m, x) => void start(a, m, x)} busy={busy}
                   submitLabel="Start" usage={usage} plan={plan} inputRef={input} mode={mode} onMode={onMode}
                   placeholder="What should Saker do?" />
         {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}

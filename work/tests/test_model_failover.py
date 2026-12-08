@@ -1,0 +1,78 @@
+"""Auto picks the model for each message (OpenAI first, frontier only when needed), heavier models count more,
+and a provider that's out of credit or failing hands the same turn to the other one."""
+from __future__ import annotations
+
+import pytest
+
+from app.services import agent_loop, work_models
+
+
+@pytest.fixture(autouse=True)
+def both_keys(monkeypatch):
+    import dataclasses
+
+    from app.core import settings as settings_module
+
+    monkeypatch.setattr(settings_module, "settings", dataclasses.replace(
+        settings_module.settings, openai_api_key="sk-test", anthropic_api_key="sk-ant-test"))
+    monkeypatch.delenv("SAKER_AUTO_PROVIDER", raising=False)
+    work_models._down.clear()
+    yield
+    work_models._down.clear()
+
+
+def test_auto_prefers_openai_and_saves_frontier_models_for_heavy_work():
+    assert work_models.auto_model("medium") == "gpt-6.2-sol"
+    assert work_models.auto_model("max") == "gpt-6.2-astra"
+    assert work_models.auto_model("low", heavy=True) == "gpt-6.2-astra"
+    assert work_models.routing_for("auto:medium")["model"] == "gpt-6.2-sol"
+    work_models.mark_down("openai", 60)
+    assert work_models.auto_model("medium") == "claude-sonnet-5-5"
+
+
+def test_heavier_models_use_limits_faster():
+    usage = {m["id"]: m.get("usage") for m in work_models.list_choices()["models"]}
+    assert usage["gpt-6.2-sol"] == 1 and usage["claude-opus-5-5"] == 2 and usage["gpt-6.2-astra"] == 4
+    assert usage["claude-haiku-5-5"] < 1
+
+
+class CreditError(Exception):
+    status_code = 400
+
+    def __str__(self):
+        return "Error code: 400 - Your credit balance is too low to access the Anthropic API."
+
+
+def test_out_of_credit_switches_to_the_other_provider_and_stays_away(monkeypatch):
+    calls = []
+
+    def one(**kw):
+        calls.append(kw["model"])
+        if kw["model"].startswith("claude"):
+            raise CreditError()
+        return {"content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn", "input_tokens": 1, "output_tokens": 1}
+
+    monkeypatch.setattr(agent_loop, "_call_one", one)
+    reply = agent_loop.call_model(system="s", messages=[], tools=[], model="claude-opus-5-5", max_tokens=10, on_text=lambda t: None)
+    assert reply["model_used"] == "gpt-6.2-astra" and calls == ["claude-opus-5-5", "gpt-6.2-astra"]
+    # The next turn doesn't even try the provider that's out of credit.
+    calls.clear()
+    agent_loop.call_model(system="s", messages=[], tools=[], model="claude-sonnet-5-5", max_tokens=10, on_text=lambda t: None)
+    assert calls == ["gpt-6.2-sol"]
+
+
+def test_a_mistake_in_the_request_is_not_hidden_by_switching(monkeypatch):
+    def one(**kw):
+        raise ValueError("bad tool schema")
+
+    monkeypatch.setattr(agent_loop, "_call_one", one)
+    with pytest.raises(ValueError):
+        agent_loop.call_model(system="s", messages=[], tools=[], model="gpt-6.2-sol", max_tokens=10, on_text=lambda t: None)
+    assert not work_models.is_down("openai")
+
+
+def test_outage_kinds():
+    assert agent_loop._outage(CreditError()) == 15 * 60
+    assert agent_loop._outage(type("AuthenticationError", (Exception,), {})()) == 30 * 60
+    assert agent_loop._outage(type("X", (Exception,), {"status_code": 529})()) == 120
+    assert agent_loop._outage(Exception("Your quota is used up: insufficient_quota")) == 15 * 60

@@ -2,6 +2,7 @@ import {
   siAirtable, siAsana, siClaude, siGithub, siGmail, siGoogle, siGooglecalendar, siGoogledrive, siGooglegemini,
   siJira, siLinear, siNotion, siSentry, siStripe,
 } from "simple-icons";
+import { Sparkles } from "lucide-react";
 
 // Brand icons for model providers and connected apps. Where a brand ships no
 // public icon, a neutral letter tile stands in.
@@ -18,6 +19,7 @@ const INK = new Set(["notion", "github", "sentry"]);
 export function hasBrand(brand: string) { return brand in GLYPHS; }
 
 export default function BrandIcon({ brand, size = 18, title }: { brand: string; size?: number; title?: string }) {
+  if (brand === "auto") return <Sparkles size={size} className="sk-brand-auto" aria-label={title} aria-hidden={title ? undefined : true} />;
   const glyph = GLYPHS[brand];
   if (!glyph) {
     return (

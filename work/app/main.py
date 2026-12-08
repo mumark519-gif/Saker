@@ -27,6 +27,7 @@ from app.api.memory import router as memory_router
 from app.api.models import router as models_router
 from app.api.multimodal import router as multimodal_router
 from app.api.notifications import router as notifications_router
+from app.api.pages import router as pages_router
 from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
 from app.api.preferences import router as preferences_router
@@ -179,7 +180,11 @@ async def product_boundary(request, call_next):
     response: Response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    if "/public/pages/" in path:
+        # Artifact pages show inside Saker's own preview panel; their CSP sandbox keeps them away from the app.
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    else:
+        response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if settings.env == "production":
@@ -216,6 +221,7 @@ app.include_router(admin_router)
 app.include_router(billing_router)
 app.include_router(auth_security_router)
 app.include_router(artifacts_router)
+app.include_router(pages_router)
 app.include_router(v1_router)
 app.include_router(automations_router)
 app.include_router(models_router)

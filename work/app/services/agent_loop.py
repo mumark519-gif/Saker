@@ -40,6 +40,25 @@ from app.services import work_usage
 log = logging.getLogger(__name__)
 
 KIND = "agent"
+# Research mode, like Claude's: thorough, many sources, a cited report.
+RESEARCH_PLAYBOOK = """Research mode is on for this message. Work like a careful analyst:
+1. Break the question into 3-6 sub-questions that together answer it fully.
+2. Investigate them at the same time with run_helpers (one helper per sub-question, each with a complete brief), and
+   search and read more yourself where helpers leave gaps. Aim for 10 or more good sources; prefer primary ones
+   (official sites, filings, papers, government data) over aggregators, and note dates.
+3. Check the important claims against a second source; say where sources disagree.
+4. Write the report: a short summary with the answer first, then sections with findings, numbers in tables where they
+   help, and what's uncertain. Cite sources inline as markdown links. End with a Sources list.
+5. Save the report with create_document (kind report) and give the answer and key findings in the chat too."""
+RESEARCH_COST_USD = 8.0  # Research mode gets a bigger safety cap per message
+
+# Response styles, like Claude's.
+STYLES = {
+    "normal": "",
+    "concise": "Style: concise. Shorter answers: lead with the result, skip background, keep lists tight.",
+    "explanatory": "Style: explanatory. Teach as you go: explain the why, define terms, and walk through reasoning step by step.",
+    "formal": "Style: formal. Clear, polished, professional wording, as for a client or a report.",
+}
 FREE_PLAN_NOTE = (
     "- The person is on Saker Free. You answer like a great assistant: explain, write, plan, calculate, and search the "
     "web for anything current. You can't use your browser, computer, files, code runs or scheduled tasks on this plan, so "
@@ -104,11 +123,13 @@ LABELS = {
     "forget": "Updated memory",
     "run_helpers": "Sent helpers",
     "start_guardian": "Set up Saker Care",
+    "search_past_chats": "Searched your past chats",
+    "edit_document": "Updated a document",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
 # In "Ask before acting" mode these wait too.
-TOGETHER_ACTIONS = {"write_file", "create_document", "schedule_task"}
+TOGETHER_ACTIONS = {"write_file", "create_document", "edit_document", "schedule_task"}
 
 
 def _now() -> datetime:
@@ -171,7 +192,8 @@ def _update_entry(agent: dict, entry_id: str, **fields: Any) -> None:
 
 def create(db: Session, username: str, project_id: str, goal: str, *, mode: str = "autonomous",
            model_choice: str | None = None, document_ids: list[str] | None = None,
-           persist: bool = True, title: str | None = None, time_zone: str | None = None) -> WorkJob:
+           persist: bool = True, title: str | None = None, time_zone: str | None = None, style: str | None = None,
+           research: bool = False, incognito: bool = False) -> WorkJob:
     from app.services import code_workspace
     from app.services.work_models import DEFAULT_EFFORT, DEFAULT_MODEL, validate_choice
 
@@ -181,12 +203,14 @@ def create(db: Session, username: str, project_id: str, goal: str, *, mode: str 
         raise ValueError("Tell Saker what to do.")
     choice = validate_choice(model_choice) if model_choice and model_choice != "auto" else f"{DEFAULT_MODEL}:{DEFAULT_EFFORT}"
     agent = {"version": 1, "model_choice": choice, "messages": [{"role": "user", "content": goal}],
-             "transcript": [], "draft": "", "pending": None, "document_ids": list(document_ids or [])[:100]}
+             "transcript": [], "draft": "", "pending": None, "document_ids": list(document_ids or [])[:100],
+             "research": bool(research)}
     _add(agent, {"type": "user", "text": goal})
     job = WorkJob(
         id=uuid4().hex, username=username, project_id=project_id, goal=goal,
         title=(title or goal.splitlines()[0])[:160], kind=KIND, status="pending",
-        plan_json={"agent": agent, "mode": mode, "model_choice": choice,
+        plan_json={"agent": agent, "mode": mode, "model_choice": choice, **({"style": style} if style in STYLES else {}),
+                   **({"incognito": True} if incognito else {}),
                    **({"time_zone": zone} if (zone := valid_time_zone(time_zone)) else {})},
         permissions_json={}, budget_json={"max_model_cost_usd": MAX_COST_USD, "max_turns": MAX_TURNS},
         consumed_json={}, tools_used_json=[], artifacts_json=[],
@@ -254,6 +278,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
     from app.services import agent_helpers
     specs.append(agent_helpers.SPEC)
+    specs.append(EDIT_DOCUMENT_SPEC)
+    if not (job.plan_json or {}).get("incognito"):
+        specs.append(PAST_CHATS_SPEC)
     if not (job.plan_json or {}).get("care_plan_id"):
         specs.append(START_GUARDIAN_SPEC)
     if agent_desktop.available():
@@ -262,7 +289,7 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         from app.services.care import PROPOSE_IDEA_SPEC
         specs.append(PROPOSE_IDEA_SPEC)
     from app.services import agent_memory
-    if agent_memory.enabled(db, job.username):
+    if agent_memory.enabled(db, job.username) and not (job.plan_json or {}).get("incognito"):
         specs += [
             {"name": "remember", "description": (
                 "Save one short, lasting fact about the person for future chats: who they are, their work, their "
@@ -300,6 +327,55 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         from app.enterprise.billing.service import FREE_TOOLS
         specs = [spec for spec in specs if spec["name"] in FREE_TOOLS]
     return specs
+
+
+PAST_CHATS_SPEC = {
+    "name": "search_past_chats",
+    "description": (
+        "Search the person's earlier Saker conversations, like Claude's chat search. Use it when they refer to something "
+        "from before (\"what did we decide about…\", \"the report you made last week\", \"continue the perfume site\") "
+        "or when earlier work would clearly help. Give a few distinctive words, not a sentence. Optionally limit to the "
+        "last N days. Returns matching conversations with dates and excerpts."),
+    "input_schema": {"type": "object", "properties": {
+        "query": {"type": "string", "description": "A few distinctive words that were in that conversation"},
+        "days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Only conversations from the last N days"},
+    }, "required": ["query"]},
+}
+
+
+def search_past_chats(db: Session, job: WorkJob, query: str, days: int | None = None) -> tuple[str, dict]:
+    """Rank the person's other conversations by how many of the words they contain; show where they appear."""
+    from datetime import timedelta
+
+    words = [w for w in re.findall(r"[\w'-]{2,}", query.lower()) if w not in {"the", "and", "for", "with", "about", "what"}][:8]
+    if not words:
+        raise ValueError("Give a few words to search for.")
+    rows = (db.query(WorkJob).filter(WorkJob.username == job.username, WorkJob.kind == KIND, WorkJob.id != job.id)
+            .order_by(WorkJob.updated_at.desc()))
+    if days:
+        rows = rows.filter(WorkJob.updated_at >= (datetime.now(timezone.utc) - timedelta(days=int(days))).replace(tzinfo=None))
+    found = []
+    for row in rows.limit(400).all():
+        if (row.plan_json or {}).get("incognito"):
+            continue
+        entries = [e for e in ((row.plan_json or {}).get("agent") or {}).get("transcript") or [] if e.get("type") in {"user", "text"}]
+        text = "\n".join(f"{'Person' if e['type'] == 'user' else 'Saker'}: {e.get('text') or ''}" for e in entries)
+        haystack = f"{row.title or ''}\n{text}".lower()
+        hits = sum(haystack.count(w) for w in words)
+        covered = sum(1 for w in words if w in haystack)
+        if not covered:
+            continue
+        spot = min((haystack.find(w) for w in words if w in haystack), default=0)
+        excerpt = (f"{row.title or ''}\n{text}")[max(0, spot - 300): spot + 900].strip()
+        found.append((covered, hits, row, excerpt))
+    found.sort(key=lambda f: (f[0], f[1], f[2].updated_at or datetime.min), reverse=True)
+    if not found:
+        return f"No earlier conversations mention {', '.join(words)}.", {"summary": query[:120]}
+    parts = []
+    for _covered, _hits, row, excerpt in found[:5]:
+        when = (row.updated_at or row.created_at).strftime("%Y-%m-%d") if (row.updated_at or row.created_at) else ""
+        parts.append(f"### {row.title or row.goal[:80]} ({when}, task {row.id})\n{excerpt}")
+    return "\n\n".join(parts)[:MAX_TOOL_TEXT], {"summary": f"{len(found[:5])} conversation{'s' if len(found[:5]) != 1 else ''} about {query[:80]}"}
 
 
 START_GUARDIAN_SPEC = {
@@ -341,6 +417,33 @@ def _start_guardian(db: Session, job: WorkJob, args: dict) -> tuple[str, dict]:
                      + (f", {site['ms'] / 1000:.1f} s" if site.get("ms") else "")
                      + (". To fix: " + "; ".join(site.get("issues") or []) if site.get("issues") else ". No problems found."))
     return "\n".join(lines), {"summary": made["name"], "guardian": made["id"]}
+
+
+def _saved_document(row, verb: str) -> tuple[str, dict]:
+    from app.core.settings import settings
+    from app.services import artifact_pages
+
+    text = f"{verb} the document \"{row.title}\" (id {row.id}). The person can open, preview and share it from the chat."
+    if row.kind == "website":
+        url = f"{settings.public_base_url.rstrip('/')}/api/v1/public/pages/{artifact_pages.preview_token(row.id)}"
+        text += (f" To check how it looks, open this private preview with the browser: {url} . Look on a phone-sized "
+                 "view too, then fix anything off with edit_document.")
+    return text, {"summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
+
+
+EDIT_DOCUMENT_SPEC = {
+    "name": "edit_document",
+    "description": (
+        "Change a document or website you saved earlier with create_document (use its id), like editing an artifact: "
+        "either send the whole new content, or a targeted change with find (the exact current text) and replace. "
+        "Each change is a new version the person can go back to. Prefer this over making a new document."),
+    "input_schema": {"type": "object", "properties": {
+        "id": {"type": "string"}, "title": {"type": "string"},
+        "content": {"type": "string", "description": "The full new content"},
+        "find": {"type": "string", "description": "For a targeted change: exact text to replace"},
+        "replace": {"type": "string"},
+    }, "required": ["id"]},
+}
 
 
 def can_act(db: Session, job: WorkJob) -> bool:
@@ -454,6 +557,8 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
 
     if name == "start_guardian":
         return _start_guardian(db, job, args)
+    if name == "search_past_chats":
+        return search_past_chats(db, job, str(args.get("query") or ""), int(args["days"]) if args.get("days") else None)
     if name in {"remember", "forget"}:
         from app.services import agent_memory
         if not agent_memory.enabled(db, job.username):
@@ -511,8 +616,21 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         row = editable_artifact_service.create(
             db, job.username, title=str(args.get("title") or "Untitled")[:200], kind=str(args.get("kind") or "document"),
             content=str(args.get("content") or ""), project_id=job.project_id)
-        return f"Saved the document \"{row.title}\". The person can open it in Artifacts.", {
-            "summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
+        return _saved_document(row, "Saved")
+    if name == "edit_document":
+        from app.services import editable_artifact_service
+
+        current = editable_artifact_service.owned(db, job.username, str(args.get("id") or ""))
+        content = str(args.get("content") if args.get("content") is not None else current.content)
+        if args.get("find"):  # a targeted change: replace one passage
+            find = str(args["find"])
+            if find not in current.content:
+                raise ValueError("That text isn't in the document. Read it again, or send the whole new content.")
+            content = current.content.replace(find, str(args.get("replace") or ""), 1)
+        row = editable_artifact_service.save(
+            db, job.username, current.id, title=str(args.get("title") or current.title)[:200], content=content,
+            project_id=current.project_id, expected_version=current.current_version)
+        return _saved_document(row, f"Updated to version {row.current_version} of")
     if name == "browser":
         from app.services import agent_browser
 
@@ -712,8 +830,9 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
 
         project = db.get(Project, job.project_id)
         project_name = project.name if project else "Personal"
+        project_instructions = (project.instructions or "").strip() if project else ""
     except Exception:  # noqa: BLE001
-        project_name = "Personal"
+        project_name, project_instructions = "Personal", ""
     together = (job.plan_json or {}).get("mode") == "together"
     parts = [
         "You are Saker, made by Falcon. You are warm, direct and genuinely helpful, and you can get real work done end to end.",
@@ -760,11 +879,22 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- Match length to the request: short for quick questions, thorough for research and plans.",
         "- Use headings, short lists and tables when they make things easier to scan; plain prose otherwise.",
         "- Cite web sources inline as markdown links on the claims they support.",
+        "- When a picture explains it better (a process, a structure, a timeline, a comparison of numbers), draw it in the "
+        "answer: a ```mermaid code block for diagrams (flowchart, sequence, timeline, mindmap, gantt), or a ```chart "
+        "block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\": \"…\", \"labels\": [...], "
+        "\"series\": [{\"name\": \"…\", \"values\": [...]}], \"unit\": \"…\"} for numbers. Keep them simple.",
         "- Be specific and concrete. No filler, no hedging, no repeating the question.",
         "- Never claim you did something a tool didn't actually do.",
     ]
     if together:
         parts.append("- The person asked to approve each change, so file and document saves wait for their OK too.")
+    if project_instructions:
+        parts += ["", f"Instructions for the \"{project_name}\" project (from the person; follow them in every task here):",
+                  project_instructions[:8000]]
+    if state(job).get("research"):
+        parts += ["", RESEARCH_PLAYBOOK]
+    if style_note := STYLES.get(str((job.plan_json or {}).get("style") or "")):
+        parts += ["", style_note]
     acting = can_act(db, job)
     if not acting:
         parts.append(FREE_PLAN_NOTE)
@@ -783,7 +913,9 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
     if media:
         parts += ["", MEDIA_PLAYBOOK.format(files=", ".join(f"/home/user/input/{m}" for m in media))]
     from app.services import agent_memory
-    extra = instructions_prompt(db, job.username) + agent_memory.prompt(db, job.username) + guidance_prompt(job)
+    private = bool((job.plan_json or {}).get("incognito"))
+    extra = (instructions_prompt(db, job.username) + ("" if private else agent_memory.prompt(db, job.username))
+             + guidance_prompt(job))
     if extra.strip():
         parts.append(extra.strip())
     return "\n".join(parts)
@@ -795,10 +927,13 @@ class ModelUnavailable(RuntimeError):
 
 def _routing(job: WorkJob) -> tuple[str, int]:
     from app.core.settings import settings
-    from app.services.work_models import BY_ID, DEFAULT_MODEL, routing_for
+    from app.services.work_models import BY_ID, auto_model, routing_for
 
-    routing = routing_for(state(job).get("model_choice"))
-    model = routing.get("model") or DEFAULT_MODEL
+    choice = state(job).get("model_choice") or "auto"
+    routing = routing_for(choice)
+    if choice.startswith("auto") and state(job).get("research"):
+        routing["model"] = auto_model("high", heavy=True)  # Research goes to the frontier model
+    model = routing.get("model") or auto_model("medium")
     provider = BY_ID.get(model, {}).get("provider")
     if provider == "openai" and not settings.openai_api_key:
         raise ModelUnavailable("OpenAI isn't connected on this server, so GPT models can't run tasks yet. Pick a Claude model.")
@@ -822,8 +957,50 @@ def _rates(model: str) -> tuple[float, float]:
     return float(rate["input_usd_per_million"]), float(rate["output_usd_per_million"])
 
 
+def _outage(exc: Exception) -> float | None:
+    """How long to avoid a provider after this error (seconds), or None if it's not the provider's fault."""
+    text = str(exc).lower()
+    name = type(exc).__name__
+    if "credit balance" in text or "insufficient_quota" in text or "billing" in text or "quota" in text:
+        return 15 * 60
+    if name in {"AuthenticationError", "PermissionDeniedError"} or "isn't connected" in text or "no model is connected" in text:
+        return 30 * 60
+    status = getattr(exc, "status_code", None)
+    if name in {"APIConnectionError", "APITimeoutError", "InternalServerError", "OverloadedError", "ServiceUnavailableError"} \
+            or (isinstance(status, int) and status >= 500) or "overloaded" in text:
+        return 2 * 60
+    return None
+
+
 def call_model(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
                on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    """One model turn. If the model's provider is out of credit or failing, the same turn runs on the other provider
+    (Claude <-> GPT), and that provider is avoided for a while. The reply says which model answered ("model_used")."""
+    from app.services import work_models
+
+    provider = _provider(model)
+    if work_models.is_down(provider) and (other := work_models.COUNTERPART.get(model)) and \
+            _provider(other) in work_models.task_providers():
+        model, provider = other, _provider(other)
+    try:
+        reply = _call_one(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+                          on_text=on_text, tool_choice=tool_choice)
+    except Exception as exc:  # noqa: BLE001 - decide below whether another provider should take over
+        wait = _outage(exc)
+        other = work_models.COUNTERPART.get(model)
+        if wait is None or not other or _provider(other) not in work_models.task_providers():
+            raise
+        work_models.mark_down(provider, wait)
+        log.warning("model %s failed (%s); continuing on %s", model, type(exc).__name__, other)
+        reply = _call_one(system=system, messages=messages, tools=tools, model=other, max_tokens=max_tokens,
+                          on_text=on_text, tool_choice=tool_choice)
+        model = other
+    reply.setdefault("model_used", model)
+    return reply
+
+
+def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
+              on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
     """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}."""
     if _provider(model) == "openai":
         return _call_openai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
@@ -1192,8 +1369,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         turn_index = int(consumed.get("model_calls", 0)) - int(start.get("calls") or 0)
         over_conversation = total + 2 * next_cost > MAX_CONVERSATION_COST_USD
         # Leave room for the answer: near the budget or the step limit, answer with what's known.
-        wrap_up = spent + 2 * next_cost > MAX_COST_USD or turn_index >= MAX_TURNS - 2 or over_conversation
-        if wrap_up and (spent + next_cost > MAX_COST_USD * 1.15 or total + next_cost > MAX_CONVERSATION_COST_USD * 1.1):
+        cap = RESEARCH_COST_USD if agent.get("research") else MAX_COST_USD
+        wrap_up = spent + 2 * next_cost > cap or turn_index >= MAX_TURNS - 2 or over_conversation
+        if wrap_up and (spent + next_cost > cap * 1.15 or total + next_cost > MAX_CONVERSATION_COST_USD * 1.1):
             _finish(db, job, agent, note=("This conversation is very long, so Saker stopped here. Start a new task to keep going."
                                           if over_conversation else "Saker reached the budget for this message, so it stopped here. Reply to keep going."))
             return job
@@ -1228,6 +1406,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         db.refresh(job)
         agent = state(job)
         agent["draft"] = ""
+        if reply.get("model_used") and reply["model_used"] != model:  # the other provider took over
+            model = reply["model_used"]
+            rate_in, rate_out = _rates(model)
         cost = (reply["input_tokens"] * rate_in + reply["output_tokens"] * rate_out) / 1_000_000
         consumed = dict(job.consumed_json or {})
         consumed["model_calls"] = int(consumed.get("model_calls", 0)) + 1
@@ -1542,7 +1723,8 @@ def decide(db: Session, job: WorkJob, *, approve: bool, note: str | None = None)
 
 
 def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = None,
-          document_ids: list[str] | None = None, mode: str | None = None, time_zone: str | None = None) -> WorkJob:
+          document_ids: list[str] | None = None, mode: str | None = None, time_zone: str | None = None,
+          style: str | None = None, research: bool = False) -> WorkJob:
     """The person writes back: answer a question, or continue a finished task (optionally on another model, with files)."""
     text = text.strip()
     if not text:
@@ -1551,10 +1733,13 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
         raise ValueError("Saker is still working. Wait for it to finish, or stop it first.")
     agent = state(job)
     agent.pop("turn_start", None)  # a new message gets its own steps and budget
+    agent["research"] = bool(research)
     if mode:
         job.plan_json = {**(job.plan_json or {}), "mode": mode}
     if zone := valid_time_zone(time_zone):
         job.plan_json = {**(job.plan_json or {}), "time_zone": zone}
+    if style in STYLES:
+        job.plan_json = {**(job.plan_json or {}), "style": style}
     if model_choice:
         agent["model_choice"] = model_choice
     if document_ids:
@@ -1768,3 +1953,25 @@ def public_view(job: WorkJob) -> dict:
             keep.append({"type": "artifact", "title": entry.get("title")})
     return {"title": job.title or job.goal[:160], "transcript": keep,
             "created_at": job.created_at.isoformat() if job.created_at else None}
+
+
+PRIVATE_KEEP_HOURS = 24
+
+
+def purge_private(db: Session, now: datetime | None = None) -> int:
+    """Delete private (incognito) chats a day after they were last used."""
+    from datetime import timedelta
+
+    moment = now or datetime.now(timezone.utc)
+    cutoff = (moment - timedelta(hours=PRIVATE_KEEP_HOURS)).replace(tzinfo=None)
+    window = (moment - timedelta(days=30)).replace(tzinfo=None)
+    rows = (db.query(WorkJob).filter(WorkJob.kind == KIND, WorkJob.updated_at < cutoff, WorkJob.updated_at > window,
+                                     WorkJob.status.notin_(("running", "pending"))).limit(500).all())
+    gone = 0
+    for row in rows:
+        if (row.plan_json or {}).get("incognito"):
+            db.query(WorkJob).filter(WorkJob.id == row.id).delete(synchronize_session=False)
+            gone += 1
+    if gone:
+        db.commit()
+    return gone

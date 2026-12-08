@@ -4,6 +4,7 @@ import {
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
   Play, KeyRound, Lock, MousePointerClick, Monitor, Users,
 } from "lucide-react";
+import { openArtifact } from "./ArtifactViewer";
 import ComputerPanel, { PanelContext, panelContent, usePanel, type PanelTab } from "./ComputerPanel";
 import { MiniPanel } from "./PanelOverview";
 
@@ -279,13 +280,14 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                     placeholder={queued ? "Sends when this answer is done" : job.status === "waiting_approval" ? "Approve or decline above to continue"
                       : agent.waiting?.kind === "secure_input" ? "Use the secure box above, or reply here instead"
                       : waitingQuestion ? `Answer ${BRAND.ai}…` : `Reply to ${BRAND.ai}…`}
-                    onSubmit={(files, model) => {
+                    onSubmit={(files, model, extras) => {
                       const text = reply.trim();
                       if (!text) return;
                       if (working) { setQueued({ text, model }); setReply(""); return; }
                       if (!canReply) return;
                       setReply("");
-                      void act(() => workApi.agentReply(job.id, text, { model, mode: mode ?? undefined, documentIds: files.flatMap(f => f.docId ? [f.docId] : []) }));
+                      void act(() => workApi.agentReply(job.id, text, { model, mode: mode ?? undefined, style: extras.style,
+                        research: extras.research, documentIds: files.flatMap(f => f.docId ? [f.docId] : []) }));
                     }} />
         ) : <div className="sk-reply-loading" />}
       </div>
@@ -369,11 +371,13 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
     case "artifact":
       return (
         <div className="sk-artifact-chip">
-          <FileText size={16} aria-hidden />
-          <a href="#/artifacts"><strong>{entry.title}</strong><small>Saved to Artifacts</small></a>
-          <button type="button" className="sk-icon-btn" title="Download as Word" aria-label={`Download ${entry.title} as Word`}
-                  onClick={() => void workApi.downloadArtifact(entry.id, "docx", entry.title)}><Download size={15} /></button>
-          <a href="#/artifacts" className="sk-icon-btn" aria-label="Open in Artifacts"><ChevronRight size={15} /></a>
+          {entry.kind === "website" ? <Globe size={16} aria-hidden /> : <FileText size={16} aria-hidden />}
+          <button type="button" className="sk-artifact-open" onClick={() => openArtifact(entry.id)} title="Open it">
+            <strong>{entry.title}</strong><small>{entry.kind === "website" ? "Website · open to preview and share" : "Document · open to read and share"}</small>
+          </button>
+          {entry.kind !== "website" && <button type="button" className="sk-icon-btn" title="Download as Word" aria-label={`Download ${entry.title} as Word`}
+                  onClick={() => void workApi.downloadArtifact(entry.id, "docx", entry.title)}><Download size={15} /></button>}
+          <button type="button" className="sk-icon-btn" aria-label={`Open ${entry.title}`} onClick={() => openArtifact(entry.id)}><ChevronRight size={15} /></button>
         </div>
       );
     case "file": {

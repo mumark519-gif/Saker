@@ -41,7 +41,7 @@ test("the message bar picks a model and an effort level", () => {
   const composer = read("src/work/Composer.tsx");
   assert.match(composer, /role="radiogroup" aria-label="Effort"/);
   assert.match(composer, /`\$\{current\.id\}:\$\{currentEffort\.id\}`/);
-  assert.doesNotMatch(composer, /"auto"/);
+  assert.match(composer, /stored\("saker_model_v2", "auto"\)/);  // Auto is the default
 });
 
 test("home greets by time of day with the Saker mark", () => {
@@ -152,7 +152,7 @@ test("a task that ran out of time offers Run again instead of a Resume that can'
 
 test("new tasks run on the agent and open as a conversation", () => {
   const home = read("src/work/Home.tsx");
-  assert.match(home, /workApi\.create\(project\.id, text, mode, docs, model, "agent"\)/);
+  assert.match(home, /workApi\.create\(project\.id, text, mode, docs, model, "agent", \{ \.\.\.extras, incognito \}\)/);
   const page = read("src/work/TaskPage.tsx");
   assert.match(page, /kind === "agent"\s*\?\s*<AgentRun/);
   const run = read("src/work/AgentRun.tsx");

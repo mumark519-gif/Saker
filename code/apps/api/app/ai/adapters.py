@@ -388,6 +388,11 @@ async def complete_with_fallback(
             try:
                 return await complete(mid, messages, tools=current)
             except ProviderError as exc:
+                from app.ai.registry import mark_down
+
+                text = str(exc).lower()
+                if "credit balance" in text or "insufficient_quota" in text or "quota" in text or " 401" in text:
+                    mark_down(mid.split(":", 1)[0], 15 * 60)  # out of credit or a bad key: use the other provider
                 if exc.retryable and attempt < 2:
                     await asyncio.sleep(0.25 * (2 ** attempt))
                     continue
