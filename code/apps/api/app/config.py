@@ -70,7 +70,13 @@ class Settings(BaseSettings):
     github_client_id: str = ""
     github_client_secret: str = ""
 
-    @field_validator("github_client_id", "github_client_secret", "resend_api_key", mode="before")
+    @field_validator(
+        "app_secret_key", "openai_api_key", "anthropic_api_key", "google_api_key", "xai_api_key",
+        "github_client_id", "github_client_secret", "github_webhook_secret", "e2b_api_key", "tavily_api_key",
+        "paddle_api_key", "paddle_client_token", "paddle_webhook_secret", "saker_internal_token",
+        "resend_api_key", "oidc_client_id", "oidc_client_secret", "scim_bearer_token",
+        mode="before",
+    )
     @classmethod
     def _strip_pasted_credentials(cls, value):
         # Values pasted into a dashboard often carry a stray space or newline.
