@@ -1965,3 +1965,14 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
 .sk-limit-alert { margin: 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, #d97757 14%, transparent); font-size: 13px; line-height: 1.4; }
 .sk-usage-btn[data-blocked] span { color: #d97757; }
 .set-limits { padding: 4px 16px 16px; }
+
+/* Diagrams and charts in chat answers (same look as Saker; see lib/visuals.ts). */
+.sk-diagram, .sk-chart { margin: 14px 0; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); overflow-x: auto; }
+.sk-diagram pre, .sk-chart pre { margin: 0; font-size: 12px; color: var(--ink-3); white-space: pre-wrap; }
+.sk-diagram.is-drawn { display: flex; justify-content: center; }
+.sk-diagram svg { max-width: 100%; height: auto; }
+.sk-chart svg { width: 100%; height: auto; display: block; }
+.sk-chart .ch-title { font-size: 15px; font-weight: 650; fill: var(--ink); }
+.sk-chart .ch-axis, .sk-chart .ch-legend { font-size: 11px; fill: var(--ink-2); }
+.sk-chart .ch-grid { stroke: var(--line); stroke-width: 1; opacity: .6; }
+.sk-chart .ch-pie { font-size: 12px; font-weight: 650; fill: #fff; }

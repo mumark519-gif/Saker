@@ -81,7 +81,7 @@ def test_every_interaction_feels_finished(stack, answering_worker, viewport, tmp
         expect(page.get_by_label("Describe the task")).to_be_visible(timeout=15000)
 
         def menus_close_with_escape_and_outside_click():
-            for name in ["Add files, photos and more", "Auto"]:
+            for name in ["Add files, photos and more", "On its own"]:
                 button = page.get_by_role("button", name=name, exact=True)
                 button.click()
                 expect(page.get_by_role("menu").first).to_be_visible()

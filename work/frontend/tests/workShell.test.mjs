@@ -11,7 +11,7 @@ test("one brand file names both products and both ways of working", () => {
   const brand = read("src/work/brand.ts");
   assert.match(brand, /ai: "Saker"/);
   assert.match(brand, /codeName: "Saker Code"/);
-  assert.match(brand, /label: "Auto"/);
+  assert.match(brand, /label: "On its own"/);
   assert.match(brand, /label: "Ask first"/);
   assert.doesNotMatch(brand, /Cowork|Falcon/);
 });

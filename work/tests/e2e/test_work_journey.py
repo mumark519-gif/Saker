@@ -182,7 +182,7 @@ def test_ask_first_task_approve_and_finish(stack, worker, viewport, tmp_path):
             page.keyboard.press("Escape")
 
         # "Ask first" from the message bar: Saker checks before every change.
-        page.get_by_role("button", name="Auto", exact=True).click()
+        page.get_by_role("button", name="On its own", exact=True).click()
         page.get_by_role("menuitemradio", name="Ask first").click()
         expect(page.get_by_role("button", name="Ask first", exact=True)).to_be_visible()
 

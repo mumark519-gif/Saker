@@ -42,6 +42,12 @@ def paddle(monkeypatch):
             return {"id": "txn_1", "checkout": {"url": "https://saker.example/checkout?_ptxn=txn_1"}}
         if path.endswith("/portal-sessions"):
             return {"urls": {"general": {"overview": "https://customer-portal.paddle.com/x"}}}
+        if method == "POST" and path == "/products":
+            return {"id": "pro_new"}
+        if method == "POST" and path == "/prices":
+            return {"id": f"pri_new_{body['billing_cycle']['interval']}"}
+        if method == "GET" and path.startswith("/prices"):
+            return []
         return {}
 
     monkeypatch.setattr(payments, "_request", fake_request)
@@ -105,8 +111,12 @@ def test_checkout_returns_paddle_url(auth_client, paddle):
     assert (method, path) == ("POST", "/transactions")
     assert body["items"] == [{"price_id": "pri_pro_y", "quantity": 1}]
     assert body["custom_data"]["plan"] == "pro"
-    # A plan with no price set is refused with a clear message.
-    assert auth_client.post("/api/billing/checkout", json={"plan": "team"}).status_code == 400
+    # A plan with no price set gets one made in Paddle (once), so it still sells.
+    payments._found.clear(); payments._products.clear(); payments._checked_at = 0.0
+    team = auth_client.post("/api/billing/checkout", json={"plan": "team"})
+    assert team.status_code == 200 and paddle[-1][2]["items"] == [{"price_id": "pri_new_month", "quantity": 1}]
+    assert any(c[:2] == ("POST", "/products") for c in paddle)
+    payments._found.clear(); payments._products.clear()
     assert auth_client.get("/api/billing/paddle-config").json() == {"environment": "sandbox", "client_token": "test_client_token"}
 
 

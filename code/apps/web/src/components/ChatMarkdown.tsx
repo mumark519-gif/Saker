@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { encodeSource, hydrateVisuals } from "../lib/visuals";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import markedKatex from "marked-katex-extension";
@@ -22,7 +23,9 @@ export default function ChatMarkdown({ text }: { text: string }) {
   return (
     <div className="chat-md">
       {blocks.map((b, i) =>
-        b.type === "code" ? (
+        b.type === "code" && (b.lang === "mermaid" || b.lang === "chart") ? (
+          <Visual key={i} kind={b.lang} source={b.content} />
+        ) : b.type === "code" ? (
           <CodeBlock key={i} lang={b.lang} code={b.content} />
         ) : (
           <div key={i} className="sk-md" dangerouslySetInnerHTML={{ __html: html(b.content) }} />
@@ -69,6 +72,19 @@ function CodeBlock({ lang, code }: { lang?: string; code: string }) {
         </button>
       </div>
       <pre><code className="hljs" dangerouslySetInnerHTML={{ __html: highlightCode(code, lang) }} /></pre>
+    </div>
+  );
+}
+
+/** A diagram (```mermaid) or chart (```chart JSON), drawn like in Saker; the source shows until it's drawn. */
+function Visual({ kind, source }: { kind: "mermaid" | "chart"; source: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { void hydrateVisuals(box.current); }, [source]);
+  return (
+    <div ref={box}>
+      <div className={kind === "mermaid" ? "sk-diagram" : "sk-chart"} {...(kind === "mermaid" ? { "data-mermaid": encodeSource(source) } : { "data-chart": encodeSource(source) })}>
+        <pre>{source}</pre>
+      </div>
     </div>
   );
 }
