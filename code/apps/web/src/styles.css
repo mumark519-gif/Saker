@@ -1493,6 +1493,15 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-menu .sk-model-row:disabled > span:not(.sk-model-icon) { opacity: .5; }
 .sk-menu .sk-model-row:disabled .sk-model-icon { filter: grayscale(1); opacity: .55; }
 .sk-model-on { color: var(--saker-accent, #20b486); }
+/* Claude-style model menu: name, one line on what it's for, no icons. */
+.sk-model-menu { width: 340px; }
+.sk-menu .sk-model-row { padding: 9px 12px; align-items: center; }
+.sk-menu .sk-model-row b { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); }
+.sk-menu .sk-model-row small { margin-top: 2px; color: var(--ink-3, var(--muted)); font-size: 12.5px; line-height: 1.35; white-space: normal; }
+.sk-model-tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); }
+.sk-model-more { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 4px; padding: 9px 12px; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0 0 9px 9px; background: none; color: var(--ink-2); font: inherit; font-size: var(--step--1); cursor: pointer; }
+.sk-model-more:hover { color: var(--ink); background: var(--line-soft); }
+.sk-rot { transform: rotate(180deg); }
 @media (max-width: 560px) { .sk-model > span { max-width: 96px; overflow: hidden; text-overflow: ellipsis; } .sk-model-menu { width: min(320px, 88vw); } }
 
 /* Chat thread: full-width scroll area, content in the same column as the message bar (like Saker). */
@@ -1976,3 +1985,10 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
 .sk-chart .ch-axis, .sk-chart .ch-legend { font-size: 11px; fill: var(--ink-2); }
 .sk-chart .ch-grid { stroke: var(--line); stroke-width: 1; opacity: .6; }
 .sk-chart .ch-pie { font-size: 12px; font-weight: 650; fill: #fff; }
+
+/* Extra usage (Settings > Usage), like Claude's. */
+.set-extra { display: grid; gap: 14px; padding: 16px 18px; }
+.set-extra-head strong { display: block; font-size: 1.05rem; margin-bottom: 4px; }
+.set-extra-head p { margin: 0; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; }
+.set-extra-packs { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-extra-packs .set-btn { min-width: 92px; justify-content: center; }

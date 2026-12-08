@@ -358,7 +358,7 @@ async def chat(
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + extra, **({"images": images} if images else {})}
 
     try:
-        require_usage(db, user)  # 5-hour and weekly limits
+        require_usage(db, user, getattr(body, "model_id", None))  # 5-hour and weekly limits
     except PermissionError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     try:
@@ -499,7 +499,7 @@ async def chat_stream(
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + extra, **({"images": images} if images else {})}
 
     try:
-        require_usage(db, user)  # 5-hour and weekly limits, before anything streams
+        require_usage(db, user, getattr(body, "model_id", None))  # 5-hour and weekly limits, before anything streams
     except PermissionError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     conversation_id = conversation.id

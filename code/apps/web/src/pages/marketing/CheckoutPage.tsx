@@ -47,6 +47,8 @@ function money(amount: number | undefined, currency = "USD") {
 export default function CheckoutPage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const hasTransaction = params.has("_ptxn");
+  // Buying extra usage (a one-time top-up), not a plan.
+  const extraUsd = Number(params.get("extra") || 0) || 0;
   const [planCode, setPlanCode] = useState(params.get("plan") || "");
   const [interval, setInterval] = useState<"month" | "year">(params.get("interval") === "year" ? "year" : "month");
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -94,7 +96,7 @@ export default function CheckoutPage() {
               setOrder(e.data);
               setState((s) => (s === "loading" ? "open" : s));
               const name = (e.data.items?.[0]?.product?.name || "").toLowerCase();
-              const found = ["key", "pro", "max", "team"].find((c) => name.includes(c));
+              const found = name.includes("extra usage") ? "" : ["ultra", "key", "pro", "max", "team"].find((c) => name.includes(c));
               if (found) setPlanCode((p) => p || found);
               const cyc = e.data.items?.[0]?.billing_cycle?.interval;
               if (cyc === "year" || cyc === "month") setInterval(cyc);
@@ -109,7 +111,7 @@ export default function CheckoutPage() {
 
   // After paying, wait until the plan is actually active (the webhook usually lands within seconds).
   useEffect(() => {
-    if (state !== "paid") return;
+    if (state !== "paid" || extraUsd) return;
     let tries = 0;
     const timer = window.setInterval(async () => {
       tries += 1;
@@ -120,7 +122,7 @@ export default function CheckoutPage() {
       if (tries > 20) window.clearInterval(timer);
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [state, planCode]);
+  }, [state, planCode, extraUsd]);
 
   useEffect(() => {
     if (!back || (state !== "paid" && state !== "active")) return;
@@ -132,7 +134,7 @@ export default function CheckoutPage() {
   const currency = order?.currency_code || "USD";
   const item = order?.items?.[0];
   // One plan covers Saker and Saker Code, so it's "Saker Pro", not "Saker Code Pro".
-  const productName = plan?.name ? `Saker ${plan.name}` : item?.product?.name || "Your plan";
+  const productName = extraUsd ? "Extra usage" : plan?.name ? `Saker ${plan.name}` : item?.product?.name || "Your plan";
   const cycle = item?.billing_cycle?.interval || interval;
   const yearlySaving = plan?.price_month_cents && plan.price_year_cents
     ? Math.round((plan.price_month_cents * 12 - plan.price_year_cents) / 100) : 0;
@@ -174,9 +176,10 @@ export default function CheckoutPage() {
         <main className="ck-main ck-single">
           <div className="ck-card ck-message ck-done">
             <span className="ck-done-mark"><Check size={28} /></span>
-            <h1>{state === "active" ? `You're on ${productName}` : "Payment received"}</h1>
+            <h1>{extraUsd ? `$${extraUsd} of extra usage added` : state === "active" ? `You're on ${productName}` : "Payment received"}</h1>
             <p>
-              {state === "active"
+              {extraUsd ? "It's used only after you reach a 5-hour or weekly limit, in Saker Work and Saker Code. A receipt is on its way to your email."
+                : state === "active"
                 ? "Your plan is active in Saker Work and Saker Code. A receipt is on its way to your email."
                 : <><Loader2 size={14} className="ck-spin" aria-hidden /> Activating your plan. This takes a few seconds.</>}
             </p>
@@ -193,11 +196,12 @@ export default function CheckoutPage() {
         <main className="ck-main">
           <section className="ck-summary" aria-label="Order summary">
             {back ? <a className="ck-back" href={back}><ArrowLeft size={14} aria-hidden />Back to plans</a>
-              : <Link className="ck-back" to="/app/settings/plans"><ArrowLeft size={14} aria-hidden />Back to plans</Link>}
+              : <Link className="ck-back" to={extraUsd ? "/app/settings/usage" : "/app/settings/plans"}><ArrowLeft size={14} aria-hidden />{extraUsd ? "Back to usage" : "Back to plans"}</Link>}
             <h1 className="ck-plan">{productName}</h1>
-            {plan?.tagline && <p className="ck-tagline">{plan.tagline}</p>}
+            {extraUsd ? <p className="ck-tagline">Keeps you working after a 5-hour or weekly limit. Used only after a limit is reached, and it doesn't expire.</p>
+              : plan?.tagline && <p className="ck-tagline">{plan.tagline}</p>}
 
-            {planCode && (
+            {planCode && !extraUsd && (
               <div className="ck-cycle" role="radiogroup" aria-label="Billing">
                 <button type="button" role="radio" aria-checked={interval === "month"} disabled={switching} onClick={() => void switchInterval("month")}>Monthly</button>
                 <button type="button" role="radio" aria-checked={interval === "year"} disabled={switching} onClick={() => void switchInterval("year")}>
@@ -207,16 +211,16 @@ export default function CheckoutPage() {
             )}
 
             <div className="ck-lines">
-              <div><span>{productName}{cycle === "year" ? ", billed yearly" : ", billed monthly"}</span><span>{money(order?.totals?.subtotal, currency)}</span></div>
+              <div><span>{extraUsd ? `$${extraUsd} of extra usage, one time` : `${productName}${cycle === "year" ? ", billed yearly" : ", billed monthly"}`}</span><span>{money(order?.totals?.subtotal, currency)}</span></div>
               {!!order?.totals?.discount && <div><span>Discount</span><span>−{money(order.totals.discount, currency)}</span></div>}
               <div><span>Tax</span><span>{order ? money(order.totals?.tax, currency) : "Worked out from your country"}</span></div>
               <div className="ck-total"><span>Due today</span><span>{switching || !order ? <Loader2 size={16} className="ck-spin" /> : money(order.totals?.total, currency)}</span></div>
-              {order?.recurring_totals?.total != null && (
+              {!extraUsd && order?.recurring_totals?.total != null && (
                 <p className="ck-then">Then {money(order.recurring_totals.total, currency)} every {cycle === "year" ? "year" : "month"}. Cancel any time.</p>
               )}
             </div>
 
-            {plan?.highlights && plan.highlights.length > 0 && (
+            {!extraUsd && plan?.highlights && plan.highlights.length > 0 && (
               <ul className="ck-includes" aria-label="What's included">
                 {plan.highlights.slice(0, 5).map((h) => <li key={h}><Check size={14} aria-hidden />{h}</li>)}
               </ul>
@@ -234,7 +238,9 @@ export default function CheckoutPage() {
             </div>
             {problem && <p className="ck-problem" role="alert">{problem}</p>}
             <p className="ck-fine">
-              By paying you agree to the <Link to="/terms">terms</Link>. You can cancel in Plans and billing; your plan stays active until the end of the period you paid for.
+              By paying you agree to the <Link to="/terms">terms</Link>. {extraUsd
+                ? "This is a one-time payment. Extra usage is added to your account as soon as it's paid."
+                : "You can cancel in Plans and billing; your plan stays active until the end of the period you paid for."}
             </p>
           </section>
         </main>

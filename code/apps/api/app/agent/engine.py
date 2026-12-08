@@ -511,7 +511,7 @@ async def run_agent_task(
                         meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
                     )
                     # This answer is counted either way; the next step waits for the limit to reset.
-                    require_usage(db, owner)
+                    require_usage(db, owner, result.model_id)
                 except PermissionError as exc:
                     task.status = AgentTaskStatus.failed
                     task.error = str(exc)

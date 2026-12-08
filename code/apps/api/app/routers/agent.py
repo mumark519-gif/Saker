@@ -88,7 +88,7 @@ def create_task(
     from app.services.credits import require_usage
 
     try:
-        require_usage(db, user)
+        require_usage(db, user, body.model_id)
     except PermissionError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     try:

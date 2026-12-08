@@ -175,6 +175,39 @@ def _create_plan_prices(plan: str) -> None:
         logger.info("Created Paddle price for %s (%s): %s", plan, interval, price["id"])
 
 
+_cannot_create = False  # the API key may not be allowed to create products; then prices go inline
+
+
+def _line_item(plan: str, interval: str) -> dict[str, Any]:
+    """The checkout item for a plan: its catalog price, or (when there is none and Saker can't make one) the same
+    price inline in the transaction ("non-catalog"), which Paddle turns into a normal subscription."""
+    from app.services.plans import PLAN_CATALOG
+
+    global _cannot_create
+    price: str | None = None
+    if not _cannot_create:
+        try:
+            price = ensure_price(plan, interval)
+        except BillingError:
+            _cannot_create = True  # e.g. 403 "not authorized to create product": don't ask again
+    else:
+        price = price_ids().get((plan, interval))
+    if price:
+        return {"price_id": price, "quantity": 1}
+    cents = _expected_cents(plan, interval)
+    if not cents:
+        raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")
+    name = f"Saker {PLAN_CATALOG[plan]['name']}"
+    every = "monthly" if interval == "month" else "yearly"
+    return {"quantity": 1, "price": {
+        "name": f"{name} ({every})", "description": f"{name}, billed {every}",
+        "unit_price": {"amount": str(cents), "currency_code": "USD"},
+        "billing_cycle": {"interval": interval, "frequency": 1},
+        "custom_data": {"saker_plan": plan, "interval": interval},
+        "product": {"name": name, "tax_category": "standard", "custom_data": {"saker_plan": plan}},
+    }}
+
+
 def ensure_price(plan: str, interval: str) -> str | None:
     """The plan's price ID: from settings, found in Paddle, or created there."""
     configured_id = price_ids().get((plan, interval))
@@ -221,11 +254,8 @@ def create_checkout(db: Session, user: User, plan: str, interval: str = "month")
     plan = plan.lower()
     if plan not in SOLD_PLANS:
         raise BillingError("Choose Pro, Max, Ultra or Team. Enterprise is arranged with our team.")
-    price = ensure_price(plan, interval)
-    if not price:
-        raise BillingError("That plan isn't on sale yet. Contact support to upgrade.")
     body: dict[str, Any] = {
-        "items": [{"price_id": price, "quantity": 1}],
+        "items": [_line_item(plan, interval)],
         # Copied to the subscription, so every later webhook knows whose plan it is.
         "custom_data": {"user_id": str(user.id), "plan": plan},
     }
@@ -254,6 +284,63 @@ def create_checkout(db: Session, user: User, plan: str, interval: str = "month")
     return {"provider": "paddle", "checkout_url": url, "transaction_id": txn.get("id"), "plan": plan, "interval": interval}
 
 
+# --------------------------------------------------------------------------------------------
+# Extra usage, like Claude's: buy more when you reach a limit. Credits are spent only after a limit.
+# --------------------------------------------------------------------------------------------
+EXTRA_PACKS_USD = (10, 25, 50, 100)
+# What a dollar buys: model use at list price, less Paddle's fees and tax handling, so a pack never loses money.
+EXTRA_VALUE_PER_DOLLAR = 0.85
+
+
+def extra_credits_for(amount_usd: int) -> int:
+    from app.services.plans import CREDITS_PER_DOLLAR
+
+    return int(amount_usd * EXTRA_VALUE_PER_DOLLAR * CREDITS_PER_DOLLAR)
+
+
+def buy_extra_usage(db: Session, user: User, amount_usd: int) -> dict[str, Any]:
+    if amount_usd not in EXTRA_PACKS_USD:
+        raise BillingError("Choose $10, $25, $50 or $100 of extra usage.")
+    credits = extra_credits_for(amount_usd)
+    body: dict[str, Any] = {
+        "items": [{"quantity": 1, "price": {
+            "name": f"Saker extra usage (${amount_usd})", "description": f"${amount_usd} of extra usage for Saker and Saker Code",
+            "unit_price": {"amount": str(amount_usd * 100), "currency_code": "USD"},
+            "product": {"name": "Saker extra usage", "tax_category": "standard"},
+        }}],
+        "custom_data": {"user_id": str(user.id), "kind": "extra_usage", "credits": credits, "usd": amount_usd},
+    }
+    customer_id = _customer_for(user)
+    if customer_id:
+        body["customer_id"] = customer_id
+    txn = _request("POST", "/transactions", body)
+    url = ((txn or {}).get("checkout") or {}).get("url")
+    if not url:
+        raise BillingError("Checkout didn't open. Try again in a minute.")
+    url += ("&" if "?" in url else "?") + f"extra={amount_usd}"  # the checkout page shows it as extra usage
+    db.add(BillingEvent(user_id=user.id, kind="extra_usage_started", amount_cents=0, provider="paddle",
+                        provider_ref=txn.get("id"), meta={"usd": amount_usd, "credits": credits}))
+    db.commit()
+    return {"checkout_url": url, "transaction_id": txn.get("id"), "credits": credits}
+
+
+def _grant_extra(db: Session, user: User, data: dict[str, Any]) -> bool:
+    """A paid extra-usage transaction: add its credits once."""
+    from app.models import CreditTransaction
+    from app.services.credits import ensure_wallet
+
+    custom = data.get("custom_data") or {}
+    credits = int(custom.get("credits") or 0)
+    key = f"extra:{data.get('id')}"
+    if credits <= 0 or db.query(CreditTransaction).filter(CreditTransaction.idempotency_key == key).first():
+        return False
+    wallet = ensure_wallet(db, user)
+    wallet.balance = int(wallet.balance or 0) + credits
+    db.add(CreditTransaction(user_id=user.id, kind="extra_usage", amount=credits, balance_after=wallet.balance,
+                             idempotency_key=key, meta={"usd": custom.get("usd"), "transaction_id": data.get("id")}))
+    return True
+
+
 def _customer_for(user: User) -> str | None:
     """The person's Paddle customer (found by email, or created), so checkout knows who's paying."""
     email = (user.email or "").strip().lower()
@@ -278,16 +365,16 @@ def _active_subscription(db: Session, user: User) -> Subscription:
 
 def change_plan(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
     sub = _active_subscription(db, user)
-    _request("PATCH", f"/subscriptions/{sub.provider_subscription_id}", _change_body(plan, interval))
+    body = _change_body(plan, interval)
+    # The plan travels with the subscription, so the webhook knows it even for an inline price.
+    body["custom_data"] = {"user_id": str(user.id), "plan": plan}
+    _request("PATCH", f"/subscriptions/{sub.provider_subscription_id}", body)
     # The plan itself changes when Paddle's subscription.updated webhook arrives.
     return {"ok": True, "plan": plan, "pending": True}
 
 
 def _change_body(plan: str, interval: str) -> dict[str, Any]:
-    price = ensure_price(plan, interval)
-    if not price:
-        raise BillingError("That plan isn't on sale yet.")
-    return {"items": [{"price_id": price, "quantity": 1}], "proration_billing_mode": "prorated_immediately"}
+    return {"items": [_line_item(plan, interval)], "proration_billing_mode": "prorated_immediately"}
 
 
 def preview_change(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
@@ -492,6 +579,8 @@ def handle_webhook(db: Session, payload: bytes, signature: str | None) -> dict[s
         if sub and sub.status in {"active", "cancelling"}:
             sub.status = "past_due"  # Paddle retries and emails the customer; we show a banner meanwhile
         applied = True
+    elif etype == "transaction.completed" and (data.get("custom_data") or {}).get("kind") == "extra_usage":
+        applied = _grant_extra(db, user, data)
     elif etype == "transaction.completed":
         plan_code = (data.get("custom_data") or {}).get("plan")
         if data.get("subscription_id") and plan_code in PAID_PLANS:

@@ -193,6 +193,21 @@ def checkout(body: CheckoutRequest, db: Session = Depends(get_db), user: User = 
         raise _billing_error(exc) from exc
 
 
+class ExtraUsageRequest(BaseModel):
+    usd: int
+
+
+@router.post("/extra-usage")
+def extra_usage(body: ExtraUsageRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Buy extra usage, like Claude's: spent only after you reach a 5-hour or weekly limit."""
+    if not payments.configured():
+        raise HTTPException(status_code=503, detail="Payments aren't set up yet.")
+    try:
+        return payments.buy_extra_usage(db, user, body.usd)
+    except payments.BillingError as exc:
+        raise _billing_error(exc) from exc
+
+
 @router.get("/paddle-config")
 def paddle_config() -> dict:
     """Public settings for Paddle.js on the /checkout page (the client token is meant to be public)."""

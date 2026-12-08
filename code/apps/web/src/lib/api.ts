@@ -214,7 +214,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ query }),
     }),
-  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string }[] }>("/api/ai/models"),
+  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string; usage?: number | null; extra_only?: boolean }[] }>("/api/ai/models"),
   conversations: () =>
     request<{
       conversations: {
@@ -532,6 +532,8 @@ export const api = {
   checkout: (plan: string, interval: "month" | "year" = "month") =>
     request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan, interval }) }),
   paddleConfig: () => request<{ environment: string; client_token: string }>("/api/billing/paddle-config"),
+  buyExtraUsage: (usd: number) =>
+    request<{ checkout_url: string; credits: number }>("/api/billing/extra-usage", { method: "POST", body: JSON.stringify({ usd }) }),
   githubStatus: () => request<Record<string, unknown>>("/api/github/status"),
   githubConnect: () => request<{ authorize_url: string }>("/api/github/connect"),
   githubRepos: () => request<{ repos: { full_name: string; default_branch: string; private: boolean }[] }>("/api/github/repos"),

@@ -324,6 +324,18 @@ PRICING_PROMISES: list[dict[str, str]] = [
 # Credits per 1k tokens = 10 x the provider's $ per 1M tokens. Keep these at list price:
 # included credits are sized so no plan loses money even when fully used.
 CREDITS_PER_DOLLAR = 10_000
+# Like Claude's top tier: the most expensive models run on extra usage only, never on the plan's limits,
+# so a plan used to the limit can't cost more than it brings in.
+EXTRA_ONLY_MODELS = {"anthropic:claude-fable-5-2"}
+
+
+def usage_weight(model_id: str) -> float | None:
+    """How fast a model uses the limits compared with the everyday models (GPT-6.2 Sol, Claude Sonnet = 1)."""
+    rate = MODEL_CREDIT_RATES.get(model_id)
+    base = MODEL_CREDIT_RATES.get("openai:gpt-6.2-sol")
+    if not rate or not base:
+        return None
+    return round((rate["in_per_1k"] + rate["out_per_1k"]) / (base["in_per_1k"] + base["out_per_1k"]), 2)
 MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     # Unknown models are billed like a frontier model so a missing entry can't lose money.
     "default": {"in_per_1k": 40, "out_per_1k": 200},

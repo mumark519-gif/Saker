@@ -26,6 +26,8 @@ const STYLES: { id: Style; label: string; hint: string }[] = [
   { id: "formal", label: "Formal", hint: "Clear and professional" },
 ];
 
+const MAIN_PROVIDERS = new Set(["auto", "anthropic", "openai"]);
+
 export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder, running, onStop, locked }: {
   project: Project; value: string; onChange: (v: string) => void; mode?: WorkMode; onMode?: (m: WorkMode) => void; placeholder?: string;
   /** While Saker works, the send button becomes Stop. */ running?: boolean; onStop?: () => void;
@@ -51,6 +53,20 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const current = models.find(m => m.id === model && m.available) || models.find(m => m.available)
     || { id: model, label: "Claude Sonnet 5.5", description: "", provider: "anthropic", provider_name: "Anthropic", available: true, reason: null };
   const currentEffort = efforts.find(e => e.id === effort) || { id: "medium", label: "Medium", description: "" };
+  const [moreModels, setMoreModels] = useState(false);
+  // Like Claude: name and one line on what the model is for, plus how fast it uses the limits.
+  const modelRow = (m: (typeof models)[number]) => (
+    <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
+            className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
+      <span><b>{m.label}</b>
+        <small>{!m.available ? m.reason : m.usage != null && m.usage >= 1.5
+          ? `${m.description} · uses your limits ${m.usage}× faster`
+          : m.usage != null && m.usage <= 0.5 ? `${m.description} · stretches your limits` : m.description}</small>
+      </span>
+      {m.id === current.id ? <Check size={15} className="sk-trail sk-model-on" />
+        : !m.available ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
+    </button>
+  );
   const [projectFiles, setProjectFiles] = useState<FileEntry[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -241,21 +257,15 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
               <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">
                 <p className="sk-menu-head">Model</p>
                 <div className="sk-model-list">
-                  {models.map(m => (
-                    <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
-                            className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
-                      <span className="sk-model-icon"><BrandIcon brand={m.provider} size={16} /></span>
-                      <span>{m.label}<small>{m.available ? m.description : m.reason}</small>
-                        {m.available && m.usage != null && m.usage !== 1 && (
-                          <em className="sk-model-usage" data-heavy={m.usage > 1 || undefined}>
-                            {m.usage > 1 ? `Uses your limits ${m.usage}× faster` : "Uses the least of your limits"}
-                          </em>
-                        )}
-                      </span>
-                      {m.id === current.id ? <Check size={14} className="sk-trail sk-model-on" />
-                        : !m.available ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
-                    </button>
-                  ))}
+                  {models.filter(m => MAIN_PROVIDERS.has(m.provider)).map(modelRow)}
+                  {models.some(m => !MAIN_PROVIDERS.has(m.provider)) && (
+                    <>
+                      <button type="button" className="sk-model-more" aria-expanded={moreModels} onClick={() => setMoreModels(v => !v)}>
+                        <span>More models</span><ChevronDown size={14} className={moreModels ? "sk-rot" : ""} />
+                      </button>
+                      {moreModels && models.filter(m => !MAIN_PROVIDERS.has(m.provider)).map(modelRow)}
+                    </>
+                  )}
                 </div>
                 <p className="sk-menu-head">Effort</p>
                 <div className="sk-effort" role="radiogroup" aria-label="Effort">

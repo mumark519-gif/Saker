@@ -50,3 +50,24 @@ def test_choosing_a_plan_stays_in_saker_work(client, monkeypatch):
 
     monkeypatch.setattr(shared, "_post", lambda path, body: {"ok": True, "switched": True})
     assert client.post("/billing/checkout?plan=max", headers=headers).json() == {"switched": True, "plan": "max"}
+
+
+def test_extra_usage_is_bought_through_saker_code_and_comes_back(client, monkeypatch):
+    from app.enterprise.billing import shared
+
+    _, headers = _auth(client)
+    seen = {}
+
+    def fake_post(path, body):
+        seen.update(path=path, body=body)
+        return {"checkout_url": "https://code.saker.test/checkout?_ptxn=txn_9", "credits": 212500}
+
+    monkeypatch.setattr(shared, "enabled", lambda: True)
+    monkeypatch.setattr(shared, "_email", lambda db, username: "me@example.com")
+    monkeypatch.setattr(shared, "_post", fake_post)
+    assert client.post("/billing/extra-usage?usd=7", headers=headers).status_code == 400
+    res = client.post("/billing/extra-usage?usd=25", headers=headers)
+    assert res.status_code == 200, res.text
+    assert res.json()["checkout_url"].endswith("_ptxn=txn_9")
+    assert seen["path"] == "/api/internal/billing/extra-usage" and seen["body"]["usd"] == 25
+    assert seen["body"]["return_url"].endswith("/#/plan?extra=25")
