@@ -116,6 +116,7 @@ class ChatRequest(BaseModel):
     mentions: list[str] = Field(default_factory=list)
     attachments: list[str] = Field(default_factory=list)
     mode: str | None = None
+    effort: Literal["low", "medium", "high", "max"] = "medium"
 
     _model = field_validator("model_id")(_auto_model("agent"))
 

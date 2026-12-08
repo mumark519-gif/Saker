@@ -157,6 +157,16 @@ def checkout(db: Session, username: str, plan: str, interval: str, return_url: s
     return out
 
 
+def extra_usage(db: Session, username: str, usd: int, return_url: str) -> dict:
+    """Buy extra usage (spent only after a limit is reached), paid in Saker Code's checkout."""
+    email = _email(db, username)
+    if email is None:
+        raise BillingUnavailable("Verify your email first.")
+    out = _post("/api/internal/billing/extra-usage", {"email": email, "usd": int(usd), "return_url": return_url})
+    _cache.pop(email, None)
+    return out
+
+
 def portal(db: Session, username: str) -> str:
     email = _email(db, username)
     if email is None:

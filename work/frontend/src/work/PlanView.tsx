@@ -15,7 +15,7 @@ const DESCRIBE: Record<string, { name: string; line: string; benefits: string[] 
                     "Real documents, spreadsheets, decks and websites", "Coding agents that edit, test and open pull requests",
                     "Gmail, Calendar and Drive, with your approval", "Scheduled tasks and Guardians"] },
   max: { name: "Max", line: "For people who rely on Saker every day.",
-         benefits: ["Everything in Pro", "5x more usage than Pro", "Claude Opus, GPT-6.2 Astra and every frontier model",
+         benefits: ["Everything in Pro", "5x more usage than Pro", "Claude Fable, Claude Opus, GPT-6.2 Astra and every frontier model",
                     "Up to 8 tasks working at once", "Priority access when demand is high"] },
   ultra: { name: "Ultra", line: "For people who run their work on Saker.",
            benefits: ["Everything in Max", "10x more usage than Pro", "Up to 16 tasks working at once",
@@ -39,7 +39,10 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   const { confirm, element: confirmDialog } = useConfirm();
   const paid = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("paid")
     || (window.location.pathname.startsWith("/billing/success") ? "yes" : null);
-  const [notice, setNotice] = useState<string | null>(paid ? "Thanks. Your plan is being activated; this takes a few seconds." : null);
+  const extraPaid = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("extra");
+  const [notice, setNotice] = useState<string | null>(
+    extraPaid ? `Thanks. $${extraPaid} of extra usage is being added to your account.`
+      : paid ? "Thanks. Your plan is being activated; this takes a few seconds." : null);
 
   const load = () => workApi.billing().then(setStatus).catch(() => undefined);
   useEffect(() => {
@@ -92,6 +95,11 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
       setError(/not (configured|available)/i.test(message) ? "Payments aren't switched on yet. Please try again later." : message || "Checkout didn't open. Try again.");
       setBusy(null);
     }
+  }
+  async function buyExtra(usd: number) {
+    setBusy(`extra-${usd}`); setError(null);
+    try { window.location.assign((await workApi.buyExtraUsage(usd)).checkout_url); }
+    catch (e) { setError(e instanceof Error ? e.message : "Checkout didn't open. Try again."); setBusy(null); }
   }
   async function manage() {
     setBusy("portal"); setError(null);
@@ -148,6 +156,21 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
           );
         })}
       </div>
+      {current !== "free" && (
+        <section className="fw-extra" aria-labelledby="fw-extra-h">
+          <div>
+            <h2 id="fw-extra-h">Extra usage</h2>
+            <p>Keep working when you reach your 5-hour or weekly limit. Extra usage is only spent after a limit is reached, and it doesn't expire.</p>
+          </div>
+          <div className="fw-extra-packs">
+            {[10, 25, 50, 100].map(usd => (
+              <button key={usd} className="fw-btn" disabled={busy !== null} onClick={() => void buyExtra(usd)}>
+                {busy === `extra-${usd}` ? "Opening…" : `Add $${usd}`}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {confirmDialog}
       <p className="fw-plan-fine">Prices exclude tax, which is added at checkout where it applies. Cancel any time; your plan stays active until the end of the period you paid for.</p>
     </div>

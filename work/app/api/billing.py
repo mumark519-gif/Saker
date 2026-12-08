@@ -48,6 +48,26 @@ def checkout(plan: str, interval: str = "month", current_user: str = Depends(get
     return {"checkout_url": out["checkout_url"]}
 
 
+EXTRA_PACKS_USD = (10, 25, 50, 100)
+
+
+@router.post("/extra-usage")
+def buy_extra_usage(usd: int, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Extra usage keeps work going after a 5-hour or weekly limit. Paid in Saker's checkout, then back here."""
+    from app.enterprise.billing import shared
+
+    if usd not in EXTRA_PACKS_USD:
+        raise HTTPException(400, "Choose $10, $25, $50 or $100")
+    if not shared.enabled():
+        return {"checkout_url": f"{(settings.saker_code_public_url or '').rstrip('/')}/app/settings/usage"}
+    back = f"{settings.public_base_url.rstrip('/')}/#/plan?extra={usd}"
+    try:
+        out = shared.extra_usage(db, current_user, usd, back)
+    except shared.BillingUnavailable as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"checkout_url": out["checkout_url"]}
+
+
 @router.post("/portal")
 def billing_portal(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     from app.enterprise.billing import shared

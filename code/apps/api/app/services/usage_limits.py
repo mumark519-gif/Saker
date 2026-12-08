@@ -129,7 +129,7 @@ def check(db: Session, user: User) -> dict:
 
 
 def record(db: Session, user: User, credits: int, *, kind: str, idempotency_key: str,
-           meta: dict | None = None, own_key: bool = False) -> CreditTransaction:
+           meta: dict | None = None, own_key: bool = False, extra_only: bool = False) -> CreditTransaction:
     """Count usage that already happened. A request already underway always finishes and is counted, even if
     it goes past a limit; the next one waits (check()). Idempotent per key."""
     existing = db.query(CreditTransaction).filter(CreditTransaction.idempotency_key == idempotency_key).first()
@@ -137,6 +137,16 @@ def record(db: Session, user: User, credits: int, *, kind: str, idempotency_key:
         return existing
     wallet = _wallet(db, user)  # first: a new wallet starts the week, and this use belongs to it
     now = _now()
+    if extra_only and not own_key:
+        # Models that run on extra usage only (like Claude's top tier): paid from extra credits, not plan limits.
+        paid = min(max(0, int(wallet.balance or 0)), max(0, int(credits)))
+        wallet.balance -= paid
+        row = CreditTransaction(user_id=user.id, kind=kind, amount=0, balance_after=wallet.balance,
+                                idempotency_key=idempotency_key, created_at=now,
+                                meta={**(meta or {}), "extra": paid, "extra_only": True})
+        db.add(row)
+        db.commit()
+        return row
     amount = 0 if own_key else -max(0, int(credits))
     if amount and _session_start(db, user, now) is None:
         db.add(CreditTransaction(user_id=user.id, kind="session_start", amount=0, balance_after=wallet.balance,

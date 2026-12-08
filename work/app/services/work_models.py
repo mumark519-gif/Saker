@@ -14,19 +14,19 @@ import os
 
 MODELS = [
     {"id": "auto", "label": "Auto", "provider": "auto",
-     "description": "Picks the right model for each message, so your usage goes further"},
+     "description": "Picks the most efficient model for each task"},
     {"id": "claude-opus-5-5", "label": "Claude Opus 5.5", "provider": "anthropic",
-     "description": "Most capable, for hard multi-step work"},
+     "description": "For complex work"},
     {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "provider": "anthropic",
-     "description": "Smart and quick, right for most tasks"},
+     "description": "Most efficient for everyday tasks"},
     {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "provider": "anthropic",
-     "description": "Fastest, for quick and simple tasks"},
+     "description": "Fastest, for quick tasks"},
     {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "provider": "openai",
-     "description": "OpenAI's frontier model for complex work"},
+     "description": "For complex work"},
     {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "provider": "openai",
-     "description": "OpenAI's efficient model for everyday work"},
+     "description": "Most efficient for everyday tasks"},
     {"id": "gemini-4-argon", "label": "Gemini 4 Argon", "provider": "gemini",
-     "description": "Google's most capable model"},
+     "description": "Google's model for complex work"},
     {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "provider": "gemini",
      "description": "Google's fast model for agents"},
     {"id": "grok-4.6", "label": "Grok 4.6", "provider": "xai",
@@ -82,10 +82,10 @@ ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-
 TASK_PROVIDERS = {"anthropic", "openai"}
 
 EFFORTS = {
-    "low": {"label": "Low", "description": "Short and quick", "max_tokens": 2048, "complexity": "simple"},
+    "low": {"label": "Low", "description": "Quick replies · uses the least of your limits", "max_tokens": 2048, "complexity": "simple"},
     "medium": {"label": "Medium", "description": "Balanced depth and speed", "max_tokens": 4096, "complexity": None},
-    "high": {"label": "High", "description": "Thinks harder, writes more", "max_tokens": 8192, "complexity": "complex"},
-    "max": {"label": "Max", "description": "Deepest work, slowest", "max_tokens": 16000, "complexity": "complex"},
+    "high": {"label": "High", "description": "Thinks harder and writes more · uses your limits faster", "max_tokens": 8192, "complexity": "complex"},
+    "max": {"label": "Max", "description": "Deepest work · uses your limits fastest", "max_tokens": 16000, "complexity": "complex"},
 }
 DEFAULT_EFFORT = "medium"
 LEGACY = {"auto", "fast", "thorough"}

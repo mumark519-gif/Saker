@@ -5,6 +5,7 @@ import logging
 import re
 import asyncio
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,6 +15,17 @@ from app.ai.registry import get_model, provider_configured, provider_key
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+
+
+# Effort, like Claude's: more effort lets the model think and write longer, so it uses the limits faster.
+# None keeps each provider's normal budget (medium).
+EFFORT_OUTPUT_TOKENS = {"low": 2048, "medium": None, "high": 16000, "max": 32000}
+OUTPUT_TOKENS: ContextVar[int | None] = ContextVar("saker_output_tokens", default=None)
+
+
+def set_effort(effort: str | None) -> None:
+    OUTPUT_TOKENS.set(EFFORT_OUTPUT_TOKENS.get(effort or "medium"))
 
 
 @dataclass
@@ -462,7 +474,9 @@ async def _openai_compatible_stream(
     else:
         url = "https://api.x.ai/v1/chat/completions"
         key = provider_key("xai")
-    body = {"model": name, "messages": _openai_messages(messages), "stream": True}
+    body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages), "stream": True}
+    if provider == "openai" and OUTPUT_TOKENS.get():
+        body["max_completion_tokens"] = OUTPUT_TOKENS.get()
     async with httpx.AsyncClient(timeout=120) as client:
         async with client.stream(
             "POST",
@@ -499,7 +513,7 @@ async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, s
     converted = _anthropic_messages(messages)
     body = {
         "model": name,
-        "max_tokens": 4096,
+        "max_tokens": OUTPUT_TOKENS.get() or 4096,
         "system": system or "You are Saker Code, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
         "stream": True,
@@ -579,6 +593,8 @@ async def _openai_chat(
     settings = get_settings()
     reverse = _build_name_map(tools)
     body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages)}
+    if OUTPUT_TOKENS.get():
+        body["max_completion_tokens"] = OUTPUT_TOKENS.get()
     payload_tools = _openai_tools_payload(tools)
     if payload_tools:
         body["tools"] = payload_tools
@@ -620,7 +636,7 @@ async def _anthropic_chat(
     converted = _anthropic_messages(messages)
     body: dict[str, Any] = {
         "model": name,
-        "max_tokens": 4096,
+        "max_tokens": OUTPUT_TOKENS.get() or 4096,
         "system": system or "You are Saker Code, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
     }

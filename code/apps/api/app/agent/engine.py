@@ -239,6 +239,9 @@ async def run_agent_task(
         return task
 
     user = db.get(User, task.user_id)
+    from app.ai.adapters import set_effort
+
+    set_effort(str((task.context or {}).get("effort") or "medium"))
     exec_limit = limits_for(user)["max_execution_seconds"] if user else 600
     bind_for_user(db, task.user_id)
 
@@ -511,7 +514,7 @@ async def run_agent_task(
                         meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
                     )
                     # This answer is counted either way; the next step waits for the limit to reset.
-                    require_usage(db, owner)
+                    require_usage(db, owner, result.model_id)
                 except PermissionError as exc:
                     task.status = AgentTaskStatus.failed
                     task.error = str(exc)

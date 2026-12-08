@@ -88,7 +88,7 @@ def create_task(
     from app.services.credits import require_usage
 
     try:
-        require_usage(db, user)
+        require_usage(db, user, body.model_id)
     except PermissionError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     try:
@@ -97,6 +97,8 @@ def create_task(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     context = dict(body.context or {})
+    if context.get("effort") not in {"low", "medium", "high", "max"}:
+        context.pop("effort", None)
     if body.approve_dangerous:
         context["approve_dangerous"] = True
 

@@ -99,7 +99,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "highlights": [
             "Everything in Pro",
             "5x more usage than Pro",
-            "Claude Opus, GPT-6.2 Astra and every frontier model",
+            "Claude Fable, Claude Opus, GPT-6.2 Astra and every frontier model",
             "Up to 8 tasks and agents working at once",
             "Priority access when demand is high",
             "Early access to new features",
@@ -324,6 +324,25 @@ PRICING_PROMISES: list[dict[str, str]] = [
 # Credits per 1k tokens = 10 x the provider's $ per 1M tokens. Keep these at list price:
 # included credits are sized so no plan loses money even when fully used.
 CREDITS_PER_DOLLAR = 10_000
+# Like Claude's top tier: the most expensive models run on extra usage only, never on the plan's limits,
+# so a plan used to the limit can't cost more than it brings in.
+EXTRA_ONLY_MODELS = {"anthropic:claude-fable-5-2"}
+# Max and Ultra include those models in their limits (they use the limits faster, like any heavy model).
+TOP_MODEL_PLANS = {"max", "ultra"}
+
+
+def needs_extra_usage(model_id: str | None, plan: str | None) -> bool:
+    """True when this model runs on extra usage only for this plan."""
+    return bool(model_id) and model_id in EXTRA_ONLY_MODELS and str(plan or "free") not in TOP_MODEL_PLANS
+
+
+def usage_weight(model_id: str) -> float | None:
+    """How fast a model uses the limits compared with the everyday models (GPT-6.2 Sol, Claude Sonnet = 1)."""
+    rate = MODEL_CREDIT_RATES.get(model_id)
+    base = MODEL_CREDIT_RATES.get("openai:gpt-6.2-sol")
+    if not rate or not base:
+        return None
+    return round((rate["in_per_1k"] + rate["out_per_1k"]) / (base["in_per_1k"] + base["out_per_1k"]), 2)
 MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     # Unknown models are billed like a frontier model so a missing entry can't lose money.
     "default": {"in_per_1k": 40, "out_per_1k": 200},

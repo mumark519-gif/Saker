@@ -299,6 +299,7 @@ export const workApi = {
   checkout: (plan: string, interval: "month" | "year" = "month") =>
     json<{ checkout_url: string } | { switched: true; plan: string }>(`/billing/checkout?plan=${id(plan)}&interval=${interval}`, { method: "POST" }),
   portal: () => post<{ portal_url: string }>("/billing/portal"),
+  buyExtraUsage: (usd: number) => post<{ checkout_url: string }>(`/billing/extra-usage?usd=${usd}`),
   files: (projectId: string) =>
     json<{ entries: FileEntry[] }>(`/work/projects/${id(projectId)}/files`).then(r => r.entries),
   writeFile: (projectId: string, path: string, content: string) =>

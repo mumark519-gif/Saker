@@ -1,3 +1,11 @@
+/** Effort, like Claude's: chosen in the model menu, sent with every chat and agent task. */
+export type Effort = "low" | "medium" | "high" | "max";
+export function getEffort(): Effort {
+  try { const v = localStorage.getItem("saker_code_effort"); if (v === "low" || v === "high" || v === "max") return v; } catch { /* storage unavailable */ }
+  return "medium";
+}
+export function setEffortPref(e: Effort) { try { localStorage.setItem("saker_code_effort", e); } catch { /* storage unavailable */ } }
+
 const API_BASE = import.meta.env.VITE_API_URL || "";
 // The desktop app (Tauri) runs on its own origin, so it can't rely on the API's cookies.
 // It asks for its session token at sign-in and sends it as a bearer token instead.
@@ -214,7 +222,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ query }),
     }),
-  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string }[] }>("/api/ai/models"),
+  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string; usage?: number | null; extra_only?: boolean }[] }>("/api/ai/models"),
   conversations: () =>
     request<{
       conversations: {
@@ -287,7 +295,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name, arguments: arguments_ }),
     }),
-  chat: (body: Record<string, unknown>) => request<{ content: string; conversation_id: string; model_id: string }>("/api/ai/chat", { method: "POST", body: JSON.stringify(body) }),
+  chat: (body: Record<string, unknown>) => request<{ content: string; conversation_id: string; model_id: string }>("/api/ai/chat", { method: "POST", body: JSON.stringify({ effort: getEffort(), ...body }) }),
   chatStream: async (
     body: Record<string, unknown>,
     handlers: {
@@ -305,7 +313,7 @@ export const api = {
       method: "POST",
       headers,
       credentials: "include",
-      body: JSON.stringify(body),
+      body: JSON.stringify({ effort: getEffort(), ...body }),
       signal: handlers.signal,
     });
     const csrf = res.headers.get("X-CSRF-Token");
@@ -435,7 +443,8 @@ export const api = {
   projectHooks: (projectId: string) =>
     request<{ pre_tool: unknown[]; post_tool: unknown[] }>(`/api/agent/projects/${projectId}/hooks`),
   createAgentTask: (body: Record<string, unknown>) =>
-    request<AgentTask>("/api/agent/tasks", { method: "POST", body: JSON.stringify(body) }),
+    request<AgentTask>("/api/agent/tasks", { method: "POST", body: JSON.stringify({
+      ...body, context: { effort: getEffort(), ...((body.context as Record<string, unknown>) || {}) } }) }),
   checkpoints: (projectId: string) =>
     request<{ checkpoints: { task_id: string; files?: string[]; updated_at?: string }[] }>(`/api/agent/projects/${projectId}/checkpoints`),
   acceptCheckpoint: (projectId: string, taskId: string, path?: string) =>
@@ -532,6 +541,8 @@ export const api = {
   checkout: (plan: string, interval: "month" | "year" = "month") =>
     request<Record<string, unknown>>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan, interval }) }),
   paddleConfig: () => request<{ environment: string; client_token: string }>("/api/billing/paddle-config"),
+  buyExtraUsage: (usd: number) =>
+    request<{ checkout_url: string; credits: number }>("/api/billing/extra-usage", { method: "POST", body: JSON.stringify({ usd }) }),
   githubStatus: () => request<Record<string, unknown>>("/api/github/status"),
   githubConnect: () => request<{ authorize_url: string }>("/api/github/connect"),
   githubRepos: () => request<{ repos: { full_name: string; default_branch: string; private: boolean }[] }>("/api/github/repos"),

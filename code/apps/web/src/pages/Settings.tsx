@@ -448,11 +448,7 @@ export default function Settings() {
               {credits?.session ? <div className="set-limits"><UsageBars usage={credits as unknown as UsageStatus} /></div>
                 : <Row label="Loading your usage…" />}
             </Group>
-            <div className="set-stats">
-              <div><span>Plan</span><strong>{String(credits?.plan_name || planLabel(user?.plan))}</strong><em>{credits?.blocked ? "Limit reached" : "Active"}</em></div>
-              <div><span>Tokens in</span><strong>{Number(usage?.tokens_in ?? 0).toLocaleString()}</strong><em>this month</em></div>
-              <div><span>Tokens out</span><strong>{Number(usage?.tokens_out ?? 0).toLocaleString()}</strong><em>this month</em></div>
-            </div>
+            <ExtraUsage balance={Number((credits as unknown as { extra_credits?: number })?.extra_credits ?? 0)} plan={String(credits?.plan_name || planLabel(user?.plan))} />
             <Group title="Recent activity">
               {ledger.filter((t) => ledgerLabel(String(t.kind))).length === 0 && <Row label="No activity yet" hint="Each answer shows up here with what it used." />}
               {ledger.filter((t) => ledgerLabel(String(t.kind))).slice(0, 20).map((t) => {
@@ -697,6 +693,7 @@ function ledgerLabel(kind: string): string {
     work_usage: "Saker Work",
     plan_upgrade: "Extra credits added",
     grant: "Extra credits added",
+    extra_usage: "Extra usage bought",
   };
   return map[kind] || "";
 }
@@ -743,6 +740,40 @@ function YourData({ onError }: { onError: (m: string) => void }) {
           <button type="submit" className="set-btn set-btn-danger" disabled={busy || confirmEmail.trim().toLowerCase() !== (user?.email || "").toLowerCase()}>Delete account</button>
         </div>
       </form>
+    </Group>
+  );
+}
+
+/** Extra usage, like Claude's: more usage when you reach a limit, paid once, spent only after a limit. */
+function ExtraUsage({ balance, plan }: { balance: number; plan: string }) {
+  const [busy, setBusy] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const dollars = balance / 10_000;
+  async function buy(usd: number) {
+    setBusy(usd); setError(null);
+    try { window.location.assign((await api.buyExtraUsage(usd)).checkout_url); }
+    catch (e) { setError(e instanceof Error ? e.message : "Checkout didn't open."); setBusy(null); }
+  }
+  return (
+    <Group title="Extra usage">
+      <div className="set-extra">
+        <div className="set-extra-head">
+          <div>
+            <strong>{dollars > 0 ? `$${dollars.toFixed(2)} of extra usage` : "No extra usage yet"}</strong>
+            <p>When you reach your {plan} plan's 5-hour or weekly limit, Saker keeps going on extra usage instead of stopping.
+              It never expires and works in Saker and Saker Code.</p>
+          </div>
+        </div>
+        <div className="set-extra-packs" role="group" aria-label="Buy extra usage">
+          {[10, 25, 50, 100].map((usd) => (
+            <button key={usd} type="button" className="set-btn" disabled={busy !== null} onClick={() => void buy(usd)}>
+              {busy === usd ? "Opening…" : `Add $${usd}`}
+            </button>
+          ))}
+        </div>
+        <p className="set-hint">Heavier models use it faster, just like your plan's limits. Paid once through Paddle; tax added where it applies.</p>
+        {error && <p className="set-error" role="alert">{error}</p>}
+      </div>
     </Group>
   );
 }

@@ -258,3 +258,30 @@ def work_portal(body: WorkBilling, db: Session = Depends(get_db)) -> dict:
         return {"url": payments.portal_url(db, _account(db, body.email))}
     except payments.BillingError as exc:
         raise _billing_problem(exc) from exc
+
+
+class WorkExtraUsage(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    usd: int
+    return_url: str = Field(default="", max_length=500)
+
+
+@router.post("/billing/extra-usage", dependencies=[Depends(_require_token)])
+def work_extra_usage(body: WorkExtraUsage, db: Session = Depends(get_db)) -> dict:
+    from urllib.parse import quote, urlparse
+
+    from app.services import payments
+
+    if not payments.configured():
+        raise HTTPException(status_code=503, detail="Payments aren't set up yet.")
+    try:
+        out = payments.buy_extra_usage(db, _account(db, body.email), body.usd)
+    except payments.BillingError as exc:
+        raise _billing_problem(exc) from exc
+    work = urlparse(get_settings().saker_work_url or "")
+    target = urlparse(body.return_url)
+    back = body.return_url if target.scheme == "https" and work.netloc and target.netloc == work.netloc else ""
+    url = out["checkout_url"]
+    if back:
+        url += ("&" if "?" in url else "?") + f"return={quote(back, safe='')}"
+    return {"checkout_url": url, "credits": out["credits"]}
