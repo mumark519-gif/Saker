@@ -230,6 +230,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
           {onMode && (
             <div className="sk-menu-anchor">
               <button type="button" className="sk-mode" aria-haspopup="menu" aria-expanded={menu === "mode"}
+                      aria-label={mode === "together" ? "Ask first" : "On its own"}
                       title={mode === "together" ? "Saker asks before each change" : "Saker works on its own and asks only before sending or changing things"}
                       onClick={() => setMenu(m => m === "mode" ? null : "mode")}>
                 {mode === "together" ? <Hand size={14} /> : <Zap size={14} />}<span>{mode === "together" ? "Ask first" : "On its own"}</span><ChevronDown size={13} />
