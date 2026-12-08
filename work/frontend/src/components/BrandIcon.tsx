@@ -1,6 +1,9 @@
 import {
   siAirtable, siAsana, siClaude, siGithub, siGmail, siGoogle, siGooglecalendar, siGoogledrive, siGooglegemini,
   siJira, siLinear, siNotion, siSentry, siStripe,
+  siBox, siBuildkite, siCalendly, siClickup, siCloudflare, siCloudinary, siFigma, siHuggingface, siIntercom, siMiro,
+  siNeon, siNetlify, siPaypal, siPrisma, siRailway, siShopify, siSquare, siStackoverflow, siSupabase, siTodoist,
+  siVercel, siWebflow, siWix, siZoom,
 } from "simple-icons";
 import { Sparkles } from "lucide-react";
 
@@ -11,10 +14,15 @@ const GLYPHS: Record<string, Glyph> = {
   anthropic: siClaude, gemini: siGooglegemini, gmail: siGmail, drive: siGoogledrive, calendar: siGooglecalendar,
   google: siGoogle, notion: siNotion, github: siGithub, linear: siLinear, jira: siJira, asana: siAsana,
   airtable: siAirtable, sentry: siSentry, stripe: siStripe,
+  box: siBox, buildkite: siBuildkite, calendly: siCalendly, clickup: siClickup, cloudflare: siCloudflare,
+  cloudinary: siCloudinary, figma: siFigma, huggingface: siHuggingface, intercom: siIntercom, miro: siMiro, neon: siNeon,
+  netlify: siNetlify, paypal: siPaypal, prisma: siPrisma, railway: siRailway, shopify: siShopify, square: siSquare,
+  stackoverflow: siStackoverflow, supabase: siSupabase, todoist: siTodoist, vercel: siVercel, webflow: siWebflow,
+  wix: siWix, zoom: siZoom,
 };
 const LETTERS: Record<string, string> = { openai: "O", xai: "x", slack: "S" };
 // Marks that are black (or nearly) need to follow the text colour to stay visible in dark mode.
-const INK = new Set(["notion", "github", "sentry"]);
+const INK = new Set(["notion", "github", "sentry", "vercel", "railway", "netlify", "square", "prisma", "miro"]);
 
 export function hasBrand(brand: string) { return brand in GLYPHS; }
 

@@ -582,6 +582,45 @@ async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]
                     continue
 
 
+def _responses_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        imgs = m.get("images") or []
+        if imgs and m["role"] == "user":
+            out.append({"role": "user", "content": [{"type": "input_text", "text": m["content"]}] + [
+                {"type": "input_image", "image_url": f"data:{i['media_type']};base64,{i['data']}"} for i in imgs]})
+        else:
+            out.append({"role": m["role"], "content": m["content"]})
+    return out
+
+
+def _responses_tools(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    payload = _openai_tools_payload(tools)
+    if not payload:
+        return None
+    return [{"type": "function", "name": t["function"]["name"], "description": t["function"]["description"],
+             "parameters": t["function"]["parameters"], "strict": False} for t in payload]
+
+
+def _parse_responses_output(output: list[Any], reverse: dict[str, str]) -> tuple[str, list[dict[str, Any]]]:
+    texts: list[str] = []
+    calls: list[dict[str, Any]] = []
+    for item in output or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "message":
+            texts += [str(p.get("text") or "") for p in item.get("content") or []
+                      if isinstance(p, dict) and p.get("type") == "output_text"]
+        elif item.get("type") == "function_call":
+            try:
+                args = json.loads(item.get("arguments") or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            calls.append({"name": _from_api_tool_name(str(item.get("name") or ""), reverse),
+                          "args": args if isinstance(args, dict) else {}})
+    return "".join(texts), calls
+
+
 async def _openai_chat(
     model_id: str,
     name: str,
@@ -590,35 +629,37 @@ async def _openai_chat(
     *,
     tools: list[dict[str, Any]] | None = None,
 ) -> CompletionResult:
-    settings = get_settings()
+    """OpenAI through the Responses API: GPT-6 models refuse function tools on Chat Completions while they reason."""
     reverse = _build_name_map(tools)
-    body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages)}
+    body: dict[str, Any] = {"model": name, "input": _responses_input(messages), "store": False}
     if OUTPUT_TOKENS.get():
-        body["max_completion_tokens"] = OUTPUT_TOKENS.get()
-    payload_tools = _openai_tools_payload(tools)
+        body["max_output_tokens"] = OUTPUT_TOKENS.get()
+    payload_tools = _responses_tools(tools)
     if payload_tools:
         body["tools"] = payload_tools
         body["tool_choice"] = "auto"
-    async with httpx.AsyncClient(timeout=90) as client:
+    async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(
-            "https://api.openai.com/v1/chat/completions",
+            "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {provider_key("openai")}"},
             json=body,
         )
     if resp.status_code >= 400:
         raise ProviderError(f"OpenAI error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
-    message = data["choices"][0]["message"]
-    text = message.get("content") or ""
+    if data.get("status") == "failed":
+        message = (data.get("error") or {}).get("message") or "the model call failed"
+        raise ProviderError(f"OpenAI error: {message}", retryable=True)
+    text, calls = _parse_responses_output(data.get("output") or [], reverse)
     usage = data.get("usage") or {}
     return CompletionResult(
-        text=text,
+        text=text or str(data.get("output_text") or ""),
         model_id=model_id,
-        tokens_in=int(usage.get("prompt_tokens") or 0),
-        tokens_out=int(usage.get("completion_tokens") or 0),
+        tokens_in=int(usage.get("input_tokens") or 0),
+        tokens_out=int(usage.get("output_tokens") or 0),
         provider="openai",
         raw=data,
-        tool_calls=_parse_openai_tool_calls(message, reverse),
+        tool_calls=calls,
     )
 
 

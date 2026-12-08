@@ -1086,9 +1086,53 @@ def openai_messages(system: str, messages: list[dict]) -> list[dict]:
     return out
 
 
+def responses_input(chat: list[dict]) -> list[dict]:
+    """Chat Completions messages (from openai_messages) as Responses API input items.
+
+    GPT-6 models refuse function tools on /v1/chat/completions while they reason, so tool turns use /v1/responses."""
+    items: list[dict] = []
+    for m in chat:
+        role = m.get("role")
+        if role == "tool":
+            items.append({"type": "function_call_output", "call_id": m.get("tool_call_id") or "",
+                          "output": str(m.get("content") or "(no output)")})
+            continue
+        if role == "assistant":
+            if m.get("content"):
+                items.append({"role": "assistant", "content": str(m["content"])})
+            for call in m.get("tool_calls") or []:
+                fn = call.get("function") or {}
+                items.append({"type": "function_call", "call_id": call.get("id") or "", "name": fn.get("name", ""),
+                              "arguments": fn.get("arguments") or "{}"})
+            continue
+        content = m.get("content")
+        if isinstance(content, list):
+            parts = []
+            for part in content:
+                if part.get("type") == "image_url":
+                    parts.append({"type": "input_image", "image_url": (part.get("image_url") or {}).get("url", "")})
+                else:
+                    parts.append({"type": "input_text", "text": part.get("text", "")})
+            items.append({"role": role, "content": parts})
+        else:
+            items.append({"role": role, "content": str(content or "")})
+    return items
+
+
+def responses_tool_choice(tool_choice: dict | None):
+    kind = (tool_choice or {}).get("type")
+    if kind == "none":
+        return "none"
+    if kind == "any":
+        return "required"
+    if kind == "tool":
+        return {"type": "function", "name": tool_choice.get("name")}
+    return "auto"
+
+
 def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
                  on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
-    """The same turn on OpenAI (GPT models), returned in the loop's own block format."""
+    """The same turn on OpenAI (GPT models) through the Responses API, returned in the loop's own block format."""
     import openai
 
     from app.core.settings import settings
@@ -1096,60 +1140,63 @@ def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model:
     if not settings.openai_api_key:
         raise RuntimeError("OpenAI isn't connected on this server yet.")
     client = openai.OpenAI(api_key=settings.openai_api_key, timeout=180, max_retries=2)
-    request: dict = {"model": model, "messages": openai_messages(system, messages), "stream": True,
-                     "stream_options": {"include_usage": True},
+    request: dict = {"model": model, "input": responses_input(openai_messages(system, messages)), "stream": True,
+                     "store": False,
                      # GPT-6 models think before answering; that thinking counts toward this limit.
-                     "max_completion_tokens": max_tokens + 8000}
+                     "max_output_tokens": max_tokens + 8000}
     if tools:
-        request["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
-                                                               "parameters": t.get("input_schema") or {"type": "object"}}}
-                            for t in tools]
-        if tool_choice:
-            kind = tool_choice.get("type")
-            request["tool_choice"] = ("none" if kind == "none" else "required" if kind == "any" else
-                                      {"type": "function", "function": {"name": tool_choice.get("name")}} if kind == "tool"
-                                      else "auto")
+        request["tools"] = [{"type": "function", "name": t["name"], "description": t.get("description", ""),
+                             "parameters": t.get("input_schema") or {"type": "object", "properties": {}},
+                             "strict": False} for t in tools]
+        request["tool_choice"] = responses_tool_choice(tool_choice)
     text: list[str] = []
-    calls: dict[int, dict] = {}
-    finish = None
-    usage = None
-    for chunk in client.chat.completions.create(**request):
-        if chunk.usage:
-            usage = chunk.usage
-        for choice in chunk.choices or []:
-            delta = choice.delta
-            if delta and delta.content:
-                text.append(delta.content)
-                on_text(delta.content)
-            for call in (delta.tool_calls or []) if delta else []:
-                slot = calls.setdefault(call.index, {"id": "", "name": "", "arguments": ""})
-                if call.id:
-                    slot["id"] = call.id
-                if call.function and call.function.name:
-                    slot["name"] += call.function.name
-                if call.function and call.function.arguments:
-                    slot["arguments"] += call.function.arguments
-            if choice.finish_reason:
-                finish = choice.finish_reason
+    final = None
+    for event in client.responses.create(**request):
+        kind = getattr(event, "type", "")
+        if kind == "response.output_text.delta":
+            delta = getattr(event, "delta", "") or ""
+            if delta:
+                text.append(delta)
+                on_text(delta)
+        elif kind in {"response.completed", "response.incomplete"}:
+            final = event.response
+        elif kind in {"response.failed", "error"}:
+            response = getattr(event, "response", None)
+            error = getattr(response, "error", None) or getattr(event, "message", None) or "the model call failed"
+            raise RuntimeError(f"OpenAI error: {getattr(error, 'message', error)}")
+    return _responses_reply(final, "".join(text))
+
+
+def _responses_reply(final, streamed_text: str) -> dict:
     blocks: list[dict] = []
+    calls: list[dict] = []
+    message_text: list[str] = []
+    for item in getattr(final, "output", None) or []:
+        kind = getattr(item, "type", "")
+        if kind == "message":
+            for part in getattr(item, "content", None) or []:
+                if getattr(part, "type", "") == "output_text":
+                    message_text.append(getattr(part, "text", "") or "")
+        elif kind == "function_call":
+            try:
+                arguments = json.loads(getattr(item, "arguments", "") or "{}")
+            except ValueError:
+                arguments = {}
+            calls.append({"type": "tool_use", "id": getattr(item, "call_id", "") or f"call_{uuid.uuid4().hex[:12]}",
+                          "name": getattr(item, "name", ""), "input": arguments if isinstance(arguments, dict) else {}})
+    text = streamed_text or "".join(message_text)
     if text:
-        blocks.append({"type": "text", "text": "".join(text)})
-    for index in sorted(calls):
-        call = calls[index]
-        try:
-            arguments = json.loads(call["arguments"] or "{}")
-        except ValueError:
-            arguments = {}
-        blocks.append({"type": "tool_use", "id": call["id"] or f"call_{uuid.uuid4().hex[:12]}", "name": call["name"],
-                       "input": arguments if isinstance(arguments, dict) else {}})
-    stop = {"tool_calls": "tool_use", "length": "max_tokens"}.get(finish or "", "tool_use" if calls else "end_turn")
-    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
-    details = getattr(usage, "prompt_tokens_details", None)
-    cached = int(getattr(details, "cached_tokens", 0) or 0)
+        blocks.append({"type": "text", "text": text})
+    blocks += calls
+    incomplete = getattr(getattr(final, "incomplete_details", None), "reason", None)
+    stop = "max_tokens" if incomplete == "max_output_tokens" else ("tool_use" if calls else "end_turn")
+    usage = getattr(final, "usage", None)
+    prompt = int(getattr(usage, "input_tokens", 0) or 0)
+    cached = int(getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", 0) or 0)
     return {"content": blocks, "stop_reason": stop,
             # cached input is billed at a tenth
             "input_tokens": (prompt - cached) + cached * 0.1,
-            "output_tokens": int(getattr(usage, "completion_tokens", 0) or 0)}
+            "output_tokens": int(getattr(usage, "output_tokens", 0) or 0)}
 
 
 KEEP_FULL_TOOL_RESULTS = 4
