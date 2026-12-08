@@ -11,7 +11,7 @@ export type UsageWindow = { used: number; limit: number; percent: number; resets
 
 export type WorkMode = "autonomous" | "together";
 
-export interface Project { id: string; name: string; description: string }
+export interface Project { id: string; name: string; description: string; instructions?: string }
 export interface Step {
   id: string; position: number; title: string; kind: string; capability?: string | null;
   risk_level: number; approval_required: boolean; status: string; depends_on: string[];
@@ -106,13 +106,14 @@ export interface AuthSessionRow {
 export interface Identity { id: string; provider: string; email: string | null; created_at: string }
 export interface Notice { id: string; title: string; message: string; created_at: string; read_at: string | null; work_job_id?: string | null }
 
-export interface ModelChoice { id: string; label: string; description: string; available: boolean; provider: string; provider_name: string; reason: string | null }
+export interface ModelChoice { usage?: number | null; id: string; label: string; description: string; available: boolean; provider: string; provider_name: string; reason: string | null }
 export interface EffortChoice { id: string; label: string; description: string }
 export interface ModelCatalog { models: ModelChoice[]; efforts: EffortChoice[]; default_model: string; default_effort: string }
 export interface Skill { id: string; name: string; description: string; category: string; enabled: boolean }
 export interface Plugin { id: string; name: string; description: string; category: string; publisher: string; enabled: boolean; permissions: string[] }
 export interface ToolServer { name: string; tools: number }
-export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string }
+export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string;
+  shared?: boolean; share_path?: string | null }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface CarePlan { project_id: string; enabled: boolean; about: string; goals: string; cadence: "daily" | "weekly" | "monthly"; auto_apply: boolean; next_run_at: string | null; last_run_at: string | null; last_job_id: string | null; exists: boolean }
 export interface SiteCheck { url: string; final_url?: string; at: string; up: boolean; status?: number; ms?: number; https?: boolean;
@@ -136,7 +137,10 @@ const remember = (job: Job) => { jobCache.set(job.id, job); return job; };
 
 export const workApi = {
   projects: () => json<Project[]>("/projects"),
+  project: (projectId: string) => json<Project>(`/projects/${id(projectId)}`),
   createProject: (name: string) => post<Project>("/projects", { name, description: "" }),
+  updateProject: (projectId: string, changes: { name?: string; description?: string; instructions?: string }) =>
+    json<Project>(`/projects/${id(projectId)}`, { method: "PATCH", body: JSON.stringify(changes) }),
   carePlan: (projectId: string) => json<CarePlan>(`/work/care/projects/${id(projectId)}`),
   saveCarePlan: (projectId: string, plan: Pick<CarePlan, "enabled" | "about" | "goals" | "cadence" | "auto_apply">) =>
     json<CarePlan>(`/work/care/projects/${id(projectId)}`, { method: "PUT", body: JSON.stringify(plan) }),
@@ -164,8 +168,10 @@ export const workApi = {
   starJob: (jobId: string, starred: boolean) => json<{ id: string; starred: boolean }>(`/work/jobs/${id(jobId)}/star`, { method: "PUT", body: JSON.stringify({ starred }) }),
   deleteJob: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "DELETE" }),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`).then(remember),
-  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent") =>
-    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, time_zone: deviceTimeZone(), ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}) }).then(remember),
+  create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent",
+           extras: { style?: string; research?: boolean; incognito?: boolean } = {}) =>
+    post<Job>("/work/jobs", { project_id: projectId, goal, mode, engine, time_zone: deviceTimeZone(), ...(documentIds.length ? { document_ids: documentIds } : {}), ...(model !== "auto" ? { model } : {}),
+      ...(extras.style && extras.style !== "normal" ? { style: extras.style } : {}), ...(extras.research ? { research: true } : {}), ...(extras.incognito ? { incognito: true } : {}) }).then(remember),
   agentSecureInput: (jobId: string, values: Record<string, string> | null, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/secure-input`, { values, ...(note ? { note } : {}) }),
   driveBrowser: (jobId: string, cmd: object) => post<{ url: string; title: string; image: string }>(`/work/jobs/${id(jobId)}/browser/drive`, cmd),
@@ -176,10 +182,11 @@ export const workApi = {
   signOutEverywhere: (projectId: string) => json<{ sites: string[] }>(`/work/care/projects/${id(projectId)}/sign-ins`, { method: "DELETE" }),
   agentDecide: (jobId: string, approve: boolean, note?: string) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/decision`, { approve, ...(note ? { note } : {}) }),
-  agentReply: (jobId: string, text: string, opts: { model?: string; documentIds?: string[]; mode?: WorkMode } = {}) =>
+  agentReply: (jobId: string, text: string, opts: { model?: string; documentIds?: string[]; mode?: WorkMode; style?: string; research?: boolean } = {}) =>
     post<Job>(`/work/jobs/${id(jobId)}/agent/reply`, {
       text, time_zone: deviceTimeZone(), ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
-      ...(opts.documentIds?.length ? { document_ids: opts.documentIds } : {}), ...(opts.mode ? { mode: opts.mode } : {}) }),
+      ...(opts.documentIds?.length ? { document_ids: opts.documentIds } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
+      ...(opts.style ? { style: opts.style } : {}), ...(opts.research ? { research: true } : {}) }),
   agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
     post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
   agentRetry: (jobId: string, text?: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`, text ? { text } : {}),
@@ -194,6 +201,9 @@ export const workApi = {
   removePlugin: (pluginId: string) => workRequest(`/plugins/${id(pluginId)}/installation`, { method: "DELETE" }),
   toolServers: () => json<{ available: boolean; servers: ToolServer[] }>("/work/tool-servers"),
   editableArtifacts: () => json<{ artifacts: EditableArtifact[] }>("/artifacts/editable").then(r => r.artifacts),
+  editableArtifact: (artifactId: string) => json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`),
+  artifactPreview: (artifactId: string) => post<{ path: string }>(`/artifacts/editable/${id(artifactId)}/preview`),
+  shareArtifact: (artifactId: string, on: boolean) => post<{ shared: boolean; share_path: string | null }>(`/artifacts/editable/${id(artifactId)}/share`, { on }),
   // Saves a file Saker made (a spreadsheet, chart, PDF...) from its download link.
   downloadFile: async (url: string, name: string) => {
     const response = await workRequest(url.replace(/^\/api\/v1/, ""));

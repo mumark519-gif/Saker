@@ -100,11 +100,35 @@ def default_model_id() -> str:
     return MODELS[0].id
 
 
+# The same tier on the other provider, so a provider that's out of credit or failing never stops the work.
+COUNTERPART = {
+    "anthropic:claude-opus-5-5": "openai:gpt-6.2-astra", "anthropic:claude-fable-5-2": "openai:gpt-6.2-astra",
+    "anthropic:claude-sonnet-5-5": "openai:gpt-6.2-sol", "anthropic:claude-haiku-5-5": "openai:gpt-6.2-sol",
+    "openai:gpt-6.2-astra": "anthropic:claude-opus-5-5", "openai:gpt-6.2-sol": "anthropic:claude-sonnet-5-5",
+}
+_down: dict[str, float] = {}
+
+
+def mark_down(provider: str, seconds: float) -> None:
+    import time
+
+    _down[provider] = time.monotonic() + seconds
+
+
+def is_down(provider: str) -> bool:
+    import time
+
+    return _down.get(provider, 0) > time.monotonic()
+
+
 def fallback_model_ids(preferred: str) -> list[str]:
     preferred_spec = get_model(preferred)
     ordered: list[str] = []
     if preferred_spec and provider_configured(preferred_spec.provider):
         ordered.append(preferred)
+    twin = COUNTERPART.get(preferred)
+    if twin and get_model(twin) and provider_configured(get_model(twin).provider):
+        ordered.append(twin)
     settings = get_settings()
     for mid in [x.strip() for x in settings.model_fallback_ids.split(",") if x.strip()]:
         if mid != preferred and mid not in ordered and get_model(mid):
@@ -113,7 +137,8 @@ def fallback_model_ids(preferred: str) -> list[str]:
                 ordered.append(mid)
     if not ordered and preferred_spec and preferred_spec.provider:
         return []
-    return ordered
+    # Providers that just ran out of credit or failed go last.
+    return [m for m in ordered if not is_down(m.split(":", 1)[0])] + [m for m in ordered if is_down(m.split(":", 1)[0])]
 
 
 AUTO = "auto"
@@ -134,7 +159,8 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
             if spec and provider_configured(spec.provider):
                 return preferred
     difficulty = (task or "routine").lower()
-    if difficulty in {"difficult", "frontier", "complex", "agent"}:
+    # Everyday agent work goes to the efficient tier; frontier models (which use limits faster) when asked for.
+    if difficulty in {"difficult", "frontier", "complex"}:
         candidates = (
             "openai:gpt-6.2-astra",
             "anthropic:claude-opus-5-5",
@@ -148,11 +174,11 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
             "google:gemini-4-neon",
             "xai:grok-4.7",
         )
-    for mid in candidates:
-        spec = get_model(mid)
-        if spec and provider_configured(spec.provider):
+    ready = [mid for mid in candidates if get_model(mid) and provider_configured(get_model(mid).provider)]
+    for mid in ready:
+        if not is_down(mid.split(":", 1)[0]):
             return mid
-    return default_model_id()
+    return ready[0] if ready else default_model_id()
 
 
 async def provider_health() -> dict[str, dict[str, object]]:

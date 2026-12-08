@@ -50,6 +50,7 @@ export default function Projects({ active, onActive }: { active: Project; onActi
           </li>
         ))}
       </ul>
+      <ProjectInstructions key={`instructions-${active.id}`} project={active} onSaved={p => { onActive(p); void load(); }} />
       <CarePanel key={`care-${active.id}`} project={active} />
       <SignedInSites key={`signins-${active.id}`} project={active} />
       <section className="sk-project-detail" aria-label={`${active.name} tasks`}>
@@ -58,5 +59,41 @@ export default function Projects({ active, onActive }: { active: Project; onActi
       </section>
       <FilesView key={active.id} project={active} embedded />
     </div>
+  );
+}
+
+/** Like Claude Projects: instructions Saker follows in every task in this project. */
+function ProjectInstructions({ project, onSaved }: { project: Project; onSaved: (p: Project) => void }) {
+  const [text, setText] = useState(project.instructions ?? "");
+  const [saved, setSaved] = useState(project.instructions ?? "");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    // The list may not include instructions: read the project itself.
+    workApi.project(project.id).then(p => { setText(p.instructions ?? ""); setSaved(p.instructions ?? ""); }).catch(() => undefined);
+  }, [project.id]);
+  async function save() {
+    setBusy(true); setNote(null);
+    try {
+      const p = await workApi.updateProject(project.id, { instructions: text.trim() });
+      setSaved(p.instructions ?? ""); setNote("Saved. Saker follows these in every task in this project.");
+      onSaved(p);
+    } catch (e) { setNote(e instanceof Error ? e.message : "Couldn't save."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <section className="sk-project-instructions" aria-labelledby="pi-title">
+      <h2 id="pi-title" className="fw-section-title">Instructions</h2>
+      <p className="fw-muted">Tell Saker how to work in {project.name}: who it's for, the tone, what to always or never do.</p>
+      <textarea value={text} onChange={e => setText(e.target.value)} rows={5} maxLength={8000}
+                placeholder="e.g. This is for Rise Bakery in Lahore. Write warmly, prices in rupees, never post without asking."
+                aria-label={`Instructions for ${project.name}`} />
+      <div className="sk-project-instructions-foot">
+        {note && <span role="status">{note}</span>}
+        <button type="button" className="fw-btn fw-btn-primary" disabled={busy || text.trim() === saved.trim()} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save instructions"}
+        </button>
+      </div>
+    </section>
   );
 }

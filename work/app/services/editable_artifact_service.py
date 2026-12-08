@@ -51,6 +51,8 @@ def serialize(row: EditableArtifact) -> dict[str, Any]:
         "kind": row.kind,
         "content": row.content,
         "current_version": row.current_version,
+        "shared": bool(getattr(row, "share_token", None)),
+        "share_path": f"/p/{row.share_token}" if getattr(row, "share_token", None) else None,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }

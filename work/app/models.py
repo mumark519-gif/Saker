@@ -975,6 +975,7 @@ class EditableArtifact(Base):
     kind = Column(String, nullable=False, default="document", index=True)
     content = Column(Text, nullable=False, default="")
     current_version = Column(Integer, nullable=False, default=1)
+    share_token = Column(String(64), nullable=True, unique=True, index=True)  # a shared page: /p/<token>
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
     updated_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc)

@@ -89,6 +89,9 @@ class JobCreate(BaseModel):
     # Files and photos attached in the composer; the task searches only these.
     document_ids: list[str] | None = Field(default=None, max_length=100)
     model: str | None = Field(default=None, max_length=40)
+    style: str | None = Field(default=None, pattern="^(normal|concise|explanatory|formal)$")
+    research: bool = False  # Research mode for this message: a thorough, cited report
+    incognito: bool = False  # a private chat: kept out of history and memory, deleted after a day
     # "agent" runs Saker's autonomous tool loop; "pipeline" the older planned run.
     engine: str = Field(default="pipeline", pattern="^(pipeline|agent)$")
     # The person's device time zone (e.g. "Asia/Karachi"), so Saker knows their local date and time.
@@ -120,6 +123,8 @@ class AgentReply(BaseModel):
     document_ids: list[str] = Field(default_factory=list, max_length=20)
     mode: str | None = Field(default=None, pattern="^(autonomous|together)$")
     time_zone: str | None = Field(default=None, max_length=64)
+    style: str | None = Field(default=None, pattern="^(normal|concise|explanatory|formal)$")
+    research: bool = False
 
 
 class ModeChange(BaseModel):
@@ -384,7 +389,8 @@ def create_work_job(
         try:
             return serialize_job(db, agent_loop.create(db, current_user, body.project_id, body.goal, mode=body.mode,
                                                        model_choice=body.model, document_ids=body.document_ids,
-                                                       time_zone=body.time_zone))
+                                                       time_zone=body.time_zone, style=body.style,
+                                                       research=body.research, incognito=body.incognito))
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:
@@ -442,7 +448,9 @@ def list_work_jobs(
         query = query.filter(WorkJob.project_id == project_id)
     if status:
         query = query.filter(WorkJob.status == status)
-    rows = query.order_by(WorkJob.updated_at.desc()).limit(100).all()
+    rows = query.order_by(WorkJob.updated_at.desc()).limit(150).all()
+    # Private chats never show in your history.
+    rows = [row for row in rows if not (row.plan_json or {}).get("incognito")][:100]
     return {"jobs": [serialize_job(db, row, detail=False) for row in rows]}
 
 
@@ -850,7 +858,8 @@ def reply_to_agent(job_id: str, body: AgentReply, current_user: str = Depends(ge
     try:
         from app.services.work_models import validate_choice
         agent_loop.reply(db, job, body.text, model_choice=validate_choice(body.model) if body.model else None,
-                         document_ids=body.document_ids, mode=body.mode, time_zone=body.time_zone)
+                         document_ids=body.document_ids, mode=body.mode, time_zone=body.time_zone, style=body.style,
+                         research=body.research)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)

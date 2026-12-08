@@ -5,6 +5,7 @@ import { tone, workApi, type Account, type Job, type Project, type WorkMode } fr
 import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import ChatRow from "./ChatRow";
+import { ArtifactHost } from "./ArtifactViewer";
 import ShortcutsDialog from "./ShortcutsDialog";
 import { useConfirm } from "./useConfirm";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
@@ -297,6 +298,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
       </aside>
       {navOpen && <button type="button" className="sk-scrim" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
 
+      <ArtifactHost />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={setDefaultMode} onTheme={setTheme} />
       {confirmDialog}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} items={[

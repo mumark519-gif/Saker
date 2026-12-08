@@ -21,6 +21,7 @@ from app.api.memory import router as memory_router
 from app.api.models import router as models_router
 from app.api.multimodal import router as multimodal_router
 from app.api.notifications import router as notifications_router
+from app.api.pages import router as pages_router
 from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
 from app.api.preferences import router as preferences_router
@@ -35,6 +36,7 @@ from app.api.work import router as work_router
 router = APIRouter(prefix="/v1")
 router.include_router(platform_search_router)
 router.include_router(notifications_router)
+router.include_router(pages_router)
 for r in [
     admin_router,
     auth_router,

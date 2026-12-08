@@ -6,11 +6,11 @@ from app.services import work_models
 def test_choices_list_real_models_with_providers_and_efforts():
     choices = work_models.list_choices()
     ids = [m["id"] for m in choices["models"]]
-    assert ids[:3] == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+    assert ids[:4] == ["auto", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
     assert {"gpt-6.2-astra", "gemini-4-argon", "grok-4.6"} <= set(ids)
     assert all(m["provider_name"] and "available" in m for m in choices["models"])
     assert [e["id"] for e in choices["efforts"]] == ["low", "medium", "high", "max"]
-    assert choices["default_model"] == "claude-sonnet-5-5"
+    assert choices["default_model"] == "auto"
 
 
 def test_a_model_without_a_cost_ceiling_is_not_offered(monkeypatch):
@@ -38,4 +38,4 @@ def test_routing_maps_model_and_effort():
         "max_tokens": 16000, "complexity": "complex", "preferred": "anthropic", "model": "claude-opus-5-5"}
     assert work_models.routing_for("grok-4.6:low") == {
         "max_tokens": 2048, "complexity": "simple", "preferred": "xai", "model": "grok-4.6"}
-    assert work_models.routing_for("auto") == {}
+    assert work_models.routing_for("auto")["model"] in {"gpt-6.2-sol", "claude-sonnet-5-5"}

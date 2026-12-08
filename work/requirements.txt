@@ -34,3 +34,4 @@ boto3>=1.40,<2
 sentry-sdk>=2,<3
 e2b>=2.67,<3
 e2b-desktop>=2.7,<3
+markdown>=3.5,<4

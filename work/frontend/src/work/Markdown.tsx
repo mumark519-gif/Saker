@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import markedKatex from "marked-katex-extension";
 import { highlightCode } from "./codeHighlight";
+import { hydrateVisuals } from "./Visuals";
 
 marked.setOptions({ gfm: true, breaks: false });
 // Math like Claude: $inline$ and $$display$$, rendered as native MathML. Standard rules, so prices like "$3 to $5" stay text.
@@ -16,6 +17,9 @@ marked.use({
   renderer: {
     code({ text, lang }: { text: string; lang?: string }) {
       const language = (lang || "").split(/\s/)[0];
+      // Diagrams and charts are drawn after the answer renders (see Visuals.ts); until then the source shows.
+      if (language === "mermaid") return `<div class="sk-diagram" data-mermaid="${escapeHtml(text)}"><pre>${escapeHtml(text)}</pre></div>`;
+      if (language === "chart") return `<div class="sk-chart" data-chart="${escapeHtml(text)}"><pre>${escapeHtml(text)}</pre></div>`;
       return `<div class="sk-code"><div class="sk-code-head"><span>${escapeHtml(language || "code")}</span>`
         + `<button type="button" data-copy-code>Copy</button></div><pre><code class="hljs">${highlightCode(text, language)}</code></pre></div>`;
     },
@@ -50,5 +54,7 @@ export function renderMarkdown(text: string): string {
 
 export default function Markdown({ text, className }: { text: string; className?: string }) {
   const html = useMemo(() => renderMarkdown(text), [text]);
-  return <div className={className ? `sk-md ${className}` : "sk-md"} onClick={onCopyClick} dangerouslySetInnerHTML={{ __html: html }} />;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { void hydrateVisuals(root.current); }, [html]);
+  return <div ref={root} className={className ? `sk-md ${className}` : "sk-md"} onClick={onCopyClick} dangerouslySetInnerHTML={{ __html: html }} />;
 }

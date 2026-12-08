@@ -76,3 +76,28 @@ def test_free_plan_answers_in_code_without_changing_files(auth_client, monkeypat
         asyncio.run(engine.run_agent_task(db, task_id))
     assert "write_file" not in seen["tools"] and "run_terminal" not in seen["tools"]
     assert "Saker Free" in seen["system"]
+
+
+def test_out_of_credit_moves_to_the_other_provider(monkeypatch):
+    from app.ai import registry
+
+    registry._down.clear()
+    monkeypatch.setattr(registry, "provider_configured", lambda provider: True)
+    tried = []
+
+    async def fake_complete(mid, messages, *, tools=None, temperature=0.2):
+        tried.append(mid)
+        if mid.startswith("anthropic:"):
+            raise adapters.ProviderError("Anthropic error 400: Your credit balance is too low to access the Anthropic API.")
+        return adapters.CompletionResult(text="ok", model_id=mid, tokens_in=1, tokens_out=1, provider="openai")
+
+    monkeypatch.setattr(adapters, "complete", fake_complete)
+    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-5", [{"role": "user", "content": "hi"}]))
+    assert result.model_id == "openai:gpt-6.2-sol" and tried[:2] == ["anthropic:claude-sonnet-5-5", "openai:gpt-6.2-sol"]
+    assert registry.is_down("anthropic")
+    # Auto now skips the provider that ran out.
+    assert registry.route_model_id("routine").startswith("openai:")
+    tried.clear()
+    asyncio.run(adapters.complete_with_fallback("anthropic:claude-opus-5-5", [{"role": "user", "content": "hi"}]))
+    assert tried[0] == "openai:gpt-6.2-astra"
+    registry._down.clear()

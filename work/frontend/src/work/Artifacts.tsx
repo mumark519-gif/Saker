@@ -1,19 +1,18 @@
 import { useEffect, useState } from "react";
-import { Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet } from "lucide-react";
+import { Download, FileText, Globe, Image as ImageIcon, Presentation, Sheet } from "lucide-react";
 import { when, workApi, type EditableArtifact, type Job } from "./api";
-import Markdown from "./Markdown";
+import ArtifactViewer from "./ArtifactViewer";
 
 type Row =
   | { key: string; kind: "editable"; title: string; type: string; at: string; item: EditableArtifact }
   | { key: string; kind: "file"; title: string; type: string; at: string; url: string; jobId: string };
 
-const ICONS: Record<string, typeof FileText> = { presentation: Presentation, spreadsheet: Sheet, image: ImageIcon };
+const ICONS: Record<string, typeof FileText> = { presentation: Presentation, spreadsheet: Sheet, image: ImageIcon, website: Globe };
 
 // Everything Saker has made for you: documents, decks, sheets and files from tasks.
 export default function Artifacts() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     Promise.all([workApi.editableArtifacts().catch(() => []), workApi.jobs().catch(() => [] as Job[])]).then(([editable, jobs]) => {
@@ -44,7 +43,7 @@ export default function Artifacts() {
                 return (
                   <li key={row.key}>
                     {row.kind === "editable"
-                      ? <button type="button" aria-pressed={open === row.key} onClick={() => { setOpen(row.key); setCopied(false); }}>
+                      ? <button type="button" aria-pressed={open === row.key} onClick={() => setOpen(row.key)}>
                           <Icon size={17} aria-hidden /><span><strong>{row.title}</strong><small>{when(row.at)}</small></span>
                         </button>
                       : <button type="button" onClick={() => void workApi.downloadFile(row.url, row.title)} title={`Download ${row.title}`}>
@@ -56,20 +55,8 @@ export default function Artifacts() {
               })}
             </ul>
             {current?.kind === "editable" && (
-              <article className="fw-card sk-artifact-view">
-                <header>
-                  <h2>{current.title}</h2>
-                  <span className="sk-artifact-actions">
-                    <button className="fw-btn fw-btn-quiet" onClick={async () => {
-                      try { await navigator.clipboard.writeText(current.item.content); setCopied(true); } catch { /* clipboard blocked */ }
-                    }}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy"}</button>
-                    <button className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(current.item.id, "docx", current.title)}>
-                      <Download size={14} aria-hidden />Word</button>
-                    <button className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(current.item.id, "md", current.title)}>
-                      <Download size={14} aria-hidden />Markdown</button>
-                  </span>
-                </header>
-                <Markdown text={current.item.content} className="sk-artifact-body" />
+              <article className="fw-card sk-artifact-view sk-artifact-view-live">
+                <ArtifactViewer artifactId={current.item.id} inline />
               </article>
             )}
           </div>
