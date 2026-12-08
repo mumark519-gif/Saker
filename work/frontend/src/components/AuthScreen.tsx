@@ -1,4 +1,5 @@
 import "@fontsource-variable/newsreader";
+import { useOnReturn } from "../lib/onReturn";
 import { useEffect, useId, useRef, useState } from "react";
 import { takeSignIn } from "../lib/arrival";
 import { SakerMark } from "./SakerMark";
@@ -50,6 +51,7 @@ export default function AuthScreen({
   const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
   const [socialBusy, setSocialBusy] = useState<"google" | "github" | null>(null);
+  useOnReturn(() => setSocialBusy(null));
   const [mfaChallenge, setMfaChallenge] = useState(initialMfaChallenge);
   const [mfaCode, setMfaCode] = useState("");
   const [verificationPending, setVerificationPending] = useState(false);

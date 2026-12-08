@@ -116,7 +116,7 @@ async def request_rate_limit(request, call_next):
     if not decision.allowed:
         return JSONResponse(
             status_code=429,
-            content={"detail": "Rate limit exceeded. Please retry shortly."},
+            content={"detail": "Saker is busy right now. Try again in a moment."},
             headers={
                 "Retry-After": str(decision.retry_after),
                 "X-RateLimit-Limit": str(decision.limit),

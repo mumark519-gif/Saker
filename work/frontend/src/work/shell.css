@@ -3,14 +3,14 @@
 /* Sidebar */
 .sk-nav { padding: 12px 10px; gap: 0; overflow: hidden; }
 
-.sk-new { display: flex; align-items: center; gap: 10px; margin: 0 2px 6px; padding: 9px 11px; border-radius: 10px; color: #fff; text-decoration: none; font-weight: 600; font-size: var(--step-0);
+.sk-new { display: flex; align-items: center; gap: 10px; margin: 0 2px 6px; padding: 9px 11px; border-radius: 10px; color: var(--nav-strong); text-decoration: none; font-weight: 600; font-size: var(--step-0);
   background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); transition: background .15s, border-color .15s; }
-.sk-new:hover { background: rgba(255,255,255,.11); }
+.sk-new:hover { background: rgb(var(--nav-tint) / .11); }
 .sk-new svg { color: var(--cere); }
 .sk-new[aria-current="page"] { border-color: color-mix(in srgb, var(--cere) 45%, transparent); }
-.sk-nav-search { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; padding: 8px 11px; border-radius: 9px; border: 0; background: none; color: #a3a29c; font: inherit; font-size: var(--step-0); cursor: pointer; text-align: left; }
+.sk-nav-search { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; padding: 8px 11px; border-radius: 9px; border: 0; background: none; color: var(--nav-muted); font: inherit; font-size: var(--step-0); cursor: pointer; text-align: left; }
 .sk-nav-search span { flex: 1; }
-.sk-nav-search:hover { color: #fff; background: rgba(255,255,255,.05); }
+.sk-nav-search:hover { color: var(--nav-strong); background: rgb(var(--nav-tint) / .05); }
 .sk-nav-search kbd { font: inherit; font-size: 0.6875rem; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: .6; }
 .sk-nav-list a.is-active::before { display: none; }
 
@@ -18,15 +18,15 @@
 .sk-recents h2 { margin: 0 0 4px; padding: 0 11px; font-size: 0.75rem; font-weight: 600; color: #8b8a84; letter-spacing: 0; }
 .sk-recents ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
 .sk-recents li a:not(.sk-chat-open) { display: flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 8px; color: var(--nav-ink); text-decoration: none; font-size: var(--step--1); }
-.sk-recents li a:not(.sk-chat-open):hover { background: rgba(255,255,255,.05); color: #fff; }
-.sk-recents li a:not(.sk-chat-open).is-active { background: rgba(255,255,255,.09); color: #fff; }
+.sk-recents li a:not(.sk-chat-open):hover { background: rgb(var(--nav-tint) / .05); color: var(--nav-strong); }
+.sk-recents li a:not(.sk-chat-open).is-active { background: rgb(var(--nav-tint) / .09); color: var(--nav-strong); }
 .sk-recent-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-recents .fw-dot { width: 7px; height: 7px; box-shadow: none; }
-.sk-recents .fw-dot[data-tone="live"] { background: #eeede7; animation: sk-breathe 1.8s ease-in-out infinite; }
+.sk-recents .fw-dot[data-tone="live"] { background: var(--nav-strong); animation: sk-breathe 1.8s ease-in-out infinite; }
 @keyframes sk-breathe { 50% { opacity: .35; } }
 .sk-recents-empty { margin: 4px 11px; color: #8b8a84; font-size: var(--step--1); }
 .sk-recents-all { margin: 4px 0 0; padding: 6px 11px; color: #8b8a84; font-size: var(--step--1); text-decoration: none; border-radius: 8px; }
-.sk-recents-all:hover { color: #fff; background: rgba(255,255,255,.05); }
+.sk-recents-all:hover { color: var(--nav-strong); background: rgb(var(--nav-tint) / .05); }
 
 /* Top bar: just the project and notifications */
 .sk-top { grid-template-columns: auto 1fr auto; padding: 12px 24px 6px; }
@@ -36,7 +36,10 @@
 
 /* Home: the greeting is the one bold thing on the page */
 .sk-home { min-height: calc(100vh - 140px); display: grid; align-items: start; }
-.sk-hero { width: min(var(--sk-bar-w, 740px), 100%); margin: 0 auto; padding-top: clamp(24px, 15vh, 160px); display: grid; gap: 16px; }
+.sk-hero { width: min(var(--sk-bar-w, 740px), 100%); margin: 0 auto; padding-top: clamp(24px, 15vh, 160px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+/* Never wider than the screen: grid children may shrink, the model name truncates instead. */
+.sk-home { grid-template-columns: minmax(0, 1fr); }
+.sk-hero > * { min-width: 0; }
 .sk-greeting { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 14px; text-align: center;
   font-size: clamp(1.75rem, 3.3vw, 2.6rem); font-weight: 540; letter-spacing: -0.035em; line-height: 1.12; color: var(--ink); text-wrap: balance; }
 .sk-greeting-mark { flex: none; transform-origin: 50% 50%; animation: sk-stoop .9s cubic-bezier(.2,.9,.25,1.05) both; }
@@ -284,14 +287,14 @@
 
 /* ---------- Sidebar: same switch, collapse and resize as Saker Code ---------- */
 .sk-rail-top { display: flex; align-items: center; gap: 6px; margin: 0 2px 12px; }
-.app-switch { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
-.app-switch-item { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 11px; border-radius: 8px; font-weight: 600; font-size: 0.84rem; color: #a3a29c; text-decoration: none; }
-.app-switch-item:hover { color: #fff; background: rgba(255,255,255,.06); }
-.app-switch-item[aria-current="page"] { background: rgba(255,255,255,.11); color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 1px rgba(255,255,255,.08); }
+.app-switch { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px; padding: 3px; border-radius: 11px; background: rgb(var(--nav-tint) / .05); border: 1px solid rgb(var(--nav-tint) / .08); }
+.app-switch-item { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 11px; border-radius: 8px; font-weight: 600; font-size: 0.84rem; color: var(--nav-muted); text-decoration: none; }
+.app-switch-item:hover { color: var(--nav-strong); background: rgb(var(--nav-tint) / .06); }
+.app-switch-item[aria-current="page"] { background: rgb(var(--nav-tint) / .11); color: var(--nav-strong); box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 1px rgb(var(--nav-tint) / .08); }
 .app-switch-item[aria-busy="true"] { opacity: .6; }
-.app-switch-compact { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.app-switch-compact { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: rgb(var(--nav-tint) / .05); border: 1px solid rgb(var(--nav-tint) / .08); }
 .sk-rail-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #8b8a84; cursor: pointer; }
-.sk-rail-toggle:hover { background: rgba(255,255,255,.07); color: #fff; }
+.sk-rail-toggle:hover { background: rgb(var(--nav-tint) / .07); color: var(--nav-strong); }
 .sk-rail-splitter { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
 .sk-rail-splitter:hover, body.sk-resizing .sk-rail-splitter { background: color-mix(in srgb, var(--cere) 45%, transparent); }
 body.sk-resizing { cursor: col-resize; user-select: none; }
@@ -319,6 +322,14 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
   .sk-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .sk-model-effort { display: none; }
   .sk-bar { gap: 4px; }
+  .sk-bar, .sk-bar-right, .sk-bar-right .sk-menu-anchor, .sk-composer-wrap, .sk-composer { min-width: 0; }
+  .sk-bar-right .sk-menu-anchor { flex-shrink: 1; }
+  .sk-model { min-width: 0; }
+}
+/* Narrow phones: the work mode keeps its icon (its name is in the menu and tooltip), so the bar fits on one row. */
+@media (max-width: 420px) {
+  .sk-mode > span { display: none; }
+  .sk-mode { padding-inline: 8px; }
 }
 .sk-turn-saker table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .sk-turn-saker th, .sk-turn-saker td { white-space: nowrap; }
@@ -331,7 +342,7 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 
 /* Recents rows use the shared ChatRow (conversation.css); just set the sidebar colour. */
 .sk-recents .sk-chat { color: var(--nav-ink); font-size: var(--step--1); }
-.sk-recents .sk-chat:hover, .sk-recents .sk-chat[data-active] { color: #fff; }
+.sk-recents .sk-chat:hover, .sk-recents .sk-chat[data-active] { color: var(--nav-strong); }
 [data-theme="light"] .sk-recents .sk-chat:hover, [data-theme="light"] .sk-recents .sk-chat[data-active] { color: inherit; }
 
 /* Settings → Memory */
@@ -354,3 +365,18 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-limit .fw-btn { flex: none; }
 
 .sk-running-count { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+
+/* Phones: like the Claude app (and Saker Code), the greeting sits in the middle and
+   the message bar waits at the bottom, within reach of your thumb. */
+@media (max-width: 560px) {
+  .sk-home { min-height: calc(100dvh - var(--fw-top-h, 56px) - 24px); display: flex; flex-direction: column; }
+  .sk-home > .sk-hero { flex: 1; display: flex; flex-direction: column; padding-top: 0; gap: 12px; }
+  .sk-hero > .sk-greeting { margin-block: auto; }
+  .sk-hero > .sk-starters { order: 8; margin-top: 0; }
+  .sk-hero > .sk-composer-wrap { order: 9; position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); }
+  .sk-hero > .sk-incognito { order: -1; align-self: flex-end; }
+}
+/* Phones: plain top-bar buttons, the same as Saker Code's. */
+@media (max-width: 820px) {
+  .sk-top .fw-menu, .sk-top .fw-top-right .fw-icon-btn { border-color: transparent; background: transparent; box-shadow: none; }
+}

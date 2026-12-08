@@ -169,7 +169,8 @@ class Settings(BaseSettings):
             errors.append("MCP_STDIO_MODE=open would let any user run commands on the server; use off or allowlist")
         return errors
 
-    session_ttl_hours: int = 24 * 14
+    # Signed in for 30 days from the last visit (renewed in deps.get_current_user), like Claude.
+    session_ttl_hours: int = 24 * 30
     rate_limit_auth_per_minute: int = 30
     rate_limit_ai_per_minute: int = 60
 

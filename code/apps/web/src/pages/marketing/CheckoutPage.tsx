@@ -1,3 +1,4 @@
+import { useOnReturn } from "../../lib/onReturn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, Loader2, Lock, ShieldCheck } from "lucide-react";
@@ -55,6 +56,7 @@ export default function CheckoutPage() {
   const [order, setOrder] = useState<PaddleEventData | null>(null);
   const [state, setState] = useState<"loading" | "open" | "paid" | "active" | "error">(hasTransaction ? "loading" : "error");
   const [switching, setSwitching] = useState(false);
+  useOnReturn(() => setSwitching(false));
   const [problem, setProblem] = useState("");
   const started = useRef(false);
   // Came from Saker Work: go back there afterwards (only ever to Saker Work's own address).

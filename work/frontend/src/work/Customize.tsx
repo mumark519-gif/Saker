@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Blocks, Plug, Server, Sparkles } from "lucide-react";
+import { BarChart3, Blocks, Briefcase, Code2, FileText, Globe, Plug, Search, Server, Sheet, Sparkles, Workflow, type LucideIcon } from "lucide-react";
+
+// Each skill shows what it's for at a glance.
+const SKILL_ICONS: [RegExp, LucideIcon][] = [
+  [/research/i, Search], [/cod(e|ing)|software/i, Code2], [/spreadsheet|sheet|excel/i, Sheet],
+  [/business/i, Briefcase], [/document|writ/i, FileText], [/browser|web page/i, Globe],
+  [/automat|workflow/i, Workflow], [/data|analy[sz]/i, BarChart3],
+];
+function skillIcon(name: string): LucideIcon {
+  return SKILL_ICONS.find(([pattern]) => pattern.test(name))?.[1] ?? Sparkles;
+}
 import { BRAND } from "./brand";
 import Connections from "./Connections";
 import { workApi, type Plugin, type Skill, type ToolServer } from "./api";
@@ -64,7 +74,7 @@ function Skills() {
         <ul className="sk-catalog">
           {rows.map(skill => (
             <li key={skill.id}>
-              <span className="sk-catalog-icon" aria-hidden><Sparkles size={16} /></span>
+              {(() => { const Icon = skillIcon(`${skill.name} ${skill.description}`); return <span className="sk-catalog-icon" aria-hidden><Icon size={16} /></span>; })()}
               <span className="sk-catalog-main"><strong>{skill.name}</strong><small>{skill.description}</small></span>
               <button type="button" role="switch" aria-checked={skill.enabled} aria-label={`${skill.name} ${skill.enabled ? "on" : "off"}`}
                       className="sk-toggle" disabled={busy === skill.id} onClick={() => void toggle(skill)}><i /></button>

@@ -38,6 +38,24 @@ def login(
     )
 
 
+@router.post("/session/renew")
+def renew_session(
+    request: Request,
+    current_user: str = Depends(auth.get_current_user),
+    token: str = Depends(auth.oauth2_scheme),
+    db: Session = Depends(get_db),
+):
+    renewed = auth_service.renew_session(
+        db,
+        token,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=client_identity(request, settings.trusted_proxy_hops),
+    )
+    if not renewed:
+        raise HTTPException(401, "Your sign-in has ended. Sign in again.")
+    return renewed
+
+
 @router.get("/profile")
 def profile(
     current_user: str = Depends(auth.get_current_user),

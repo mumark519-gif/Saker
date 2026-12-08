@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from fastapi import Cookie, Depends, Header, HTTPException, Request, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -21,6 +21,7 @@ def _bearer(authorization: str | None) -> str | None:
 
 def get_current_user(
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     saker_session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     x_csrf_token: str | None = Header(default=None),
@@ -47,9 +48,27 @@ def get_current_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User missing")
     request.state.session_row = row
+    _keep_signed_in(db, row, response, request, saker_session if not bearer else None)
     from app.services.complimentary import apply as apply_complimentary
 
     return apply_complimentary(db, user)
+
+
+def _keep_signed_in(db: Session, row: SessionToken, response: Response, request: Request, cookie_token: str | None) -> None:
+    """Like Claude: a sign-in lasts 30 days from the last time you used Saker Code.
+    The expiry moves forward at most once a day, and the browser cookie with it."""
+    from app.security import session_expiry
+
+    fresh = session_expiry()
+    current = row.expires_at.replace(tzinfo=timezone.utc)
+    if fresh - current < timedelta(days=1):
+        return
+    row.expires_at = fresh
+    db.commit()
+    if cookie_token:
+        from app.routers.auth import _set_session_cookie
+
+        _set_session_cookie(response, cookie_token, request)
 
 
 def get_optional_user(

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AuthScreen from "../components/AuthScreen";
-import { ApiError, exchangeHandoff, getToken, handoffToCode, logout } from "../lib/api";
+import { ApiError, exchangeHandoff, getToken, handoffToCode, logout, renewSessionIfDue } from "../lib/api";
 import { clearIncoming, hasPendingCode, readIncoming, savePendingCode, sharedSignIn, takePendingCode } from "../lib/sharedSignIn";
 import WorkApp from "../work/WorkApp";
 import PublicReceipt from "../work/PublicReceipt";
@@ -39,6 +39,16 @@ export default function App() {
     window.addEventListener("falcon:auth-expired", expired);
     return () => window.removeEventListener("falcon:auth-expired", expired);
   }, []);
+
+  // Keep the sign-in fresh while Saker is open, and when you come back to the tab.
+  useEffect(() => {
+    if (!authed) return;
+    void renewSessionIfDue();
+    const onVisible = () => { if (document.visibilityState === "visible") void renewSessionIfDue(); };
+    const timer = window.setInterval(() => void renewSessionIfDue(), 6 * 60 * 60 * 1000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [authed]);
 
   const goToCode = useCallback(async (next: string) => {
     setBusy("Opening Saker Code…");

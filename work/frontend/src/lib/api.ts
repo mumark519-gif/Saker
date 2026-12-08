@@ -29,6 +29,38 @@ export function setToken(token: string | null): void {
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function tokenExpiresAt(token: string): number | null {
+  try {
+    const part = token.split(".")[1];
+    const payload = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+// Stay signed in like Claude: a sign-in lasts 30 days and is swapped for a fresh one
+// at most twice a day while you use Saker, so people who keep using it never sign in again.
+let renewing: Promise<void> | null = null;
+export function renewSessionIfDue(): Promise<void> {
+  const token = getToken();
+  if (!token || token.startsWith("falcon_")) return Promise.resolve();
+  const expiresAt = tokenExpiresAt(token);
+  if (expiresAt === null || expiresAt - Date.now() > 29.5 * DAY_MS) return Promise.resolve();
+  renewing ??= fetch(`${BASE}/session/renew`, { method: "POST", headers: { Authorization: `Bearer ${token}` } })
+    .then(async res => {
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      // Another tab may have signed out or renewed meanwhile; only replace the sign-in we renewed.
+      if (data?.access_token && getToken() === token) setToken(data.access_token);
+    })
+    .catch(() => undefined)
+    .finally(() => { renewing = null; });
+  return renewing;
+}
+
 export function logout(): void {
   // Revoke the session on the server too, then forget it here.
   const token = getToken();
@@ -85,10 +117,19 @@ async function request(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${BASE}${path}`, {
+  let res = await fetch(`${BASE}${path}`, {
     ...init,
     headers,
   });
+
+  // A busy server answers 429. Reads are safe to repeat, so wait as asked and try again
+  // (twice at most) instead of showing "rate limit" errors on screen.
+  const method = (init.method || "GET").toUpperCase();
+  for (let attempt = 0; res.status === 429 && method === "GET" && attempt < 2; attempt++) {
+    const wait = Math.min(8, Math.max(1, Number(res.headers.get("Retry-After")) || 2));
+    await new Promise(done => setTimeout(done, wait * 1000));
+    res = await fetch(`${BASE}${path}`, { ...init, headers });
+  }
 
   if (res.status === 401) {
     expireCurrentSession(token, getToken(), () => {

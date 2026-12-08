@@ -26,7 +26,7 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
     const go = (hash: string) => () => { window.location.hash = hash; };
     const base: Item[] = [
       { id: "new", label: "New task", group: "Go to", run: go("#/") },
-      { id: "runs", label: "Runs", group: "Go to", run: go("#/runs") },
+      { id: "runs", label: "All tasks", group: "Go to", run: go("#/runs") },
       { id: "proof", label: "Proof", group: "Go to", run: go("#/proof") },
       { id: "projects", label: "Projects", group: "Go to", run: go("#/projects") },
       { id: "automations", label: "Automations", group: "Go to", run: go("#/automations") },
@@ -45,7 +45,7 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
       { id: "code", label: `Open ${BRAND.codeName}`, group: "Actions", run: () => window.location.assign(BRAND.codeUrl) },
     ];
     const runs: Item[] = jobs.slice(0, 40).map(j => ({
-      id: `run-${j.id}`, label: j.title || j.goal, group: "Runs",
+      id: `run-${j.id}`, label: j.title || j.goal, group: "Tasks",
       hint: j.proof_available ? "Proven" : j.status.replace(/_/g, " "), run: go(`#/run/${j.id}`),
     }));
     const all = [...base, ...runs];

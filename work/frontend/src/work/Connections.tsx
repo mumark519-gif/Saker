@@ -1,3 +1,4 @@
+import { useOnReturn } from "../lib/onReturn";
 import { useEffect, useState } from "react";
 import BrandIcon from "../components/BrandIcon";
 import { CONNECTOR_APPS } from "../lib/connectors";
@@ -35,6 +36,7 @@ export default function Connections({ embedded = false }: { embedded?: boolean }
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useOnReturn(() => { setOpening(null); setBusy(false); void load(); });
   const outcome = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("google");
 
   const load = () => workApi.google().then(setGoogle).catch(e => setError(e instanceof Error ? e.message : "Could not load connections."));

@@ -72,7 +72,8 @@ class FalconSettings:
     max_context_tokens: int = int(os.getenv("MAX_CONTEXT_TOKENS", "12000"))
     enable_autonomy: bool = env_bool("FALCON_ENABLE_AUTONOMY", True)
     require_write_approval: bool = env_bool("FALCON_REQUIRE_WRITE_APPROVAL", True)
-    access_token_expire_minutes: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+    # Stay signed in for 30 days, renewed while you use Saker (like Claude). Sessions can be revoked in Settings.
+    access_token_expire_minutes: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24 * 30)))
     ai_max_retries: int = int(os.getenv("AI_MAX_RETRIES", "3"))
     ai_retry_delay: float = float(os.getenv("AI_RETRY_DELAY", "2.0"))
     ai_timeout: float = float(os.getenv("AI_TIMEOUT", "60.0"))

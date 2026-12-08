@@ -11,7 +11,7 @@ const system = (): Theme => (window.matchMedia?.("(prefers-color-scheme: light)"
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [pref, setPref] = useState<ThemePref>(() => {
     const saved = localStorage.getItem(KEY);
-    return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark";
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";  // follow the device, like Saker
   });
   const [theme, setTheme] = useState<Theme>(() => (pref === "system" ? system() : pref));
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Puzzle, Search, Sparkles, Workflow } from "lucide-react";
+import { Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { isDesktopShell } from "../lib/desktop";
@@ -22,7 +22,7 @@ const NAV = [
   { to: "/app/agents", label: "Agents", hint: "Background agents that prove their changes", icon: Bot, match: (p: string) => p.startsWith("/app/agents") },
   { to: "/app/projects", label: "Projects", hint: "Your repositories and workspaces", icon: FolderGit2, match: (p: string) => p.startsWith("/app/projects") },
   { to: "/app/automations", label: "Automations", hint: "Agents that run on a schedule or trigger", icon: Workflow, match: (p: string) => p.startsWith("/app/automations") },
-  { to: "/app/customize", label: "Skills and tools", hint: "Skills, rules, extensions and MCP servers", icon: Puzzle, match: (p: string) => p.startsWith("/app/customize") },
+  { to: "/app/customize", label: "Customize", hint: "Skills, rules, extensions and MCP servers", icon: Blocks, match: (p: string) => p.startsWith("/app/customize") },
   { to: "/app/models", label: "Models", hint: "Models and your own keys", icon: Sparkles, match: (p: string) => p.startsWith("/app/models") },
 ];
 

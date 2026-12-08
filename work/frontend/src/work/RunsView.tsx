@@ -6,7 +6,7 @@ const FILTERS = [
   { id: "all", label: "All" },
   { id: "needs", label: "Needs you" },
   { id: "live", label: "In progress" },
-  { id: "proven", label: "Proven" },
+  { id: "proven", label: "Done" },
   { id: "stopped", label: "Stopped" },
 ] as const;
 
@@ -19,7 +19,7 @@ export default function RunsView() {
   useEffect(() => {
     let live = true;
     const load = () => workApi.jobs().then(j => live && setJobs(j))
-      .catch(e => live && setError(e instanceof Error ? e.message : "Could not load runs."));
+      .catch(e => live && setError(e instanceof Error ? e.message : "Couldn't load your tasks."));
     void load();
     const timer = window.setInterval(load, 8000);
     return () => { live = false; window.clearInterval(timer); };
@@ -34,18 +34,19 @@ export default function RunsView() {
   return (
     <div className="fw-page">
       <header className="fw-page-head">
-        <h1>Runs</h1>
-        <input className="fw-search" type="search" placeholder="Search runs" value={query}
-               onChange={e => setQuery(e.target.value)} aria-label="Search runs" />
+        <h1>Tasks</h1>
+        <input className="fw-search" type="search" placeholder="Search tasks" value={query}
+               onChange={e => setQuery(e.target.value)} aria-label="Search tasks" />
       </header>
-      <div className="fw-tabs" role="tablist" aria-label="Filter runs">
+      <div className="fw-tabs" role="tablist" aria-label="Filter tasks">
         {FILTERS.map(f => (
           <button key={f.id} role="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
         ))}
       </div>
       {error && <p className="fw-banner fw-banner-error">{error}</p>}
-      {jobs === null ? <p className="fw-empty">Loading runs…</p>
-        : shown.length === 0 ? <p className="fw-empty">No runs match. <a href="#/">Start a task</a>.</p>
+      {jobs === null ? <p className="fw-empty">Loading your tasks…</p>
+        : jobs.length === 0 ? <p className="fw-empty">No tasks yet. <a href="#/">Start one</a> and it shows up here.</p>
+        : shown.length === 0 ? <p className="fw-empty">No tasks match.</p>
         : <div className="fw-panel fw-panel-flush"><JobList jobs={shown} /></div>}
     </div>
   );
