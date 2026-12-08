@@ -279,6 +279,11 @@
 .sk-app-on::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .sk-apps-more { margin: 14px 0 0; color: var(--ink-3); font-size: var(--step--1); }
 .sk-apps-more a { color: var(--ink-2); }
+.sk-apps-search { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; }
+.sk-apps-search:focus { outline: 2px solid #20b486; outline-offset: 1px; }
+.sk-apps-category { margin: 18px 0 8px; font-size: var(--step--1); font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: var(--ink-3); }
+.sk-app-note { color: #c98a2b !important; }
+.sk-app-icon .brand-letter { background: #141413; color: #fff; }
 .sk-file-chip { font: inherit; text-align: left; cursor: pointer; color: var(--ink); padding: 10px 14px; }
 .sk-file-chip > span { flex: 1; min-width: 0; display: grid; }
 .sk-file-chip > span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

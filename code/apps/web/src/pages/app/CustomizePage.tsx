@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import BrandIcon from "../../components/BrandIcon";
 import { BRAND } from "../../brand";
-import { CONNECTOR_APPS, connectorApp, type ConnectorApp } from "../../lib/connectors";
+import { CONNECTOR_APPS, connectorApp, groupConnectorApps, type ConnectorApp } from "../../lib/connectors";
 import { BookText, Boxes, LogIn, Plug, Plus, ScrollText, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useToast } from "../../lib/toast";
@@ -53,6 +53,7 @@ export default function CustomizePage() {
   const section: Section = (SECTIONS.find((s) => s.id === raw)?.id) ?? ALIASES[raw] ?? "extensions";
 
   const [catalog, setCatalog] = useState<Item[]>([]);
+  const [appQuery, setAppQuery] = useState("");
   const [installed, setInstalled] = useState<string[]>([]);
   const [skills, setSkills] = useState<Item[]>([]);
   const [servers, setServers] = useState<Item[]>([]);
@@ -288,24 +289,33 @@ export default function CustomizePage() {
               Connected apps work in Saker and Saker Code. <a href={returnTo} onClick={() => { try { sessionStorage.removeItem("saker_connect_return"); } catch { /* ignore */ } }}>Back to Saker</a>
             </div>
           )}
-          <Group title="Apps">
-            <ul className="apps-grid">
-              {CONNECTOR_APPS.map((app) => {
-                const server = serverFor(app);
-                const signedIn = Boolean((server?.sign_in as { signed_in?: boolean } | null | undefined)?.signed_in);
-                return (
-                  <li key={app.id} className="apps-card">
-                    <span className="apps-icon"><BrandIcon brand={app.brand} size={22} /></span>
-                    <span className="apps-main"><strong>{app.name}</strong><small>{app.blurb}</small></span>
-                    {signedIn
-                      ? <span className="apps-on">Connected</span>
-                      : <button type="button" className="set-btn set-btn-primary" disabled={!canUseMcp || busy === `app-${app.id}`} onClick={() => void connectApp(app)}>
-                          {server ? "Sign in" : "Connect"}
-                        </button>}
-                  </li>
-                );
-              })}
-            </ul>
+          <Group title="Apps" note={`${CONNECTOR_APPS.length} apps. Sign in once and both Saker and Saker Code can use them.`}>
+            <input className="apps-search" type="search" value={appQuery} onChange={(e) => setAppQuery(e.target.value)}
+              placeholder="Search apps, like Shopify or Vercel" aria-label="Search apps" />
+            {groupConnectorApps(appQuery).map(({ category, apps }) => (
+              <section key={category} className="apps-section">
+                <h3 className="apps-category">{category}</h3>
+                <ul className="apps-grid">
+                  {apps.map((app) => {
+                    const server = serverFor(app);
+                    const signedIn = Boolean((server?.sign_in as { signed_in?: boolean } | null | undefined)?.signed_in);
+                    return (
+                      <li key={app.id} className="apps-card">
+                        <span className="apps-icon"><BrandIcon brand={app.brand} size={22} /></span>
+                        <span className="apps-main"><strong>{app.name}</strong><small>{app.blurb}</small>
+                          {app.note && !signedIn && <small className="apps-note">{app.note}</small>}</span>
+                        {signedIn
+                          ? <span className="apps-on">Connected</span>
+                          : <button type="button" className="set-btn set-btn-primary" disabled={!canUseMcp || busy === `app-${app.id}`} onClick={() => void connectApp(app)}>
+                              {server ? "Sign in" : "Connect"}
+                            </button>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+            {groupConnectorApps(appQuery).length === 0 && <p className="apps-empty">No app matches that. You can still add any MCP server below.</p>}
           </Group>
           {!canUseMcp && (
             <div className="pg-alert" role="status">

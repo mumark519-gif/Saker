@@ -601,33 +601,28 @@ def test_text_and_json_pages_can_be_read():
 
 
 def test_gpt_models_run_tasks_through_openai(monkeypatch):
+    """GPT-6 models refuse tools on Chat Completions while reasoning, so tool turns go through the Responses API."""
     import sys
     import types as t
 
     from app.core import settings as settings_mod
 
     seen = {}
+    ns = t.SimpleNamespace
 
-    def chunk(content=None, calls=None, finish=None, usage=None):
-        delta = t.SimpleNamespace(content=content, tool_calls=calls)
-        return t.SimpleNamespace(choices=[t.SimpleNamespace(delta=delta, finish_reason=finish)] if (content or calls or finish) else [],
-                                 usage=usage)
-
-    def call(index, id=None, name=None, args=None):
-        return t.SimpleNamespace(index=index, id=id, function=t.SimpleNamespace(name=name, arguments=args))
-
-    class Completions:
+    class Responses:
         def create(self, **request):
             seen.update(request)
-            return iter([chunk("Let me look. "),
-                         chunk(calls=[call(0, "call_1", "web_search", '{"que')]),
-                         chunk(calls=[call(0, args='ry": "Lahore"}')]),
-                         chunk(finish="tool_calls"),
-                         chunk(usage=t.SimpleNamespace(prompt_tokens=1000, completion_tokens=50,
-                                                       prompt_tokens_details=t.SimpleNamespace(cached_tokens=500)))])
+            final = ns(output=[ns(type="reasoning"),
+                               ns(type="message", content=[ns(type="output_text", text="Let me look. ")]),
+                               ns(type="function_call", call_id="call_1", name="web_search", arguments='{"query": "Lahore"}')],
+                       incomplete_details=None,
+                       usage=ns(input_tokens=1000, output_tokens=50, input_tokens_details=ns(cached_tokens=500)))
+            return iter([ns(type="response.created"), ns(type="response.output_text.delta", delta="Let me look. "),
+                         ns(type="response.completed", response=final)])
 
     fake = t.ModuleType("openai")
-    fake.OpenAI = lambda **kw: t.SimpleNamespace(chat=t.SimpleNamespace(completions=Completions()))
+    fake.OpenAI = lambda **kw: ns(responses=Responses())
     monkeypatch.setitem(sys.modules, "openai", fake)
     import dataclasses
 
@@ -642,13 +637,19 @@ def test_gpt_models_run_tasks_through_openai(monkeypatch):
                                   tools=[{"name": "web_search", "description": "Search", "input_schema": {"type": "object"}}],
                                   model="gpt-6.2-sol", max_tokens=2048, on_text=streamed.append)
     assert reply["stop_reason"] == "tool_use" and streamed == ["Let me look. "]
+    assert reply["content"][0] == {"type": "text", "text": "Let me look. "}
     assert reply["content"][1] == {"type": "tool_use", "id": "call_1", "name": "web_search", "input": {"query": "Lahore"}}
     assert reply["input_tokens"] == 550 and reply["output_tokens"] == 50
-    sent = seen["messages"]
+    sent = seen["input"]
     assert seen["model"] == "gpt-6.2-sol" and sent[0] == {"role": "system", "content": "Be brief."}
-    assert sent[2]["tool_calls"][0]["id"] == "toolu_1" and sent[3] == {"role": "tool", "tool_call_id": "toolu_1", "content": "Here it is"}
-    assert sent[4]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
-    assert seen["tools"][0]["function"]["name"] == "web_search"
+    assert "messages" not in seen and "reasoning_effort" not in seen
+    assert sent[2] == {"type": "function_call", "call_id": "toolu_1", "name": "look_at_image", "arguments": '{"path": "/p"}'}
+    assert sent[3] == {"type": "function_call_output", "call_id": "toolu_1", "output": "Here it is"}
+    assert sent[4]["content"][1]["type"] == "input_image"
+    assert sent[4]["content"][1]["image_url"].startswith("data:image/jpeg;base64,")
+    assert seen["tools"][0] == {"type": "function", "name": "web_search", "description": "Search",
+                                "parameters": {"type": "object"}, "strict": False}
+    assert seen["tool_choice"] == "auto" and seen["max_output_tokens"] == 2048 + 8000
 
 
 def test_models_work_cant_run_are_locked_not_swapped():

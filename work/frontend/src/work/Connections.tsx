@@ -1,7 +1,7 @@
 import { useOnReturn } from "../lib/onReturn";
 import { useEffect, useState } from "react";
 import BrandIcon from "../components/BrandIcon";
-import { CONNECTOR_APPS } from "../lib/connectors";
+import { CONNECTOR_APPS, groupConnectorApps } from "../lib/connectors";
 import { handoffToCode } from "../lib/api";
 import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
@@ -24,6 +24,7 @@ const RESULT: Record<string, string> = {
 export default function Connections({ embedded = false }: { embedded?: boolean }) {
   const [servers, setServers] = useState<string[] | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  const [appQuery, setAppQuery] = useState("");
   useEffect(() => { workApi.toolServers().then(r => setServers(r.servers.map(x => x.name))).catch(() => setServers([])); }, []);
   // Apps sign in through Saker Code, which keeps the keys; both products can then use them.
   async function connectApp(id: string) {
@@ -94,21 +95,30 @@ export default function Connections({ embedded = false }: { embedded?: boolean }
           <h2 id="apps-title" className="fw-section-title">Apps</h2>
           <p>Sign in once and {BRAND.ai} can use the app in any task. Looking things up runs on its own; anything that changes data waits for your OK.</p>
         </div>
-        <ul className="sk-apps-grid">
-          {CONNECTOR_APPS.map(app => {
-            const connected = servers?.some(name => name === app.id);
-            return (
-              <li key={app.id} className="sk-app-card">
-                <span className="sk-app-icon" aria-hidden><BrandIcon brand={app.brand} size={22} /></span>
-                <span className="sk-app-main"><strong>{app.name}</strong><small>{app.blurb}</small></span>
-                {connected
-                  ? <span className="sk-app-on">Connected</span>
-                  : <button className="fw-btn fw-btn-small" disabled={opening === app.id} onClick={() => void connectApp(app.id)}>
-                      {opening === app.id ? "Opening…" : "Connect"}</button>}
-              </li>
-            );
-          })}
-        </ul>
+        <input className="sk-apps-search" type="search" value={appQuery} onChange={e => setAppQuery(e.target.value)}
+          placeholder={`Search ${CONNECTOR_APPS.length} apps, like Shopify or Vercel`} aria-label="Search apps" />
+        {groupConnectorApps(appQuery).map(({ category, apps }) => (
+          <div key={category} className="sk-apps-section">
+            <h3 className="sk-apps-category">{category}</h3>
+            <ul className="sk-apps-grid">
+              {apps.map(app => {
+                const connected = servers?.some(name => name === app.id);
+                return (
+                  <li key={app.id} className="sk-app-card">
+                    <span className="sk-app-icon" aria-hidden><BrandIcon brand={app.brand} size={22} /></span>
+                    <span className="sk-app-main"><strong>{app.name}</strong><small>{app.blurb}</small>
+                      {app.note && !connected && <small className="sk-app-note">{app.note}</small>}</span>
+                    {connected
+                      ? <span className="sk-app-on">Connected</span>
+                      : <button className="fw-btn fw-btn-small" disabled={opening === app.id} onClick={() => void connectApp(app.id)}>
+                          {opening === app.id ? "Opening…" : "Connect"}</button>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {groupConnectorApps(appQuery).length === 0 && <p className="sk-apps-more">No app matches that.</p>}
         <p className="sk-apps-more">Need something else? Add any MCP server under <a href={`${BRAND.codeUrl.replace(/\/$/, "")}/app/customize/tools`}>Tool servers</a>.</p>
       </section>
     </div>
