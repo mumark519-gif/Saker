@@ -2,7 +2,6 @@
 types into a field (never a password), clicks, and gets the results back over the long-poll."""
 from __future__ import annotations
 
-import json
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
