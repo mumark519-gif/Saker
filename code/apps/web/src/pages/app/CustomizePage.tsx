@@ -118,8 +118,17 @@ export default function CustomizePage() {
       setReturnTo(BRAND.workUrl);
     }
     const next = new URLSearchParams(search); next.delete("connect"); next.delete("from");
+    const link = search.get("url"), linkName = search.get("name"), linkTransport = search.get("transport");
+    ["url", "name", "transport"].forEach((k) => next.delete(k));
     setSearch(next, { replace: true });
     if (app && canUseMcp) void connectApp(app);
+    // An app Saker found in the public directory: the form opens filled in, and the person checks it and adds it.
+    else if (wanted === "custom" && link && /^https:\/\/[^\s]+$/.test(link) && canUseMcp) {
+      openServerForm();
+      setMcpName((linkName || "").replace(/[^a-z0-9-]/gi, "-").toLowerCase().slice(0, 40));
+      setMcpTransport(linkTransport === "sse" ? "sse" : "http");
+      setMcpTarget(link);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [policy]);
   // Coming back from a service's sign-in page.

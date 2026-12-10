@@ -40,6 +40,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "user"; text: string }
   | { type: "text"; text: string }
   | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null; url?: string; browser?: boolean; shot?: boolean; code?: string; output?: string;
+      /** Apps find_app found, shown as cards with a Connect button. */ apps?: FoundApp[];
       helpers?: { title: string; status: "done" | "error"; answer: string }[] }
   | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null; browser?: boolean }
   | { type: "secure_input"; text: string; site: string; status: "waiting" | "done" | "skipped" | "failed"; fields: { ref: string; label: string; secret: boolean }[] }
@@ -50,6 +51,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "note"; text: string }
   | { type: "error"; text: string }
 );
+export interface FoundApp { source: "saker" | "directory"; id: string; name: string; about: string; url: string; transport: "http" | "sse" }
 export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;
   model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean; desktop?: string | null;
   /** Earlier answers to the last request, after an edit or retry. */ versions?: { entry: number; current: number; count: number } | null;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -431,6 +431,7 @@ function DiffBlock({ path, diff, onClose }: { path: string; diff: string; onClos
 function PrChecks({ url, projectId }: { url: string; projectId: string }) {
   const [info, setInfo] = useState<{ state: string; failed: number; merged: boolean; checks: { name: string; conclusion: string | null; url: string }[] } | null>(null);
   const [fixing, setFixing] = useState<"no" | "busy" | "started">("no");
+  const [merge, setMerge] = useState<"no" | "busy" | "done">("no");
   const [err, setErr] = useState("");
   useEffect(() => {
     let live = true;
@@ -448,7 +449,19 @@ function PrChecks({ url, projectId }: { url: string; projectId: string }) {
   if (!info || info.state === "none") return null;
   if (info.merged) return <span className="sk-checks" data-state="passing"><Check size={13} /> Merged</span>;
   if (info.state === "pending") return <span className="sk-checks" data-state="pending"><Loader2 size={13} className="sk-spin" /> Checks running</span>;
-  if (info.state === "passing") return <span className="sk-checks" data-state="passing"><Check size={13} /> All checks passed</span>;
+  if (info.state === "passing") return (
+    <span className="sk-checks-wrap">
+      <span className="sk-checks" data-state="passing"><Check size={13} /> All checks passed</span>
+      {merge === "done" ? <span className="sk-checks" data-state="passing"><GitMerge size={13} /> Merged</span> : (
+        <button type="button" className="sk-pr-btn" disabled={merge === "busy"} onClick={() => {
+          setMerge("busy"); setErr("");
+          void api.mergePr(url).then(() => { setMerge("done"); setInfo({ ...info, merged: true }); })
+            .catch((e) => { setMerge("no"); setErr(friendlyError(e)); });
+        }}>{merge === "busy" ? <Loader2 size={14} className="sk-spin" /> : <GitMerge size={14} />} Merge pull request</button>
+      )}
+      {err && <span className="sk-form-error">{err}</span>}
+    </span>
+  );
   const first = info.checks.find((c) => c.conclusion && c.conclusion !== "success" && c.conclusion !== "skipped" && c.conclusion !== "neutral");
   return (
     <span className="sk-checks-wrap">

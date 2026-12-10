@@ -285,3 +285,67 @@ def work_extra_usage(body: WorkExtraUsage, db: Session = Depends(get_db)) -> dic
     if back:
         url += ("&" if "?" in url else "?") + f"return={quote(back, safe='')}"
     return {"checkout_url": url, "credits": out["credits"]}
+
+
+# ---- Saker Connect for Saker Work ------------------------------------------------------------
+# A folder someone connected with Saker Connect is theirs in both products: Work's agent can list, read and search
+# it, and (after the person's OK, which Work asks for) write files and run commands there. Only folders owned by the
+# account with this verified email, and only these operations.
+
+COMPUTER_OPS = {"tree", "read", "search", "write", "mkdir", "exec"}
+
+
+def _verified(db: Session, email: str) -> User:
+    user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+    if user is None or not user.email_verified:
+        raise HTTPException(status_code=404, detail="No connected computer for this account.")
+    return user
+
+
+@router.get("/computer/folders", dependencies=[Depends(_require_token)])
+def computer_folders(email: str = Query(min_length=3, max_length=320), db: Session = Depends(get_db)) -> dict:
+    """The folders this person connected with Saker Connect, and whether each computer is online now."""
+    from app.models import Project
+    from app.services import bridge
+
+    try:
+        user = _verified(db, email)
+    except HTTPException:
+        return {"folders": []}
+    rows = (db.query(Project).filter(Project.owner_id == user.id, Project.local_path.isnot(None))
+            .order_by(Project.created_at.desc()).limit(20).all())
+    return {"folders": [{"id": str(p.id), "name": p.name, "path": p.local_path, "online": bool(bridge.online_info(p.id))}
+                        for p in rows]}
+
+
+class ComputerCall(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    folder_id: str = Field(min_length=8, max_length=64)
+    op: str = Field(min_length=3, max_length=16)
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/computer/call", dependencies=[Depends(_require_token)])
+def computer_call(body: ComputerCall, db: Session = Depends(get_db)) -> dict:
+    """Do one operation in a connected folder for Saker Work."""
+    import uuid
+
+    from app.models import Project
+    from app.services import bridge
+
+    if body.op not in COMPUTER_OPS:
+        raise HTTPException(status_code=422, detail="That isn't something Saker can do on your computer.")
+    user = _verified(db, body.email)
+    try:
+        folder_id = uuid.UUID(body.folder_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="That folder isn't connected.") from exc
+    project = db.get(Project, folder_id)
+    if project is None or project.owner_id != user.id or not project.local_path:
+        raise HTTPException(status_code=404, detail="That folder isn't connected.")
+    args = dict(body.args)
+    timeout = bridge.DEFAULT_TIMEOUT
+    if body.op == "exec":
+        args = {"command": str(args.get("command") or "")[:8000], "timeout": min(int(args.get("timeout") or 240), 280)}
+        timeout = bridge.EXEC_TIMEOUT
+    return {"result": bridge.call(folder_id, body.op, args, timeout=timeout)}

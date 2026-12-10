@@ -17,7 +17,7 @@ function stepIcon(t: Tool) {
 
 function stepTab(t: Tool): PanelTab | null {
   if (t.tool === "browser") return "browser";
-  if (t.tool === "run_python") return "terminal";
+  if (t.tool === "run_python" || t.tool === "run_command") return "terminal";
   if (t.tool === "computer") return "desktop";
   return null;
 }
@@ -121,7 +121,7 @@ export function MiniPanel({ transcript, state, deciding, onDecide, onNormal, onE
 }) {
   const f = taskFacts(transcript, state);
   const approval = f.waitingEntry?.type === "approval" ? f.waitingEntry as Approval : null;
-  const Icon = f.running?.tool === "browser" ? Globe : f.running?.tool === "run_python" ? SquareTerminal : Monitor;
+  const Icon = f.running?.tool === "browser" ? Globe : (f.running?.tool === "run_python" || f.running?.tool === "run_command") ? SquareTerminal : Monitor;
   return (
     <aside className="sk-panel-mini" aria-label={`${BRAND.ai}'s computer, small`} data-waiting={state.waiting ? true : undefined}>
       <div className="sk-mini-head">

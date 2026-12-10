@@ -98,8 +98,6 @@ def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, st
 
     ``inputs`` are (file name, local path) pairs: the person's attachments, placed in /home/user/input.
     """
-    from app.services.artifact_storage import artifact_metadata, user_artifact_root
-
     e2b = _sdk()
     box = _box(agent)
     box.commands.run(f"mkdir -p {INPUT_DIR}", timeout=30)
@@ -120,7 +118,25 @@ def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, st
         stdout, stderr, code_ = exc.stdout, exc.stderr, exc.exit_code
     except e2b.TimeoutException as exc:
         raise CodeRunError(f"The code ran longer than {limit} seconds and was stopped. Try a shorter step, or a faster preset.") from exc
-    files = []
+    files = _collect(box, username, script, before)
+    out = (stdout or "")[-OUTPUT_LIMIT:]
+    if stderr:
+        out += f"\n[stderr]\n{(stderr or '')[-OUTPUT_LIMIT:]}"
+    if code_:
+        out += f"\n[exit code {code_}]"
+    out = out.strip() or "(the code printed nothing)"
+    if not files:
+        out += (f"\n[no new files in {OUTPUT_DIR}. To give the person a file, save it there, "
+                f"for example {OUTPUT_DIR}/report.xlsx]")
+    return out, files
+
+
+def _collect(box, username: str, marker: str, before: set[str]) -> list[dict[str, Any]]:
+    """New files in the output folder since ``marker`` was written, stored as downloads for the person."""
+    from app.services.artifact_storage import artifact_metadata, user_artifact_root
+
+    files: list[dict[str, Any]] = []
+    script = marker
     # Ask the machine itself which files are new: robust to how listings are reported.
     try:
         # New files only, without Python's cache files or hidden files (they're not something to hand over).
@@ -137,8 +153,7 @@ def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, st
         data = box.files.read(path, format="bytes")
         cap = MAX_MEDIA_BYTES if Path(path).suffix.lower() in MEDIA_SUFFIXES else MAX_FILE_BYTES
         if len(data) > cap:
-            out_note = f"\n[{Path(path).name} is larger than {cap // (1024 * 1024)} MB, so it wasn't kept. Export a smaller file.]"
-            stdout = (stdout or "") + out_note
+            log.info("Skipped an output file over %s MB", cap // (1024 * 1024))
             continue
         name = Path(path).name
         suffix = Path(name).suffix.lower()[:10]
@@ -147,16 +162,56 @@ def run_python(agent: dict, username: str, code: str, inputs: list[tuple[str, st
         meta = artifact_metadata(stored)
         files.append({"id": meta["artifact_id"], "title": name, "kind": meta["type"], "url": meta["download"],
                       "size": len(data)})
+    return files
+
+
+SHELL_TIMEOUT = 600
+SHELL_DIR = f"{WORK_DIR}/work"
+BLOCKED = ("rm -rf /", ":(){", "mkfs", "shutdown", "reboot", "/dev/sd")
+
+
+def run_command(agent: dict, username: str, command: str, inputs: list[tuple[str, str]] | None = None,
+                timeout: int | None = None) -> tuple[str, list[dict[str, Any]]]:
+    """Run a shell command on the task's cloud computer, like a real terminal: install tools (pip, npm, apt with
+    sudo), clone public repos, build, run tests. The same computer as run_python, so files carry over between them.
+    Returns what it printed and the files it saved to the output folder (stored for download)."""
+    e2b = _sdk()
+    command = (command or "").strip()
+    if not command:
+        raise CodeRunError("Give a command to run.")
+    if any(bad in command for bad in BLOCKED):
+        raise CodeRunError("That command could wreck the computer. Do it another way.")
+    box = _box(agent)
+    box.commands.run(f"mkdir -p {INPUT_DIR} {SHELL_DIR} {WORK_DIR}/.saker", timeout=30)
+    _put_inputs(box, agent, inputs or [])
+    limit = max(10, min(int(timeout or SHELL_TIMEOUT), SHELL_TIMEOUT))
+    box.set_timeout(max(IDLE_SECONDS, limit + 120))
+    marker = f"{WORK_DIR}/.saker/cmd_{uuid.uuid4().hex[:8]}"
+    box.files.write(marker, "")
+    before = {entry.path for entry in box.files.list(OUTPUT_DIR)}
+    # A login shell in the work folder, with the user's own bins on PATH (pip --user, npm globals, ffmpeg).
+    wrapped = f"cd {SHELL_DIR} && export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:$PATH && {command}"
+    try:
+        result = box.commands.run(f"bash -lc {_quote(wrapped)}", timeout=limit)
+        stdout, stderr, code_ = result.stdout, result.stderr, result.exit_code
+    except e2b.CommandExitException as exc:
+        stdout, stderr, code_ = exc.stdout, exc.stderr, exc.exit_code
+    except e2b.TimeoutException as exc:
+        raise CodeRunError(f"The command ran longer than {limit} seconds and was stopped. Run long jobs in the "
+                           "background (nohup … &) and check on them, or split the work.") from exc
+    files = _collect(box, username, marker, before)
     out = (stdout or "")[-OUTPUT_LIMIT:]
     if stderr:
-        out += f"\n[stderr]\n{(stderr or '')[-OUTPUT_LIMIT:]}"
-    if code_:
-        out += f"\n[exit code {code_}]"
-    out = out.strip() or "(the code printed nothing)"
-    if not files:
-        out += (f"\n[no new files in {OUTPUT_DIR}. To give the person a file, save it there, "
-                f"for example {OUTPUT_DIR}/report.xlsx]")
+        out += f"\n{(stderr or '')[-OUTPUT_LIMIT:]}"
+    out = out.strip() or "(no output)"
+    out += f"\n[exit code {code_ or 0}]"
     return out, files
+
+
+def _quote(text: str) -> str:
+    import shlex
+
+    return shlex.quote(text)
 
 
 LOOK_SCRIPT = """import sys

@@ -118,6 +118,9 @@ LABELS = {
     "create_calendar_event": "Add a calendar event",
     "ask_user": "Asked you",
     "run_python": "Ran code",
+    "run_command": "Used the terminal",
+    "my_computer": "Used your computer",
+    "find_app": "Looked for an app",
     "remember": "Updated memory",
     "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
@@ -129,7 +132,7 @@ LABELS = {
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
 # In "Ask before acting" mode these wait too.
-TOGETHER_ACTIONS = {"write_file", "create_document", "edit_document", "schedule_task"}
+TOGETHER_ACTIONS = {"write_file", "create_document", "edit_document", "schedule_task", "run_command"}
 
 
 def _now() -> datetime:
@@ -255,6 +258,15 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "downloads; saving the same name again replaces that file. Keep scratch files (previews, temp data) in "
             "/home/user/work/ instead. Print what you need to see. State is not kept between runs, so each run is a whole script."),
          "input_schema": _schema({"code": {"type": "string"}}, ["code"])},
+        {"name": "run_command", "description": (
+            "Run a shell command on the same private cloud computer (Linux, bash), like a real terminal. Use it for "
+            "what Python alone can't do: install tools (pip install, npm install, sudo apt-get install), clone a public "
+            "git repo and run its tests or build, use command-line tools (ffmpeg, pandoc, imagemagick, git, node, curl "
+            "for reading public pages and APIs). It starts in /home/user/work; files there stay for the whole task and "
+            "run_python sees them too. Save files for the person in /home/user/output/. Chain steps with &&. A command "
+            "stops after timeout seconds (default and max 600); start long servers with nohup … & and check them. "
+            "Never put the person's passwords or keys in a command, and don't send their data to other sites."),
+         "input_schema": _schema({"command": {"type": "string"}, "timeout": {"type": "integer"}}, ["command"])},
         {"name": "look_at_image", "description": (
             "Look at an image or a PDF page on the cloud computer: a photo the person attached (in /home/user/input/), a "
             "video frame or contact sheet you extracted with ffmpeg, or a result you made (a chart, a PDF: pass page). "
@@ -272,12 +284,16 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
          "input_schema": _schema({"question": {"type": "string"}}, ["question"])},
     ]
     if not agent_code.enabled():
-        specs = [spec for spec in specs if spec["name"] not in {"run_python", "look_at_image"}]
+        specs = [spec for spec in specs if spec["name"] not in {"run_python", "run_command", "look_at_image"}]
     from app.services import agent_browser, agent_desktop
     if agent_browser.available():
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
     from app.services import agent_helpers
     specs.append(agent_helpers.SPEC)
+    from app.services import agent_computer, app_directory
+    if agent_computer.enabled():
+        specs.append(agent_computer.SPEC)
+    specs.append(app_directory.SPEC)
     specs.append(EDIT_DOCUMENT_SPEC)
     if not (job.plan_json or {}).get("incognito"):
         specs.append(PAST_CHATS_SPEC)
@@ -709,6 +725,44 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         code = str(args.get("code") or "")
         shown = {"summary": f"{len(files)} file{'s' if len(files) != 1 else ''} made" if files else "",
                  "detail": text[-1500:], "code": code[:6000]}
+        if files:
+            shown["files"] = files
+        note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
+        return _clip(text + note), shown
+    if name == "find_app":
+        from app.services import app_directory
+
+        connected: set[str] = set()
+        try:
+            from app.services import mcp_bridge
+
+            if mcp_bridge.enabled():
+                connected = {str(x.get("name") or "") for x in mcp_bridge.servers(db, job.username)}
+        except Exception:  # noqa: BLE001 - the search still works without knowing what's connected
+            pass
+        return app_directory.run(str(args.get("query") or ""), connected)
+    if name == "my_computer":
+        from app.services import agent_computer
+
+        try:
+            return agent_computer.run(db, job.username, dict(args))
+        except agent_computer.ComputerError as exc:
+            raise ValueError(str(exc)) from exc
+    if name == "run_command":
+        from app.services import agent_code
+
+        agent = state(job)
+        command = str(args.get("command") or "")
+        text, files = agent_code.run_command(agent, job.username, command, inputs=_attached_files(db, job),
+                                             timeout=args.get("timeout"))
+        plan = dict(job.plan_json or {})
+        plan["agent"] = {**plan.get("agent", {}), "sandbox_id": agent.get("sandbox_id"),
+                         **{k: agent[k] for k in ("inputs_ready", "ffmpeg_ready") if k in agent}}
+        job.plan_json = plan
+        flag_modified(job, "plan_json")
+        if files:
+            job.artifacts_json = _replace_same_name(job, files)
+        shown = {"summary": command.splitlines()[0][:120] if command else "", "detail": text[-1500:]}
         if files:
             shown["files"] = files
         note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
@@ -1666,14 +1720,15 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                     return job
             target = app_tool(job, name)
             app_write = bool(target and not target["read_only"])
-            if name in EXTERNAL_ACTIONS or app_write or (together and name in TOGETHER_ACTIONS):
+            on_their_computer = name == "my_computer" and str(args.get("action") or "") in {"write", "mkdir", "run"}
+            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or (together and name in TOGETHER_ACTIONS):
                 try:
                     params = _validated(name, args)
                 except ValueError as exc:
                     results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
                     continue
                 label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
-                         else LABELS.get(name, name))
+                         else _computer_label(args) if on_their_computer else LABELS.get(name, name))
                 entry = _add(agent, {"type": "approval", "tool": name, "label": label,
                                      "app": target["server"] if target else None,
                                      "params": params, "status": "waiting", "tool_use_id": use["id"]})
@@ -1708,9 +1763,32 @@ def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, 
     _update_entry(agent, entry["id"], label=f"Sent {len(titles)} helper{'s' if len(titles) != 1 else ''}",
                   summary=", ".join(t for t in titles if t)[:200])
     _save(db, job, agent)
+    computer = None
+    together = (job.plan_json or {}).get("mode") == "together"  # "ask before acting": commands wait for an OK, so helpers don't run them
+    if not together and any(t["name"] == "run_command" for t in tools):
+        from app.services import agent_code
+
+        try:
+            agent_code._box(agent)  # one computer for the task, started once, shared by the helpers
+            sandbox_id = agent.get("sandbox_id")
+            plan = dict(job.plan_json or {})
+            plan["agent"] = {**plan.get("agent", {}), "sandbox_id": sandbox_id}
+            job.plan_json = plan
+            flag_modified(job, "plan_json")
+            username, inputs = job.username, _attached_files(db, job)
+
+            def computer(tool: str, args: dict) -> tuple[str, list[dict]]:
+                box = {"sandbox_id": sandbox_id}
+                if tool == "run_command":
+                    return agent_code.run_command(box, username, str(args.get("command") or ""), inputs=inputs,
+                                                  timeout=args.get("timeout"))
+                return agent_code.run_python(box, username, str(args.get("code") or ""), inputs=inputs)
+        except Exception as exc:  # noqa: BLE001 - no computer: helpers still research
+            log.warning("helpers without a computer (%s)", type(exc).__name__)
+            computer = None
     try:
         found, cost = agent_helpers.run(job.id, helpers, model=model, call_model=call_model, tool_specs=tools,
-                                        run_tool=run_tool, rates=rates)
+                                        run_tool=run_tool, rates=rates, computer=computer)
     except Exception as exc:  # noqa: BLE001
         _update_entry(agent, entry["id"], status="error", detail=str(exc)[:300])
         return {"type": "tool_result", "tool_use_id": use["id"], "is_error": True, "content": f"Error: {str(exc)[:300]}"}
@@ -1720,9 +1798,21 @@ def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, 
     job.consumed_json = consumed
     work_usage.report(db, job, agent, consumed["total_cost_usd"])
     finished = sum(1 for f in found if f["status"] == "done")
+    made = [file for f in found for file in f.get("files") or []]
+    if made:
+        job.artifacts_json = _replace_same_name(job, made)
     _update_entry(agent, entry["id"], status="done", detail=f"{finished} of {len(found)} helpers finished",
                   helpers=[{"title": f["title"], "status": f["status"], "answer": f["answer"][:1500]} for f in found])
+    for item in made:
+        _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
+                     "url": item["url"], "size": item["size"]})
     return {"type": "tool_result", "tool_use_id": use["id"], "content": agent_helpers.report(found)[:MAX_TOOL_TEXT * 2]}
+
+
+def _computer_label(args: dict) -> str:
+    from app.services import agent_computer
+
+    return agent_computer.label(args)
 
 
 def _validated(name: str, args: dict) -> dict:
@@ -1744,7 +1834,7 @@ def _begin(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
     target = app_tool(job, name)
     entry = _add(agent, {"type": "tool", "tool": name, "label": f"Used {target['server']}" if target else LABELS.get(name, name),
                          "app": target["server"] if target else None, "status": "running",
-                         "summary": str(args.get("query") or args.get("url") or args.get("path") or args.get("title") or "")[:200]})
+                         "summary": str(args.get("query") or args.get("command") or args.get("url") or args.get("path") or args.get("title") or "")[:200]})
     consumed = dict(job.consumed_json or {})
     consumed["tool_calls"] = int(consumed.get("tool_calls", 0)) + 1
     job.consumed_json = consumed
@@ -1795,7 +1885,7 @@ def _finish_step(job: WorkJob, agent: dict, use: dict, entry: dict, outcome: "tu
         _update_entry(agent, entry["id"], status="error", detail=message)
         return {"type": "tool_result", "tool_use_id": use["id"], "content": f"Error: {message}", "is_error": True}
     text, shown = outcome
-    if name == "run_python":  # the tool saved the sandbox id on the job; keep it in this copy too
+    if name in {"run_python", "run_command"}:  # the tool saved the sandbox id on the job; keep it in this copy too
         agent["sandbox_id"] = state(job).get("sandbox_id")
     if name == "computer":  # the same for the desktop and its live view
         for key in ("desktop_id", "desktop_view"):
@@ -1808,6 +1898,9 @@ def _finish_step(job: WorkJob, agent: dict, use: dict, entry: dict, outcome: "tu
         shown["shot"] = True
     if name == "run_python":  # the side panel's terminal shows what ran and what it printed
         shown["code"] = str(args.get("code") or "")[:8000]
+        shown["output"] = text[:8000]
+    if name == "run_command":
+        shown["command"] = str(args.get("command") or "")[:8000]
         shown["output"] = text[:8000]
     _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files"}})
     if shown.get("artifact"):

@@ -239,3 +239,37 @@ def test_pr_checks_states_and_fix_task(monkeypatch):
     assert github_pr.pr_checks(None, "https://github.com/acme/shop/pull/12")["state"] == "passing"
     with pytest.raises(HTTPException):
         github_pr.parse_pr_url("https://evil.com/acme/shop/pull/1")
+
+
+def test_merge_only_when_checks_pass(monkeypatch):
+    import httpx
+
+    from app.services import github_pr
+
+    state = {"conclusion": "failure", "merged": []}
+
+    def handler(request):
+        p = request.url.path
+        if p.endswith("/pulls/12/merge") and request.method == "PUT":
+            state["merged"].append(request.headers.get("authorization"))
+            return httpx.Response(200, json={"sha": "m1", "merged": True})
+        if p.endswith("/pulls/12"):
+            return httpx.Response(200, json={"head": {"sha": "abc", "ref": "saker/fix"}, "state": "open", "merged": bool(state["merged"])})
+        if p.endswith("/commits/abc/check-runs"):
+            return httpx.Response(200, json={"check_runs": [{"id": 7, "name": "tests", "status": "completed",
+                                                             "conclusion": state["conclusion"], "html_url": "https://x"}]})
+        return httpx.Response(404)
+
+    real = httpx.Client
+    monkeypatch.setattr(github_pr.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **{k: v for k, v in kw.items() if k != "transport"}))
+    url = "https://github.com/acme/shop/pull/12"
+    with pytest.raises(HTTPException) as no_login:
+        github_pr.merge_pull_request(None, url)
+    assert "Connect GitHub" in no_login.value.detail
+    with pytest.raises(HTTPException) as failing:
+        github_pr.merge_pull_request("tok", url)
+    assert "checks failed" in failing.value.detail and state["merged"] == []
+    state["conclusion"] = "success"
+    done = github_pr.merge_pull_request("tok", url)
+    assert done["merged"] and not done["already"] and state["merged"] == ["Bearer tok"]
+    assert github_pr.merge_pull_request("tok", url)["already"] is True

@@ -577,6 +577,8 @@ export const api = {
   prChecks: (url: string) =>
     request<{ state: "pending" | "passing" | "failing" | "none"; failed: number; merged: boolean; pr_state: string;
       checks: { name: string; status: string; conclusion: string | null; url: string }[] }>("/api/github/pr/checks", { method: "POST", body: JSON.stringify({ url }) }),
+  mergePr: (url: string, method: "merge" | "squash" | "rebase" = "merge") =>
+    request<{ merged: boolean; already: boolean; number: number }>("/api/github/pr/merge", { method: "POST", body: JSON.stringify({ url, method }) }),
   fixChecks: (url: string, projectId: string) =>
     request<{ task_id: string; failed: number }>("/api/github/pr/fix-checks", { method: "POST", body: JSON.stringify({ url, project_id: projectId, model_id: "auto" }) }),
   shareConversation: (id: string) => request<{ token: string; path: string }>(`/api/ai/conversations/${id}/share`, { method: "POST", body: "{}" }),
