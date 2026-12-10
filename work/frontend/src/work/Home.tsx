@@ -1,3 +1,4 @@
+import { inStoreApp } from "../lib/storeApp";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EyeOff } from "lucide-react";
 import { askToNotify } from "./systemNotify";
@@ -97,8 +98,8 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
         )}
         {usage?.blocked && (
           <div className="fw-upgrade" role="note">
-            <p><strong>{usage.message}</strong> Upgrade for more, or come back then.</p>
-            <a className="fw-btn fw-btn-primary" href="#/settings/billing">See plans</a>
+            <p><strong>{usage.message}</strong> {inStoreApp() ? "Come back then." : "Upgrade for more, or come back then."}</p>
+            {!inStoreApp() && <a className="fw-btn fw-btn-primary" href="#/settings/billing">See plans</a>}
           </div>
         )}
         {waiting && (

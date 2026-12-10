@@ -1,3 +1,4 @@
+import { inStoreApp } from "../lib/storeApp";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
@@ -81,7 +82,7 @@ export default function UsageDial() {
           </div>
           <UsageBars usage={usage} />
           <button type="button" className="primary sk-dial-cta" onClick={() => { setOpen(false); nav(usage.blocked ? "/app/settings/plans" : "/app/settings/usage"); }}>
-            {usage.blocked ? "Upgrade or see plans" : "Plan and usage"}
+            {usage.blocked && !inStoreApp() ? "Upgrade or see plans" : "Plan and usage"}
           </button>
         </div>
       )}

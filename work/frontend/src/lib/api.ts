@@ -1,5 +1,6 @@
 // Saker Work core API client: authentication and the shared request helper.
 // Product calls live next to their screens (see src/work/api.ts).
+import { withStoreApp } from "./storeApp";
 import { expireCurrentSession } from "./authExpiration";
 
 const BASE = (import.meta as any).env?.VITE_API_URL || "/api/v1";
@@ -301,7 +302,7 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress?:
 // One Saker sign-in: open Saker Code already signed in, or finish a sign-in that started there.
 export async function handoffToCode(next = "/app"): Promise<string> {
   const data = await (await request("/account/handoff/code", { method: "POST", body: JSON.stringify({ next }) })).json();
-  return String(data.url);
+  return withStoreApp(String(data.url));
 }
 
 export async function exchangeHandoff(token: string): Promise<{ access_token?: string; mfa_required?: boolean; mfa_challenge?: string }> {

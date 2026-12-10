@@ -1,3 +1,4 @@
+import { inStoreApp, STORE_APP_PLAN_NOTE } from "../lib/storeApp";
 import { useOnReturn } from "../lib/onReturn";
 import { openWork } from "../lib/sharedSignIn";
 import { useIdeDialog } from "../ide/useIdeDialog";
@@ -265,7 +266,7 @@ export default function Settings() {
     // From the pricing page: /app/settings/plans?buy=pro&interval=year goes straight to checkout.
     const q = new URLSearchParams(window.location.search);
     const buy = q.get("buy");
-    if (buy && ["key", "pro", "max", "team"].includes(buy)) {
+    if (buy && ["key", "pro", "max", "team"].includes(buy) && !inStoreApp()) {
       const interval = q.get("interval") === "year" ? "year" : "month";
       setYearly(interval === "year");
       window.history.replaceState(null, "", window.location.pathname);
@@ -395,13 +396,14 @@ export default function Settings() {
                   </span>
                 </div>
                 <div className="set-plan-status-actions">
-                  {sub?.status === "past_due" && live?.update_payment_url && <a className="set-btn set-btn-primary" href={live.update_payment_url}>Update card</a>}
+                  {!inStoreApp() && sub?.status === "past_due" && live?.update_payment_url && <a className="set-btn set-btn-primary" href={live.update_payment_url}>Update card</a>}
                   {(live?.cancels_at || sub?.status === "cancelling") ? <button type="button" className="set-btn set-btn-primary" onClick={() => void resumePlan()}>Keep my plan</button>
                     : <button type="button" className="set-btn" onClick={() => void cancelPlan()}>Cancel plan</button>}
-                  <button type="button" className="set-btn" onClick={() => void manageBilling()}>Card and invoices</button>
+                  {!inStoreApp() && <button type="button" className="set-btn" onClick={() => void manageBilling()}>Card and invoices</button>}
                 </div>
               </div>
             )}
+            {inStoreApp() ? <p className="set-note">{STORE_APP_PLAN_NOTE}</p> : <>
             <div className="set-cycle" role="radiogroup" aria-label="Billing">
               <button type="button" role="radio" aria-checked={!yearly} onClick={() => setYearly(false)}>Monthly</button>
               <button type="button" role="radio" aria-checked={yearly} onClick={() => setYearly(true)}>Yearly <span>2 months free</span></button>
@@ -431,6 +433,7 @@ export default function Settings() {
               })}
             </div>
             <p className="set-note">One plan covers {BRAND.name} and {BRAND.workName}. Prices include no hidden fees; tax is added at checkout where it applies. Payments are handled by Paddle, our merchant of record. <Link to="/pricing">Compare plans in detail</Link></p>
+            </>}
             <Group title="Payments and receipts">
               {billingHistory.length === 0 && <Row label="No payments yet" hint="Receipts for every payment show up here." />}
               {billingHistory.slice(0, 24).map((e) => (
@@ -747,7 +750,11 @@ function YourData({ onError }: { onError: (m: string) => void }) {
 }
 
 /** Extra usage, like Claude's: more usage when you reach a limit, paid once, spent only after a limit. */
-function ExtraUsage({ balance, plan }: { balance: number; plan: string }) {
+function ExtraUsage(props: { balance: number; plan: string }) {
+  return inStoreApp() ? null : <ExtraUsageInner {...props} />; // no buying inside the Google Play app
+}
+
+function ExtraUsageInner({ balance, plan }: { balance: number; plan: string }) {
   const [busy, setBusy] = useState<number | null>(null);
   useOnReturn(() => setBusy(null));
   const [error, setError] = useState<string | null>(null);

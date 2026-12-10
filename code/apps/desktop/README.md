@@ -50,3 +50,16 @@ GitHub Actions builds every platform: **Actions → Saker Code Desktop Release �
 - After publishing a release, set `VITE_SAKER_DESKTOP_RELEASES_URL` on the website so the Download page links to it.
 
 Auto-update isn't set up yet.
+
+## Microsoft Store (MSIX)
+
+`.github/workflows/windows-store.yml` builds the app and packs `Saker.msix` (`msix/AppxManifest.xml`, `msix/make-msix.ps1`).
+The Store signs it after certification, so there's no certificate to buy, and registration for individual
+developers is free.
+
+1. partner.microsoft.com → Apps and games → New product → **MSIX or PWA app** → reserve the name "Saker".
+2. Product identity: copy Package/Identity/Name, Publisher and Publisher display name into the repository variables
+   `MSSTORE_IDENTITY_NAME`, `MSSTORE_PUBLISHER`, `MSSTORE_PUBLISHER_NAME`, then run the workflow.
+3. Upload `Saker.msix`. Pricing: free. Because Saker sells plans with Paddle, tick the box that says the app uses
+   a third-party purchase API (non-game apps may).
+4. Certification notes: "Win32 app (Tauri, WebView2). runFullTrust is needed to open local project folders and run a terminal."

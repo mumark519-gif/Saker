@@ -1,3 +1,4 @@
+import "./lib/storeApp"; // notices the Android app (?app=android) before anything renders
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";

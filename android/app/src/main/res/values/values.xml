@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="statusBar">#262624</color>
+    <color name="navigationBar">#262624</color>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://work.saker.llc\"}}, {\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://code.saker.llc\"}}]</string>
+    <string-array name="additional_trusted_origins" translatable="false">
+        <item>https://code.saker.llc</item>
+    </string-array>
+</resources>

@@ -1,0 +1,49 @@
+// Saker for Android: a Trusted Web Activity around work.saker.llc (Saker Work, with Saker Code one tap away).
+// Build: gradle :app:bundleRelease (CI: .github/workflows/android.yml). Signing comes from environment variables:
+// ANDROID_KEYSTORE (path), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (default "upload").
+plugins { id "com.android.application" }
+
+def versionFromCi = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger()
+
+android {
+    namespace "llc.saker.app"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "llc.saker.app"
+        minSdk 24
+        targetSdk 36
+        versionCode versionFromCi
+        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
+        resValue "string", "app_name", "Saker"
+        resValue "string", "launch_url", "https://work.saker.llc/?app=android"
+    }
+
+    signingConfigs {
+        release {
+            def keystore = System.getenv("ANDROID_KEYSTORE")
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "upload"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("ANDROID_KEYSTORE")) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}

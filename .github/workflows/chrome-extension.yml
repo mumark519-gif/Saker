@@ -9,6 +9,10 @@ name: Saker for Chrome
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "work/chrome-extension/**"
+      - ".github/workflows/chrome-extension.yml"
   push:
     tags:
       - "chrome-v*"
@@ -19,6 +23,8 @@ permissions:
 jobs:
   extension:
     runs-on: ubuntu-latest
+    env:
+      HAS_STORE_KEYS: ${{ secrets.CHROME_REFRESH_TOKEN != '' }}
     defaults:
       run:
         working-directory: work/chrome-extension
@@ -41,7 +47,7 @@ jobs:
           name: saker-chrome
           path: work/chrome-extension/saker-chrome.zip
       - name: Publish to the Chrome Web Store
-        if: startsWith(github.ref, 'refs/tags/chrome-v') && env.CHROME_REFRESH_TOKEN != ''
+        if: startsWith(github.ref, 'refs/tags/chrome-v') && env.HAS_STORE_KEYS == 'true'
         env:
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}

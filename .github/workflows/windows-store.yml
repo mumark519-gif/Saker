@@ -1,0 +1,67 @@
+name: Saker for Windows (Microsoft Store)
+
+# Builds the desktop app and packs it as an MSIX for the Microsoft Store. The Store signs it after
+# certification, so no code-signing certificate is needed.
+#   - Run it by hand (Actions → Saker for Windows → Run workflow): download Saker.msix from the run's Artifacts
+#     and upload it in Partner Center (partner.microsoft.com → Apps and games → Saker → Packages).
+#   - Push a tag like windows-v1.0.1 to build that version.
+# Repository variables (Settings → Secrets and variables → Actions → Variables), from Partner Center →
+# your app → Product identity:
+#   MSSTORE_IDENTITY_NAME       e.g. 12345Saker.Saker
+#   MSSTORE_PUBLISHER           e.g. CN=1A2B3C4D-....
+#   MSSTORE_PUBLISHER_NAME      e.g. Saker
+# and SAKER_API_URL (https://code.saker.llc), the same one the desktop installers use.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "code/apps/desktop/msix/**"
+      - ".github/workflows/windows-store.yml"
+  push:
+    tags:
+      - "windows-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: code/apps/desktop/src-tauri
+      - run: npm ci --prefix apps/web
+      - run: npm ci --prefix apps/desktop
+      - name: Build the app
+        env:
+          VITE_SAKER_SURFACE: desktop
+          VITE_API_URL: ${{ vars.SAKER_API_URL || 'https://code.saker.llc' }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run tauri --prefix apps/desktop -- build --no-bundle
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="1.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "MSIX_VERSION=$v.0" >> "$GITHUB_ENV"
+      - name: Pack the MSIX
+        shell: pwsh
+        run: |
+          ./apps/desktop/msix/make-msix.ps1 `
+            -IdentityName "${{ vars.MSSTORE_IDENTITY_NAME || 'Saker.Saker' }}" `
+            -Publisher "${{ vars.MSSTORE_PUBLISHER || 'CN=Saker' }}" `
+            -PublisherDisplayName "${{ vars.MSSTORE_PUBLISHER_NAME || 'Saker' }}" `
+            -Version "$env:MSIX_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saker-windows-msix
+          path: code/apps/desktop/Saker.msix
