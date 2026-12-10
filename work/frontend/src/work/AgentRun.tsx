@@ -125,7 +125,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const transcriptForPanel = job?.agent?.transcript;
   const panelCounts = useMemo(() => panelContent(transcriptForPanel ?? []), [transcriptForPanel]);
   const lastActivity = useMemo(() => {
-    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python" || e.tool === "computer"));
+    const last = [...(transcriptForPanel ?? [])].reverse().find(e => e.type === "tool" && (e.tool === "browser" || e.tool === "run_python" || e.tool === "run_command" || e.tool === "computer"));
     return last?.type === "tool" ? (last.tool === "browser" ? "browser" : last.tool === "computer" ? "desktop" : "terminal") as PanelTab : null;
   }, [transcriptForPanel]);
   const isLive = job ? job.status === "running" || job.status === "pending" : false;
@@ -353,7 +353,7 @@ function Steps({ entries, live }: { entries: AgentEntry[]; live: boolean }) {
 function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
   const n = (names: string[]) => tools.filter(t => names.includes(t.tool)).length;
   const parts: string[] = [];
-  const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python"]);
+  const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python", "run_command"]);
   const docs = n(["create_document", "write_file"]); const files = n(["list_files", "read_file", "search_attachments"]);
   const apps = tools.filter(t => t.app || ["gmail_search", "calendar_list", "drive_search"].includes(t.tool)).length;
   const browsed = n(["browser"]);
@@ -444,7 +444,7 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
 function ToolRow({ entry }: { entry: Extract<AgentEntry, { type: "tool" }> }) {
   const [open, setOpen] = useState(false);
   const panelApi = usePanel();
-  const inPanel = panelApi && entry.status !== "running" && (entry.tool === "browser" || entry.tool === "run_python");
+  const inPanel = panelApi && entry.status !== "running" && (entry.tool === "browser" || entry.tool === "run_python" || entry.tool === "run_command");
   if (inPanel) {
     const Icon = TOOL_ICONS[entry.tool] ?? Search;
     return (

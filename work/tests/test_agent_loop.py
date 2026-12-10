@@ -352,6 +352,78 @@ def test_run_python_makes_downloadable_files_and_stops_the_sandbox(client, monke
     assert state_["killed"] == ["sbx_work"]  # shut down when the task finished
 
 
+def test_the_terminal_runs_commands_on_the_same_cloud_computer(client, monkeypatch):
+    import types
+
+    from app.services import agent_code
+
+    ran = []
+
+    class Box:
+        sandbox_id = "sbx_term"
+
+        def __init__(self):
+            self.listing = []
+            box = self
+
+            class Files:
+                def list(self, path):
+                    return list(box.listing)
+
+                def write(self, path, data):
+                    pass
+
+                def read(self, path, format=None):
+                    return b"<html>report</html>"
+
+            class Commands:
+                def run(self, cmd, timeout=None):
+                    ran.append((cmd, timeout))
+                    if "pytest" in cmd:
+                        box.listing.append(types.SimpleNamespace(path="/home/user/output/report.html", type="file"))
+                        return types.SimpleNamespace(stdout="12 passed", stderr="", exit_code=0)
+                    return types.SimpleNamespace(stdout="", stderr="", exit_code=0)
+
+            self.files, self.commands = Files(), Commands()
+
+        def set_timeout(self, s):
+            pass
+
+    class Sandbox:
+        @staticmethod
+        def create(**_):
+            return Box()
+
+        @staticmethod
+        def connect(sid, **_):
+            raise RuntimeError("gone")
+
+        @staticmethod
+        def kill(sid, **_):
+            pass
+
+    monkeypatch.setattr(agent_code, "_key", lambda: "e2b_test")
+    monkeypatch.setattr(agent_code, "_sdk", lambda: types.SimpleNamespace(
+        Sandbox=Sandbox, CommandExitException=RuntimeError, TimeoutException=TimeoutError))
+    command = "git clone https://github.com/example/app && cd app && pip install -r requirements.txt && pytest --html=/home/user/output/report.html"
+    model = FakeModel([[_tool("run_command", {"command": command, "timeout": 5000})], [_text("All 12 tests pass.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Clone example/app and run its tests")
+    assert job["status"] == "completed", job.get("error")
+    assert "run_command" in model.calls[0]["tools"]
+    shell = next(c for c in ran if "pytest" in c[0])
+    assert shell[0].startswith("bash -lc ") and "cd /home/user/work" in shell[0] and shell[1] == 600  # capped
+    result = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert "12 passed" in result and "[exit code 0]" in result and "report.html" in result
+    step = next(e for e in job["agent"]["transcript"] if e["type"] == "tool")
+    assert step["label"] == "Used the terminal" and step["command"] == command
+    assert [a["title"] for a in job["artifacts"]] == ["report.html"]
+
+    with pytest.raises(agent_code.CodeRunError):
+        agent_code.run_command({}, "someone", "sudo rm -rf / --no-preserve-root")
+
+
 def test_run_python_is_hidden_without_a_cloud_computer(client, monkeypatch):
     from app.services import agent_code
 

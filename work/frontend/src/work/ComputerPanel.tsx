@@ -10,7 +10,7 @@ import { BRAND } from "./brand";
 import LiveBrowser, { type DriveCommand, type DriveResult } from "./LiveBrowser";
 
 export type PanelTab = "task" | "browser" | "desktop" | "terminal" | "files";
-type Tool = Extract<AgentEntry, { type: "tool" }> & { shot?: boolean; code?: string; output?: string };
+type Tool = Extract<AgentEntry, { type: "tool" }> & { shot?: boolean; code?: string; command?: string; output?: string };
 type FileEntry = Extract<AgentEntry, { type: "file" }>;
 type ArtifactEntry = Extract<AgentEntry, { type: "artifact" }>;
 
@@ -22,7 +22,7 @@ export function panelContent(transcript: AgentEntry[]) {
   const tools = transcript.filter((e): e is Tool => e.type === "tool");
   return {
     browser: tools.filter(t => t.tool === "browser" && t.status !== "running"),
-    terminal: tools.filter(t => t.tool === "run_python"),
+    terminal: tools.filter(t => t.tool === "run_python" || t.tool === "run_command"),
     files: transcript.filter((e): e is FileEntry | ArtifactEntry => e.type === "file" || e.type === "artifact"),
   };
 }
@@ -216,12 +216,12 @@ function TerminalTab({ runs, focus }: { runs: Tool[]; focus: string | null }) {
     const target = focus ? document.getElementById(`run-${focus}`) : end.current;
     target?.scrollIntoView({ block: focus ? "start" : "end" });
   }, [runs.length, focus]);
-  if (!runs.length) return <p className="sk-panel-empty"><SquareTerminal size={18} aria-hidden />Code {BRAND.ai} runs on its cloud computer shows up here, with what it printed.</p>;
+  if (!runs.length) return <p className="sk-panel-empty"><SquareTerminal size={18} aria-hidden />Commands and code {BRAND.ai} runs on its cloud computer show up here, with what it printed.</p>;
   return (
     <div className="sk-pterm" role="log" aria-label="Terminal">
       {runs.map(r => (
         <section key={r.id} id={`run-${r.id}`} className="sk-pterm-run" data-status={r.status}>
-          <p className="sk-pterm-cmd"><span aria-hidden>$</span> python3 {r.status === "running" ? <i>running…</i> : null}</p>
+          <p className="sk-pterm-cmd"><span aria-hidden>$</span> {r.tool === "run_command" ? (r.command || r.summary) : "python3"} {r.status === "running" ? <i>running…</i> : null}</p>
           {r.code && <details open={runs.length <= 2}><summary>Code ({r.code.split("\n").length} lines)</summary><pre>{r.code}</pre></details>}
           {(r.output || r.detail) && <pre className="sk-pterm-out">{r.output || r.detail}</pre>}
         </section>
