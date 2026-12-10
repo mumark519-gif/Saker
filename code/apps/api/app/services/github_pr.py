@@ -158,3 +158,30 @@ def failing_details(token: str | None, url: str, *, max_chars: int = 12_000) -> 
                 text += "\n--- end of the log ---\n" + log.text[-6000:]
             parts.append(f"## Check: {c['name']}\n{text.strip() or '(no details from GitHub)'}")
     return "\n\n".join(parts)[:max_chars]
+
+
+def merge_pull_request(token: str | None, url: str, *, method: str = "merge") -> dict[str, Any]:
+    """Merge a pull request with the person's GitHub login, only once every check has passed (or there are none)."""
+    if not token:
+        raise HTTPException(status_code=409, detail="Connect GitHub in Settings first, so Saker can merge as you.")
+    if method not in {"merge", "squash", "rebase"}:
+        raise HTTPException(status_code=422, detail="Choose merge, squash or rebase.")
+    info = pr_checks(token, url)
+    if info["merged"]:
+        return {"merged": True, "already": True, "number": info["number"]}
+    if info["pr_state"] != "open":
+        raise HTTPException(status_code=409, detail="This pull request is closed.")
+    if info["state"] == "failing":
+        raise HTTPException(status_code=409, detail="Some checks failed. Fix them before merging.")
+    if info["state"] == "pending":
+        raise HTTPException(status_code=409, detail="Checks are still running. Merge when they pass.")
+    with httpx.Client(timeout=30) as client:
+        resp = client.put(f"{_GH}/repos/{info['repo']}/pulls/{info['number']}/merge", headers=_headers(token),
+                          json={"merge_method": method})
+    if resp.status_code == 405:
+        raise HTTPException(status_code=409, detail="GitHub won't merge it yet: it may need a review or have conflicts.")
+    if resp.status_code == 409:
+        raise HTTPException(status_code=409, detail="The branch changed or has conflicts. Update it, then try again.")
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=502, detail="GitHub didn't accept the merge. Check your access to this repository.")
+    return {"merged": True, "already": False, "number": info["number"], "sha": resp.json().get("sha")}

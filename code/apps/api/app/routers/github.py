@@ -629,6 +629,21 @@ async def pull_request_checks(body: PrBody, db: Session = Depends(get_db), user:
     return await asyncio.to_thread(pr_checks, _optional_token(db, user), body.url)
 
 
+class MergeBody(BaseModel):
+    url: str = Field(min_length=10, max_length=300)
+    method: str = Field(default="merge", pattern="^(merge|squash|rebase)$")
+
+
+@router.post("/pr/merge")
+async def merge_pull_request(body: MergeBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Merge a pull request as the person, once its checks have passed. The person presses the button: that's the OK."""
+    import asyncio
+
+    from app.services.github_pr import merge_pull_request as merge
+
+    return await asyncio.to_thread(merge, _optional_token(db, user), body.url, method=body.method)
+
+
 class FixChecksBody(BaseModel):
     url: str = Field(min_length=10, max_length=300)
     project_id: uuid.UUID
