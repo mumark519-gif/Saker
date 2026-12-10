@@ -119,6 +119,7 @@ LABELS = {
     "ask_user": "Asked you",
     "run_python": "Ran code",
     "run_command": "Used the terminal",
+    "my_computer": "Used your computer",
     "remember": "Updated memory",
     "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
@@ -288,6 +289,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
     from app.services import agent_helpers
     specs.append(agent_helpers.SPEC)
+    from app.services import agent_computer
+    if agent_computer.enabled():
+        specs.append(agent_computer.SPEC)
     specs.append(EDIT_DOCUMENT_SPEC)
     if not (job.plan_json or {}).get("incognito"):
         specs.append(PAST_CHATS_SPEC)
@@ -723,6 +727,13 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             shown["files"] = files
         note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
         return _clip(text + note), shown
+    if name == "my_computer":
+        from app.services import agent_computer
+
+        try:
+            return agent_computer.run(db, job.username, dict(args))
+        except agent_computer.ComputerError as exc:
+            raise ValueError(str(exc)) from exc
     if name == "run_command":
         from app.services import agent_code
 
@@ -1695,14 +1706,15 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                     return job
             target = app_tool(job, name)
             app_write = bool(target and not target["read_only"])
-            if name in EXTERNAL_ACTIONS or app_write or (together and name in TOGETHER_ACTIONS):
+            on_their_computer = name == "my_computer" and str(args.get("action") or "") in {"write", "mkdir", "run"}
+            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or (together and name in TOGETHER_ACTIONS):
                 try:
                     params = _validated(name, args)
                 except ValueError as exc:
                     results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
                     continue
                 label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
-                         else LABELS.get(name, name))
+                         else _computer_label(args) if on_their_computer else LABELS.get(name, name))
                 entry = _add(agent, {"type": "approval", "tool": name, "label": label,
                                      "app": target["server"] if target else None,
                                      "params": params, "status": "waiting", "tool_use_id": use["id"]})
@@ -1781,6 +1793,12 @@ def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, 
         _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
                      "url": item["url"], "size": item["size"]})
     return {"type": "tool_result", "tool_use_id": use["id"], "content": agent_helpers.report(found)[:MAX_TOOL_TEXT * 2]}
+
+
+def _computer_label(args: dict) -> str:
+    from app.services import agent_computer
+
+    return agent_computer.label(args)
 
 
 def _validated(name: str, args: dict) -> dict:
