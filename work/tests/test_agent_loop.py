@@ -409,6 +409,22 @@ def test_edit_and_retry_keep_earlier_answers(client, monkeypatch):
     assert client.post(f"/work/jobs/{job['id']}/agent/version", headers=headers, json={"index": 9}).status_code == 409
 
 
+def test_project_files_are_in_front_of_saker(client, monkeypatch):
+    from app.services import code_workspace
+
+    model = FakeModel([[_text("Our tone is friendly.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    files = {"brand.md": "Tone: friendly, short sentences.", "big.csv": "x" * 30_000, "logo.png": "binary"}
+    monkeypatch.setattr(code_workspace, "tree", lambda db, pid, user: {"entries": [{"type": "file", "path": p} for p in files]})
+    monkeypatch.setattr(code_workspace, "read_file", lambda db, pid, user, path: {"path": path, "content": files[path]})
+    _, headers = _auth(client)
+    _start(client, headers, "What tone do we use?")
+    system = model.calls[0]["system"]
+    assert '<file path="brand.md">' in system and "Tone: friendly" in system
+    assert "x" * 30_000 not in system
+    assert "big.csv" in system and "logo.png" in system
+
+
 def test_blocked_pages_fall_back_to_the_reader(monkeypatch):
     from app.services import work_browser
 

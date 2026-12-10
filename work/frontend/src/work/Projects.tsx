@@ -33,7 +33,7 @@ export default function Projects({ active, onActive }: { active: Project; onActi
     <div className="fw-page sk-projects">
       <header className="fw-page-head">
         <h1>Projects</h1>
-        <p>Keep related tasks and files together. New tasks go into the project you have open.</p>
+        <p>Keep related tasks and files together. Saker reads this project's files and instructions in every task here, and new tasks go into the project you have open.</p>
       </header>
       <form className="sk-inline-form" onSubmit={e => { e.preventDefault(); void create(); }}>
         <input value={name} maxLength={120} onChange={e => setName(e.target.value)} placeholder="New project name" aria-label="New project name" />
