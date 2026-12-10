@@ -200,3 +200,63 @@ def test_a_weekly_report_arrives(client, site):
     with SessionLocal() as db:
         reports = db.query(Notification).filter(Notification.kind == "care_report").all()
         assert len(reports) == 1 and "up now" in reports[0].message and "Still worth fixing" in reports[0].message
+
+
+RIVAL = {"page": b"<html><title>Crumb Co</title><body><h1>Crumb Co</h1><h2>Plans</h2><p>Basic $9/month, Pro $19/month</p></body></html>"}
+
+
+class Rival(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(RIVAL["page"])
+
+
+def test_competitors_are_watched_and_changes_reported_by_email(client, site, monkeypatch):
+    from app.models import User
+    from app.services import security_service
+
+    rival_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Rival)
+    threading.Thread(target=rival_server.serve_forever, daemon=True).start()
+    rival = f"http://127.0.0.1:{rival_server.server_address[1]}/"
+    monkeypatch.setattr(guardian_checks, "_safe_url", lambda url: url)
+    sent = []
+    monkeypatch.setattr(security_service, "send_email", lambda to, subject, body: sent.append((to, subject, body)) or True)
+    try:
+        headers, project = _setup(client)
+        with SessionLocal() as db:
+            for user in db.query(User).all():
+                user.email, user.email_verified = user.email or f"{user.username}@example.com", 1
+            db.commit()
+        made = client.post(f"/work/care/projects/{project['id']}/guardians", headers=headers, json={
+            "kind": "website", "assets": [{"url": site + "/"}, {"url": rival, "label": "Crumb Co", "role": "competitor"}]})
+        assert made.status_code == 201, made.text
+        guardian = made.json()
+        first = guardian["last_check"]["competitors"][0]
+        assert first["prices"] == ["$9/month", "$19/month"] and first["changes"] == []
+        assert [s["url"] for s in guardian["last_check"]["sites"]] == [site + "/"]  # competitors aren't "fixed"
+
+        RIVAL["page"] = (b"<html><title>Crumb Co</title><body><h1>Crumb Co</h1><h2>Plans</h2><h2>Free delivery</h2>"
+                         b"<p>Basic $7/month, Pro $19/month</p></body></html>")
+        checked = client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers).json()
+        changes = checked["last_check"]["competitors"][0]["changes"]
+        assert any("$7/month" in c and "$9/month" in c for c in changes) and any("Free delivery" in c for c in changes)
+        assert checked["competitor_moves"][-1]["who"] == "Crumb Co"
+        with SessionLocal() as db:
+            notes = db.query(Notification).filter(Notification.kind == "care_competitor").all()
+            assert len(notes) == 1 and "Crumb Co" in notes[0].title
+            plan = db.get(care.CarePlan, guardian["id"])
+            goal = care._research_goal(db, plan, db.get(care.Project, plan.project_id))
+            assert "Crumb Co" in goal and "$7/month" in goal and rival not in goal.split("Sites and pages it looks after:")[1].split("\n")[0]
+        assert any("Crumb Co" in subject for _, subject, _ in sent)
+
+        client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers)  # nothing new: no second alert
+        with SessionLocal() as db:
+            assert db.query(Notification).filter(Notification.kind == "care_competitor").count() == 1
+    finally:
+        RIVAL["page"] = b"<html><title>Crumb Co</title><body><h1>Crumb Co</h1><h2>Plans</h2><p>Basic $9/month, Pro $19/month</p></body></html>"
+        rival_server.shutdown()

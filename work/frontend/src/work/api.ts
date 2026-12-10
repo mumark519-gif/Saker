@@ -119,10 +119,12 @@ export interface UploadedDoc { id: string; filename: string; status: string; err
 export interface CarePlan { project_id: string; enabled: boolean; about: string; goals: string; cadence: "daily" | "weekly" | "monthly"; auto_apply: boolean; next_run_at: string | null; last_run_at: string | null; last_job_id: string | null; exists: boolean }
 export interface SiteCheck { url: string; final_url?: string; at: string; up: boolean; status?: number; ms?: number; https?: boolean;
   title?: string; description?: string; issues: string[]; broken_links?: string[]; images_without_alt?: number; links_checked?: number }
-export interface GuardianCheck { at: string; sites: SiteCheck[] }
+export interface RivalCheck { url: string; label?: string; at: string; up: boolean; title?: string; prices?: string[]; changes?: string[]; missed?: string }
+export interface GuardianCheck { at: string; sites: SiteCheck[]; competitors?: RivalCheck[] }
 export interface Guardian extends CarePlan { id: string; name: string; kind: "website" | "growth" | "social" | "general";
-  assets: { url: string; label: string }[]; last_check: GuardianCheck | null; last_check_at: string | null;
-  checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number }
+  assets: { url: string; label: string; role?: "mine" | "competitor" }[]; last_check: GuardianCheck | null; last_check_at: string | null;
+  checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number;
+  /** What watched competitors changed recently, oldest first. */ competitor_moves?: { at: string; who: string; text: string }[] }
 export interface IdeaResult { verdict: string; checked_at: string; changes: { what: string; before: number; after: number; better: boolean }[] }
 export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto"; note: string | null; job_id: string | null; created_at: string | null }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
@@ -148,9 +150,9 @@ export const workApi = {
   runCare: (projectId: string) => post<{ job_id: string }>(`/work/care/projects/${id(projectId)}/run`),
   guardians: (projectId: string) => json<{ guardians: Guardian[] }>(`/work/care/projects/${id(projectId)}/guardians`),
   createGuardian: (projectId: string, body: { kind: Guardian["kind"]; name?: string; about: string; goals: string;
-    assets: { url: string; label?: string }[]; cadence: Guardian["cadence"]; auto_apply: boolean }) =>
+    assets: { url: string; label?: string; role?: "mine" | "competitor" }[]; cadence: Guardian["cadence"]; auto_apply: boolean }) =>
     post<Guardian>(`/work/care/projects/${id(projectId)}/guardians`, body),
-  updateGuardian: (guardianId: string, body: Partial<Pick<Guardian, "name" | "about" | "goals" | "cadence" | "auto_apply" | "enabled">> & { assets?: { url: string; label?: string }[] }) =>
+  updateGuardian: (guardianId: string, body: Partial<Pick<Guardian, "name" | "about" | "goals" | "cadence" | "auto_apply" | "enabled">> & { assets?: { url: string; label?: string; role?: "mine" | "competitor" }[] }) =>
     json<Guardian>(`/work/care/guardians/${id(guardianId)}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteGuardian: (guardianId: string) => workRequest(`/work/care/guardians/${id(guardianId)}`, { method: "DELETE" }).then(() => undefined),
   runGuardian: (guardianId: string) => post<{ job_id: string }>(`/work/care/guardians/${id(guardianId)}/run`),

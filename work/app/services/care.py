@@ -63,7 +63,9 @@ def plan_out(plan: CarePlan | None, project: Project) -> dict[str, Any]:
             "cadence": plan.cadence, "auto_apply": plan.auto_apply, "exists": True, "last_job_id": plan.last_job_id,
             "next_run_at": _iso(plan.next_run_at), "last_run_at": _iso(plan.last_run_at),
             "last_check_at": _iso(plan.last_check_at), "last_check": checks[-1] if checks else None,
-            "checks": [{"at": c.get("at"), **guardian_checks.score(c)} for c in checks[-14:]]}
+            "checks": [{"at": c.get("at"), **guardian_checks.score(c)} for c in checks[-14:]],
+            "competitor_moves": [{"at": c.get("at"), "who": r.get("label") or r.get("url"), "text": change}
+                                 for c in checks[-30:] for r in c.get("competitors") or [] for change in r.get("changes") or []][-20:]}
 
 
 def get_plan(db: Session, username: str, project_id: str) -> dict[str, Any]:
@@ -112,7 +114,17 @@ def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
             facts = f"{site.get('url')}: {'up' if site.get('up') else 'DOWN'}" + (f", {site.get('ms')} ms" if site.get("ms") else "")
             lines.append(facts + ("; " + " ".join(site.get("issues") or []) if site.get("issues") else "; no problems found"))
         measured = ("\n\nWhat Saker measured on their sites today (real checks, use them):\n" + "\n".join(f"- {line}" for line in lines))
-    assets = ", ".join(a.get("url", "") for a in plan.assets_json or []) or "(none given)"
+    assets = ", ".join(a.get("url", "") for a in _own(plan)) or "(none given)"
+    moves = []
+    for check in checks[-14:]:
+        for rival in check.get("competitors") or []:
+            for change in rival.get("changes") or []:
+                moves.append(f"{(check.get('at') or '')[:10]} {rival.get('label') or rival.get('url')}: {change}")
+    rivals = ", ".join(f"{a.get('label') or a['url']} ({a['url']})" for a in _rivals(plan))
+    if rivals:
+        measured += f"\n\nCompetitors they asked Saker to watch: {rivals}"
+        measured += ("\nWhat those competitors changed recently (measured, use it):\n" + "\n".join(f"- {m}" for m in moves[-10:])
+                     if moves else "\nNo competitor changes measured recently.")
     return f"""{plan.name or 'Saker Care'} check for "{project.name}".
 Sites and pages it looks after: {assets}{measured}
 
@@ -381,7 +393,10 @@ def _clean_assets(assets: list[dict] | None) -> list[dict]:
             url = "https://" + url
         if not url.split("//", 1)[1].split("/")[0].count("."):
             raise HTTPException(422, f"\"{url}\" doesn't look like a web address.")
-        cleaned.append({"url": url[:500], "label": str((item or {}).get("label") or "").strip()[:80]})
+        entry = {"url": url[:500], "label": str((item or {}).get("label") or "").strip()[:80]}
+        if (item or {}).get("role") == "competitor":
+            entry["role"] = "competitor"
+        cleaned.append(entry)
     return cleaned
 
 
@@ -412,7 +427,7 @@ def create_guardian(db: Session, username: str, project_id: str, *, kind: str, n
     if db.query(CarePlan).filter(CarePlan.project_id == project.id).count() >= MAX_GUARDIANS:
         raise HTTPException(409, f"A project can have up to {MAX_GUARDIANS} Guardians.")
     clean = _clean_assets(assets)
-    if kind == "website" and not clean:
+    if kind == "website" and not [a for a in clean if a.get("role") != "competitor"]:
         raise HTTPException(422, "Add the address of the site this Guardian looks after.")
     if len(about.strip()) < 10 and not clean:
         raise HTTPException(422, "Tell Saker what to look after (a website, a page, a business…).")
@@ -471,14 +486,35 @@ def check_now(db: Session, username: str, guardian_id: str) -> dict[str, Any]:
     return {**plan_out(plan, db.get(Project, plan.project_id)), "last_check": snapshot}
 
 
+def _own(plan: CarePlan) -> list[dict]:
+    return [a for a in plan.assets_json or [] if a.get("role") != "competitor"]
+
+
+def _rivals(plan: CarePlan) -> list[dict]:
+    return [a for a in plan.assets_json or [] if a.get("role") == "competitor"]
+
+
 def run_checks(db: Session, plan: CarePlan) -> dict[str, Any]:
-    """Measure every site the Guardian looks after, alert on what broke, and record results of applied ideas."""
-    snapshot = {"at": _now().isoformat(), "sites": [guardian_checks.check_site(a["url"]) for a in plan.assets_json or []]}
+    """Measure every site the Guardian looks after, watch competitors, alert on what broke or changed,
+    and record results of applied ideas."""
+    snapshot: dict[str, Any] = {"at": _now().isoformat(), "sites": [guardian_checks.check_site(a["url"]) for a in _own(plan)]}
     previous = (plan.checks_json or [])[-1] if plan.checks_json else None
+    if rivals := _rivals(plan):
+        before = {c.get("url"): c for c in (previous or {}).get("competitors") or []}
+        watched = []
+        for rival in rivals:
+            page = guardian_checks.watch_page(rival["url"])
+            page["label"] = rival.get("label") or ""
+            page["changes"] = guardian_checks.competitor_changes(before.get(rival["url"]), page)
+            if not page.get("up") and before.get(rival["url"], {}).get("up"):
+                page = {**before[rival["url"]], "changes": [], "missed": page.get("error")}  # keep the last good look
+            watched.append(page)
+        snapshot["competitors"] = watched
     plan.checks_json = [*(plan.checks_json or []), snapshot][-KEEP_CHECKS:]
     flag_modified(plan, "checks_json")
     plan.last_check_at = _now()
     _alert(db, plan, previous, snapshot)
+    _competitor_alert(db, plan, snapshot)
     _measure_results(db, plan, snapshot)
     _weekly_report(db, plan, snapshot)
     db.commit()
@@ -504,6 +540,9 @@ def weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> str:
         issues = [i for site in sites for i in site.get("issues") or []]
         if issues:
             lines.append(f"Still worth fixing: {'; '.join(issues[:3])}" + ("…" if len(issues) > 3 else "."))
+    moved = sorted({(c.get("label") or c.get("url")) for check in checks for c in check.get("competitors") or [] if c.get("changes")})
+    if moved:
+        lines.append(f"Competitors that changed their pages this week: {', '.join(moved[:4])}.")
     waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
     if waiting:
         lines.append(f"{waiting} idea{'s are' if waiting != 1 else ' is'} waiting for your OK.")
@@ -535,6 +574,39 @@ def _weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> None:
         db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_report", work_job_id=None,
                             mission_id=None, title=f"{plan.name or 'Saker Care'}: your week"[:200],
                             message=weekly_report(db, plan, snapshot)[:1000], created_at=_now()))
+        _email(db, plan.username, f"{plan.name or 'Saker Care'}: your week"[:200], weekly_report(db, plan, snapshot))
+
+
+def _email(db: Session, username: str, subject: str, body: str) -> None:
+    """Also send it by email, when the person has a verified address and notifications on. Never fails the check."""
+    from app.models import User
+    from app.services.security_service import send_email
+
+    user = db.query(User).filter(User.username == username).first()
+    if not user or not getattr(user, "email", None) or not getattr(user, "email_verified", 0):
+        return
+    try:
+        send_email(user.email, subject, body + "\n\nSee everything in Saker: Projects → Care.\n"
+                   "You get these because Care is on. Turn emails off in Settings → Notifications.")
+    except Exception as exc:  # noqa: BLE001 - mail trouble never stops Care
+        log.warning("Care email failed (%s)", type(exc).__name__)
+
+
+def _competitor_alert(db: Session, plan: CarePlan, snapshot: dict) -> None:
+    """Tell the person when a competitor changes prices, adds a section or rewrites their page."""
+    from app.services.notification_service import work_enabled
+
+    moved = [(c.get("label") or c.get("url"), c["changes"]) for c in snapshot.get("competitors") or [] if c.get("changes")]
+    if not moved or not work_enabled(db, plan.username):
+        return
+    message = " ".join(f"{who}: {' '.join(changes)}" for who, changes in moved)[:1000]
+    key = f"guardian-rival:{plan.id}:{snapshot['at']}"
+    identity = hashlib.sha256(f"{plan.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        title = f"{moved[0][0]} changed their page" if len(moved) == 1 else f"{len(moved)} competitors changed their pages"
+        db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_competitor", work_job_id=None,
+                            mission_id=None, title=title[:200], message=message, created_at=_now()))
+        _email(db, plan.username, f"Saker Care: {title}"[:200], message)
 
 
 def _alert(db: Session, plan: CarePlan, previous: dict | None, snapshot: dict) -> None:
@@ -558,6 +630,7 @@ def _alert(db: Session, plan: CarePlan, previous: dict | None, snapshot: dict) -
         db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_alert", work_job_id=None,
                             mission_id=None, title=f"{plan.name or 'Saker Care'} found a problem"[:200],
                             message=("; ".join(problems) + ".")[:1000], created_at=_now()))
+        _email(db, plan.username, f"{plan.name or 'Saker Care'} found a problem"[:200], "; ".join(problems) + ".")
 
 
 def _measure_results(db: Session, plan: CarePlan, snapshot: dict) -> None:

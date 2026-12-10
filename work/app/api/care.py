@@ -28,6 +28,7 @@ class Asset(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(min_length=3, max_length=500)
     label: str = Field(default="", max_length=80)
+    role: Literal["mine", "competitor"] = "mine"  # a competitor's page is watched for changes, never "fixed"
 
 
 class GuardianBody(BaseModel):

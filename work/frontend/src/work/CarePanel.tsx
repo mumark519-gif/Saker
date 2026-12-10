@@ -121,6 +121,10 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove }: {
   const fresh = ideas.filter(i => i.status === "new");
   const done = ideas.filter(i => i.status !== "new");
   const sites = g.last_check?.sites ?? [];
+  const own = g.assets.filter(a => a.role !== "competitor");
+  const rivals = g.assets.filter(a => a.role === "competitor");
+  const watched = g.last_check?.competitors ?? [];
+  const moves = g.competitor_moves ?? [];
   const issues = sites.flatMap(s => s.issues.map(text => ({ site: s.url, text })));
   return (
     <>
@@ -149,9 +153,9 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove }: {
         </div>
       </div>
 
-      {g.assets.length > 0 && (
+      {own.length > 0 && (
         <div className="sk-guardian-sites">
-          {g.assets.map(a => {
+          {own.map(a => {
             const s = sites.find(x => x.url === a.url);
             const state = !s ? "unknown" : !s.up ? "down" : s.issues.length ? "issues" : "ok";
             return (
@@ -163,6 +167,30 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove }: {
           })}
           <span className="sk-guardian-meta">Checked {ago(g.last_check_at)} · checks every day</span>
           <Trend checks={g.checks} />
+        </div>
+      )}
+      {rivals.length > 0 && (
+        <div className="sk-guardian-rivals">
+          <h4>Competitors it watches</h4>
+          <ul>
+            {rivals.map(a => {
+              const r = watched.find(x => x.url === a.url);
+              const last = r?.changes?.length ? r.changes.join(" ") : r ? (r.up ? "No changes since the last look." : "Couldn't open it today.") : "Not checked yet.";
+              return (
+                <li key={a.url}>
+                  <a href={a.url} target="_blank" rel="noreferrer noopener">{a.label || host(a.url)}</a>
+                  <span data-changed={r?.changes?.length ? true : undefined}>{last}</span>
+                  {r?.prices && r.prices.length > 0 && <small>Prices on the page: {r.prices.slice(0, 4).join(", ")}</small>}
+                </li>
+              );
+            })}
+          </ul>
+          {moves.length > 0 && (
+            <details>
+              <summary>Recent moves ({moves.length})</summary>
+              <ul>{moves.slice(-10).reverse().map((m, i) => <li key={i}><time>{m.at.slice(0, 10)}</time> {m.who}: {m.text}</li>)}</ul>
+            </details>
+          )}
         </div>
       )}
       {issues.length > 0 && (
@@ -207,17 +235,20 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove }: {
 
 function GuardianForm({ guardian, busy, onSave, onCancel }: {
   guardian?: Guardian; busy: string | null; onCancel: () => void;
-  onSave: (body: { kind?: Guardian["kind"]; name?: string; about: string; goals: string; assets: { url: string }[]; cadence: Guardian["cadence"]; auto_apply: boolean }) => Promise<void>;
+  onSave: (body: { kind?: Guardian["kind"]; name?: string; about: string; goals: string; assets: { url: string; role?: "mine" | "competitor" }[]; cadence: Guardian["cadence"]; auto_apply: boolean }) => Promise<void>;
 }) {
   const [kind, setKind] = useState<Guardian["kind"]>(guardian?.kind ?? "website");
   const [about, setAbout] = useState(guardian?.about ?? "");
   const [goals, setGoals] = useState(guardian?.goals ?? "");
-  const [sites, setSites] = useState(guardian ? guardian.assets.map(a => a.url).join("\n") : "");
+  const [sites, setSites] = useState(guardian ? guardian.assets.filter(a => a.role !== "competitor").map(a => a.url).join("\n") : "");
+  const [rivals, setRivals] = useState(guardian ? guardian.assets.filter(a => a.role === "competitor").map(a => a.url).join("\n") : "");
   const [cadence, setCadence] = useState<Guardian["cadence"]>(guardian?.cadence ?? "weekly");
   const [auto, setAuto] = useState(guardian?.auto_apply ?? false);
   const pick = KINDS.find(k => k.id === kind)!;
-  const assets = sites.split(/[\s,]+/).map(x => x.trim()).filter(Boolean).slice(0, 10).map(url => ({ url }));
-  const ready = pick.needsSite ? assets.length > 0 : about.trim().length >= 10 || assets.length > 0;
+  const split = (text: string) => text.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
+  const mine = split(sites).map(url => ({ url, role: "mine" as const }));
+  const assets = [...mine, ...split(rivals).map(url => ({ url, role: "competitor" as const }))].slice(0, 10);
+  const ready = pick.needsSite ? mine.length > 0 : about.trim().length >= 10 || assets.length > 0;
   return (
     <form className="sk-care-form" onSubmit={e => { e.preventDefault(); void onSave({ ...(guardian ? {} : { kind }), about, goals, assets, cadence, auto_apply: auto }); }}>
       {!guardian && (
@@ -232,6 +263,10 @@ function GuardianForm({ guardian, busy, onSave, onCancel }: {
       )}
       <label><span>Sites and pages {pick.needsSite ? "" : <small>Optional</small>}</span>
         <textarea rows={2} value={sites} onChange={e => setSites(e.target.value)} placeholder="mybakery.com, mybakery.com/menu (one per line)" />
+      </label>
+      <label><span>Competitors to watch <small>Optional</small></span>
+        <textarea rows={2} value={rivals} onChange={e => setRivals(e.target.value)} placeholder="rivalbakery.com/prices (one per line)" />
+        <small className="sk-care-hint">Saker looks at these pages every day and tells you when prices, sections or the page change. Up to 10 sites in total.</small>
       </label>
       <label><span>What is it? {pick.needsSite ? <small>Optional</small> : ""}</span>
         <textarea rows={2} maxLength={4000} value={about} onChange={e => setAbout(e.target.value)}
@@ -301,3 +336,5 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
     </li>
   );
 }
+
+function host(url: string) { return url.replace(/^https?:\/\//, "").replace(/\/$/, ""); }
