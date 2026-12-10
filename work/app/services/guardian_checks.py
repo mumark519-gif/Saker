@@ -220,3 +220,65 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     else:
         verdict = "Mixed: some measures improved, some got worse."
     return {"verdict": verdict, "changes": changes}
+
+
+# ------------------------------------------------------------------ competitor watch
+
+PRICE = r"(?:[$€£¥₹]|\b(?:USD|EUR|GBP|PKR|Rs\.?|INR|AED)\s?)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:/|per)\s?(?:month|mo|year|yr|user|seat)s?\b)?"
+
+
+def watch_page(url: str) -> dict[str, Any]:
+    """A fingerprint of a competitor's page: title, headings, prices and a hash of the text.
+    Read only, public addresses only, never raises. Compared day to day by ``competitor_changes``."""
+    import hashlib
+    import re
+
+    at = datetime.now(timezone.utc).isoformat()
+    try:
+        response, final, _ = _get(url)
+    except HTTPException as exc:
+        return {"url": url, "at": at, "up": False, "error": str(exc.detail)}
+    except requests.RequestException:
+        return {"url": url, "at": at, "up": False, "error": "It didn't answer."}
+    if response.status_code >= 400:
+        response.close()
+        return {"url": url, "at": at, "up": False, "error": f"Error {response.status_code}"}
+    soup = BeautifulSoup(_read(response), "html.parser")
+    for tag in soup(["script", "style", "noscript", "svg"]):
+        tag.decompose()
+    text = " ".join(soup.get_text(" ").split())
+    headings = []
+    for h in soup.find_all(["h1", "h2", "h3"]):
+        words = " ".join(h.get_text(" ").split())
+        if words and words not in headings:
+            headings.append(words[:120])
+    prices = []
+    for match in re.findall(PRICE, text, flags=re.IGNORECASE):
+        cleaned = " ".join(match.split())
+        if cleaned not in prices:
+            prices.append(cleaned)
+    return {"url": url, "final_url": final, "at": at, "up": True,
+            "title": (soup.title.get_text(" ").strip() if soup.title else "")[:200],
+            "headings": headings[:40], "prices": prices[:30], "words": len(text.split()),
+            "hash": hashlib.sha256(text.encode()).hexdigest()[:16]}
+
+
+def competitor_changes(before: dict[str, Any] | None, after: dict[str, Any]) -> list[str]:
+    """What a competitor changed since the last look, in plain words. Empty when nothing real changed."""
+    if not before or not before.get("up") or not after.get("up") or before.get("hash") == after.get("hash"):
+        return []
+    changes: list[str] = []
+    old_prices, new_prices = set(before.get("prices") or []), set(after.get("prices") or [])
+    if old_prices != new_prices and (old_prices or new_prices):
+        gone, added = sorted(old_prices - new_prices), sorted(new_prices - old_prices)
+        parts = ([f"now shows {', '.join(added[:4])}"] if added else []) + ([f"no longer shows {', '.join(gone[:4])}"] if gone else [])
+        changes.append("Prices changed: " + "; ".join(parts) + ".")
+    new_headings = [h for h in after.get("headings") or [] if h not in set(before.get("headings") or [])]
+    if new_headings:
+        changes.append("New sections: " + "; ".join(f"\"{h}\"" for h in new_headings[:4]) + ".")
+    if before.get("title") != after.get("title") and after.get("title"):
+        changes.append(f"New page title: \"{after['title'][:100]}\".")
+    words_before, words_after = before.get("words") or 0, after.get("words") or 0
+    if not changes and words_before and abs(words_after - words_before) / words_before >= 0.15:
+        changes.append(f"The page was rewritten ({words_before} → {words_after} words).")
+    return changes

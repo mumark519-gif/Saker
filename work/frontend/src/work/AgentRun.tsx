@@ -18,6 +18,7 @@ import AnswerActions from "./AnswerActions";
 import Composer from "./Composer";
 import FollowLatest from "./FollowLatest";
 import YouMessage from "./YouMessage";
+import { voice } from "./voice";
 import { resetText, useUsage } from "./UsageMeter";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
@@ -144,6 +145,22 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     void act(() => workApi.agentReply(job.id, next.text, { model: next.model, mode: mode ?? undefined }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queued, job?.status]);
+  // Voice mode: when Saker finishes (or asks you something), read it aloud, then listen again.
+  const spokenStatus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!job) return;
+    const was = spokenStatus.current;
+    spokenStatus.current = job.status;
+    const done = TERMINAL.has(job.status) || job.status === "waiting_input";
+    if (!done || was === null || was === job.status || voice.phase === "off") return;
+    const transcript = job.agent?.transcript ?? [];
+    const from = transcript.map(e => e.type).lastIndexOf("user");
+    const said = transcript.slice(from + 1)
+      .map(e => (e.type === "text" || e.type === "question" ? (e as { text?: string }).text ?? "" : ""))
+      .filter(Boolean).join("\n\n");
+    voice.speak(said || (job.status === "failed" ? "Sorry, that didn't work. Try again?" : "Done."));
+  }, [job?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
   const agent = job.agent ?? { transcript: [], draft: "", waiting: null };
   const working = job.status === "running" || job.status === "pending";
@@ -218,7 +235,10 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                 : block.entries[0].type === "user"
                 ? <YouMessage text={block.entries[0].text}
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
-                                ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined} />
+                                ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined}
+                              versions={agent.versions && agent.versions.entry === block.indexes[0]
+                                ? { current: agent.versions.current, count: agent.versions.count, busy: busy || !TERMINAL.has(job.status),
+                                    onPick: index => void act(() => workApi.agentVersion(job.id, index)) } : undefined} />
                 : <Entry entry={block.entries[0]} first={block.indexes[0] === 0} waiting={agent.waiting?.entry === block.entries[0].id} busy={busy}
                          jobId={job.id} shotStamp={browserStamp} shotSite={browserSite}
                          onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))}

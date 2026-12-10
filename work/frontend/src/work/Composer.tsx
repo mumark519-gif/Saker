@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
+  ArrowUp, AudioLines, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
   Film, Music, PenLine, Telescope,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
+import { voice, voiceSupported, useVoiceListener } from "./voice";
 import BrandIcon from "../components/BrandIcon";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "video" | "audio" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string; progress?: number; thumb?: string };
@@ -136,8 +137,29 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   };
   const googleOn = google?.connected;
 
+  // Voice mode: what you say goes into the box and is sent when you pause.
+  const voiceSend = useRef(false);
+  const talk = useVoiceListener(said => { voiceSend.current = true; onChange(said); });
+  useEffect(() => {
+    if (voiceSend.current && value.trim()) { voiceSend.current = false; send(); }
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const canTalk = voiceSupported() && !locked;
+
   return (
     <div className="sk-composer-wrap">
+    {talk.phase !== "off" && (
+      <div className="sk-voice" role="status" aria-live="polite" data-phase={talk.phase}>
+        <button type="button" className="sk-voice-orb" aria-label={talk.phase === "speaking" ? "Stop talking and listen" : "Voice mode"}
+                onClick={() => talk.phase === "speaking" ? voice.interrupt() : undefined}>
+          <span /><span /><span />
+        </button>
+        <div className="sk-voice-text">
+          <strong>{talk.phase === "listening" ? "Listening…" : talk.phase === "thinking" ? "Working on it…" : "Speaking · tap to interrupt"}</strong>
+          {talk.heard && <span>{talk.heard}</span>}
+        </div>
+        <button type="button" className="sk-btn-quiet sk-voice-end" onClick={() => voice.stop()}>End</button>
+      </div>
+    )}
     <div className="sk-composer" ref={root} data-dragging={dragging || undefined}
          onDragOver={e => { if (!locked && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
          onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
@@ -285,6 +307,13 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                     aria-label={dictation.listening ? "Stop voice input" : "Voice input"} aria-pressed={dictation.listening}
                     onClick={dictation.toggle}>
               {dictation.listening ? <Square size={13} /> : <Mic size={17} />}
+            </button>
+          )}
+          {canTalk && !value.trim() && !running && (
+            <button type="button" className="sk-icon-btn sk-voice-btn" data-on={talk.phase !== "off" || undefined}
+                    aria-label={talk.phase === "off" ? "Voice mode" : "End voice mode"} title="Voice mode: talk hands-free"
+                    aria-pressed={talk.phase !== "off"} onClick={() => talk.phase === "off" ? voice.start() : voice.stop()}>
+              <AudioLines size={17} />
             </button>
           )}
           {running && onStop && !value.trim() ? (

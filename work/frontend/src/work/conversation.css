@@ -164,6 +164,10 @@
 .sk-you-actions { display: flex; gap: 2px; margin-top: 2px; opacity: 0; transition: opacity .15s; }
 .sk-you:hover .sk-you-actions, .sk-you:focus-within .sk-you-actions { opacity: .8; }
 @media (hover: none) { .sk-you-actions { opacity: .7; } }
+.sk-you-actions:has(.sk-versions) { opacity: .8; }
+.sk-versions { display: inline-flex; align-items: center; gap: 0; margin-right: 4px; }
+.sk-versions-count { font-size: 12px; color: var(--sk-muted, #a3a19b); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.sk-versions .sk-action:disabled { opacity: .35; cursor: default; }
 .sk-you-editing { justify-self: stretch; max-width: 100%; display: grid; gap: 8px; }
 .sk-you-editing textarea { width: 100%; resize: vertical; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.55; outline: none; }
 .sk-you-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }

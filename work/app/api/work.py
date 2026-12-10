@@ -814,6 +814,23 @@ def retry_agent_answer(job_id: str, body: AgentRetry | None = None, current_user
     return serialize_job(db, agent_loop.run(db, job) if _inline_requests_allowed() else job)
 
 
+class AgentVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    index: int = Field(ge=0, le=50)
+
+
+@router.post("/jobs/{job_id}/agent/version")
+def show_agent_version(job_id: str, body: AgentVersion, current_user: str = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    """Flip the last request between its answers (after an edit or a retry)."""
+    job = _job(db, current_user, job_id)
+    try:
+        agent_loop.show_version(db, job, body.index)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return serialize_job(db, job)
+
+
 @router.post("/jobs/{job_id}/agent/share")
 def share_agent_task(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     """A read-only link to this conversation. Anyone with it can read it until you turn it off."""
