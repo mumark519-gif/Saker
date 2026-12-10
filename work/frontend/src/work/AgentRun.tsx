@@ -218,7 +218,10 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                 : block.entries[0].type === "user"
                 ? <YouMessage text={block.entries[0].text}
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
-                                ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined} />
+                                ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined}
+                              versions={agent.versions && agent.versions.entry === block.indexes[0]
+                                ? { current: agent.versions.current, count: agent.versions.count, busy: busy || !TERMINAL.has(job.status),
+                                    onPick: index => void act(() => workApi.agentVersion(job.id, index)) } : undefined} />
                 : <Entry entry={block.entries[0]} first={block.indexes[0] === 0} waiting={agent.waiting?.entry === block.entries[0].id} busy={busy}
                          jobId={job.id} shotStamp={browserStamp} shotSite={browserSite}
                          onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))}

@@ -2007,6 +2007,7 @@ def view(job: WorkJob) -> dict:
         "model_choice": agent.get("model_choice"),
         "feedback": agent.get("feedback") or {},
         "shared": bool((job.plan_json or {}).get("proof_share")),
+        "versions": versions_out(agent),
         # Saker's desktop, live (password-protected; only the task's owner gets this view).
         "desktop": agent.get("desktop_view") if agent.get("desktop_id") else None,
     }
@@ -2060,6 +2061,7 @@ def retry(db: Session, job: WorkJob, text: str | None = None) -> WorkJob:
     last_user = next((i for i in range(len(transcript) - 1, -1, -1) if transcript[i].get("type") == "user"), None)
     if cut is None or last_user is None:
         raise ValueError("There's nothing to retry yet.")
+    _keep_version(agent, cut, last_user)
     agent["messages"] = messages[: cut + 1]
     agent["transcript"] = transcript[: last_user + 1]
     if text and text.strip():
@@ -2068,6 +2070,68 @@ def retry(db: Session, job: WorkJob, text: str | None = None) -> WorkJob:
     agent["pending"] = None
     agent["draft"] = ""
     _save(db, job, agent, status="pending", completed_at=None, error=None, cancel_requested=0)
+    return job
+
+
+MAX_VERSIONS = 10
+
+
+def _versions_for(agent: dict, cut: int, last_user: int) -> dict | None:
+    """The saved answers for the last request, if they belong to it (a later message starts afresh)."""
+    saved = agent.get("versions")
+    if isinstance(saved, dict) and saved.get("msg") == cut and saved.get("entry") == last_user:
+        return saved
+    return None
+
+
+def _keep_version(agent: dict, cut: int, last_user: int) -> None:
+    """Like Claude: an edited or retried request keeps the earlier answer, so you can flip back to it."""
+    tail = {"messages": (agent.get("messages") or [])[cut:], "transcript": (agent.get("transcript") or [])[last_user:]}
+    saved = _versions_for(agent, cut, last_user) or {"msg": cut, "entry": last_user, "items": [None], "current": 0}
+    saved["items"][saved["current"]] = tail
+    if len(saved["items"]) >= MAX_VERSIONS:
+        saved["items"].pop(0)
+    saved["items"].append(None)  # the live one, about to be written
+    saved["current"] = len(saved["items"]) - 1
+    agent["versions"] = saved
+
+
+def _last_turn(agent: dict) -> tuple[int | None, int | None]:
+    messages = agent.get("messages") or []
+    transcript = agent.get("transcript") or []
+    cut = next((i for i in range(len(messages) - 1, -1, -1)
+                if messages[i].get("role") == "user" and isinstance(messages[i].get("content"), str)), None)
+    last_user = next((i for i in range(len(transcript) - 1, -1, -1) if transcript[i].get("type") == "user"), None)
+    return cut, last_user
+
+
+def versions_out(agent: dict) -> dict | None:
+    cut, last_user = _last_turn(agent)
+    saved = _versions_for(agent, cut, last_user) if cut is not None and last_user is not None else None
+    if not saved or len(saved["items"]) < 2:
+        return None
+    return {"entry": last_user, "current": saved["current"], "count": len(saved["items"])}
+
+
+def show_version(db: Session, job: WorkJob, index: int) -> WorkJob:
+    """Switch the last request to one of its earlier answers (or back)."""
+    if job.status not in {"completed", "failed", "cancelled"}:
+        raise ValueError("Wait until Saker finishes this answer.")
+    agent = state(job)
+    cut, last_user = _last_turn(agent)
+    saved = _versions_for(agent, cut, last_user) if cut is not None and last_user is not None else None
+    if not saved or not 0 <= index < len(saved["items"]):
+        raise ValueError("That answer isn't available.")
+    if index == saved["current"]:
+        return job
+    chosen = saved["items"][index]
+    saved["items"][saved["current"]] = {"messages": agent["messages"][cut:], "transcript": agent["transcript"][last_user:]}
+    saved["items"][index] = None
+    saved["current"] = index
+    agent["messages"] = agent["messages"][:cut] + chosen["messages"]
+    agent["transcript"] = agent["transcript"][:last_user] + chosen["transcript"]
+    agent["versions"] = saved
+    _save(db, job, agent, status=job.status)
     return job
 
 

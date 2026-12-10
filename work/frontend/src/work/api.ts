@@ -52,6 +52,7 @@ export type AgentEntry = { id: string; at: string } & (
 );
 export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;
   model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean; desktop?: string | null;
+  /** Earlier answers to the last request, after an edit or retry. */ versions?: { entry: number; current: number; count: number } | null;
   /** This task waits because this many of your other tasks are running (your plan's limit). */ waiting_turn?: number | null }
 export interface SharedTask { title: string; created_at: string | null;
   transcript: ({ type: "user" | "text"; text: string } | { type: "tool"; label: string; sources: Source[] } | { type: "artifact"; title: string })[] }
@@ -189,6 +190,7 @@ export const workApi = {
       ...(opts.style ? { style: opts.style } : {}), ...(opts.research ? { research: true } : {}) }),
   agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
     post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
+  agentVersion: (jobId: string, index: number) => post<Job>(`/work/jobs/${id(jobId)}/agent/version`, { index }),
   agentRetry: (jobId: string, text?: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`, text ? { text } : {}),
   agentShare: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/agent/share`),
   agentUnshare: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}/agent/share`, { method: "DELETE" }),

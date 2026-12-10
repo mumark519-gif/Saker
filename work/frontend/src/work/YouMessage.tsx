@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Pencil } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Pencil } from "lucide-react";
 
 // Your message in a conversation. The latest one can be edited, which asks again. Same in Saker and Saker Code.
-export default function YouMessage({ text, onEdit, note, images, files }: {
-  text: string; onEdit?: (text: string) => void; note?: string; images?: string[]; files?: string[];
+// After an edit or a retry, the earlier answers stay: flip between them with ‹ 1 / 2 ›, like Claude.
+export type Versions = { current: number; count: number; onPick: (index: number) => void; busy?: boolean };
+
+export default function YouMessage({ text, onEdit, note, images, files, versions }: {
+  text: string; onEdit?: (text: string) => void; note?: string; images?: string[]; files?: string[]; versions?: Versions;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
@@ -36,6 +39,19 @@ export default function YouMessage({ text, onEdit, note, images, files }: {
       <div className="sk-turn sk-turn-you"><p>{text}</p></div>
       {note && <span className="sk-you-note">{note}</span>}
       <div className="sk-you-actions">
+        {versions && versions.count > 1 && (
+          <span className="sk-versions" role="group" aria-label="Answers to this message">
+            <button type="button" className="sk-action" aria-label="Earlier answer" title="Earlier answer"
+                    disabled={versions.busy || versions.current === 0} onClick={() => versions.onPick(versions.current - 1)}>
+              <ChevronLeft size={14} />
+            </button>
+            <span className="sk-versions-count" aria-live="polite">{versions.current + 1} / {versions.count}</span>
+            <button type="button" className="sk-action" aria-label="Later answer" title="Later answer"
+                    disabled={versions.busy || versions.current >= versions.count - 1} onClick={() => versions.onPick(versions.current + 1)}>
+              <ChevronRight size={14} />
+            </button>
+          </span>
+        )}
         <button type="button" className="sk-action" aria-label={copied ? "Copied" : "Copy message"} title={copied ? "Copied" : "Copy"}
                 onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); })}>
           {copied ? <Check size={14} /> : <Copy size={14} />}

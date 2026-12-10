@@ -388,6 +388,27 @@ def test_like_retry_and_share(client, monkeypatch):
     assert client.get(f"/work/shared/{token}").status_code == 404
 
 
+def test_edit_and_retry_keep_earlier_answers(client, monkeypatch):
+    model = FakeModel([[_text("Blue.")], [_text("Green.")], [_text("Seven.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Name a color")
+    assert job["agent"]["versions"] is None
+
+    retried = client.post(f"/work/jobs/{job['id']}/agent/retry", headers=headers).json()
+    assert retried["agent"]["versions"] == {"entry": 0, "current": 1, "count": 2}
+    edited = client.post(f"/work/jobs/{job['id']}/agent/retry", headers=headers, json={"text": "Name a number"}).json()
+    assert edited["agent"]["versions"] == {"entry": 0, "current": 2, "count": 3}
+    assert [e.get("text") for e in edited["agent"]["transcript"]] == ["Name a number", "Seven."]
+
+    first = client.post(f"/work/jobs/{job['id']}/agent/version", headers=headers, json={"index": 0}).json()
+    assert [e.get("text") for e in first["agent"]["transcript"]] == ["Name a color", "Blue."]
+    assert first["agent"]["versions"]["current"] == 0
+    back = client.post(f"/work/jobs/{job['id']}/agent/version", headers=headers, json={"index": 2}).json()
+    assert [e.get("text") for e in back["agent"]["transcript"]] == ["Name a number", "Seven."]
+    assert client.post(f"/work/jobs/{job['id']}/agent/version", headers=headers, json={"index": 9}).status_code == 409
+
+
 def test_blocked_pages_fall_back_to_the_reader(monkeypatch):
     from app.services import work_browser
 
