@@ -121,6 +121,7 @@ LABELS = {
     "run_command": "Used the terminal",
     "my_computer": "Used your computer",
     "find_app": "Looked for an app",
+    "my_chrome": "Used your Chrome",
     "remember": "Updated memory",
     "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
@@ -294,6 +295,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     if agent_computer.enabled():
         specs.append(agent_computer.SPEC)
     specs.append(app_directory.SPEC)
+    from app.services import chrome_link
+    if chrome_link.enabled(db, job.username):
+        specs.append(chrome_link.SPEC)
     specs.append(EDIT_DOCUMENT_SPEC)
     if not (job.plan_json or {}).get("incognito"):
         specs.append(PAST_CHATS_SPEC)
@@ -729,6 +733,23 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             shown["files"] = files
         note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
         return _clip(text + note), shown
+    if name == "my_chrome":
+        from app.services import chrome_link
+
+        try:
+            result = chrome_link.run(db, job.username, dict(args))
+        except chrome_link.ChromeError as exc:
+            raise ValueError(str(exc)) from exc
+        shown: dict = {"summary": (result.get("title") or result.get("url") or str(args.get("action") or ""))[:120]}
+        if result.get("url"):
+            shown["url"] = result["url"]
+        shot = str(result.get("image") or "")
+        if shot.startswith("data:image/") and ";base64," in shot:  # a screenshot: Saker looks at it
+            head, data = shot.split(";base64,", 1)
+            shown["image"] = {"media_type": head[5:], "data": data}
+        if args.get("action") == "open" and result.get("url"):
+            _allow_chrome_site(db, job, chrome_link.site_of(str(result["url"])))
+        return _clip(chrome_link.describe(result)), shown
     if name == "find_app":
         from app.services import app_directory
 
@@ -1721,14 +1742,16 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             target = app_tool(job, name)
             app_write = bool(target and not target["read_only"])
             on_their_computer = name == "my_computer" and str(args.get("action") or "") in {"write", "mkdir", "run"}
-            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or (together and name in TOGETHER_ACTIONS):
+            new_site = _chrome_needs_ok(job, args) if name == "my_chrome" else None
+            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or new_site or (together and name in TOGETHER_ACTIONS):
                 try:
                     params = _validated(name, args)
                 except ValueError as exc:
                     results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
                     continue
                 label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
-                         else _computer_label(args) if on_their_computer else LABELS.get(name, name))
+                         else _computer_label(args) if on_their_computer
+                         else f"Let Saker use {new_site} in your Chrome" if new_site else LABELS.get(name, name))
                 entry = _add(agent, {"type": "approval", "tool": name, "label": label,
                                      "app": target["server"] if target else None,
                                      "params": params, "status": "waiting", "tool_use_id": use["id"]})
@@ -1807,6 +1830,31 @@ def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, 
         _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
                      "url": item["url"], "size": item["size"]})
     return {"type": "tool_result", "tool_use_id": use["id"], "content": agent_helpers.report(found)[:MAX_TOOL_TEXT * 2]}
+
+
+def _chrome_sites(job: WorkJob) -> set[str]:
+    return set((job.plan_json or {}).get("chrome_sites") or [])
+
+
+def _allow_chrome_site(db: Session, job: WorkJob, site: str) -> None:
+    """The person approved this website for the task: later steps there don't ask again.
+    (Kept beside the agent state, not in it: the loop rewrites plan["agent"] after every step.)"""
+    if not site:
+        return
+    plan = dict(job.plan_json or {})
+    plan["chrome_sites"] = sorted(set(plan.get("chrome_sites") or []) | {site})
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
+
+
+def _chrome_needs_ok(job: WorkJob, args: dict) -> str | None:
+    """A new website in the person's Chrome needs their OK (once per task). Returns the site, or None."""
+    from app.services import chrome_link
+
+    if str(args.get("action") or "") != "open":
+        return None
+    site = chrome_link.site_of(str(args.get("url") or ""))
+    return site if site and site not in _chrome_sites(job) else None
 
 
 def _computer_label(args: dict) -> str:

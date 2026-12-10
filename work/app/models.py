@@ -1199,3 +1199,33 @@ class CareIdea(Base):
     measured_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ChromeDevice(Base):
+    """A Chrome browser linked with the Saker for Chrome extension (one row per browser).
+
+    Pairing: Settings shows a one-time code (code_hash, expires in 10 minutes); the extension trades it for a device
+    token (token_hash). Only hashes are stored."""
+    __tablename__ = "chrome_devices"
+    id = Column(String(32), primary_key=True)
+    username = Column(String, ForeignKey("users.username"), nullable=False, index=True)
+    name = Column(String(120), nullable=False, default="Chrome")
+    code_hash = Column(String(64), nullable=True, index=True)
+    code_expires_at = Column(DateTime(timezone=True), nullable=True)
+    token_hash = Column(String(64), nullable=True, unique=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ChromeCommand(Base):
+    """One step for the person's Chrome (open, read, click, type…), waiting for the extension to pick it up."""
+    __tablename__ = "chrome_commands"
+    id = Column(String(32), primary_key=True)
+    device_id = Column(String(32), ForeignKey("chrome_devices.id", ondelete="CASCADE"), nullable=False, index=True)
+    username = Column(String, ForeignKey("users.username"), nullable=False)
+    action = Column(String(24), nullable=False)
+    args_json = Column(JSON, nullable=False, default=dict)
+    status = Column(String(16), nullable=False, default="queued", index=True)  # queued, sent, done, error
+    result_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    done_at = Column(DateTime(timezone=True), nullable=True)

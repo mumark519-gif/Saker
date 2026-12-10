@@ -60,7 +60,7 @@ class _Proxy(SimpleHTTPRequestHandler):
         body = self.rfile.read(length) if length else None
         # Exactly like production nginx: the API sees /v1/... paths.
         request = urllib.request.Request(self.api + self.path[len("/api"):], data=body, method=method)
-        for name in ("Authorization", "Content-Type"):
+        for name in ("Authorization", "Content-Type", "X-Saker-Chrome"):
             if self.headers.get(name):
                 request.add_header(name, self.headers[name])
         try:

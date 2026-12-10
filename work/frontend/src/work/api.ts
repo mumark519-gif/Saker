@@ -223,6 +223,9 @@ export const workApi = {
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   },
   // Saves a document Saker wrote as a Word, Markdown or web page file.
+  chromeCode: () => post<{ code: string; minutes: number }>("/chrome/code"),
+  chromeDevices: () => json<{ devices: { id: string; name: string; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),
+  chromeUnlink: (deviceId: string) => workRequest(`/chrome/devices/${id(deviceId)}`, { method: "DELETE" }).then(() => undefined),
   downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html", title: string) => {
     const response = await workRequest(`/artifacts/editable/${id(artifactId)}/export/${format}`);
     const url = URL.createObjectURL(await response.blob());
