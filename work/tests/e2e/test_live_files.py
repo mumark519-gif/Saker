@@ -10,7 +10,7 @@ from test_work_interactions import _browser
 from test_work_journey import stack  # noqa: F401 - fixture
 
 
-def _api(page, stack, path, method="GET", body=None):
+def _api(page, stack, path, method="GET", body=None):  # noqa: F811 - the fixture, passed in
     return page.evaluate("""async ([url, token, method, body]) => {
         const r = await fetch(url, {method, headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
         return r.json(); }""", [stack["url"] + "/api/v1" + path, stack["token"], method, body])
