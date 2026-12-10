@@ -11,7 +11,7 @@ import { MiniPanel } from "./PanelOverview";
 const MINI_KEY = "saker_panel_mini";
 function miniPreferred() { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } }
 function rememberMini(on: boolean) { try { localStorage.setItem(MINI_KEY, on ? "1" : "0"); } catch { /* not kept */ } }
-import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type Job, type Project, type WorkMode } from "./api";
+import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type FoundApp, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
 import Markdown from "./Markdown";
 import AnswerActions from "./AnswerActions";
@@ -23,6 +23,7 @@ import { resetText, useUsage } from "./UsageMeter";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
+import { handoffToCode } from "../lib/api";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
   run_helpers: Users, web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
@@ -231,7 +232,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
           return (
             <Fragment key={block.key}>
               {block.kind === "steps"
-                ? <Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} />
+                ? <><Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} /><FoundApps entries={block.entries} /></>
                 : block.entries[0].type === "user"
                 ? <YouMessage text={block.entries[0].text}
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
@@ -326,6 +327,38 @@ function blocks(transcript: AgentEntry[]): Block[] {
     out.push({ key: entry.id, kind: step ? "steps" : "entry", entries: [entry], indexes: [i] });
   });
   return out;
+}
+
+/** Apps Saker found for the task (find_app): connecting happens in the person's browser, through Saker Code. */
+function FoundApps({ entries }: { entries: AgentEntry[] }) {
+  const apps = entries.flatMap(e => (e.type === "tool" && e.tool === "find_app" ? e.apps ?? [] : []));
+  const [opening, setOpening] = useState<string | null>(null);
+  if (!apps.length) return null;
+  async function connect(app: FoundApp) {
+    setOpening(app.id);
+    const path = app.source === "saker"
+      ? `/app/customize/tools?connect=${encodeURIComponent(app.id)}&from=saker`
+      : `/app/customize/tools?connect=custom&from=saker&url=${encodeURIComponent(app.url)}&name=${encodeURIComponent(app.name)}&transport=${app.transport}`;
+    try { window.location.assign(await handoffToCode(path)); }
+    catch { window.location.assign(`${BRAND.codeUrl.replace(/\/$/, "")}${path}`); }
+  }
+  return (
+    <div className="sk-found-apps" role="list" aria-label="Apps to connect">
+      {apps.map(app => (
+        <div key={`${app.source}-${app.id}`} className="sk-found-app" role="listitem">
+          <BrandIcon brand={connectorApp(app.id)?.brand ?? ""} size={22} />
+          <div>
+            <strong>{app.name}</strong>
+            <span>{app.about}</span>
+            {app.source === "directory" && <small>From the public app directory. Check the address before you add it.</small>}
+          </div>
+          <button type="button" className="fw-btn fw-btn-small" disabled={opening !== null} onClick={() => void connect(app)}>
+            {opening === app.id ? <Loader2 size={14} className="sk-spin" aria-hidden /> : null}Connect
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function Steps({ entries, live }: { entries: AgentEntry[]; live: boolean }) {

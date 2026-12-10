@@ -120,6 +120,7 @@ LABELS = {
     "run_python": "Ran code",
     "run_command": "Used the terminal",
     "my_computer": "Used your computer",
+    "find_app": "Looked for an app",
     "remember": "Updated memory",
     "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
@@ -289,9 +290,10 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
     from app.services import agent_helpers
     specs.append(agent_helpers.SPEC)
-    from app.services import agent_computer
+    from app.services import agent_computer, app_directory
     if agent_computer.enabled():
         specs.append(agent_computer.SPEC)
+    specs.append(app_directory.SPEC)
     specs.append(EDIT_DOCUMENT_SPEC)
     if not (job.plan_json or {}).get("incognito"):
         specs.append(PAST_CHATS_SPEC)
@@ -727,6 +729,18 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             shown["files"] = files
         note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
         return _clip(text + note), shown
+    if name == "find_app":
+        from app.services import app_directory
+
+        connected: set[str] = set()
+        try:
+            from app.services import mcp_bridge
+
+            if mcp_bridge.enabled():
+                connected = {str(x.get("name") or "") for x in mcp_bridge.servers(db, job.username)}
+        except Exception:  # noqa: BLE001 - the search still works without knowing what's connected
+            pass
+        return app_directory.run(str(args.get("query") or ""), connected)
     if name == "my_computer":
         from app.services import agent_computer
 

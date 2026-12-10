@@ -1154,3 +1154,12 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-guardian-rivals details { margin-top: 8px; font-size: 13px; }
 .sk-guardian-rivals details summary { cursor: pointer; opacity: .8; }
 .sk-guardian-rivals details time { opacity: .6; margin-right: 4px; font-variant-numeric: tabular-nums; }
+
+/* Apps Saker found for a task (find_app) */
+.sk-found-apps { display: grid; gap: 8px; margin: 8px 0 4px; }
+.sk-found-app { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); }
+.sk-found-app > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sk-found-app strong { font-size: 14px; font-weight: 600; }
+.sk-found-app span { font-size: 13px; opacity: .75; }
+.sk-found-app small { font-size: 12px; opacity: .55; }
