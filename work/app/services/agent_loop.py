@@ -1737,9 +1737,32 @@ def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, 
     _update_entry(agent, entry["id"], label=f"Sent {len(titles)} helper{'s' if len(titles) != 1 else ''}",
                   summary=", ".join(t for t in titles if t)[:200])
     _save(db, job, agent)
+    computer = None
+    together = (job.plan_json or {}).get("mode") == "together"  # "ask before acting": commands wait for an OK, so helpers don't run them
+    if not together and any(t["name"] == "run_command" for t in tools):
+        from app.services import agent_code
+
+        try:
+            agent_code._box(agent)  # one computer for the task, started once, shared by the helpers
+            sandbox_id = agent.get("sandbox_id")
+            plan = dict(job.plan_json or {})
+            plan["agent"] = {**plan.get("agent", {}), "sandbox_id": sandbox_id}
+            job.plan_json = plan
+            flag_modified(job, "plan_json")
+            username, inputs = job.username, _attached_files(db, job)
+
+            def computer(tool: str, args: dict) -> tuple[str, list[dict]]:
+                box = {"sandbox_id": sandbox_id}
+                if tool == "run_command":
+                    return agent_code.run_command(box, username, str(args.get("command") or ""), inputs=inputs,
+                                                  timeout=args.get("timeout"))
+                return agent_code.run_python(box, username, str(args.get("code") or ""), inputs=inputs)
+        except Exception as exc:  # noqa: BLE001 - no computer: helpers still research
+            log.warning("helpers without a computer (%s)", type(exc).__name__)
+            computer = None
     try:
         found, cost = agent_helpers.run(job.id, helpers, model=model, call_model=call_model, tool_specs=tools,
-                                        run_tool=run_tool, rates=rates)
+                                        run_tool=run_tool, rates=rates, computer=computer)
     except Exception as exc:  # noqa: BLE001
         _update_entry(agent, entry["id"], status="error", detail=str(exc)[:300])
         return {"type": "tool_result", "tool_use_id": use["id"], "is_error": True, "content": f"Error: {str(exc)[:300]}"}
@@ -1749,8 +1772,14 @@ def _run_helpers(db: Session, job: WorkJob, agent: dict, use: dict, model: str, 
     job.consumed_json = consumed
     work_usage.report(db, job, agent, consumed["total_cost_usd"])
     finished = sum(1 for f in found if f["status"] == "done")
+    made = [file for f in found for file in f.get("files") or []]
+    if made:
+        job.artifacts_json = _replace_same_name(job, made)
     _update_entry(agent, entry["id"], status="done", detail=f"{finished} of {len(found)} helpers finished",
                   helpers=[{"title": f["title"], "status": f["status"], "answer": f["answer"][:1500]} for f in found])
+    for item in made:
+        _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
+                     "url": item["url"], "size": item["size"]})
     return {"type": "tool_result", "tool_use_id": use["id"], "content": agent_helpers.report(found)[:MAX_TOOL_TEXT * 2]}
 
 

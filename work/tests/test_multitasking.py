@@ -123,3 +123,49 @@ def test_each_person_gets_tasks_at_once_by_plan_and_others_are_not_blocked(clien
     assert sum(1 for j in started if j in free_jobs) == 1  # Free: one at a time
     assert sum(1 for j in started if j in paid_jobs) == 3  # Pro: three at once
     agent_loop._active.clear()
+
+
+def test_helpers_build_things_on_the_shared_cloud_computer(client, monkeypatch):
+    from app.services import agent_code
+
+    headers, project = _paid(client)
+    monkeypatch.setattr(agent_code, "_key", lambda: "e2b_test")
+    boxes = []
+    monkeypatch.setattr(agent_code, "_box", lambda agent: boxes.append(1) or agent.update(sandbox_id="sbx_shared"))
+    ran = []
+
+    def fake_command(agent, username, command, inputs=None, timeout=None):
+        ran.append((agent["sandbox_id"], command))
+        name = command.split()[-1]
+        return "built\n[exit code 0]", [{"id": f"a-{name}", "title": name, "kind": "html", "url": f"/api/v1/artifacts/{name}", "size": 10}]
+
+    monkeypatch.setattr(agent_code, "run_command", fake_command)
+    monkeypatch.setattr(agent_code, "stop", lambda agent: None)
+    main_turns = [[_tool("run_helpers", {"helpers": [
+        {"title": "Home page", "instruction": "Build home.html in /home/user/work/part1."},
+        {"title": "Menu page", "instruction": "Build menu.html in /home/user/work/part2."}]}, "h1")],
+        [{"type": "text", "text": "Both pages are built."}]]
+    helper_turn = {}
+
+    def model(**kw):
+        if kw["system"].startswith(agent_helpers.SYSTEM):
+            assert "run_command" in [t["name"] for t in kw["tools"]] and agent_helpers.COMPUTER_NOTE in kw["system"]
+            page = kw["messages"][0]["content"].split()[1]
+            if helper_turn.get(page):
+                return {"content": [{"type": "text", "text": f"Made {page}."}], "stop_reason": "end_turn", "input_tokens": 5, "output_tokens": 5}
+            helper_turn[page] = True
+            return {"content": [_tool("run_command", {"command": f"python3 build.py > /home/user/output/{page}"}, f"c-{page}")],
+                    "stop_reason": "tool_use", "input_tokens": 5, "output_tokens": 5}
+        blocks = main_turns.pop(0)
+        for b in blocks:
+            if b["type"] == "text":
+                kw["on_text"](b["text"])
+        return {"content": blocks, "stop_reason": "end_turn", "input_tokens": 10, "output_tokens": 10}
+
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job = client.post("/work/jobs", headers=headers, json={"project_id": project["id"], "goal": "Build a 2-page site", "engine": "agent"}).json()
+    done = client.post(f"/work/jobs/{job['id']}/run", headers=headers).json()
+    assert done["status"] == "completed", done.get("error")
+    assert len(boxes) == 1 and {sid for sid, _ in ran} == {"sbx_shared"} and len(ran) == 2
+    assert sorted(a["title"] for a in done["artifacts"]) == ["/home/user/output/home.html", "/home/user/output/menu.html"]
+    assert sum(1 for e in done["agent"]["transcript"] if e["type"] == "file") == 2
