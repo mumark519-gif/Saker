@@ -18,6 +18,7 @@ import AnswerActions from "./AnswerActions";
 import Composer from "./Composer";
 import FollowLatest from "./FollowLatest";
 import YouMessage from "./YouMessage";
+import { voice } from "./voice";
 import { resetText, useUsage } from "./UsageMeter";
 import { SakerMark } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
@@ -144,6 +145,22 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     void act(() => workApi.agentReply(job.id, next.text, { model: next.model, mode: mode ?? undefined }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queued, job?.status]);
+  // Voice mode: when Saker finishes (or asks you something), read it aloud, then listen again.
+  const spokenStatus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!job) return;
+    const was = spokenStatus.current;
+    spokenStatus.current = job.status;
+    const done = TERMINAL.has(job.status) || job.status === "waiting_input";
+    if (!done || was === null || was === job.status || voice.phase === "off") return;
+    const transcript = job.agent?.transcript ?? [];
+    const from = transcript.map(e => e.type).lastIndexOf("user");
+    const said = transcript.slice(from + 1)
+      .map(e => (e.type === "text" || e.type === "question" ? (e as { text?: string }).text ?? "" : ""))
+      .filter(Boolean).join("\n\n");
+    voice.speak(said || (job.status === "failed" ? "Sorry, that didn't work. Try again?" : "Done."));
+  }, [job?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
   const agent = job.agent ?? { transcript: [], draft: "", waiting: null };
   const working = job.status === "running" || job.status === "pending";
