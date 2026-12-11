@@ -1309,3 +1309,9 @@ body.sk-resizing .sk-panel { transition: none; }
   .sk-av-body:has(.sk-av-side) { flex-direction: column; }
   .sk-av-side { flex: 1 1 auto; border-left: 0; border-top: 1px solid var(--line-soft); max-height: 60vh; }
 }
+
+/* Settings: phone number for WhatsApp and texts. */
+.sk-phone-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.sk-phone-form input, .sk-phone-form select { height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
+.sk-phone-form input[type="tel"] { width: 180px; }
+.sk-phone-form input[inputmode="numeric"] { width: 110px; letter-spacing: 2px; }

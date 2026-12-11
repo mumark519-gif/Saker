@@ -268,7 +268,11 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "board: {\"items\": [{\"id\": \"a\", \"type\": \"note\"|\"box\"|\"text\", \"x\": 0, \"y\": 0, \"w\": 180, "
             "\"h\": 110, \"text\": \"...\", \"color\": \"yellow|green|blue|pink|purple|orange|gray|white\"}, "
             "{\"id\": \"e1\", \"type\": \"arrow\", \"from\": \"a\", \"to\": \"b\", \"text\": \"label\"}]}: lay items out on "
-            "a grid about 220 apart so nothing overlaps."),
+            "a grid about 220 apart so nothing overlaps.\n"
+            "website: one complete HTML file. Pages can be small apps: `await saker.ask(prompt)` returns an AI answer "
+            "as text (ask for JSON in the prompt when you need structure, and parse it), and `saker.storage.get/set/"
+            "remove/keys` keep text between visits (store JSON with JSON.stringify). Use them for quizzes, planners, "
+            "trackers, generators and tools that need AI or remember things; show a friendly message if a call fails."),
          "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": [
              "document", "report", "memo", "code", "website", "sheet", "slides", "board"]},
                                   "content": {"type": "string"}}, ["title", "kind", "content"])},

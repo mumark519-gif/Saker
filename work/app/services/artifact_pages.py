@@ -63,6 +63,10 @@ def render(row: EditableArtifact, token: str | None = None) -> str:
         return remix_footer(live_files.page_html(row.kind, content, row.title or "Saker"), token)
     looks_html = content.lstrip()[:200].lower().startswith(("<!doctype", "<html")) or "<body" in content[:2000].lower()
     if row.kind == "website" or looks_html:
+        if token:
+            from app.services import page_runtime
+
+            return page_runtime.inject(content, token)
         return content
     if row.kind == "code":
         body = f"<pre><code>{html.escape(content)}</code></pre>"

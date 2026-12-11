@@ -45,3 +45,61 @@ def unsubscribe(body: EndpointBody, username: str = Depends(get_current_user), d
 @router.post("/test")
 def test(username: str = Depends(get_current_user), db: Session = Depends(get_db)):
     return push_service.test(db, username)
+
+
+# ---------------------------------------------------------------- texts and WhatsApp
+
+phone_router = APIRouter(prefix="/notifications/phone", tags=["notifications"])
+
+
+class PhoneBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phone: str = Field(min_length=6, max_length=24)
+    channel: str = Field(pattern="^(whatsapp|sms)$")
+    level: str = Field(default="important", pattern="^(important|everything)$")
+
+
+class CodeBody(BaseModel):
+    code: str = Field(min_length=4, max_length=12)
+
+
+class LevelBody(BaseModel):
+    level: str = Field(pattern="^(important|everything)$")
+
+
+@phone_router.get("")
+def phone_status(username: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import phone_messages
+
+    return phone_messages.status(db, username)
+
+
+@phone_router.post("")
+def phone_start(body: PhoneBody, username: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import phone_messages
+
+    return phone_messages.start(db, username, body.phone, body.channel, body.level)
+
+
+@phone_router.post("/verify")
+def phone_verify(body: CodeBody, username: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import phone_messages
+
+    return phone_messages.verify(db, username, body.code)
+
+
+@phone_router.patch("")
+def phone_level(body: LevelBody, username: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import phone_messages
+
+    return phone_messages.update(db, username, body.level)
+
+
+@phone_router.delete("", status_code=204)
+def phone_remove(username: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from fastapi import Response
+
+    from app.services import phone_messages
+
+    phone_messages.remove(db, username)
+    return Response(status_code=204)
