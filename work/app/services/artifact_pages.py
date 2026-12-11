@@ -54,8 +54,8 @@ def resolve(db: Session, token: str, *, now: float | None = None) -> EditableArt
     return db.query(EditableArtifact).filter(EditableArtifact.share_token == token).first()
 
 
-def render(row: EditableArtifact) -> str:
-    """A website as it is; anything else as a clean, readable page."""
+def render(row: EditableArtifact, token: str | None = None) -> str:
+    """A website as it is (with window.saker added when a token is given); anything else as a clean, readable page."""
     content = row.content or ""
     if row.kind in {"sheet", "slides", "board"}:
         from app.services import live_files
@@ -63,6 +63,10 @@ def render(row: EditableArtifact) -> str:
         return live_files.page_html(row.kind, content, row.title or "Saker")
     looks_html = content.lstrip()[:200].lower().startswith(("<!doctype", "<html")) or "<body" in content[:2000].lower()
     if row.kind == "website" or looks_html:
+        if token:
+            from app.services import page_runtime
+
+            return page_runtime.inject(content, token)
         return content
     if row.kind == "code":
         body = f"<pre><code>{html.escape(content)}</code></pre>"
