@@ -17,7 +17,7 @@ CORE_FEATURES = frozenset({"chat", "read", "work", "code", "agents", "research",
 # Paid plans add Saker's computer, Gmail/Calendar/Drive and scheduled tasks (see Saker Code's plans.py).
 PAID_FEATURES = frozenset({"computer", "connectors", "automation"})
 # What Saker can use on Free: it answers, it doesn't act.
-FREE_TOOLS = frozenset({"web_search", "web_fetch", "search_attachments", "remember", "forget", "ask_user", "search_past_chats"})
+FREE_TOOLS = frozenset({"web_search", "web_fetch", "search_attachments", "remember", "forget", "ask_user", "search_past_chats", "phone_action"})
 ENTERPRISE_FEATURES = frozenset({"enterprise_controls"})
 ACTIVE_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing"})
 

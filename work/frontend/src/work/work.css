@@ -1324,3 +1324,9 @@ body.sk-resizing .sk-panel { transition: none; }
 .fw-ready-card span { color: var(--ink-2); font-size: 14px; }
 .fw-ready-card small { color: var(--ink-3); font-size: 12.5px; }
 .fw-ready-card .fw-btn { justify-self: start; margin-top: 4px; }
+/* A phone action card: alarm, timer, calendar event, call, map. */
+.sk-phone-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.sk-phone-card > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sk-phone-card span { color: var(--ink-2); font-size: 14px; }
+.sk-phone-card small { color: var(--ink-3); font-size: 12.5px; }
+.sk-phone-card .fw-btn { flex: none; text-decoration: none; }

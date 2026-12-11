@@ -131,6 +131,7 @@ LABELS = {
     "edit_document": "Updated a document",
     "create_image": "Made an image",
     "create_video": "Made a video",
+    "phone_action": "Prepared it for your phone",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
@@ -320,6 +321,8 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
         specs.append(CREATE_IMAGE_SPEC)
     if media_generation.video_available():
         specs.append(CREATE_VIDEO_SPEC)
+    from app.services import phone_actions
+    specs.append(phone_actions.SPEC)
     from app.services import agent_browser, agent_desktop
     if agent_browser.available():
         specs += [agent_browser.BROWSER_SPEC, agent_browser.HAND_OVER_SPEC]
@@ -872,6 +875,12 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         return (f"Made the {kind} {file['title']} and saved it for the person. Check it with look_at_image before "
                 "handing it over if details matter." if kind == "image" else f"Made the video {file['title']} and saved it for the person."), \
             {"summary": file["title"], "files": [file]}
+    if name == "phone_action":
+        from app.services import phone_actions
+
+        card = phone_actions.build(dict(args), (job.plan_json or {}).get("time_zone"))
+        return (f"Showed a card the person taps to do it on their phone: {card['summary']}. Tell them in one short line "
+                "to tap it (in the Saker app on Android it opens their own app)."), {"summary": card["summary"], "phone": card}
     if name == "run_python":
         from app.services import agent_code
 
@@ -2112,9 +2121,11 @@ def _finish_step(job: WorkJob, agent: dict, use: dict, entry: dict, outcome: "tu
     if name == "run_command":
         shown["command"] = str(args.get("command") or "")[:8000]
         shown["output"] = text[:8000]
-    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files"}})
+    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files", "phone"}})
     if shown.get("artifact"):
         _add(agent, {"type": "artifact", **shown["artifact"]})
+    if shown.get("phone"):
+        _add(agent, {"type": "phone_action", **shown["phone"]})
     for item in shown.get("files") or []:
         _add(agent, {"type": "file", "id": f"file-{item['id']}", "title": item["title"], "kind": item["kind"],
                      "url": item["url"], "size": item["size"]})

@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
-  Play, KeyRound, Lock, MousePointerClick, Monitor, Users,
+  Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin,
 } from "lucide-react";
+import { inStoreApp } from "../lib/storeApp";
 import { openArtifact } from "./ArtifactViewer";
 import ComputerPanel, { PanelContext, panelContent, usePanel, type PanelTab } from "./ComputerPanel";
 import { MiniPanel } from "./PanelOverview";
@@ -455,6 +456,8 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
           <MessageCircleQuestion size={16} aria-hidden /><p>{entry.text}</p>
         </div>
       );
+    case "phone_action":
+      return <PhoneActionCard entry={entry} />;
     case "note":
       return <p className="sk-note">{entry.text}</p>;
     case "error":
@@ -705,5 +708,35 @@ function MediaResult({ entry }: { entry: { id: string; title: string; kind?: str
                 onClick={() => void workApi.downloadFile(entry.url, entry.title)}><Download size={15} /></button>
       </figcaption>
     </figure>
+  );
+}
+
+
+/** Something to do on the person's phone (alarm, timer, calendar event, call, map). In the Android app the button
+ *  opens the phone's own app; elsewhere events download for any calendar, calls and maps open their web links. */
+function PhoneActionCard({ entry }: { entry: Extract<AgentEntry, { type: "phone_action" }> }) {
+  const Icon = { alarm: AlarmClock, timer: Timer, calendar_event: CalendarPlus, call: Phone, map: MapPin }[entry.action] ?? CalendarPlus;
+  const app = inStoreApp();
+  function downloadIcs() {
+    if (!entry.ics) return;
+    const url = URL.createObjectURL(new Blob([entry.ics], { type: "text/calendar" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${entry.title.replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 60) || "event"}.ics`;
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  let action: React.ReactElement | null;
+  if (app) action = <a className="fw-btn fw-btn-primary fw-btn-small" href={entry.link}>{entry.button}</a>;
+  else if (entry.action === "calendar_event") action = <button type="button" className="fw-btn fw-btn-primary fw-btn-small" onClick={downloadIcs}>{entry.button}</button>;
+  else if (entry.action === "call" && entry.tel) action = <a className="fw-btn fw-btn-primary fw-btn-small" href={`tel:${entry.tel}`}>{entry.button}</a>;
+  else if (entry.action === "map" && entry.web) action = <a className="fw-btn fw-btn-primary fw-btn-small" href={entry.web} target="_blank" rel="noopener">{entry.button}</a>;
+  else action = null;
+  return (
+    <div className="sk-card sk-phone-card">
+      <Icon size={18} aria-hidden />
+      <div><strong>{entry.title}</strong><span>{entry.summary}</span>
+        {!action && <small>Open this task in the Saker app on your Android phone to set it.</small>}</div>
+      {action}
+    </div>
   );
 }
