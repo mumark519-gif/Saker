@@ -62,6 +62,10 @@ To turn on payments with Paddle (Paddle is the merchant of record: it charges cu
 
 Until then, checkout and Manage billing show a clear "not available yet" message instead of failing silently.
 
+## Images and video
+
+Saker makes images with `OPENAI_API_KEY` (GPT Image, `gpt-image-2.5-sunburst` unless `SAKER_IMAGE_MODEL` says otherwise) and videos with `GOOGLE_API_KEY` (Gemini Omni Flash, `gemini-omni-1.1-flash` unless `SAKER_VIDEO_MODEL` says otherwise). Without a key, that tool simply isn't offered. Each result counts toward the person's plan at `SAKER_IMAGE_COST_USD` (default 0.08) and `SAKER_VIDEO_COST_720P_USD` / `_1080P_` / `_4K_` (defaults 2, 3 and 5); set them to your real prices.
+
 ## Push notifications
 
 Saker sends every notification (a task needs you, a task finished, Saker Care's brief and alerts) to the phones and computers where people turned it on in Settings → Notifications. It works in the Android app and in Chrome, Edge and Firefox. Make a key pair once and keep it: changing it turns notifications off on every device.
