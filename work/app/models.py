@@ -1014,6 +1014,17 @@ class ArtifactComment(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class PageData(Base):
+    """What a page artifact saved with window.saker.storage (like Claude's artifact storage)."""
+
+    __tablename__ = "page_data"
+
+    artifact_id = Column(String, ForeignKey("editable_artifacts.id", ondelete="CASCADE"), primary_key=True)
+    key = Column(String(200), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class FinanceCalculationRecord(Base):
     """Shared, owner-scoped snapshots of audited deterministic calculations."""
 
