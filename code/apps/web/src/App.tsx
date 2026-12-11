@@ -15,6 +15,7 @@ import AppChat from "./pages/app/AppChat";
 import AppModels from "./pages/app/AppModels";
 import CustomizePage from "./pages/app/CustomizePage";
 import AutomationsPage from "./pages/app/AutomationsPage";
+import ReviewsPage from "./pages/app/ReviewsPage";
 import PricingPage from "./pages/marketing/PricingPage";
 import CheckoutPage from "./pages/marketing/CheckoutPage";
 import DownloadPage from "./pages/marketing/DownloadPage";
@@ -91,6 +92,7 @@ export default function App() {
           <Route path="chat" element={<AppChat />} />
           <Route path="home" element={<Navigate to="/app" replace />} />
           <Route path="automations" element={<AutomationsPage />} />
+          <Route path="reviews" element={<ReviewsPage />} />
           <Route path="customize" element={<CustomizePage />} />
           <Route path="customize/:section" element={<CustomizePage />} />
           <Route path="agents" element={<Suspense fallback={<PageLoading />}><AgentWorkspace /></Suspense>} />

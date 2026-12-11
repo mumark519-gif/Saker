@@ -164,6 +164,28 @@ class Message(Base):
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
 
+class CodeReview(Base):
+    """A pull request reviewed by several Saker reviewers at once, then checked, like Claude's Code Review."""
+
+    __tablename__ = "code_reviews"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    pr_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    repo: Mapped[str] = mapped_column(String(300), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    depth: Mapped[str] = mapped_column(String(16), default="standard", nullable=False)
+    post: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="running", nullable=False)  # running | done | failed
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    findings: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    review_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AgentTask(Base):
     __tablename__ = "agent_tasks"
 
