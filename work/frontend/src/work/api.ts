@@ -210,6 +210,7 @@ export const workApi = {
   editableArtifacts: () => json<{ artifacts: EditableArtifact[] }>("/artifacts/editable").then(r => r.artifacts),
   editableArtifact: (artifactId: string) => json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`),
   artifactPreview: (artifactId: string) => post<{ path: string }>(`/artifacts/editable/${id(artifactId)}/preview`),
+  copySharedArtifact: (token: string) => post<EditableArtifact>(`/artifacts/shared/${id(token)}/copy`),
   shareArtifact: (artifactId: string, on: boolean) => post<{ shared: boolean; share_path: string | null }>(`/artifacts/editable/${id(artifactId)}/share`, { on }),
   // Saves a file Saker made (a spreadsheet, chart, PDF...) from its download link.
   downloadFile: async (url: string, name: string) => {

@@ -54,13 +54,13 @@ def resolve(db: Session, token: str, *, now: float | None = None) -> EditableArt
     return db.query(EditableArtifact).filter(EditableArtifact.share_token == token).first()
 
 
-def render(row: EditableArtifact) -> str:
-    """A website as it is; anything else as a clean, readable page."""
+def render(row: EditableArtifact, token: str | None = None) -> str:
+    """A website as it is (with window.saker added when a token is given); anything else as a clean, readable page."""
     content = row.content or ""
     if row.kind in {"sheet", "slides", "board"}:
         from app.services import live_files
 
-        return live_files.page_html(row.kind, content, row.title or "Saker")
+        return remix_footer(live_files.page_html(row.kind, content, row.title or "Saker"), token)
     looks_html = content.lstrip()[:200].lower().startswith(("<!doctype", "<html")) or "<body" in content[:2000].lower()
     if row.kind == "website" or looks_html:
         return content
@@ -70,7 +70,7 @@ def render(row: EditableArtifact) -> str:
         # The page is sandboxed (its own opaque origin), so any HTML inside a document can't reach the app.
         body = md.markdown(content, extensions=["tables", "fenced_code", "sane_lists"])
     title = html.escape(row.title or "Saker")
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><style>
 :root {{ color-scheme: light dark; }}
 body {{ margin: 0; background: #faf9f5; color: #1f1e1d; font: 17px/1.7 ui-serif, Georgia, "Times New Roman", serif; }}
@@ -83,3 +83,20 @@ pre {{ background: #f0efe9; padding: 14px; border-radius: 10px; overflow: auto; 
 code {{ font-family: ui-monospace, Menlo, monospace; }}
 @media (prefers-color-scheme: dark) {{ body {{ background: #262624; color: #f3f2ec; }} pre {{ background: #30302e; }} th, td {{ border-color: #393937; }} }}
 </style></head><body><main><h1>{title}</h1>{body}</main></body></html>"""
+    return remix_footer(page, token)
+
+
+REMIX_CSS = ("position:fixed;right:14px;bottom:14px;z-index:2147483647;display:flex;gap:8px;align-items:center;"
+             "padding:8px 12px;border-radius:999px;background:rgba(31,30,29,.92);color:#fff;font:13px/1.2 system-ui,"
+             "sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.18)")
+
+
+def remix_footer(html_text: str, token: str | None) -> str:
+    """On a shared link: a small "Make your own copy" badge (like remixing on Claude). Not on private previews, and
+    never on websites, which may be someone's real site."""
+    if not token or token.startswith("pv."):
+        return html_text
+    badge = (f'<div style="{REMIX_CSS}">Made with Saker <a href="/#/copy/{html.escape(token)}" target="_top" '
+             'style="color:#7fe0b5;font-weight:600;text-decoration:none">Make your own copy</a></div>')
+    at = html_text.lower().rfind("</body>")
+    return html_text[:at] + badge + html_text[at:] if at != -1 else html_text + badge
