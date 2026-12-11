@@ -43,6 +43,7 @@ def _note(username, kind, title="Your shop is down", key=None):
 def test_off_until_the_server_has_twilio(client):
     headers, _ = _setup(client)
     assert client.get("/notifications/phone", headers=headers).json() == {"channels": [], "contact": None}
+    assert client.get("/api/v1/notifications/phone", headers=headers).json() == {"channels": [], "contact": None}
     assert client.post("/notifications/phone", headers=headers, json={"phone": "+923001234567", "channel": "whatsapp"}).status_code == 503
 
 
