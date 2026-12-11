@@ -363,7 +363,15 @@ def _active_subscription(db: Session, user: User) -> Subscription:
     return sub
 
 
+def _sold_plan(plan: str) -> str:
+    plan = (plan or "").lower()
+    if plan not in SOLD_PLANS:
+        raise BillingError("Choose Pro, Max, Ultra or Team. Enterprise is arranged with our team.")
+    return plan
+
+
 def change_plan(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
+    plan = _sold_plan(plan)
     sub = _active_subscription(db, user)
     body = _change_body(plan, interval)
     # The plan travels with the subscription, so the webhook knows it even for an inline price.
@@ -379,6 +387,7 @@ def _change_body(plan: str, interval: str) -> dict[str, Any]:
 
 def preview_change(db: Session, user: User, plan: str, interval: str = "month") -> dict[str, Any]:
     """What switching would cost today (prorated) and what renewals will cost after."""
+    plan = _sold_plan(plan)
     sub = _active_subscription(db, user)
     data = _request("PATCH", f"/subscriptions/{sub.provider_subscription_id}/preview", _change_body(plan, interval))
     today = ((data or {}).get("immediate_transaction") or {}).get("details", {}).get("totals", {})

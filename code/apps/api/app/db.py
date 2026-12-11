@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Generator
-from pathlib import Path
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker

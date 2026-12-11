@@ -6,7 +6,6 @@ import hashlib
 import json
 import logging
 import shutil
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any

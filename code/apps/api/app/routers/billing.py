@@ -136,7 +136,7 @@ def cancel_subscription(db: Session = Depends(get_db), user: User = Depends(get_
 
 
 class ChangeSubscriptionRequest(BaseModel):
-    plan: Literal["key", "pro", "max", "team"]
+    plan: Literal["pro", "max", "ultra", "team"]
     interval: Literal["month", "year"] = "month"
 
 

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import CreditTransaction, CreditWallet, PlanTier, User
+from app.models import CreditTransaction, CreditWallet, User
 from app.services.plans import estimate_credits
 
 
