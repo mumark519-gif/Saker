@@ -2029,3 +2029,7 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
 .sk-review-finding p { margin: 0; white-space: pre-wrap; }
 .sk-review-fix { opacity: .9; }
 .pg-check { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Security Center */
+.sk-sec-ranges { display: grid; gap: 8px; width: min(360px, 100%); }
+.sk-sec-ranges textarea { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }

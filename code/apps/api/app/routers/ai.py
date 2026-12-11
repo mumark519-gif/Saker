@@ -159,6 +159,10 @@ def rename_conversation(
 
 @router.post("/conversations/{conversation_id}/share")
 def share_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    from app.services import org_security
+
+    if not org_security.sharing_allowed(db, user):
+        raise HTTPException(status_code=403, detail="Your team has turned off public share links.")
     """A read-only link to this chat. Anyone with it can read the chat, not your files or your account."""
     import secrets
 
