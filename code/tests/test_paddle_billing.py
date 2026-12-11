@@ -202,6 +202,13 @@ def test_full_lifecycle_preview_resume_receipts_and_failed_payment(auth_client, 
     preview = auth_client.post("/api/billing/subscription/change/preview", json={"plan": "max"}).json()
     assert preview["due_today"] == 6700 and preview["renews_at"] == 10000
 
+    # Ultra can be switched to from Settings; the retired Key plan can't.
+    assert auth_client.post("/api/billing/subscription/change/preview", json={"plan": "ultra"}).status_code == 200
+    assert auth_client.post("/api/billing/subscription/change", json={"plan": "ultra", "interval": "year"}).json()["plan"] == "ultra"
+    assert auth_client.post("/api/billing/subscription/change", json={"plan": "key"}).status_code == 422
+    with pytest.raises(payments.BillingError):
+        payments.change_plan(None, user, "key")
+
     live = auth_client.get("/api/billing/subscription").json()["paddle"]
     assert live["interval"] == "month" and live["next_amount"] == 2000 and live["update_payment_url"]
 

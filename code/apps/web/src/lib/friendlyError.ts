@@ -6,7 +6,7 @@ export function friendlyError(raw: unknown): string {
   if (m.includes("rate limit") || m.includes(" 429") || m.includes("overloaded") || m.includes(" 529"))
     return "The model is busy right now. Wait a moment and try again.";
   if (m.includes("credit") && (m.includes("out of") || m.includes("insufficient") || m.includes("not enough")))
-    return "You're out of credits for this month. Upgrade your plan or add your own model key in Settings.";
+    return "You've reached your usage limit for now. It resets soon; the usage dial shows when. To keep going, upgrade your plan or add your own model key in Settings.";
   if (m.includes("context") && (m.includes("too long") || m.includes("too many tokens") || m.includes("maximum")))
     return "This conversation is too long for the model. Start a new chat and try again.";
   if (m.includes("invalid api key") || m.includes("authentication") || m.includes(" 401"))

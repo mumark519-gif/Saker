@@ -266,7 +266,7 @@ export default function Settings() {
     // From the pricing page: /app/settings/plans?buy=pro&interval=year goes straight to checkout.
     const q = new URLSearchParams(window.location.search);
     const buy = q.get("buy");
-    if (buy && ["key", "pro", "max", "team"].includes(buy) && !inStoreApp()) {
+    if (buy && ["pro", "max", "ultra", "team"].includes(buy) && !inStoreApp()) {
       const interval = q.get("interval") === "year" ? "year" : "month";
       setYearly(interval === "year");
       window.history.replaceState(null, "", window.location.pathname);
