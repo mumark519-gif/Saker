@@ -73,3 +73,8 @@ for r in [
     preferences_router,
 ]:
     router.include_router(r)
+
+# Texts and WhatsApp settings (app/api/push.py).
+from app.api.push import phone_router  # noqa: E402
+
+router.include_router(phone_router)

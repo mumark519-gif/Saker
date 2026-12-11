@@ -32,6 +32,7 @@ from app.routers import (
     provider_keys,
     projects,
     pty,
+    reviews,
     uploads,
     organizations,
     scim,
@@ -128,6 +129,7 @@ app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(files.router)
 app.include_router(git.router)
+app.include_router(reviews.router)
 app.include_router(uploads.router)
 app.include_router(ai.router)
 app.include_router(agent.router)
