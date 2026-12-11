@@ -57,6 +57,10 @@ def resolve(db: Session, token: str, *, now: float | None = None) -> EditableArt
 def render(row: EditableArtifact) -> str:
     """A website as it is; anything else as a clean, readable page."""
     content = row.content or ""
+    if row.kind in {"sheet", "slides", "board"}:
+        from app.services import live_files
+
+        return live_files.page_html(row.kind, content, row.title or "Saker")
     looks_html = content.lstrip()[:200].lower().startswith(("<!doctype", "<html")) or "<body" in content[:2000].lower()
     if row.kind == "website" or looks_html:
         return content

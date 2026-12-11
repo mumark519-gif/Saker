@@ -1,0 +1,41 @@
+{
+  "about": "The same spreadsheet is computed by app/services/live_files.py and frontend/src/work/sheetFormula.ts; both must show exactly these values.",
+  "sheets": [
+    {"name": "Sales", "cells": [
+      ["Item", "Price", "Qty", "Total", "Note"],
+      ["Tea", "3.5", "4", "=B2*C2", "=IF(D2>10,\"big\",\"small\")"],
+      ["Cake", "12", "2", "=B3*C3", "=UPPER(A3)&\" x\"&C3"],
+      ["Juice", "1,200", "1", "=B4*C4", "=LEN(A4)"],
+      ["Sum", "", "", "=SUM(D2:D4)", "=ROUND(AVERAGE(D2:D4),2)"],
+      ["", "", "", "=D5/0", "=Z99"],
+      ["", "", "", "=MAX(B2:B4)-MIN(B2:B4)", "=COUNT(A1:C4)"],
+      ["", "", "", "=E8", "=D8"],
+      ["", "", "", "=Costs!B2*2", "=-2^2+10%"],
+      ["", "", "", "=NOPE(1)", "=\"a\"=\"A\""],
+      ["", "", "", "=COUNTA(A1:A5)", "=AND(TRUE,1>0,NOT(FALSE))"],
+      ["", "", "", "=CONCAT(A2:A3,\"!\")", "=(1+2)*3-4/2"],
+      ["", "", "", "=A2+1", "=ABS(-7.25)"],
+      ["", "", "", "=SUM(", "=ROUND(2.5)"]
+    ]},
+    {"name": "Costs", "cells": [["Rent", "Fee"], ["", "=Sales!D5/10"]]}
+  ],
+  "expected": {
+    "Sales": [
+      ["Item", "Price", "Qty", "Total", "Note"],
+      ["Tea", "3.5", "4", "14", "big"],
+      ["Cake", "12", "2", "24", "CAKE x2"],
+      ["Juice", "1200", "1", "1200", "5"],
+      ["Sum", "", "", "1238", "412.67"],
+      ["", "", "", "#DIV/0!", ""],
+      ["", "", "", "1196.5", "6"],
+      ["", "", "", "#CYCLE!", "#CYCLE!"],
+      ["", "", "", "247.6", "4.1"],
+      ["", "", "", "#NAME?", "TRUE"],
+      ["", "", "", "5", "TRUE"],
+      ["", "", "", "TeaCake!", "7"],
+      ["", "", "", "#VALUE!", "7.25"],
+      ["", "", "", "#ERROR!", "3"]
+    ],
+    "Costs": [["Rent", "Fee"], ["", "123.8"]]
+  }
+}

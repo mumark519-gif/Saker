@@ -15,7 +15,8 @@ from app.models import (
     Project,
 )
 
-ALLOWED_KINDS = frozenset({"document", "report", "memo", "code", "website"})
+ALLOWED_KINDS = frozenset({"document", "report", "memo", "code", "website", "sheet", "slides", "board"})
+LIVE_KINDS = frozenset({"sheet", "slides", "board"})  # JSON content, edited in their own editors (live_files.py)
 MAX_CONTENT_BYTES = 2 * 1024 * 1024
 
 
@@ -72,6 +73,10 @@ def create(
     kind = kind.strip().lower()
     if kind not in ALLOWED_KINDS:
         raise HTTPException(422, "Unsupported editable artifact kind.")
+    if kind in LIVE_KINDS:
+        from app.services import live_files
+
+        content = live_files.normalize(kind, content or live_files.starter(kind))
     now = datetime.now(timezone.utc)
     row = EditableArtifact(
         id=artifact_id or uuid4().hex,
@@ -120,7 +125,11 @@ def save(
     project_id: str | None,
     expected_version: int,
 ) -> EditableArtifact:
-    owned(db, username, artifact_id)
+    current = owned(db, username, artifact_id)
+    if current.kind in LIVE_KINDS:
+        from app.services import live_files
+
+        content = live_files.normalize(current.kind, content)
     next_version = expected_version + 1
     now = datetime.now(timezone.utc)
     changed = db.execute(

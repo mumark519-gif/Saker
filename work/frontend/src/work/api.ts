@@ -223,7 +223,11 @@ export const workApi = {
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   },
   // Saves a document Saker wrote as a Word, Markdown or web page file.
-  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html", title: string) => {
+  saveArtifact: (artifactId: string, body: { title: string; content: string; expected_version: number; project_id?: string | null }) =>
+    json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`, { method: "PUT", body: JSON.stringify(body) }),
+  createArtifact: (body: { title: string; kind: string; content?: string; project_id?: string | null }) =>
+    post<EditableArtifact>("/artifacts/editable", body),
+  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html" | "xlsx" | "csv" | "pptx" | "svg", title: string) => {
     const response = await workRequest(`/artifacts/editable/${id(artifactId)}/export/${format}`);
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
