@@ -50,6 +50,8 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "file"; title: string; kind: string; url: string; size: number }
   | { type: "note"; text: string }
   | { type: "error"; text: string }
+  | { type: "phone_action"; action: "alarm" | "timer" | "calendar_event" | "call" | "map"; title: string; summary: string; link: string;
+      button: string; ics?: string; tel?: string; web?: string }
 );
 export interface FoundApp { source: "saker" | "directory"; id: string; name: string; about: string; url: string; transport: "http" | "sse" }
 export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;

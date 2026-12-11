@@ -1269,3 +1269,10 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-artifact-view-live:has(.sk-sheet, .sk-deck, .sk-board) { height: calc(100vh - 150px); min-height: 460px; position: sticky; top: 12px; }
 .sk-av:has(.sk-sheet, .sk-deck, .sk-board) { height: 100%; }
 .sk-av-body:has(.sk-sheet, .sk-deck, .sk-board) { flex: 1; min-height: 0; }
+
+/* A phone action card: alarm, timer, calendar event, call, map. */
+.sk-phone-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.sk-phone-card > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sk-phone-card span { color: var(--ink-2); font-size: 14px; }
+.sk-phone-card small { color: var(--ink-3); font-size: 12.5px; }
+.sk-phone-card .fw-btn { flex: none; text-decoration: none; }
