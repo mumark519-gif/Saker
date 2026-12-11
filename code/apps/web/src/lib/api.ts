@@ -109,6 +109,12 @@ export type CodeReview = { id: string; pr_url: string; repo: string; number: num
   status: "running" | "done" | "failed"; summary: string; findings: CodeReviewFinding[]; counts: { important: number; pre_existing: number; nit: number };
   review_url: string | null; error: string | null; created_at: string | null; finished_at: string | null };
 
+export type SecurityCenterData = {
+  settings: { require_sso: boolean; allowed_domains: string[]; ip_allowlist: string[]; block_mobile: boolean; disable_sharing: boolean };
+  your_ip: string; members: { active: number; total: number; admins: number };
+  events: { action: string; who: string; ip: string | null; resource: string; at: string | null }[];
+};
+
 export type ParallelSession = { id: string; name: string; created_at: string | null; branch: string | null; changed_files: number; running: boolean };
 
 export type AgentTask = {
@@ -709,7 +715,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ data }),
     }),
-  organizations: () => request<{ organizations: { id: string; name: string; role: string; seat_limit: number }[] }>("/api/organizations"),
+  organizations: () => request<{ organizations: { id: string; name: string; role: string; seat_limit: number; status?: "active" | "invited" }[] }>("/api/organizations"),
+  acceptOrganization: (id: string) => request<{ ok: boolean }>(`/api/organizations/${id}/accept`, { method: "POST", body: "{}" }),
+  declineOrganization: (id: string) => request<{ ok: boolean }>(`/api/organizations/${id}/decline`, { method: "POST", body: "{}" }),
+  securityCenter: (id: string) => request<SecurityCenterData>(`/api/organizations/${id}/security`),
   createOrganization: (name: string) =>
     request<{ id: string; name: string; role: string; seat_limit: number }>("/api/organizations", {
       method: "POST",

@@ -49,8 +49,10 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User missing")
     request.state.session_row = row
     _keep_signed_in(db, row, response, request, saker_session if not bearer else None)
+    from app.services import org_security
     from app.services.complimentary import apply as apply_complimentary
 
+    org_security.enforce(db, user, request)
     return apply_complimentary(db, user)
 
 

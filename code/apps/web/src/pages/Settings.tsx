@@ -1,4 +1,5 @@
 import { inStoreApp, STORE_APP_PLAN_NOTE } from "../lib/storeApp";
+import { ShieldCheck } from "lucide-react";
 import { useOnReturn } from "../lib/onReturn";
 import { openWork } from "../lib/sharedSignIn";
 import { useIdeDialog } from "../ide/useIdeDialog";
@@ -25,7 +26,8 @@ import {
   Brain,
 } from "lucide-react";
 import type React from "react";
-import { api, type ProviderKey } from "../lib/api";
+import { api, type SecurityCenterData, type ProviderKey } from "../lib/api";
+import { friendlyError } from "../lib/friendlyError";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 
@@ -106,7 +108,7 @@ export default function Settings() {
   const [mcpServers, setMcpServers] = useState<Record<string, unknown>[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [organizations, setOrganizations] = useState<{ id: string; name: string; role: string; seat_limit: number }[]>([]);
+  const [organizations, setOrganizations] = useState<{ id: string; name: string; role: string; seat_limit: number; status?: "active" | "invited" }[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [organizationMembers, setOrganizationMembers] = useState<{ email: string; role: string; status: string }[]>([]);
   const [organizationName, setOrganizationName] = useState("");
@@ -153,7 +155,8 @@ export default function Settings() {
   useEffect(() => {
     void api.organizations().then((r) => {
       setOrganizations(r.organizations);
-      if (!organizationId && r.organizations[0]) setOrganizationId(r.organizations[0].id);
+      const joined = r.organizations.filter((o) => o.status !== "invited");
+      if (!organizationId && joined[0]) setOrganizationId(joined[0].id);
     }).catch(() => setOrganizations([]));
   }, []);
 
@@ -588,6 +591,20 @@ export default function Settings() {
 
         {active === "teams" && (
           <>
+            {organizations.some((o) => o.status === "invited") && (
+              <Group title="Invitations" note="When you join, the team's rules apply to you (for example, which networks you can use Saker from).">
+                {organizations.filter((o) => o.status === "invited").map((o) => (
+                  <Row key={o.id} label={o.name} hint="You've been invited to this team.">
+                    <button type="button" className="set-btn set-btn-primary" onClick={() => void api.acceptOrganization(o.id)
+                      .then(() => api.organizations()).then((r) => { setOrganizations(r.organizations); setOrganizationId(o.id); setMessage(`Joined ${o.name}`); })
+                      .catch((err) => setError(err instanceof Error ? err.message : "Could not join"))}>Join</button>
+                    <button type="button" className="set-btn" onClick={() => void api.declineOrganization(o.id)
+                      .then(() => api.organizations()).then((r) => setOrganizations(r.organizations))
+                      .catch((err) => setError(err instanceof Error ? err.message : "Could not decline"))}>Decline</button>
+                  </Row>
+                ))}
+              </Group>
+            )}
             <Group title="Create a team">
               <form className="set-form set-form-inline" onSubmit={(e) => {
                 e.preventDefault();
@@ -602,11 +619,11 @@ export default function Settings() {
                 <button className="set-btn set-btn-primary" type="submit">Create team</button>
               </form>
             </Group>
-            {organizations.length > 0 && (
+            {organizations.some((o) => o.status !== "invited") && (
               <Group title="Members" note="Single sign-on is available once your identity provider is connected.">
                 <Row label="Team">
                   <select className="set-input" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>
-                    {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+                    {organizations.filter((org) => org.status !== "invited").map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
                   </select>
                   <a className="set-btn" href={`/api/organizations/${organizationId}/audit.csv`}>Export audit log</a>
                 </Row>
@@ -617,12 +634,15 @@ export default function Settings() {
                   <input className="set-input" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="name@company.com" type="email" aria-label="Email to invite" />
                   <button type="button" className="set-btn set-btn-primary" disabled={!inviteEmail} onClick={() => void api.addOrganizationMember(organizationId, inviteEmail).then(() => {
                     setInviteEmail("");
-                    setMessage("Member added");
+                    setMessage("Invitation sent. They join from Settings → Teams.");
                     return api.organizationMembers(organizationId);
-                  }).then((r) => setOrganizationMembers(r.members)).catch((err) => setError(err instanceof Error ? err.message : "Could not add the member"))}>Add member</button>
+                  }).then((r) => setOrganizationMembers(r.members)).catch((err) => setError(err instanceof Error ? err.message : "Could not add the member"))}>Invite</button>
                 </div>
               </Group>
             )}
+            {(() => { const org = organizations.find((o) => o.id === organizationId && o.status !== "invited");
+              return org && (org.role === "owner" || org.role === "admin")
+                ? <SecurityCenter key={org.id} organizationId={org.id} seatLimit={org.seat_limit} onError={setError} /> : null; })()}
           </>
         )}
 
@@ -785,5 +805,63 @@ function ExtraUsageInner({ balance, plan }: { balance: number; plan: string }) {
         {error && <p className="set-error" role="alert">{error}</p>}
       </div>
     </Group>
+  );
+}
+
+// ---------------------------------------------------------------- Security Center (teams)
+
+const ACTIONS: Record<string, string> = {
+  "auth.login": "Signed in", "auth.register": "Created an account", "auth.handoff_in": "Signed in from Saker Work",
+  "org.security_updated": "Changed security settings", "org.member_invited": "Invited someone", "org.member_joined": "Joined the team",
+};
+const label = (a: string) => ACTIONS[a] ?? a.replace(/[._]/g, " ");
+
+/** Security Center, like Claude Enterprise's: who can use Saker from where, phones, share links, and recent activity. */
+function SecurityCenter({ organizationId, seatLimit, onError }: { organizationId: string; seatLimit: number; onError: (m: string) => void }) {
+  const [data, setData] = useState<SecurityCenterData | null>(null);
+  const [ranges, setRanges] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const load = () => api.securityCenter(organizationId).then((d) => { setData(d); setRanges(d.settings.ip_allowlist.join("\n")); })
+    .catch((e) => onError(friendlyError(e)));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [organizationId]);
+  if (!data) return null;
+
+  async function save(next: Partial<SecurityCenterData["settings"]> & { ip_allowlist?: string[] }) {
+    if (!data) return;
+    setBusy(true); setSaved(false);
+    try {
+      await api.organizationSettings(organizationId, { seat_limit: seatLimit, pooled_credit_limit: 0, ...data.settings, ...next });
+      await load(); setSaved(true);
+    } catch (e) { onError(friendlyError(e)); }
+    finally { setBusy(false); }
+  }
+  const s = data.settings;
+  return (
+    <>
+      <Group title="Security Center" note={`${data.members.active} active member${data.members.active === 1 ? "" : "s"}, ${data.members.admins} admin${data.members.admins === 1 ? "" : "s"}. Rules apply to people who joined, on every device.`}>
+        <Row label="Allowed networks" hint={`Saker only works from these addresses or ranges, one per line (like 203.0.113.0/24). Empty means anywhere. Saker sees you at ${data.your_ip || "an unknown address"}.`}>
+          <div className="sk-sec-ranges">
+            <textarea className="set-input" rows={3} value={ranges} onChange={(e) => setRanges(e.target.value)} placeholder="203.0.113.0/24" aria-label="Allowed networks" />
+            <button type="button" className="set-btn set-btn-primary" disabled={busy}
+                    onClick={() => void save({ ip_allowlist: ranges.split(/[\s,]+/).filter(Boolean) })}>Save networks</button>
+          </div>
+        </Row>
+        <Row label="Keep Saker off phones" hint="Members can use Saker on computers only.">
+          <Toggle checked={s.block_mobile} disabled={busy} onChange={(v) => void save({ block_mobile: v })} label="Keep Saker off phones" />
+        </Row>
+        <Row label="Turn off public share links" hint="Members can't share chats as public links.">
+          <Toggle checked={s.disable_sharing} disabled={busy} onChange={(v) => void save({ disable_sharing: v })} label="Turn off public share links" />
+        </Row>
+        {saved && <p className="pg-note" role="status">Saved.</p>}
+      </Group>
+      <Group title="Recent security activity">
+        {data.events.length === 0 ? <Row label="Nothing yet" hint="Sign-ins and setting changes show here." /> : data.events.slice(0, 20).map((e, i) => (
+          <Row key={i} label={`${e.who || "Someone"}: ${label(e.action)}`}
+               hint={[e.at ? new Date(e.at).toLocaleString() : null, e.ip].filter(Boolean).join(" · ")}><ShieldCheck size={14} aria-hidden /></Row>
+        ))}
+      </Group>
+    </>
   );
 }

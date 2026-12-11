@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     paddle_price_team_yearly: str = ""
     # Shared secret that lets Saker Work read a user's Saker plan. Empty disables the endpoint.
     saker_internal_token: str = ""
+    # Proxies in front of the API (Railway: 1). Used for team IP allowlists; 0 means use the direct address.
+    trusted_proxy_hops: int = 0
 
     smtp_host: str = ""
     smtp_port: int = 587
