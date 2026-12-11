@@ -12,7 +12,10 @@ from sqlalchemy import update
 from app.database import SessionLocal
 from app.enterprise.billing.service import effective_plan, feature_allowed
 from app.models import AuditLogRecord, Automation, Project, ScheduledTask, WorkJob, WorkMission, WorkMissionRun
-from app.services import task_work
+from app.services import (
+    push_service,  # noqa: F401 - notifications made here also reach phones
+    task_work,
+)
 from app.services.runtime_heartbeat import HeartbeatLoop, new_instance_id
 from app.services.work_missions import process_run_event, record_schedule_error, trigger_run
 

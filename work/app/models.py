@@ -89,6 +89,20 @@ class Notification(Base):
     __table_args__ = (UniqueConstraint("username", "event_key", name="uq_notification_owner_event"),)
 
 
+class PushSubscription(Base):
+    """A phone or computer that gets Saker's notifications as system notifications (Web Push)."""
+    __tablename__ = "push_subscriptions"
+    id = Column(String(32), primary_key=True)
+    username = Column(String, ForeignKey("users.username", ondelete="CASCADE"), nullable=False, index=True)
+    endpoint = Column(Text, nullable=False)
+    endpoint_hash = Column(String(64), nullable=False, unique=True)
+    p256dh = Column(String(200), nullable=False)
+    auth = Column(String(100), nullable=False)
+    device = Column(String(120), nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    last_sent_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class PluginInstallation(Base):
     __tablename__ = "plugin_installations"
     username = Column(String, ForeignKey("users.username"), primary_key=True)

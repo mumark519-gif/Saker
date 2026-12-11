@@ -62,6 +62,16 @@ To turn on payments with Paddle (Paddle is the merchant of record: it charges cu
 
 Until then, checkout and Manage billing show a clear "not available yet" message instead of failing silently.
 
+## Push notifications
+
+Saker sends every notification (a task needs you, a task finished, Saker Care's brief and alerts) to the phones and computers where people turned it on in Settings → Notifications. It works in the Android app and in Chrome, Edge and Firefox. Make a key pair once and keep it: changing it turns notifications off on every device.
+
+```bash
+cd work && python -m scripts.vapid_keys   # prints VAPID_PUBLIC_KEY=... and VAPID_PRIVATE_KEY=...
+```
+
+Put both lines in `deploy/.env` and redeploy. Without them, the switch in Settings explains that notifications aren't set up yet.
+
 ## Updating
 
 ```bash
