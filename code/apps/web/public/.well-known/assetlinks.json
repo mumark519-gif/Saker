@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "llc.saker.app",
+      "sha256_cert_fingerprints": [
+        "E7:05:E7:D7:EA:EF:10:7B:C4:45:76:58:E5:01:FE:F5:94:0D:4D:EE:F9:1A:3A:01:A8:FD:2F:BC:3D:15:AD:2F"
+      ]
+    }
+  }
+]

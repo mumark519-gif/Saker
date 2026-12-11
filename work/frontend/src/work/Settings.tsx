@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, Brain, Check, CreditCard, KeyRound, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
+import { Bell, Brain, Check, AppWindow, CreditCard, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
 import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
@@ -16,6 +16,7 @@ export const SECTIONS = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "security", label: "Security", icon: Shield },
   { id: "connections", label: "Connections", icon: Plug },
+  { id: "chrome", label: "Saker for Chrome", icon: AppWindow },
   { id: "billing", label: "Plan and billing", icon: CreditCard },
   { id: "privacy", label: "Privacy and data", icon: KeyRound },
 ] as const;
@@ -51,6 +52,7 @@ export default function Settings(props: Props) {
         {current.id === "notifications" && <Notifications />}
         {current.id === "security" && <Security account={props.account} onAccount={props.onAccount} onSignOut={props.onSignOut} />}
         {current.id === "connections" && <ConnectionsLink />}
+        {current.id === "chrome" && <ChromeLink />}
         {current.id === "billing" && <Billing />}
         {current.id === "privacy" && <Privacy account={props.account} onSignOut={props.onSignOut} />}
       </div>
@@ -81,6 +83,70 @@ function Notice({ tone = "ok", children }: { tone?: "ok" | "error"; children: Re
 }
 
 function errorText(e: unknown, fallback: string) { return e instanceof Error ? e.message : fallback; }
+
+const CHROME_STORE = "https://chromewebstore.google.com/search/Saker%20for%20Chrome";
+
+/** Link the Saker for Chrome extension, so tasks can work in your own signed-in Chrome (like Claude in Chrome). */
+function ChromeLink() {
+  const [devices, setDevices] = useState<{ id: string; name: string; online: boolean; last_seen_at: string | null }[] | null>(null);
+  const [code, setCode] = useState<{ code: string; until: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { confirm, element: confirmDialog } = useConfirm();
+  const load = () => workApi.chromeDevices().then(r => setDevices(r.devices)).catch(() => setDevices([]));
+  useEffect(() => { void load(); }, []);
+  // While a code is showing, check every few seconds whether the extension used it.
+  useEffect(() => {
+    if (!code) return;
+    const t = window.setInterval(() => {
+      if (Date.now() > code.until) { setCode(null); return; }
+      void workApi.chromeDevices().then(r => {
+        if (devices && r.devices.length > devices.length) { setCode(null); }
+        setDevices(r.devices);
+      }).catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [code, devices]);
+
+  return (
+    <>
+      <Group title="Use Saker in your own Chrome">
+        <p className="fw-group-note">
+          With the extension, {BRAND.ai} can work in your own Chrome, where you're already signed in: your email, socials, shop admin.
+          It only uses tabs it opens (in a green "Saker" group), asks you before each new website, never types passwords or card numbers,
+          and asks before it sends, posts, buys or deletes anything.
+        </p>
+        <Row label="1. Install the extension" hint="From the Chrome Web Store.">
+          <a className="fw-btn fw-btn-quiet" href={CHROME_STORE} target="_blank" rel="noopener noreferrer">Open the Chrome Web Store</a>
+        </Row>
+        <Row label="2. Link it" hint={code ? "Type this code in the extension (click the Saker icon in Chrome). It works for 10 minutes." : "Get a one-time code, then type it in the extension."}>
+          {code
+            ? <code className="sk-chrome-code" aria-live="polite">{code.code}</code>
+            : <button type="button" className="fw-btn fw-btn-primary" disabled={busy} onClick={async () => {
+                setBusy(true); setError(null);
+                try { const r = await workApi.chromeCode(); setCode({ code: r.code, until: Date.now() + r.minutes * 60_000 }); }
+                catch (e) { setError(errorText(e, "Couldn't make a code.")); }
+                finally { setBusy(false); }
+              }}>{busy ? <Loader2 size={14} className="sk-spin" /> : null}Get a code</button>}
+        </Row>
+      </Group>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Group title="Linked browsers">
+        {devices === null ? <Row label="Loading…"><span /></Row>
+          : devices.length === 0 ? <Row label="None yet" hint="Link Chrome above to let tasks use it."><span /></Row>
+          : devices.map(d => (
+            <Row key={d.id} label={d.name} hint={d.online ? "Online now" : d.last_seen_at ? `Last seen ${when(d.last_seen_at)}` : "Not seen yet"}>
+              <button type="button" className="fw-btn fw-btn-quiet" onClick={async () => {
+                if (!(await confirm(`Unlink ${d.name}?`, { body: "Tasks won't be able to use this Chrome until you link it again.", confirmLabel: "Unlink", danger: true }))) return;
+                try { await workApi.chromeUnlink(d.id); await load(); } catch (e) { setError(errorText(e, "Couldn't unlink it.")); }
+              }}>Unlink</button>
+            </Row>
+          ))}
+      </Group>
+      {confirmDialog}
+    </>
+  );
+}
 
 function General({ account, defaultMode, onDefaultMode }: Props) {
   return (

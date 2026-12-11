@@ -11,6 +11,7 @@ from app.api.browser import router as browser_router
 from app.api.capabilities import router as capabilities_router
 from app.api.care import router as care_router
 from app.api.chat import router as chat_router
+from app.api.chrome import router as chrome_router
 from app.api.commercial import router as commercial_router
 from app.api.connectors import router as connectors_router
 from app.api.documents import router as documents_router
@@ -37,6 +38,7 @@ router = APIRouter(prefix="/v1")
 router.include_router(platform_search_router)
 router.include_router(notifications_router)
 router.include_router(pages_router)
+router.include_router(chrome_router)
 for r in [
     admin_router,
     auth_router,

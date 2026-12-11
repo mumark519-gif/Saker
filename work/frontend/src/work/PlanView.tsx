@@ -31,6 +31,8 @@ const DESCRIBE: Record<string, { name: string; line: string; benefits: string[] 
 const ORDER = ["free", "pro", "max", "ultra", "business", "enterprise"];
 const RANK: Record<string, number> = { free: 0, pro: 1, business: 2, max: 3, ultra: 4, enterprise: 5 };
 
+import { inStoreApp, STORE_APP_PLAN_NOTE } from "../lib/storeApp";
+
 export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [plans, setPlans] = useState<Record<string, PlanInfo> | null>(null);
@@ -116,6 +118,15 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
     return yearly
       ? { amount: `$${Math.round((plan.monthly_price * 10) / 12)}`, unit: `${seat}/month, billed yearly` }
       : { amount: `$${plan.monthly_price}`, unit: `${seat}/month` };
+  }
+
+  if (inStoreApp()) {
+    return (
+      <div className={embedded ? "fw-plan-embedded" : "fw-page"}>
+        <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>. One plan covers {BRAND.workName} and {BRAND.codeName}.</p>
+        <p className="fw-plan-fine">{STORE_APP_PLAN_NOTE}</p>
+      </div>
+    );
   }
 
   return (

@@ -1,3 +1,4 @@
+import { inStoreApp, STORE_APP_PLAN_NOTE } from "../../lib/storeApp";
 import { useOnReturn } from "../../lib/onReturn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -46,6 +47,12 @@ function money(amount: number | undefined, currency = "USD") {
 }
 
 export default function CheckoutPage() {
+  // No buying inside the Google Play app (Play requires its own billing there).
+  if (inStoreApp()) return <main className="mk-main"><section className="mk-section"><p>{STORE_APP_PLAN_NOTE}</p></section></main>;
+  return <Checkout />;
+}
+
+function Checkout() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const hasTransaction = params.has("_ptxn");
   // Buying extra usage (a one-time top-up), not a plan.

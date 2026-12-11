@@ -1164,6 +1164,9 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-found-app span { font-size: 13px; opacity: .75; }
 .sk-found-app small { font-size: 12px; opacity: .55; }
 
+/* Saker for Chrome: the one-time link code */
+.sk-chrome-code { font: 600 18px/1 ui-monospace, monospace; letter-spacing: .08em; padding: 10px 14px; border-radius: 10px; border: 1px dashed var(--cere); color: var(--cere); user-select: all; }
+.fw-group-note { margin: 0 0 6px; padding: 0 2px; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; }
 /* ---------- Editable spreadsheets, slides and whiteboards ---------- */
 .sk-artifacts-new { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .sk-live-state { margin-left: auto; font-size: 12px; color: var(--ink-3); display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }

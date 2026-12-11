@@ -1,0 +1,88 @@
+"""Saker for Chrome: link a browser with a code, run steps in it, ask before each new website."""
+from __future__ import annotations
+
+import time
+
+from auth_support import _auth
+from test_agent_loop import FakeModel, _start, _text, _tool
+
+from app.database import SessionLocal
+from app.services import agent_loop, chrome_link
+
+
+def _play_extension(monkeypatch, token, script):
+    """Plays the extension on the same thread: whenever Saker waits for Chrome, one poll-and-answer happens."""
+    real_sleep = time.sleep
+
+    def tick(_seconds):
+        with SessionLocal() as db:
+            device = chrome_link.device_for(db, token)
+            step = chrome_link.next_command(db, device, wait=0)
+            if step:
+                result = script(step)
+                chrome_link.finish(db, device, step["id"], "error" not in result, result)
+        real_sleep(0)
+
+    monkeypatch.setattr(chrome_link.time, "sleep", tick)
+
+
+def _online(token):
+    with SessionLocal() as db:
+        chrome_link.next_command(db, chrome_link.device_for(db, token), wait=0)  # the extension has polled: it's online
+
+
+def test_pairing_codes_work_once_and_unknown_tokens_are_refused(client):
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    assert client.post("/api/v1/chrome/pair", json={"code": "NOPE-NOPE-NOPE"}).status_code == 400
+    token = client.post("/api/v1/chrome/pair", json={"code": code.lower(), "name": "Chrome on Mac"}).json()["token"]
+    assert client.post("/api/v1/chrome/pair", json={"code": code}).status_code == 400  # used up
+    assert client.get("/api/v1/chrome/next", headers={"X-Saker-Chrome": "bad"}).status_code == 401
+    devices = client.get("/api/v1/chrome/devices", headers=headers).json()["devices"]
+    assert [d["name"] for d in devices] == ["Chrome on Mac"]
+    assert client.delete(f"/api/v1/chrome/devices/{devices[0]['id']}", headers=headers).status_code == 204
+    assert client.get("/api/v1/chrome/next", headers={"X-Saker-Chrome": token}).status_code == 401
+
+
+def test_saker_asks_before_a_new_site_then_works_in_the_persons_chrome(client, monkeypatch):
+    monkeypatch.setattr(chrome_link, "STEP_TIMEOUT", 10.0)
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
+    seen = []
+
+    def script(step):
+        seen.append((step["action"], step["args"]))
+        if step["action"] == "open":
+            return {"tab": 7, "title": "Inbox", "url": "https://mail.example.com/inbox", "text": "Inbox\n[1] link: Invoice from Acme"}
+        if step["action"] == "click":
+            return {"tab": 7, "title": "Invoice", "url": "https://mail.example.com/m/1", "text": "Invoice total: $420"}
+        return {"error": "unexpected"}
+
+    _online(token)
+    _play_extension(monkeypatch, token, script)
+    model = FakeModel([
+        [_tool("my_chrome", {"action": "open", "url": "mail.example.com"}, "c1")],
+        [_tool("my_chrome", {"action": "click", "tab": 7, "ref": 1}, "c2")],
+        [_tool("my_chrome", {"action": "open", "url": "https://mail.example.com/settings"}, "c3")],
+        [_text("The invoice is $420.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    if True:
+        job = _start(client, headers, "What's the total on the Acme invoice in my email?")
+        assert "my_chrome" in model.calls[0]["tools"]
+        assert job["status"] == "waiting_approval" and not seen  # nothing happened in Chrome yet
+        assert job["agent"]["transcript"][-1]["label"] == "Let Saker use mail.example.com in your Chrome"
+        done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
+        assert done["status"] == "completed", done.get("error")
+        assert [a for a, _ in seen] == ["open", "click", "open"]  # the same site again didn't ask twice
+        assert seen[0][1] == {"url": "https://mail.example.com"}
+        assert "Invoice total: $420" in model.calls[2]["messages"][-1]["content"][0]["content"]
+
+
+def test_without_a_linked_chrome_the_tool_is_hidden(client, monkeypatch):
+    model = FakeModel([[_text("Hi")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    _start(client, headers, "Hello")
+    assert "my_chrome" not in model.calls[0]["tools"]

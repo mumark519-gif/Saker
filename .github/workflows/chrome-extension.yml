@@ -1,0 +1,63 @@
+name: Saker for Chrome
+
+# Packages the Chrome extension (work/chrome-extension) as a zip for the Chrome Web Store.
+#   - Run it by hand (Actions → Saker for Chrome → Run workflow) to get saker-chrome.zip as an artifact,
+#     then upload it at https://chrome.google.com/webstore/devconsole.
+#   - Push a tag like chrome-v1.0.1 to do the same; the tag's number becomes the extension version.
+# Optional: to publish automatically, add the secrets CHROME_EXTENSION_ID, CHROME_CLIENT_ID,
+# CHROME_CLIENT_SECRET and CHROME_REFRESH_TOKEN (Chrome Web Store API). Without them the job only builds the zip.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "work/chrome-extension/**"
+      - ".github/workflows/chrome-extension.yml"
+  push:
+    tags:
+      - "chrome-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    env:
+      HAS_STORE_KEYS: ${{ secrets.CHROME_REFRESH_TOKEN != '' }}
+    defaults:
+      run:
+        working-directory: work/chrome-extension
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set the version from the tag
+        if: startsWith(github.ref, 'refs/tags/chrome-v')
+        run: |
+          version="${GITHUB_REF_NAME#chrome-v}"
+          jq --arg v "$version" '.version = $v' manifest.json > manifest.tmp && mv manifest.tmp manifest.json
+      - name: Check the manifest
+        run: |
+          jq -e '.manifest_version == 3 and (.version | test("^[0-9]+(\\.[0-9]+){0,3}$"))' manifest.json
+          for f in background.js page.js popup.html popup.css popup.js icons/icon-128.png; do test -f "$f"; done
+          node --check popup.js
+      - name: Zip
+        run: npm run zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saker-chrome
+          path: work/chrome-extension/saker-chrome.zip
+      - name: Publish to the Chrome Web Store
+        if: startsWith(github.ref, 'refs/tags/chrome-v') && env.HAS_STORE_KEYS == 'true'
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          access=$(curl -sf -X POST https://oauth2.googleapis.com/token \
+            -d client_id="$CHROME_CLIENT_ID" -d client_secret="$CHROME_CLIENT_SECRET" \
+            -d refresh_token="$CHROME_REFRESH_TOKEN" -d grant_type=refresh_token | jq -r .access_token)
+          curl -sf -X PUT -H "Authorization: Bearer $access" -H "x-goog-api-version: 2" -T saker-chrome.zip \
+            "https://www.googleapis.com/upload/chromewebstore/v1.1/items/$CHROME_EXTENSION_ID"
+          curl -sf -X POST -H "Authorization: Bearer $access" -H "x-goog-api-version: 2" -H "Content-Length: 0" \
+            "https://www.googleapis.com/chromewebstore/v1.1/items/$CHROME_EXTENSION_ID/publish"

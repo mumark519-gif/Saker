@@ -1,0 +1,248 @@
+"""Saker for Chrome: Saker works in the person's own Chrome, already signed in to their accounts (like Claude in Chrome).
+
+How it fits together:
+- Settings → Saker for Chrome shows a one-time code. The extension (work/chrome-extension) trades it for a device token.
+- When a task uses the `my_chrome` tool, the step is queued here (chrome_commands). The extension long-polls
+  /api/v1/chrome/next with its token, runs the step in a "Saker" tab group, and posts the result back.
+- Plain HTTPS and the database only, so it works with any number of API and worker processes and without Redis.
+
+Safety: Saker only works in tabs it opened itself. The first time a task wants to use a website, the person approves
+that site (in the chat); after that the task can use it. Saker is told to ask before buying, sending, posting or
+deleting anything, and never to type passwords (the person signs in themselves).
+"""
+from __future__ import annotations
+
+import hashlib
+import secrets
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from urllib.parse import urlparse
+from uuid import uuid4
+
+from sqlalchemy.orm import Session
+
+from app.models import ChromeCommand, ChromeDevice
+
+CODE_MINUTES = 10
+ONLINE_SECONDS = 90
+STEP_TIMEOUT = 60.0
+ACTIONS = {"tabs", "open", "read", "click", "type", "scroll", "screenshot", "back", "close"}
+TYPE_LIMIT = 4000
+
+SPEC = {
+    "name": "my_chrome",
+    "description": (
+        "Work in the person's own Chrome, where they are already signed in (their email, social accounts, shop admin, "
+        "bank sites they choose). Use it when the task needs their logged-in accounts; use your own cloud browser for "
+        "public pages. Actions: tabs (your open tabs), open (url: opens a new tab in the Saker group), read (tab: the "
+        "page's text and its links, buttons and fields, each with a number), click (tab, ref: a number from read), "
+        "type (tab, ref, text, submit: true presses Enter), scroll (tab, direction up/down), screenshot (tab), back "
+        "(tab), close (tab). Read before you click or type, and read again after. The first time you use a website the "
+        "person approves it. Never type passwords or card numbers: ask the person to sign in or pay themselves. Before "
+        "anything that sends, posts, buys, books or deletes, stop and ask the person with ask_user."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": sorted(ACTIONS)},
+            "url": {"type": "string"}, "tab": {"type": "integer"}, "ref": {"type": "integer"},
+            "text": {"type": "string"}, "submit": {"type": "boolean"}, "direction": {"type": "string", "enum": ["up", "down"]},
+        },
+        "required": ["action"],
+    },
+}
+
+
+class ChromeError(RuntimeError):
+    """Safe to show and to give the model."""
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+
+
+# ----------------------------------------------------------------------------- pairing
+
+def new_code(db: Session, username: str) -> str:
+    """A one-time code to type into the extension. Expires in 10 minutes."""
+    code = "-".join(secrets.token_hex(2).upper() for _ in range(3))  # e.g. 4F2A-91C0-7B3E
+    db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.is_(None)).delete()
+    db.add(ChromeDevice(id=uuid4().hex, username=username, name="Chrome", code_hash=_hash(code),
+                        code_expires_at=_now() + timedelta(minutes=CODE_MINUTES), created_at=_now()))
+    db.commit()
+    return code
+
+
+def pair(db: Session, code: str, name: str) -> str:
+    """Trade a code for a device token (shown once to the extension, stored only as a hash)."""
+    clean = code.strip().upper().replace(" ", "")
+    row = db.query(ChromeDevice).filter(ChromeDevice.code_hash == _hash(clean), ChromeDevice.token_hash.is_(None)).first()
+    if row is None or (_aware(row.code_expires_at) or _now()) < _now():
+        raise ChromeError("That code didn't work. Get a new one in Saker → Settings → Saker for Chrome.")
+    token = secrets.token_urlsafe(32)
+    row.token_hash, row.code_hash, row.code_expires_at = _hash(token), None, None
+    row.name = (name or "Chrome").strip()[:120] or "Chrome"
+    row.last_seen_at = _now()
+    db.commit()
+    return token
+
+
+def device_for(db: Session, token: str) -> ChromeDevice:
+    row = db.query(ChromeDevice).filter(ChromeDevice.token_hash == _hash(token or "")).first() if token else None
+    if row is None:
+        raise ChromeError("This Chrome isn't linked any more. Link it again from Saker → Settings.")
+    return row
+
+
+def devices(db: Session, username: str) -> list[dict[str, Any]]:
+    rows = (db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None))
+            .order_by(ChromeDevice.created_at.desc()).all())
+    return [{"id": r.id, "name": r.name, "online": _online(r), "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None}
+            for r in rows]
+
+
+def unlink(db: Session, username: str, device_id: str) -> None:
+    db.query(ChromeCommand).filter(ChromeCommand.device_id == device_id, ChromeCommand.username == username).delete()
+    db.query(ChromeDevice).filter(ChromeDevice.id == device_id, ChromeDevice.username == username).delete()
+    db.commit()
+
+
+def _online(row: ChromeDevice) -> bool:
+    seen = _aware(row.last_seen_at)
+    return bool(seen and (_now() - seen).total_seconds() < ONLINE_SECONDS)
+
+
+def enabled(db: Session, username: str) -> bool:
+    return db.query(ChromeDevice.id).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None)).first() is not None
+
+
+# ----------------------------------------------------------------------------- the extension's side
+
+def next_command(db: Session, device: ChromeDevice, wait: float = 25.0) -> dict[str, Any] | None:
+    """Long-poll: the oldest queued step for this browser, or None after ``wait`` seconds.
+    Writes only when there's something to write (seen once, a step handed out), so it never holds the database."""
+    device_id = device.id
+    device.last_seen_at = _now()
+    db.commit()
+    deadline = time.monotonic() + wait
+    while True:
+        row = (db.query(ChromeCommand).filter(ChromeCommand.device_id == device_id, ChromeCommand.status == "queued")
+               .order_by(ChromeCommand.created_at).first())
+        if row is not None:
+            row.status = "sent"
+            db.commit()
+            return {"id": row.id, "action": row.action, "args": row.args_json or {}}
+        db.rollback()  # end the read, so others can write
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.4)
+
+
+def finish(db: Session, device: ChromeDevice, command_id: str, ok: bool, result: dict[str, Any]) -> None:
+    row = db.get(ChromeCommand, command_id)
+    if row is None or row.device_id != device.id:
+        raise ChromeError("Unknown step.")
+    row.status = "done" if ok else "error"
+    row.result_json = _trim(result)
+    row.done_at = _now()
+    device.last_seen_at = _now()
+    db.commit()
+
+
+def _trim(result: dict[str, Any]) -> dict[str, Any]:
+    out = dict(result or {})
+    if isinstance(out.get("text"), str):
+        out["text"] = out["text"][:40_000]
+    if isinstance(out.get("image"), str) and len(out["image"]) > 3_000_000:
+        out["image"] = None
+        out["note"] = "The screenshot was too large to send."
+    return out
+
+
+# ----------------------------------------------------------------------------- Saker's side
+
+def _device(db: Session, username: str) -> ChromeDevice:
+    rows = (db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None))
+            .order_by(ChromeDevice.last_seen_at.desc()).all())
+    if not rows:
+        raise ChromeError("Saker for Chrome isn't set up. The person installs the extension and links it in Saker → "
+                          "Settings → Saker for Chrome. Use your own browser for now, or ask them to set it up.")
+    online = [r for r in rows if _online(r)]
+    if not online:
+        raise ChromeError("The person's Chrome isn't open (or the extension is paused). Ask them to open Chrome, or use your own browser.")
+    return online[0]
+
+
+def site_of(url: str) -> str:
+    host = (urlparse(url if "://" in url else f"https://{url}").hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def run(db: Session, username: str, args: dict[str, Any], wait: float = STEP_TIMEOUT) -> dict[str, Any]:
+    """Queue one step for the person's Chrome and wait for its result."""
+    action = str(args.get("action") or "")
+    if action not in ACTIONS:
+        raise ChromeError("Unknown action.")
+    clean: dict[str, Any] = {}
+    if action == "open":
+        url = str(args.get("url") or "").strip()
+        if not url:
+            raise ChromeError("Give a url to open.")
+        if not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        if url.startswith(("chrome://", "chrome-extension://", "file:", "javascript:", "data:")):
+            raise ChromeError("Saker can only open web pages.")
+        clean["url"] = url[:2000]
+    for key in ("tab", "ref"):
+        if args.get(key) is not None:
+            clean[key] = int(args[key])
+    if action == "type":
+        clean["text"] = str(args.get("text") or "")[:TYPE_LIMIT]
+        clean["submit"] = bool(args.get("submit"))
+    if action == "scroll":
+        clean["direction"] = "up" if args.get("direction") == "up" else "down"
+    device = _device(db, username)
+    row = ChromeCommand(id=uuid4().hex, device_id=device.id, username=username, action=action, args_json=clean,
+                        status="queued", created_at=_now())
+    db.add(row)
+    db.commit()
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        time.sleep(0.4)
+        db.commit()  # end the read transaction each time, so the extension's answer can be written and seen
+        fresh = db.get(ChromeCommand, row.id)
+        if fresh is not None and fresh.status in {"done", "error"}:
+            result = dict(fresh.result_json or {})
+            db.delete(fresh)
+            db.commit()
+            if fresh.status == "error":
+                raise ChromeError(str(result.get("error") or "That didn't work in Chrome."))
+            return result
+    fresh = db.get(ChromeCommand, row.id)
+    if fresh is not None:
+        db.delete(fresh)
+        db.commit()
+    raise ChromeError("Chrome didn't answer in time. It may be busy or asleep; try again.")
+
+
+def describe(result: dict[str, Any]) -> str:
+    """The result as text for Saker."""
+    parts = []
+    if result.get("tabs") is not None:
+        parts.append("Your tabs (Saker group):\n" + "\n".join(f"- tab {t['id']}: {t.get('title', '')} — {t.get('url', '')}"
+                                                               for t in result["tabs"]) if result["tabs"] else "No Saker tabs open.")
+    if result.get("tab") is not None:
+        parts.append(f"tab {result['tab']}: {result.get('title', '')} — {result.get('url', '')}")
+    if result.get("text"):
+        parts.append(str(result["text"]))
+    if result.get("note"):
+        parts.append(str(result["note"]))
+    return "\n".join(parts).strip() or "Done."

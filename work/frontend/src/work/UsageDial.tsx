@@ -1,3 +1,4 @@
+import { inStoreApp } from "../lib/storeApp";
 import { useEffect, useRef, useState } from "react";
 import type { Usage } from "./api";
 import UsageMeter, { resetText, usageLeft } from "./UsageMeter";
@@ -69,7 +70,7 @@ export default function UsageDial({ usage }: { usage: Usage | null; plan?: strin
           </div>
           <UsageMeter usage={usage} />
           <a className="fw-btn fw-btn-primary sk-dial-cta" href="#/settings/billing" onClick={() => setOpen(false)}>
-            {usage.blocked ? "Upgrade or see plans" : "Plan and usage"}
+            {usage.blocked && !inStoreApp() ? "Upgrade or see plans" : "Plan and usage"}
           </a>
         </div>
       )}

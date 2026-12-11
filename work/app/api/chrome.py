@@ -1,0 +1,76 @@
+"""Saker for Chrome: link a browser, and the extension's long-poll for steps (see services/chrome_link.py)."""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+
+from app.auth import get_current_user
+from app.database import get_db
+from app.services import chrome_link
+
+router = APIRouter(prefix="/chrome", tags=["chrome"])
+
+
+@router.post("/code")
+def link_code(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """A one-time code to type into the Saker for Chrome extension."""
+    return {"code": chrome_link.new_code(db, current_user), "minutes": chrome_link.CODE_MINUTES}
+
+
+@router.get("/devices")
+def linked(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return {"devices": chrome_link.devices(db, current_user)}
+
+
+@router.delete("/devices/{device_id}", status_code=204)
+def unlink(device_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
+    chrome_link.unlink(db, current_user, device_id)
+
+
+class Pair(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=6, max_length=40)
+    name: str = Field(default="Chrome", max_length=120)
+
+
+@router.post("/pair")
+def pair(body: Pair, db: Session = Depends(get_db)) -> dict:
+    """Called by the extension with the code the person typed. Returns the device token, once."""
+    try:
+        return {"token": chrome_link.pair(db, body.code, body.name)}
+    except chrome_link.ChromeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def _device(db: Session, token: str | None):
+    try:
+        return chrome_link.device_for(db, token or "")
+    except chrome_link.ChromeError as exc:
+        raise HTTPException(401, str(exc)) from exc
+
+
+@router.get("/next")
+def next_step(x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    """The extension waits here (up to 25 seconds) for the next step to run."""
+    device = _device(db, x_saker_chrome)
+    return {"command": chrome_link.next_command(db, device), "name": device.name}
+
+
+class Result(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=8, max_length=40)
+    ok: bool
+    result: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/result")
+def step_result(body: Result, x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    device = _device(db, x_saker_chrome)
+    try:
+        chrome_link.finish(db, device, body.id, body.ok, body.result)
+    except chrome_link.ChromeError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
