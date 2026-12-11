@@ -36,6 +36,8 @@ def vapid(monkeypatch):
 def test_push_is_off_until_the_server_has_keys(client):
     headers, _ = _setup(client)
     assert client.get("/notifications/push", headers=headers).json() == {"public_key": None, "devices": 0}
+    # The app calls it under /api/v1, like every other route.
+    assert client.get("/api/v1/notifications/push", headers=headers).json() == {"public_key": None, "devices": 0}
     assert client.post("/notifications/push", headers=headers, json=SUB).status_code == 503
 
 

@@ -27,6 +27,7 @@ from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
 from app.api.preferences import router as preferences_router
 from app.api.projects import router as projects_router
+from app.api.push import router as push_router
 from app.api.research import router as research_router
 from app.api.security import router as security_router
 from app.api.skills import router as skills_router
@@ -36,6 +37,7 @@ from app.api.work import router as work_router
 
 router = APIRouter(prefix="/v1")
 router.include_router(platform_search_router)
+router.include_router(push_router)  # before notifications, whose /{identity} routes would catch /push
 router.include_router(notifications_router)
 router.include_router(pages_router)
 router.include_router(chrome_router)
