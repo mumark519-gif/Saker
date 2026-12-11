@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Saker</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+  <header>
+    <img src="icons/icon-32.png" alt="" width="22" height="22">
+    <div class="who"><strong>Saker</strong><span id="state" class="quiet"></span></div>
+    <button id="menuBtn" class="icon" type="button" aria-label="Options" aria-haspopup="true" aria-expanded="false" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+    </button>
+    <div id="menu" class="menu" role="menu" hidden>
+      <button id="pause" type="button" role="menuitem"></button>
+      <a id="openSaker" role="menuitem" target="_blank" rel="noopener">Open Saker</a>
+      <button id="unlink" type="button" role="menuitem">Unlink this Chrome</button>
+    </div>
+  </header>
+
+  <section id="unlinked" class="pad" hidden>
+    <h1>Use Saker in your own Chrome</h1>
+    <p>Ask Saker to do things on the page you're on, or across the web, where you're already signed in. It only uses tabs you share or it opens, and asks before each new website.</p>
+    <ol>
+      <li>Open Saker → Settings → <b>Saker for Chrome</b> and press <b>Get a code</b>.</li>
+      <li>Type the code here.</li>
+    </ol>
+    <form id="pair">
+      <input id="code" autocomplete="off" spellcheck="false" placeholder="ABCD-1234-EF56" aria-label="Code from Saker" required>
+      <button type="submit">Link</button>
+    </form>
+    <p id="pairError" class="error" role="alert" hidden></p>
+    <details><summary>Server</summary><input id="server" aria-label="Saker address" placeholder="https://work.saker.llc"></details>
+  </section>
+
+  <main id="linked" hidden>
+    <div id="tasks" aria-live="polite"></div>
+    <div id="empty" class="pad empty">
+      <h1>What should Saker do?</h1>
+      <p class="quiet">Try "Summarise this page", "Find this cheaper on two other stores", or "Fill this form from my notes".</p>
+    </div>
+  </main>
+
+  <form id="composer" hidden>
+    <label class="share"><input type="checkbox" id="share" checked><span>Work in this tab: <b id="tabTitle">this page</b></span></label>
+    <div class="bar">
+      <textarea id="goal" rows="2" placeholder="Tell Saker what to do…" aria-label="Tell Saker what to do" required></textarea>
+      <button id="send" type="submit" aria-label="Start">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+    <p id="sendError" class="error" role="alert" hidden></p>
+  </form>
+
+  <template id="taskTpl">
+    <article class="task">
+      <div class="top"><span class="dot"></span><strong class="title"></strong></div>
+      <ul class="activity"></ul>
+      <p class="waiting" hidden></p>
+      <div class="answer"></div>
+      <div class="actions">
+        <button class="stop" type="button">Stop</button>
+        <a class="open" target="_blank" rel="noopener">Open in Saker</a>
+      </div>
+    </article>
+  </template>
+  <script src="panel.js" type="module"></script>
+</body>
+</html>

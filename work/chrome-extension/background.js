@@ -16,7 +16,10 @@ async function api(path, init = {}) {
     ...init, headers: { "Content-Type": "application/json", "X-Saker-Chrome": token, ...(init.headers || {}) },
   });
   if (response.status === 401) { await chrome.storage.local.remove("token"); throw new Error("unlinked"); }
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(typeof data.detail === "string" ? data.detail : `Saker answered ${response.status}.`);
+  }
   return response.json();
 }
 
@@ -167,7 +170,45 @@ chrome.tabs.onRemoved.addListener(async id => {
   if (tabs.includes(id)) await chrome.storage.local.set({ tabs: tabs.filter(t => t !== id) });
 });
 
-// The popup asks the worker to link with a code.
+// The toolbar button opens Saker's side panel.
+chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+
+/** The person shared this tab with Saker from the side panel: it joins Saker's tabs (and its green group). */
+async function shareTab(tabId) {
+  const { tabs, group } = await settings();
+  if (!tabs.includes(tabId)) await chrome.storage.local.set({ tabs: [...tabs, tabId] });
+  try {
+    let groupId = group;
+    try { if (groupId != null) await chrome.tabGroups.get(groupId); } catch { groupId = null; }
+    groupId = await chrome.tabs.group({ tabIds: [tabId], ...(groupId != null ? { groupId } : {}) });
+    await chrome.tabGroups.update(groupId, { title: "Saker", color: "green" });
+    await chrome.storage.local.set({ group: groupId });
+  } catch { /* tab groups unavailable */ }
+}
+
+// The side panel asks the worker to start, check and stop tasks (the device token never leaves the worker).
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  const kinds = { start: 1, status: 1, stop: 1 };
+  if (!kinds[message?.type]) return false;
+  (async () => {
+    try {
+      if (message.type === "start") {
+        let tab = null;
+        if (message.tab) { await shareTab(message.tab.id); tab = message.tab; }
+        const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        reply({ ok: true, task: await api("/tasks", { method: "POST", body: JSON.stringify({ goal: message.goal, tab, time_zone }) }) });
+        void loop();
+      } else if (message.type === "status") {
+        reply({ ok: true, task: await api(`/tasks/${encodeURIComponent(message.id)}`) });
+      } else {
+        reply({ ok: true, task: await api(`/tasks/${encodeURIComponent(message.id)}/stop`, { method: "POST" }) });
+      }
+    } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
+  })();
+  return true;
+});
+
+// The side panel asks the worker to link with a code.
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   if (message?.type !== "pair") return false;
   (async () => {

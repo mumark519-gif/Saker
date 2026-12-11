@@ -1,9 +1,9 @@
 {
   "name": "saker-chrome",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
-    "zip": "rm -f saker-chrome.zip && zip -r -X saker-chrome.zip manifest.json background.js page.js popup.html popup.css popup.js icons",
+    "zip": "rm -f saker-chrome.zip && zip -r -X saker-chrome.zip manifest.json background.js page.js panel.html panel.css panel.js icons",
     "test": "node --test tests/"
   }
 }

@@ -74,3 +74,49 @@ def step_result(body: Result, x_saker_chrome: str | None = Header(default=None),
     except chrome_link.ChromeError as exc:
         raise HTTPException(404, str(exc)) from exc
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- tasks started from the side panel
+
+class TabInfo(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: int
+    url: str = Field(default="", max_length=2000)
+    title: str = Field(default="", max_length=300)
+
+
+class PanelTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    goal: str = Field(min_length=1, max_length=20000)
+    tab: TabInfo | None = None
+    time_zone: str | None = Field(default=None, max_length=64)
+
+
+@router.post("/tasks", status_code=201)
+def start_task(body: PanelTask, x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    """Start a Saker task from the extension's side panel, optionally on the tab the person shared."""
+    device = _device(db, x_saker_chrome)
+    try:
+        return chrome_link.start_task(db, device, body.goal, body.tab.model_dump() if body.tab else None, body.time_zone)
+    except PermissionError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/tasks/{job_id}")
+def task_status(job_id: str, x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    device = _device(db, x_saker_chrome)
+    try:
+        return chrome_link.task_status(db, device, job_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/tasks/{job_id}/stop")
+def stop_task(job_id: str, x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    device = _device(db, x_saker_chrome)
+    try:
+        return chrome_link.stop_task(db, device, job_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
