@@ -95,6 +95,13 @@ def dismiss(idea_id: str, body: DecisionBody | None = None, current_user: str = 
     return care.dismiss(db, current_user, idea_id, body.note if body else None)
 
 
+@router.post("/ideas/{idea_id}/undo")
+def undo(idea_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Put back a change Saker made for an idea (starts a task that reverses exactly that change)."""
+    require_feature_http(db, current_user, "work")
+    return care.undo(db, current_user, idea_id)
+
+
 @router.get("/projects/{project_id}/sign-ins")
 def sign_ins(project_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     """Sites Saker's browser is signed in to for this project."""
