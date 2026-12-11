@@ -68,6 +68,8 @@ def devices(db: Session, username: str) -> int:
 
 
 def _link(note: dict[str, Any]) -> str:
+    if note.get("link"):
+        return str(note["link"])
     base = settings.public_base_url.rstrip("/")
     if note.get("work_job_id"):
         return f"{base}/#/run/{note['work_job_id']}"
@@ -132,7 +134,8 @@ def _collect(session: Session, _ctx) -> None:
     new = [o for o in session.new if isinstance(o, Notification)]
     if new:
         session.info.setdefault(_PENDING, []).extend(
-            {"id": n.id, "username": n.username, "title": n.title, "message": n.message, "work_job_id": n.work_job_id}
+            {"id": n.id, "username": n.username, "title": n.title, "message": n.message, "work_job_id": n.work_job_id,
+             "kind": n.kind, "link": getattr(n, "_link", None)}
             for n in new)
 
 

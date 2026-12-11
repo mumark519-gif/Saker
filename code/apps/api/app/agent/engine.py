@@ -246,6 +246,12 @@ def _parse_tool_calls(text: str) -> list[dict[str, Any]]:
 def _finish(db: Session, task: AgentTask) -> None:
     task.finished_at = datetime.now(timezone.utc)
     release_lease(db, task)
+    from app.services import phone_notify
+
+    if task.status == AgentTaskStatus.completed:
+        phone_notify.send(db, task, "code_done")
+    elif task.status == AgentTaskStatus.failed:
+        phone_notify.send(db, task, "code_failed", detail=str(task.error or ""))
 
 
 async def run_agent_task(
@@ -700,6 +706,9 @@ async def run_agent_task(
                         }
                         release_lease(db, task)
                         _emit(db, task, "awaiting_approval", {"command": cmd})
+                        from app.services import phone_notify
+
+                        phone_notify.send(db, task, "code_needs_you", detail=cmd)
                         return task
 
                 pre_hooks = run_hook_phase(
