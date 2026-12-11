@@ -11,10 +11,19 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.agent import subagents
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
-from app.models import AgentEvent, AgentTask, AgentTaskStatus, PlanTier, Project, UsageEvent, User
+from app.models import (
+    AgentEvent,
+    AgentTask,
+    AgentTaskStatus,
+    PlanTier,
+    Project,
+    UsageEvent,
+    User,
+)
 from app.services import files as file_service
 from app.services.artifacts import write_task_summary
 from app.services.credits import debit_usage, require_usage
@@ -41,14 +50,18 @@ WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file
 def _allowed_tools_for_mode(mode: str) -> set[str] | None:
     """Return allowed tool names, or None if all tools are allowed."""
     m = (mode or "agent").lower()
-    if m in {"ask", "review", "plan"}:
+    if m in {"ask", "review"}:
         return set(READ_ONLY_TOOLS) | {"remember", "forget"}  # memory is not a change to the project
+    if m == "plan":  # helpers only read, so planning can use them
+        return set(READ_ONLY_TOOLS) | {"remember", "forget", "run_subagent"}
     return None
 
 
 def _filtered_tool_specs(mode: str) -> list[dict[str, Any]]:
     allowed = _allowed_tools_for_mode(mode)
     specs = tool_specs()
+    if (mode or "agent").lower() in {"agent", "debug", "plan"}:
+        specs = specs + [subagents.SPEC]
     if allowed is None:
         return specs
     return [s for s in specs if s["name"] in allowed]
@@ -143,6 +156,24 @@ def _mode_tool_note(mode: str) -> str:
     )
 
 HeartbeatFn = Callable[[], bool]
+
+
+async def _charge_helper(db: Session, task: AgentTask, result: Any, mode: str) -> None:
+    """Count a helper agent's answer like the main agent's: same task totals, usage and limits."""
+    task.tokens_in += result.tokens_in
+    task.tokens_out += result.tokens_out
+    task.cost_micros += (result.tokens_in + result.tokens_out) * 2
+    meta = {"task_id": str(task.id), "surface": task.surface.value, "mode": mode, "subagent": True}
+    db.add(UsageEvent(user_id=task.user_id, kind="agent", model_id=result.model_id, tokens_in=result.tokens_in,
+                      tokens_out=result.tokens_out, cost_micros=(result.tokens_in + result.tokens_out) * 2, meta=meta))
+    owner = db.get(User, task.user_id)
+    if owner:
+        debit_usage(db, owner, model_id=result.model_id, tokens_in=result.tokens_in, tokens_out=result.tokens_out,
+                    idempotency_key=f"helper:{task.id}:{uuid.uuid4().hex}", meta=meta)
+        db.commit()
+        require_usage(db, owner, result.model_id)
+    else:
+        db.commit()
 
 
 def _preview(image: dict) -> dict:
@@ -317,6 +348,8 @@ async def run_agent_task(
         "When you need facts you don't have (docs, an error's cause, current versions), use web_search if you have it, then fetch_url to read a page.\n"        "When the person asks you to open, show or check a website or the app you're building, use look_at_page: they see "
         "its screenshot in the side panel next to the chat, so never say you can't show a page. To check your UI work, "
         "start the app in the background (listening on 0.0.0.0), then look at it on desktop and phone sizes and fix what's wrong.\n"
+        "For a big or unfamiliar codebase, hand exploration to helpers with run_subagent (several at once for "
+        "separate questions) and keep your own context for the change itself.\n"
         "When finished, summarize completed ops, remaining work, and list changed files."
     )
     if (mode or "agent").lower() in {"agent", "debug"}:
@@ -397,7 +430,7 @@ async def run_agent_task(
     completed_ops: list[dict[str, Any]] = []
     file_changes: list[dict[str, Any]] = []
     incomplete: list[str] = []
-    max_iters = 10
+    max_iters = subagents.MAX_STEPS
     repair_cycles = 0
     proof: dict[str, Any] | None = None
 
@@ -430,6 +463,11 @@ async def run_agent_task(
                 return task
 
             _apply_steering(db, task, messages)
+            if subagents.compact(messages):
+                _emit(db, task, "compacted", {"iteration": iteration})
+            if iteration == max_iters - 2:
+                messages.append({"role": "user", "content": "You're close to this task's step limit. Finish the change you're "
+                                 "on, check it, and write your summary in the next turn, including anything left to do."})
             _emit(db, task, "model_request", {"iteration": iteration, "model_id": task.model_id})
             tool_payload = [
                 {
@@ -588,10 +626,35 @@ async def run_agent_task(
             allowed_tools = _allowed_tools_for_mode(mode)
             tool_feedback = []
             round_images: list[dict] = []
+            helper_calls = [c for c in calls if str(c.get("name") or "") == "run_subagent"]
+            helper_results: list[dict[str, Any]] = []
+            if helper_calls and (allowed_tools is None or "run_subagent" in allowed_tools):
+                for c in helper_calls:
+                    _emit(db, task, "subagent_started", {"name": (c.get("args") or {}).get("name") or "Helper",
+                                                         "task": str((c.get("args") or {}).get("task") or "")[:500]})
+                try:
+                    helper_results = await subagents.run_many(helper_calls, lambda q: subagents.run_one(
+                        task.project_id, task.id, task.model_id, q, tree_preview,
+                        complete=complete_with_fallback, charge=lambda r: _charge_helper(db, task, r, mode),
+                        parse_calls=_parse_tool_calls))
+                except PermissionError as exc:
+                    task.status = AgentTaskStatus.failed
+                    task.error = str(exc)
+                    _finish(db, task)
+                    _emit(db, task, "failed", {"error": task.error, "credits": True})
+                    return task
             for call in calls:
                 name = str(call.get("name") or "")
                 args = call.get("args") or {}
                 _emit(db, task, "tool_call", {"name": name, "args": args})
+                if name == "run_subagent" and helper_results:
+                    out = helper_results.pop(0)
+                    _emit(db, task, "tool_result", {"name": name, "result": out})
+                    _emit(db, task, "subagent_finished", {"name": (args or {}).get("name") or "Helper", "ok": bool(out.get("ok")),
+                                                          "steps": out.get("steps"), "report": str(out.get("report") or "")[:2000]})
+                    completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": {"steps": out.get("steps")}})
+                    tool_feedback.append({"name": name, "result": out})
+                    continue
                 if allowed_tools is not None and name not in allowed_tools:
                     out = {"ok": False, "reason": "blocked by mode"}
                     _emit(db, task, "tool_result", {"name": name, "result": out})
@@ -738,7 +801,7 @@ async def run_agent_task(
             )
 
         task.status = AgentTaskStatus.failed
-        task.error = "Max iterations reached before completion"
+        task.error = f"Stopped after {max_iters} steps before finishing. Send a message to continue where it left off."
         task.result = {
             "operations": completed_ops,
             "file_changes": file_changes,

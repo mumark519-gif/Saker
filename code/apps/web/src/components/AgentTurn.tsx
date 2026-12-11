@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Bot, Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -293,6 +293,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 const ICON: Record<string, typeof Search> = {
   read_file: FileCode2, list_files: FolderSearch, glob: FolderSearch, search_code: Search,
   write_file: FilePen, edit_file: FilePen, run_terminal: Terminal, fetch_url: Globe, look_at_page: MonitorSmartphone,
+  run_subagent: Bot, web_search: Search,
 };
 
 function stepLabel(s: Step, live: boolean): string {
@@ -311,6 +312,9 @@ function stepLabel(s: Step, live: boolean): string {
     case "edit_file": return `${live ? "Editing" : "Edited"} ${short(path)}`;
     case "run_terminal": return `${live ? "Running" : "Ran"} ${short(cmd)}`;
     case "update_todos": return live ? "Planning the work" : "Planned the work";
+    case "run_subagent": { const who = short(String(s.args.name || s.args.task || "a question"));
+      return live ? `Helper exploring: ${who}` : `Helper explored: ${who}`; }
+    case "web_search": return `${live ? "Searching the web for" : "Searched the web for"} ${short(path)}`;
     case "fetch_url": { const u = String(s.args.url || ""); let host = u; try { host = new URL(u).hostname; } catch { /* keep as typed */ }
       return `${live ? "Reading" : "Read"} ${short(host)}`; }
     default: return `${live ? "Using" : "Used"} ${s.tool.replace(/^mcp[_:]*/, "").replace(/__/g, " ")}`;
@@ -327,7 +331,9 @@ function describe(steps: Step[]): string {
   const ran = count(["run_terminal"]);
   const pages = count(["fetch_url"]);
   const looked = count(["look_at_page"]);
+  const helpers = count(["run_subagent"]);
   const apps = steps.filter((s) => !ICON[s.tool] && s.tool !== "update_todos").length;
+  if (helpers) parts.push(`sent ${helpers === 1 ? "1 helper" : `${helpers} helpers`} to explore`);
   if (read) parts.push(`read ${read === 1 ? "1 file" : `${read} files`}`);
   if (searched) parts.push("searched the code");
   if (edited) parts.push(`edited ${edited === 1 ? "1 file" : `${edited} files`}`);
