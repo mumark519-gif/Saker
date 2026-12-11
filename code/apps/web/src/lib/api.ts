@@ -99,8 +99,17 @@ export type Project = {
   github_repo: string | null;
   github_branch: string | null;
   local_path?: string | null;
+  /** Set for a parallel session: a copy of that project on its own branch. */
+  parent_project_id?: string | null;
   created_at: string;
 };
+
+export type CodeReviewFinding = { path: string; line: number | null; severity: "important" | "pre_existing" | "nit"; title: string; body: string; suggestion: string; focus: string };
+export type CodeReview = { id: string; pr_url: string; repo: string; number: number; title: string; depth: string; post: boolean;
+  status: "running" | "done" | "failed"; summary: string; findings: CodeReviewFinding[]; counts: { important: number; pre_existing: number; nit: number };
+  review_url: string | null; error: string | null; created_at: string | null; finished_at: string | null };
+
+export type ParallelSession = { id: string; name: string; created_at: string | null; branch: string | null; changed_files: number; running: boolean };
 
 export type AgentTask = {
   id: string;
@@ -182,6 +191,12 @@ export const api = {
   createProject: (body: { name: string; description?: string }) =>
     request<Project>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
   project: (id: string) => request<Project>(`/api/projects/${id}`),
+  codeReviews: () => request<{ reviews: CodeReview[] }>("/api/reviews").then((r) => r.reviews),
+  startCodeReview: (body: { url: string; depth: string; post: boolean }) =>
+    request<CodeReview>("/api/reviews", { method: "POST", body: JSON.stringify(body) }),
+  parallelSessions: (projectId: string) => request<{ sessions: ParallelSession[] }>(`/api/projects/${projectId}/sessions`).then((r) => r.sessions),
+  startParallelSession: (projectId: string, name: string) =>
+    request<Project>(`/api/projects/${projectId}/sessions`, { method: "POST", body: JSON.stringify({ name }) }),
   fileTree: (projectId: string) => request<{ entries: { path: string; type: string }[] }>(`/api/projects/${projectId}/files/tree`),
   readFile: (projectId: string, path: string) =>
     request<{ path: string; content: string }>(`/api/projects/${projectId}/files/content?path=${encodeURIComponent(path)}`),

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { workRequest } from "../lib/api";
 import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
 import { Bell, Brain, Check, AppWindow, CreditCard, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
@@ -305,6 +306,7 @@ function Notifications() {
       {error && <Notice tone="error">{error}</Notice>}
     </Group>
     <PushGroup />
+    <PhoneGroup />
     </>
   );
 }
@@ -338,6 +340,69 @@ function PushGroup() {
           <button type="button" className="fw-btn fw-btn-small" disabled={busy}
                   onClick={() => void testPush().then(() => setNote({ tone: "ok", text: "Sent. It should show up in a few seconds." }))
                     .catch(e => setNote({ tone: "error", text: errorText(e, "Could not send.") }))}>Send a test</button>
+        </Row>
+      )}
+      {note && <Notice tone={note.tone}>{note.text}</Notice>}
+    </Group>
+  );
+}
+
+type PhoneStatus = { channels: ("whatsapp" | "sms")[]; contact: null | { phone: string; channel: "whatsapp" | "sms"; level: "important" | "everything"; verified: boolean; waiting_for_code: boolean } };
+
+async function phoneCall<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const r = await workRequest(`/notifications/phone${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" } });
+  return (r.status === 204 ? null : await r.json()) as T;
+}
+
+function PhoneGroup() {
+  const [status, setStatus] = useState<PhoneStatus | null>(null);
+  const [phone, setPhone] = useState("");
+  const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+  useEffect(() => { phoneCall<PhoneStatus>("").then(s => { setStatus(s); if (s.channels[0]) setChannel(s.channels[0]); }).catch(() => setStatus({ channels: [], contact: null })); }, []);
+  async function run(fn: () => Promise<PhoneStatus | null>, ok?: string) {
+    setBusy(true); setNote(null);
+    try { const next = await fn(); setStatus(next ?? { channels: status?.channels ?? [], contact: null }); if (ok) setNote({ tone: "ok", text: ok }); }
+    catch (e) { setNote({ tone: "error", text: errorText(e, "That didn't work.") }); }
+    finally { setBusy(false); }
+  }
+  if (!status) return null;
+  const contact = status.contact;
+  const label = (c: "whatsapp" | "sms") => (c === "whatsapp" ? "WhatsApp" : "Text message");
+  return (
+    <Group title="WhatsApp and text messages">
+      {status.channels.length === 0 ? (
+        <Row label="Messages to your phone" hint="Texts and WhatsApp messages aren't switched on for this Saker server yet."><span /></Row>
+      ) : contact?.verified ? (<>
+        <Row label={`${label(contact.channel)} to ${contact.phone}`} hint="Saker messages you here when a site goes down, a change made things worse, or it needs you to decide, plus the morning brief.">
+          <button type="button" className="fw-btn fw-btn-small" disabled={busy} onClick={() => void run(() => phoneCall<null>("", "DELETE"), "Removed. Saker won't message that number.")}>Remove</button>
+        </Row>
+        <Row label="Also when tasks finish" hint="Off: only alerts, decisions and the brief.">
+          <Switch checked={contact.level === "everything"} disabled={busy} label="Also when tasks finish"
+                  onChange={on => void run(() => phoneCall<PhoneStatus>("", "PATCH", { level: on ? "everything" : "important" }))} />
+        </Row>
+      </>) : contact?.waiting_for_code ? (
+        <Row label={`Enter the code sent to ${contact.phone}`} hint={`Check your ${label(contact.channel)} messages. The code works for 10 minutes.`}>
+          <form className="sk-phone-form" onSubmit={e => { e.preventDefault(); void run(() => phoneCall<PhoneStatus>("/verify", "POST", { code }), "Done. Saker will message you there."); }}>
+            <input inputMode="numeric" autoComplete="one-time-code" aria-label="Code" placeholder="123456" value={code} onChange={e => setCode(e.target.value)} maxLength={8} />
+            <button type="submit" className="fw-btn fw-btn-small fw-btn-primary" disabled={busy || code.trim().length < 6}>Confirm</button>
+            <button type="button" className="fw-btn fw-btn-small" disabled={busy} onClick={() => void run(() => phoneCall<null>("", "DELETE"))}>Use another number</button>
+          </form>
+        </Row>
+      ) : (
+        <Row label="Messages to your phone" hint="Saker Care alerts, decisions it needs from you, and the morning brief, on WhatsApp or as texts. You'll confirm the number with a code.">
+          <form className="sk-phone-form" onSubmit={e => { e.preventDefault(); void run(() => phoneCall<PhoneStatus>("", "POST", { phone, channel }), "Code sent."); }}>
+            {status.channels.length > 1 && (
+              <select aria-label="How to message you" value={channel} onChange={e => setChannel(e.target.value as "whatsapp" | "sms")}>
+                {status.channels.map(c => <option key={c} value={c}>{label(c)}</option>)}
+              </select>
+            )}
+            <input type="tel" autoComplete="tel" aria-label="Phone number with country code" placeholder="+92 300 1234567" value={phone} onChange={e => setPhone(e.target.value)} />
+            <button type="submit" className="fw-btn fw-btn-small fw-btn-primary" disabled={busy || phone.trim().length < 8}>Send code</button>
+          </form>
         </Row>
       )}
       {note && <Notice tone={note.tone}>{note.text}</Notice>}

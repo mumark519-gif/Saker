@@ -129,6 +129,8 @@ LABELS = {
     "start_guardian": "Set up Saker Care",
     "search_past_chats": "Searched your past chats",
     "edit_document": "Updated a document",
+    "create_image": "Made an image",
+    "create_video": "Made a video",
     "phone_action": "Prepared it for your phone",
 }
 # Actions that change something outside Saker always wait for the owner.
@@ -267,7 +269,11 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "board: {\"items\": [{\"id\": \"a\", \"type\": \"note\"|\"box\"|\"text\", \"x\": 0, \"y\": 0, \"w\": 180, "
             "\"h\": 110, \"text\": \"...\", \"color\": \"yellow|green|blue|pink|purple|orange|gray|white\"}, "
             "{\"id\": \"e1\", \"type\": \"arrow\", \"from\": \"a\", \"to\": \"b\", \"text\": \"label\"}]}: lay items out on "
-            "a grid about 220 apart so nothing overlaps."),
+            "a grid about 220 apart so nothing overlaps.\n"
+            "website: one complete HTML file. Pages can be small apps: `await saker.ask(prompt)` returns an AI answer "
+            "as text (ask for JSON in the prompt when you need structure, and parse it), and `saker.storage.get/set/"
+            "remove/keys` keep text between visits (store JSON with JSON.stringify). Use them for quizzes, planners, "
+            "trackers, generators and tools that need AI or remember things; show a friendly message if a call fails."),
          "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": [
              "document", "report", "memo", "code", "website", "sheet", "slides", "board"]},
                                   "content": {"type": "string"}}, ["title", "kind", "content"])},
@@ -310,6 +316,11 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     ]
     if not agent_code.enabled():
         specs = [spec for spec in specs if spec["name"] not in {"run_python", "run_command", "look_at_image"}]
+    from app.services import media_generation
+    if media_generation.images_available():
+        specs.append(CREATE_IMAGE_SPEC)
+    if media_generation.video_available():
+        specs.append(CREATE_VIDEO_SPEC)
     from app.services import phone_actions
     specs.append(phone_actions.SPEC)
     from app.services import agent_browser, agent_desktop
@@ -518,6 +529,74 @@ EDIT_DOCUMENT_SPEC = {
         "cells": {"type": "object", "description": "Spreadsheets only: cells to set, e.g. {\"B2\": \"40\", \"Budget!C9\": \"=SUM(C2:C8)\"}"},
     }, "required": ["id"]},
 }
+
+
+CREATE_IMAGE_SPEC = {
+    "name": "create_image",
+    "description": (
+        "Make an image with an image model: illustrations, product shots, logos, posters, social posts, mockups, photos "
+        "of things that don't exist yet. To edit or restyle a photo (change the background, put the product in a new "
+        "scene, retouch, combine several photos), pass the names in edit: the person's attached photos or images you "
+        "made earlier in this task. Write a detailed prompt (subject, setting, style, lighting, colours, any exact text "
+        "to show). For precise, repeatable edits (crop, resize, brightness, cutting video) use the cloud computer "
+        "(ffmpeg, imagemagick) instead. The result is saved for the person; check it with look_at_image if unsure."),
+    "input_schema": {"type": "object", "properties": {
+        "prompt": {"type": "string"},
+        "shape": {"type": "string", "enum": ["square", "landscape", "portrait"]},
+        "transparent": {"type": "boolean", "description": "Transparent background (logos, stickers, cut-outs)"},
+        "edit": {"type": "array", "items": {"type": "string"}, "description": "Names of images to edit or combine (up to 4)"},
+        "name": {"type": "string", "description": "File name, e.g. spring-poster"},
+    }, "required": ["prompt"], "additionalProperties": False},
+}
+CREATE_VIDEO_SPEC = {
+    "name": "create_video",
+    "description": (
+        "Make a short video with sound with a video model: an ad, a social clip, a product shot, a scene. Describe the "
+        "shot like a director (subject, action, camera movement, lighting, mood, any spoken lines and sounds). Pass "
+        "start_from to bring a photo to life (an attached image or one you made) or to edit a short clip (10 seconds or "
+        "less: change the style, the background, add an effect). Takes a minute or two. Join clips, add music or "
+        "captions afterwards on the cloud computer with ffmpeg."),
+    "input_schema": {"type": "object", "properties": {
+        "prompt": {"type": "string"},
+        "shape": {"type": "string", "enum": ["landscape", "portrait"], "description": "portrait for Reels, TikTok, Shorts"},
+        "quality": {"type": "string", "enum": ["720p", "1080p", "4k"]},
+        "start_from": {"type": "string", "description": "Name of an image or short video to start from"},
+        "name": {"type": "string"},
+    }, "required": ["prompt"], "additionalProperties": False},
+}
+
+
+def _media_inputs(db: Session, job: WorkJob, names: list[str]) -> list[tuple[str, str]]:
+    """Files the person attached, or files made earlier in this task, by name, as (name, local path)."""
+    from app.services.artifact_storage import user_artifact_root
+
+    wanted = [str(n).strip().rsplit("/", 1)[-1] for n in names if str(n).strip()]
+    attached = dict(_attached_files(db, job))
+    made = {str(f.get("title")): user_artifact_root(job.username) / Path(str(f.get("url"))).name
+            for f in job.artifacts_json or [] if isinstance(f, dict) and str(f.get("url") or "").startswith("/api/v1/artifacts/")}
+    found = []
+    for name in wanted:
+        path = attached.get(name) or (str(made[name]) if name in made and made[name].exists() else None)
+        if path is None:
+            options = ", ".join([*attached, *made][:12]) or "none"
+            raise ValueError(f"There's no file called {name}. Files you can use: {options}.")
+        found.append((name, path))
+    return found
+
+
+def _count_media_cost(db: Session, job: WorkJob, cost: float) -> None:
+    from app.services import work_usage
+
+    agent = state(job)
+    consumed = dict(job.consumed_json or {})
+    consumed["media_cost_usd"] = round(float(consumed.get("media_cost_usd", 0)) + cost, 6)
+    consumed["total_cost_usd"] = round(float(consumed.get("total_cost_usd", 0)) + cost, 6)
+    job.consumed_json = consumed
+    work_usage.report(db, job, agent, consumed["total_cost_usd"])
+    plan = dict(job.plan_json or {})
+    plan["agent"] = {**plan.get("agent", {}), **{k: agent[k] for k in ("usage_reported_usd", "usage_reports") if k in agent}}
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
 
 
 def can_act(db: Session, job: WorkJob) -> bool:
@@ -773,6 +852,29 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         agent = state(job)
         media_type, data = agent_code.look_at(agent, str(args.get("path") or ""), int(args.get("page") or 1))
         return f"Here is {args.get('path')}.", {"summary": str(args.get("path") or "")[-80:], "image": {"media_type": media_type, "data": data}}
+    if name in {"create_image", "create_video"}:
+        from app.services import media_generation, work_usage
+
+        work_usage.require_task_available(db, job.username)
+        try:
+            if name == "create_image":
+                edit = _media_inputs(db, job, list(args.get("edit") or [])[:4]) if args.get("edit") else None
+                file, cost = media_generation.create_image(
+                    job.username, str(args.get("prompt") or ""), shape=str(args.get("shape") or "square"),
+                    transparent=bool(args.get("transparent")), edit=edit, name=args.get("name"))
+            else:
+                start = _media_inputs(db, job, [args["start_from"]])[0] if args.get("start_from") else None
+                file, cost = media_generation.create_video(
+                    job.username, str(args.get("prompt") or ""), shape=str(args.get("shape") or "landscape"),
+                    quality=str(args.get("quality") or "720p"), start_from=start, name=args.get("name"))
+        except (media_generation.MediaError, ValueError):
+            raise  # the model sees the plain message and can try another way
+        _count_media_cost(db, job, cost)
+        job.artifacts_json = _replace_same_name(job, [file])
+        kind = "image" if name == "create_image" else "video"
+        return (f"Made the {kind} {file['title']} and saved it for the person. Check it with look_at_image before "
+                "handing it over if details matter." if kind == "image" else f"Made the video {file['title']} and saved it for the person."), \
+            {"summary": file["title"], "files": [file]}
     if name == "phone_action":
         from app.services import phone_actions
 

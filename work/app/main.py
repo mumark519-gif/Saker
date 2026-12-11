@@ -23,6 +23,7 @@ from app.api.evaluation import router as evaluation_router
 from app.api.help import router as help_router
 from app.api.intelligence import router as intelligence_router
 from app.api.internal_memory import router as internal_memory_router
+from app.api.internal_notify import router as internal_notify_router
 from app.api.memory import router as memory_router
 from app.api.models import router as models_router
 from app.api.multimodal import router as multimodal_router
@@ -32,6 +33,7 @@ from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
 from app.api.preferences import router as preferences_router
 from app.api.projects import router as projects_router
+from app.api.push import phone_router
 from app.api.push import router as push_router
 from app.api.research import router as research_router
 from app.api.security import router as security_router
@@ -226,6 +228,7 @@ app.include_router(pages_router)
 app.include_router(v1_router)
 app.include_router(automations_router)
 app.include_router(models_router)
+app.include_router(phone_router)
 app.include_router(push_router)
 app.include_router(notifications_router)
 app.include_router(help_router)
@@ -233,6 +236,7 @@ app.include_router(browser_router)
 app.include_router(care_router)
 app.include_router(work_router)
 app.include_router(internal_memory_router)
+app.include_router(internal_notify_router)
 app.include_router(platform_search_router)
 app.include_router(preferences_router)
 

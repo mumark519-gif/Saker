@@ -103,6 +103,22 @@ class PushSubscription(Base):
     last_sent_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class PhoneContact(Base):
+    """Where Saker texts or WhatsApps the person, once they've confirmed the number with a code."""
+    __tablename__ = "phone_contacts"
+    username = Column(String, ForeignKey("users.username", ondelete="CASCADE"), primary_key=True)
+    phone = Column(String(20), nullable=False)
+    channel = Column(String(10), nullable=False, default="whatsapp")  # whatsapp | sms
+    level = Column(String(12), nullable=False, default="important")  # important | everything
+    verified = Column(Boolean, nullable=False, default=False)
+    code_hash = Column(String(64), nullable=True)
+    code_expires_at = Column(DateTime(timezone=True), nullable=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    sent_today = Column(Integer, nullable=False, default=0)
+    sent_day = Column(String(10), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class PluginInstallation(Base):
     __tablename__ = "plugin_installations"
     username = Column(String, ForeignKey("users.username"), primary_key=True)
@@ -994,6 +1010,35 @@ class EditableArtifact(Base):
     updated_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc)
     )
+
+
+class ArtifactComment(Base):
+    """A comment on an artifact, optionally on a quoted part. Saker can answer, and change the artifact, from one."""
+
+    __tablename__ = "artifact_comments"
+
+    id = Column(String(32), primary_key=True)
+    artifact_id = Column(String, ForeignKey("editable_artifacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    username = Column(String, nullable=False, index=True)  # the artifact's owner
+    parent_id = Column(String(32), nullable=True, index=True)  # a reply in a thread
+    author = Column(String(16), nullable=False, default="person")  # person | saker
+    quote = Column(Text, nullable=False, default="")
+    body = Column(Text, nullable=False)
+    version = Column(Integer, nullable=True)  # the artifact's version when written
+    resolved = Column(Boolean, nullable=False, default=False)
+    job_id = Column(String, nullable=True)  # the task Saker started for this comment
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class PageData(Base):
+    """What a page artifact saved with window.saker.storage (like Claude's artifact storage)."""
+
+    __tablename__ = "page_data"
+
+    artifact_id = Column(String, ForeignKey("editable_artifacts.id", ondelete="CASCADE"), primary_key=True)
+    key = Column(String(200), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
 class FinanceCalculationRecord(Base):

@@ -310,3 +310,52 @@ def inspect_spreadsheet(file: UploadFile = File(...), current_user: str = Depend
         return SpreadsheetCapability().inspect(str(temp))
     finally:
         temp.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- comments
+
+class CommentCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=8000)
+    quote: str = Field(default="", max_length=4000)
+    parent_id: str | None = Field(default=None, max_length=32)
+    ask_saker: bool = False
+
+
+class CommentResolve(BaseModel):
+    resolved: bool
+
+
+@router.get("/editable/{artifact_id}/comments")
+def list_comments(artifact_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import artifact_comments
+
+    return {"comments": artifact_comments.list_for(db, current_user, artifact_id)}
+
+
+@router.post("/editable/{artifact_id}/comments", status_code=201)
+def add_comment(artifact_id: str, body: CommentCreate, current_user: str = Depends(get_current_user),
+                db: Session = Depends(get_db)):
+    from app.enterprise.billing.service import require_feature_http
+    from app.services import artifact_comments
+
+    if body.ask_saker:
+        require_feature_http(db, current_user, "work")
+    return artifact_comments.add(db, current_user, artifact_id, body.body, quote=body.quote, parent_id=body.parent_id,
+                                 ask_saker=body.ask_saker)
+
+
+@router.patch("/editable/{artifact_id}/comments/{comment_id}")
+def resolve_comment(artifact_id: str, comment_id: str, body: CommentResolve, current_user: str = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    from app.services import artifact_comments
+
+    return artifact_comments.resolve(db, current_user, artifact_id, comment_id, body.resolved)
+
+
+@router.delete("/editable/{artifact_id}/comments/{comment_id}", status_code=204)
+def delete_comment(artifact_id: str, comment_id: str, current_user: str = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    from app.services import artifact_comments
+
+    artifact_comments.delete(db, current_user, artifact_id, comment_id)
+    return Response(status_code=204)

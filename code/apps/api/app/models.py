@@ -120,6 +120,8 @@ class Project(Base):
     github_branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Set when the project is a folder on the person's computer, reached through Saker Connect.
     local_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Set for a parallel session: a copy of that project on its own branch, so several agents work at once.
+    parent_project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -160,6 +162,28 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class CodeReview(Base):
+    """A pull request reviewed by several Saker reviewers at once, then checked, like Claude's Code Review."""
+
+    __tablename__ = "code_reviews"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    pr_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    repo: Mapped[str] = mapped_column(String(300), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    depth: Mapped[str] = mapped_column(String(16), default="standard", nullable=False)
+    post: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="running", nullable=False)  # running | done | failed
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    findings: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    review_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AgentTask(Base):

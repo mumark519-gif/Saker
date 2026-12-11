@@ -11,6 +11,12 @@ from app.core.settings import settings
 logger = logging.getLogger(__name__)
 
 
+def _default_model() -> str:
+    from app.services.media_generation import IMAGE_MODEL
+
+    return IMAGE_MODEL  # gpt-image-1 was retired in October 2026
+
+
 class ImageGenerationError(RuntimeError):
     """Raised when image generation cannot be completed."""
 
@@ -59,7 +65,7 @@ class ImageGenerationCapability:
                 max_retries=0,
             )
             response = client.images.generate(
-                model=model or "gpt-image-1",
+                model=model or _default_model(),
                 prompt=prompt,
                 size=size,
                 quality=quality,
@@ -95,7 +101,7 @@ class ImageGenerationCapability:
             return {
                 "status": "complete",
                 "provider": selected,
-                "model": model or "gpt-image-1",
+                "model": model or _default_model(),
                 "path": str(destination),
                 "bytes": len(payload),
             }
