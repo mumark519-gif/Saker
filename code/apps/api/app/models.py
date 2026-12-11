@@ -120,6 +120,8 @@ class Project(Base):
     github_branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Set when the project is a folder on the person's computer, reached through Saker Connect.
     local_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Set for a parallel session: a copy of that project on its own branch, so several agents work at once.
+    parent_project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

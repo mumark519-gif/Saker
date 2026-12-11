@@ -8,6 +8,7 @@ import AgentTurn from "../components/AgentTurn";
 import YouMessage from "../components/YouMessage";
 import CloudPanel from "../components/CloudPanel";
 import BranchSelect from "../components/BranchSelect";
+import SessionsMenu from "../components/SessionsMenu";
 import { saveModel, savedModel, usableModel } from "../lib/modelChoice";
 import { askToNotify } from "../lib/notify";
 import RepoSelect from "../components/RepoSelect";
@@ -301,7 +302,10 @@ export default function AgentWorkspace() {
                               autoOpenClone={cloneSignal || new URLSearchParams(window.location.search).get("repo") === "pick"}
                               onCreated={async () => { setProjects(await api.projects()); }} />
                   {(() => { const cp = projects.find((p) => p.id === selectedProject);
-                    return cp?.github_repo && !cp.local_path ? <BranchSelect project={cp} onChanged={() => void api.projects().then(setProjects)} /> : null; })()}
+                    return cp && !cp.local_path ? <>
+                      {cp.github_repo && !cp.parent_project_id && <BranchSelect project={cp} onChanged={() => void api.projects().then(setProjects)} />}
+                      <SessionsMenu project={cp} projects={projects} onPick={setSelectedProject} onCreated={async () => { setProjects(await api.projects()); }} />
+                    </> : null; })()}
                 </>}
                 onAttachFiles={(files) => {
                   void (async () => {

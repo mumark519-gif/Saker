@@ -76,6 +76,7 @@ class ProjectOut(BaseModel):
     github_repo: str | None
     github_branch: str | None
     local_path: str | None = None
+    parent_project_id: uuid.UUID | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

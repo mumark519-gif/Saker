@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -24,7 +25,8 @@ def list_projects(db: Session = Depends(get_db), user: User = Depends(get_curren
 def create_project(
     body: ProjectCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> Project:
-    count = db.query(Project).filter(Project.owner_id == user.id).count()
+    # Parallel sessions don't count: they're copies of a project, with their own limit.
+    count = db.query(Project).filter(Project.owner_id == user.id, Project.parent_project_id.is_(None)).count()
     if count >= limits_for(user)["projects"]:
         raise HTTPException(status_code=403, detail="Project limit reached for current plan")
     project = Project(owner_id=user.id, name=body.name.strip(), description=body.description or "")
@@ -90,3 +92,25 @@ async def import_files(
         target.write_bytes(data)
         written += 1
     return {"written": written, "skipped": skipped}
+
+
+# ---------- Parallel sessions (like Claude Code's worktrees) ----------
+
+class ParallelSessionCreate(BaseModel):
+    name: str = Field(default="", max_length=80)
+
+
+@router.get("/{project_id}/sessions")
+def list_sessions(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    from app.services import parallel
+
+    project = owned_project(db, user, project_id)
+    return {"sessions": [parallel.describe(db, p) for p in parallel.sessions(db, project)]}
+
+
+@router.post("/{project_id}/sessions", response_model=ProjectOut)
+def start_session(project_id: uuid.UUID, body: ParallelSessionCreate, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)) -> Project:
+    from app.services import parallel
+
+    return parallel.start(db, user, owned_project(db, user, project_id), body.name)
