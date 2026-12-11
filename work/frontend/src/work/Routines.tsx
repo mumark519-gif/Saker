@@ -8,6 +8,29 @@ const SCHEDULES = [
   { label: "First day of each month", cron: "0 9 1 * *" },
 ];
 
+// Ready-made, like Claude Duet: one tap and Saker does it on its own every time. They read Gmail and Calendar when
+// those are connected, draft but never send, and finish with a short brief (which reaches the phone as a notification).
+const READY = [
+  { title: "Morning brief", cron: "0 8 * * *", when: "Every day at 8:00",
+    about: "Today's meetings, emails that need you, with replies drafted.",
+    objective: "Write my morning brief. Use gmail_search for emails from the last 24 hours that are unread or look important, "
+      + "and calendar_list for today and tomorrow. If Gmail or Calendar isn't connected, say in one line which to connect, "
+      + "then do what you can. The brief, short and in this order: 1) Today: each meeting with its time, who's in it, and "
+      + "anything to prepare. 2) Needs your reply: who, what they want, and a drafted reply for each (don't send anything). "
+      + "3) Worth knowing: one line each. 4) One suggestion to make today easier. Never send emails or change events." },
+  { title: "Week ahead", cron: "0 8 * * 1", when: "Every Monday at 8:00",
+    about: "The week's meetings, clashes, and what to prepare.",
+    objective: "Plan my week. Use calendar_list for the next 7 days and gmail_search for emails from the last 3 days about "
+      + "meetings or deadlines. If Calendar isn't connected, say so in one line. Give me: the week day by day (meetings with "
+      + "times), clashes or back-to-back days, deadlines, what to prepare and when, and free blocks for focused work. Suggest "
+      + "changes but don't change any event or send anything." },
+  { title: "Evening inbox tidy", cron: "0 18 * * 1-5", when: "Every weekday at 18:00",
+    about: "What came in today, sorted, with replies drafted.",
+    objective: "Tidy today's inbox. Use gmail_search for today's emails. Sort them: needs a reply (with a drafted reply each, "
+      + "not sent), waiting on someone else, newsletters and notifications to skim, and anything that looks like spam or a "
+      + "scam (say why). If Gmail isn't connected, say so in one line. Don't send, delete or archive anything." },
+];
+
 type Kind = "scheduled" | "automations";
 const COPY: Record<Kind, { title: string; intro: string; create: string; empty: string; nameHint: string; taskHint: string }> = {
   scheduled: {
@@ -64,6 +87,26 @@ export default function Routines({ project, kind = "scheduled" }: { project: Pro
         </select></label>}
         <button className="fw-btn fw-btn-primary" disabled={busy || !title.trim() || !objective.trim()}>{copy.create}</button>
       </form>
+      {kind === "scheduled" && rows !== null && (() => {
+        const taken = new Set(rows.filter(r => r.status !== "cancelled").map(r => r.title));
+        const offered = READY.filter(t => !taken.has(t.title));
+        return offered.length > 0 && (
+          <section className="fw-ready" aria-label="Ready to start">
+            <h2>Ready to start</h2>
+            <div className="fw-ready-grid">
+              {offered.map(t => (
+                <div key={t.title} className="fw-card fw-ready-card">
+                  <strong>{t.title}</strong>
+                  <span>{t.about}</span>
+                  <small>{t.when}. Uses Gmail and Calendar when connected. Never sends anything.</small>
+                  <button type="button" className="fw-btn fw-btn-small fw-btn-primary" disabled={busy}
+                          onClick={() => void run(() => workApi.createRoutine(project.id, t.title, t.objective, t.cron))}>Turn on</button>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
       {error && <p className="fw-banner fw-banner-error">{error}</p>}
       {rows === null ? <p className="fw-empty">Loading…</p> : rows.filter(r => r.status !== "cancelled").length === 0
         ? <p className="fw-empty">{copy.empty}</p>
