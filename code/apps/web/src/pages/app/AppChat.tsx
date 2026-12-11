@@ -15,6 +15,7 @@ import { useAuth } from "../../lib/auth";
 import { parseAtMentions } from "../../ide/fileTree";
 import { api, type CloudEnvironment, type Project } from "../../lib/api";
 import BranchSelect from "../../components/BranchSelect";
+import SessionsMenu from "../../components/SessionsMenu";
 import { saveModel, savedModel, usableModel } from "../../lib/modelChoice";
 import { askToNotify } from "../../lib/notify";
 import RepoSelect from "../../components/RepoSelect";
@@ -395,7 +396,8 @@ export default function AppChat() {
       repoSlot={<>
         <RepoSelect projects={projects} projectId={current?.id || ""} onSelect={setProjectId}
                     onCreated={async () => { await reloadProjects(); }} autoOpenClone={params.get("repo") === "pick"} />
-        {current?.github_repo && !current.local_path && <BranchSelect project={current} onChanged={() => void reloadProjects()} />}
+        {current?.github_repo && !current.local_path && !current.parent_project_id && <BranchSelect project={current} onChanged={() => void reloadProjects()} />}
+        {current && !current.local_path && <SessionsMenu project={current} projects={projects} onPick={setProjectId} onCreated={async () => { await reloadProjects(); }} />}
       </>}
     />
   );
