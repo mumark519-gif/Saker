@@ -1269,3 +1269,43 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-artifact-view-live:has(.sk-sheet, .sk-deck, .sk-board) { height: calc(100vh - 150px); min-height: 460px; position: sticky; top: 12px; }
 .sk-av:has(.sk-sheet, .sk-deck, .sk-board) { height: 100%; }
 .sk-av-body:has(.sk-sheet, .sk-deck, .sk-board) { flex: 1; min-height: 0; }
+
+/* Artifact side panels: history and comments (like Claude Docs). */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.sk-av-side { flex: 0 0 340px; max-width: 100%; display: flex; flex-direction: column; min-height: 0; overflow: auto; border-left: 1px solid var(--line-soft); background: var(--surface); }
+.sk-av-side > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line-soft); }
+.sk-av-side .fw-banner { margin: 10px 12px 0; }
+.sk-av-versions { list-style: none; margin: 0; padding: 8px; display: grid; gap: 4px; }
+.sk-av-versions li { border-radius: 10px; padding: 2px; }
+.sk-av-versions li[data-current] { background: var(--proof-soft); }
+.sk-av-version { all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 10px; border-radius: 8px; font-size: 13.5px; font-weight: 600; }
+.sk-av-version small { color: var(--ink-3); font-weight: 500; }
+.sk-av-version:hover, .sk-av-version:focus-visible { background: var(--line-soft); }
+.sk-av-version-text { margin: 4px 8px 8px; max-height: 220px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--bg); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.sk-av-versions .fw-btn { margin: 0 8px 8px; }
+.sk-cm-new { display: grid; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line-soft); }
+.sk-cm-new textarea, .sk-cm-reply textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
+.sk-cm-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.sk-cm-hint { margin: 0; color: var(--ink-3); font-size: 13px; }
+.sk-cm-list { display: grid; gap: 10px; padding: 12px; }
+.sk-cm-list > .sk-cm-hint { padding: 4px; }
+.sk-cm { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.sk-cm[data-resolved] { opacity: .65; }
+.sk-cm-quote { position: relative; margin: 0; padding: 6px 28px 6px 10px; border-left: 3px solid var(--accent); background: var(--line-soft); border-radius: 0 8px 8px 0; color: var(--ink-2); font-size: 13px; white-space: pre-wrap; }
+.sk-cm-quote .sk-icon-btn { position: absolute; top: 2px; right: 2px; }
+.sk-cm-msg p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+.sk-cm-msg[data-saker] { padding-left: 10px; border-left: 2px solid var(--proof); }
+.sk-cm-meta { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.sk-cm-meta small { flex: 1; color: var(--ink-3); }
+.sk-cm-working { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; }
+.sk-cm-working a { margin-left: auto; }
+.sk-cm-reply { display: grid; gap: 6px; }
+.sk-cm-toggle { all: unset; cursor: pointer; justify-self: center; color: var(--ink-3); font-size: 13px; padding: 6px; }
+.sk-doc-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sk-doc-state { margin: 0; padding: 8px 20px; color: var(--ink-3); font-size: 12.5px; border-bottom: 1px solid var(--line-soft); }
+.sk-doc-edit textarea { flex: 1; min-height: 50vh; resize: none; border: 0; outline: none; padding: 20px 28px 60px; background: var(--surface); color: var(--ink); font: 15px/1.7 ui-monospace, Menlo, monospace; }
+.sk-av-doc { flex: 1; min-width: 0; }
+@media (max-width: 720px) {
+  .sk-av-body:has(.sk-av-side) { flex-direction: column; }
+  .sk-av-side { flex: 1 1 auto; border-left: 0; border-top: 1px solid var(--line-soft); max-height: 60vh; }
+}

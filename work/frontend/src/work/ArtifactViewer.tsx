@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, Link2, Loader2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PenLine, X } from "lucide-react";
 import { workApi, type EditableArtifact } from "./api";
 import Markdown from "./Markdown";
 import SheetEditor from "./SheetEditor";
 import SlidesEditor from "./SlidesEditor";
 import BoardEditor from "./BoardEditor";
+import { CommentsPanel, DocEditor, HistoryPanel } from "./ArtifactPanels";
 
 const LIVE: Record<string, { label: string; downloads: { format: "xlsx" | "csv" | "pptx" | "svg"; label: string }[] }> = {
   sheet: { label: "Spreadsheet", downloads: [{ format: "xlsx", label: "Excel" }, { format: "csv", label: "CSV" }] },
@@ -21,10 +22,24 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"text" | "link" | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [panel, setPanel] = useState<"history" | "comments" | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [selection, setSelection] = useState("");
+  const [quote, setQuote] = useState("");
+  const [revision, setRevision] = useState(0); // bumps when a change comes from elsewhere (restore, Saker), so editors reload
+  const reload = useCallback(() => {
+    workApi.editableArtifact(artifactId).then(a => { setItem(a); setEditing(false); setRevision(r => r + 1); }).catch(() => undefined);
+    workApi.artifactPreview(artifactId).then(p => setPreview(p.path)).catch(() => undefined);
+  }, [artifactId]);
+  const saved = useCallback((next: EditableArtifact) => setItem(i => (i ? { ...i, ...next } : next)), []);
+  function pickSelection() {
+    const text = window.getSelection()?.toString().trim() ?? "";
+    setSelection(text.length > 1 ? text.slice(0, 4000) : "");
+  }
 
   useEffect(() => {
     let live = true;
-    setItem(null); setPreview(null); setError(null);
+    setItem(null); setPreview(null); setError(null); setPanel(null); setEditing(false); setSelection(""); setQuote("");
     workApi.editableArtifact(artifactId).then(a => { if (live) setItem(a); }).catch(e => live && setError(e instanceof Error ? e.message : "Couldn't open it."));
     workApi.artifactPreview(artifactId).then(p => { if (live) setPreview(p.path); }).catch(() => undefined);
     return () => { live = false; };
@@ -86,6 +101,18 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
         <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} onClick={downloadSource}><Download size={14} />{website ? "HTML" : "Markdown"}</button>
         {item && !website && <button type="button" className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(item.id, "docx", item.title)}><Download size={14} />Word</button>}
         </>}
+        {item && !live && !website && view === "preview" && (
+          <button type="button" className="fw-btn fw-btn-quiet" aria-pressed={editing} onClick={() => setEditing(e => !e)}>
+            {editing ? <Eye size={14} /> : <PenLine size={14} />}{editing ? "Done editing" : "Edit"}</button>
+        )}
+        {selection && !editing && (
+          <button type="button" className="fw-btn fw-btn-quiet" onMouseDown={e => e.preventDefault()}
+                  onClick={() => { setQuote(selection); setSelection(""); setPanel("comments"); }}><MessageSquare size={14} />Comment on selection</button>
+        )}
+        <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} aria-pressed={panel === "comments"}
+                onClick={() => setPanel(p => (p === "comments" ? null : "comments"))}><MessageSquare size={14} />Comments</button>
+        <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} aria-pressed={panel === "history"}
+                onClick={() => setPanel(p => (p === "history" ? null : "history"))}><History size={14} />History</button>
         {preview && <a className="fw-btn fw-btn-quiet" href={preview} target="_blank" rel="noopener"><ExternalLink size={14} />Open</a>}
         <button type="button" className={`fw-btn ${item?.shared ? "fw-btn-quiet" : "fw-btn-primary"}`} disabled={!item || sharing} onClick={() => void toggleShare()}>
           {sharing ? <Loader2 size={14} className="sk-spin" /> : <Link2 size={14} />}{item?.shared ? "Stop sharing" : "Share link"}
@@ -102,14 +129,17 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
       <div className="sk-av-body">
         {!item ? <div className="sk-av-loading"><Loader2 size={20} className="sk-spin" /></div>
-          : item.kind === "sheet" ? <SheetEditor key={item.id} item={item} onSaved={next => setItem(i => (i ? { ...i, ...next } : next))} />
-          : item.kind === "slides" ? <SlidesEditor key={item.id} item={item} onSaved={next => setItem(i => (i ? { ...i, ...next } : next))} />
-          : item.kind === "board" ? <BoardEditor key={item.id} item={item} onSaved={next => setItem(i => (i ? { ...i, ...next } : next))} />
+          : item.kind === "sheet" ? <SheetEditor key={`${item.id}-${revision}`} item={item} onSaved={saved} />
+          : item.kind === "slides" ? <SlidesEditor key={`${item.id}-${revision}`} item={item} onSaved={saved} />
+          : item.kind === "board" ? <BoardEditor key={`${item.id}-${revision}`} item={item} onSaved={saved} />
           : view === "code" ? <pre className="sk-av-code"><code>{item.content}</code></pre>
           : website ? (preview
               ? <iframe className="sk-av-frame" src={preview} title={`${item.title} preview`} sandbox="allow-scripts allow-forms allow-popups allow-modals" />
               : <div className="sk-av-loading"><Loader2 size={20} className="sk-spin" /></div>)
-          : <Markdown text={item.content} className="sk-av-doc" />}
+          : editing ? <DocEditor key={item.id} item={item} onSaved={saved} />
+          : <div className="sk-av-doc" onMouseUp={pickSelection} onKeyUp={pickSelection}><Markdown text={item.content} /></div>}
+        {item && panel === "history" && <HistoryPanel item={item} onRestored={next => { saved(next); reload(); }} onClose={() => setPanel(null)} />}
+        {item && panel === "comments" && <CommentsPanel item={item} quote={quote} onQuoteUsed={() => setQuote("")} onChanged={reload} onClose={() => setPanel(null)} />}
       </div>
     </section>
   );
