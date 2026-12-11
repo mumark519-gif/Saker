@@ -127,8 +127,8 @@ export interface Guardian extends CarePlan { id: string; name: string; kind: "we
   assets: { url: string; label: string; role?: "mine" | "competitor" }[]; last_check: GuardianCheck | null; last_check_at: string | null;
   checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number;
   /** What watched competitors changed recently, oldest first. */ competitor_moves?: { at: string; who: string; text: string }[] }
-export interface IdeaResult { verdict: string; checked_at: string; changes: { what: string; before: number; after: number; better: boolean }[] }
-export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto"; note: string | null; job_id: string | null; created_at: string | null }
+export interface IdeaResult { verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: { what: string; before: number; after: number; better: boolean }[] }
+export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto" | "undone" | "rolled_back"; note: string | null; job_id: string | null; created_at: string | null }
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -161,6 +161,7 @@ export const workApi = {
   checkGuardian: (guardianId: string) => post<Guardian>(`/work/care/guardians/${id(guardianId)}/check`),
   careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
   approveIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null }),
+  undoIdea: (ideaId: string) => post<CareIdea & { job_id: string }>(`/work/care/ideas/${id(ideaId)}/undo`),
   dismissIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   memory: () => json<{ enabled: boolean; items: { id: number; text: string; updated_at: string | null }[] }>("/work/memory"),

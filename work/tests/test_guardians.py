@@ -260,3 +260,66 @@ def test_competitors_are_watched_and_changes_reported_by_email(client, site, mon
     finally:
         RIVAL["page"] = b"<html><title>Crumb Co</title><body><h1>Crumb Co</h1><h2>Plans</h2><p>Basic $9/month, Pro $19/month</p></body></html>"
         rival_server.shutdown()
+
+
+def _idea_for(client, headers, guardian_id, pid, letter):
+    with SessionLocal() as db:
+        db.add(CareIdea(id=letter * 32, plan_id=guardian_id, username=db.get(care.CarePlan, guardian_id).username,
+                        project_id=pid, title=f"Change {letter}", action="Rewrite the home page", status="new",
+                        evidence_json=[], created_at=care._now()))
+        db.commit()
+    approved = client.post(f"/work/care/ideas/{letter * 32}/approve", headers=headers)
+    assert approved.status_code == 200, approved.text
+    with SessionLocal() as db:
+        db.get(WorkJob, approved.json()["job_id"]).status = "completed"
+        db.commit()
+    return approved.json()["job_id"]
+
+
+def test_a_change_that_makes_things_worse_is_undone_and_briefed(client, site):
+    from datetime import datetime, timezone
+
+    PAGES["state"] = "good"
+    headers, project = _setup(client)
+    pid = project["id"]
+    guardian = client.post(f"/work/care/projects/{pid}/guardians", headers=headers, json={
+        "kind": "website", "assets": [{"url": site + "/", "label": "Shop"}]}).json()
+
+    # One change was applied automatically, one the person approved. Both measured on a good site.
+    _idea_for(client, headers, guardian["id"], pid, "a")
+    _idea_for(client, headers, guardian["id"], pid, "b")
+    with SessionLocal() as db:
+        db.get(CareIdea, "a" * 32).status = "auto"
+        db.commit()
+
+    # The site gets worse after them.
+    PAGES["state"] = "bad"
+    client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers)
+    ideas = {i["id"]: i for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()}
+    auto, manual = ideas["a" * 32], ideas["b" * 32]
+    # Done automatically: undone automatically, with a task that reverses exactly that change.
+    assert auto["status"] == "rolled_back" and auto["result"]["undo_job_id"]
+    with SessionLocal() as db:
+        undo_job = db.get(WorkJob, auto["result"]["undo_job_id"])
+        assert undo_job.title.startswith("Undo") and "Rewrite the home page" in undo_job.goal
+        kinds = [n.kind for n in db.query(Notification).filter(Notification.kind == "care_regressed").all()]
+        assert len(kinds) == 2
+    # Approved by the person: they decide, with one tap.
+    assert manual["status"] == "approved" and "undo_job_id" not in manual["result"]
+    undone = client.post(f"/work/care/ideas/{'b' * 32}/undo", headers=headers)
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["status"] == "undone" and undone.json()["job_id"]
+    assert client.post(f"/work/care/ideas/{'b' * 32}/undo", headers=headers).status_code == 409
+    stranger, _ = _setup(client)
+    assert client.post(f"/work/care/ideas/{'a' * 32}/undo", headers=stranger).status_code == 404
+
+    # The morning brief: once a day, only after 8:00 where the person is.
+    with SessionLocal() as db:
+        early = datetime(2026, 12, 11, 6, 0, tzinfo=timezone.utc)
+        assert care.morning_briefs(db, early) == 0
+        noon = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+        assert care.morning_briefs(db, noon) >= 1
+        assert care.morning_briefs(db, noon) == 0
+        mine = [n for n in db.query(Notification).filter(Notification.kind == "care_brief").all()
+                if n.username == db.get(care.CarePlan, guardian["id"]).username]
+        assert len(mine) == 1 and project["name"] in mine[0].message and "broken link" in mine[0].message

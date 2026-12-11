@@ -90,6 +90,10 @@ export default function CarePanel({ project }: { project: Project }) {
             ) : (
               <GuardianCard g={g} busy={busy} ideas={ideas.filter(i => (i.plan_id ?? g.id) === g.id || (!i.plan_id && guardians.length === 1))}
                             act={act} onEdit={() => setEditing(g.id)}
+                            onUndo={i => void (async () => {
+                              if (await confirm(`Undo "${i.title}"?`, { body: "Saker starts a task that puts back exactly what this change did. Nothing else is touched.", confirmLabel: "Undo change" }))
+                                await act(`undo-${i.id}`, async () => { const r = await workApi.undoIdea(i.id); if (r.job_id) location.hash = `#/run/${r.job_id}`; });
+                            })()}
                             onRemove={async () => {
                               if (await confirm(`Remove ${g.name}?`, { body: "It stops checking and researching. Ideas you already approved keep their tasks.", confirmLabel: "Remove", danger: true }))
                                 await act(`del-${g.id}`, () => workApi.deleteGuardian(g.id));
@@ -112,8 +116,8 @@ function Trend({ checks }: { checks: Guardian["checks"] }) {
   );
 }
 
-function GuardianCard({ g, ideas, busy, act, onEdit, onRemove }: {
-  g: Guardian; ideas: CareIdea[]; busy: string | null; onEdit: () => void; onRemove: () => void;
+function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
+  g: Guardian; ideas: CareIdea[]; busy: string | null; onEdit: () => void; onRemove: () => void; onUndo: (idea: CareIdea) => void;
   act: (key: string, work: () => Promise<unknown>) => Promise<void>;
 }) {
   const [showIssues, setShowIssues] = useState(false);
@@ -214,12 +218,16 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove }: {
           {showDone && (
             <ul>{done.map(i => (
               <li key={i.id}>
-                <span className={`sk-idea-status is-${i.status}`}>{{ approved: "Approved", auto: "Done automatically", dismissed: "Not now", new: "" }[i.status]}</span>
+                <span className={`sk-idea-status is-${i.status}`}>{{ approved: "Approved", auto: "Done automatically", dismissed: "Not now", new: "", undone: "Undone", rolled_back: "Undone automatically" }[i.status]}</span>
                 {i.job_id ? <a href={`#/run/${i.job_id}`}>{i.title}</a> : <span>{i.title}</span>}
-                {i.result && (
-                  <span className="sk-idea-result" data-better={i.result.changes.length > 0 && i.result.changes.every(c => c.better) || undefined}>
-                    {i.result.verdict}{i.result.changes.length > 0 && ` (${i.result.changes.map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}
+                {i.result?.verdict && (
+                  <span className="sk-idea-result" data-better={(i.result.changes ?? []).length > 0 && (i.result.changes ?? []).every(c => c.better) || undefined}>
+                    {i.result.verdict}{(i.result.changes ?? []).length > 0 && ` (${(i.result.changes ?? []).map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}
                   </span>
+                )}
+                {i.result?.undo_job_id && <a className="sk-idea-result" href={`#/run/${i.result.undo_job_id}`}>See what was put back</a>}
+                {(i.status === "approved" || i.status === "auto") && i.job_id && !i.result?.undo_job_id && (
+                  <button type="button" className="fw-btn fw-btn-small" disabled={busy !== null} onClick={() => onUndo(i)}>Undo change</button>
                 )}
                 {(i.status === "approved" || i.status === "auto") && !i.result && g.assets.length > 0 && (
                   <span className="sk-idea-result">Results are measured at the next check after it's done.</span>

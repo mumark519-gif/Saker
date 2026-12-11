@@ -218,6 +218,11 @@ def run_due(db: Session, now: datetime | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - one plan never stops the others
             db.rollback()
             log.error("Saker Care run failed to start (%s)", type(exc).__name__)
+    try:
+        morning_briefs(db, now)
+    except Exception as exc:  # noqa: BLE001 - the brief never stops Care
+        db.rollback()
+        log.error("Saker Care brief failed (%s)", type(exc).__name__)
     return started
 
 
@@ -648,3 +653,163 @@ def _measure_results(db: Session, plan: CarePlan, snapshot: dict) -> None:
             continue
         idea.result_json = {**guardian_checks.compare(idea.baseline_json, snapshot), "checked_at": snapshot["at"]}
         idea.measured_at = _now()
+        if _worse(idea.result_json):
+            _regressed(db, plan, idea)
+
+
+def _worse(result: dict | None) -> bool:
+    """Something measurable got worse and nothing got better."""
+    changes = (result or {}).get("changes") or []
+    return bool(changes) and not any(c.get("better") for c in changes)
+
+
+def _undo_goal(idea: CareIdea, job: WorkJob | None) -> str:
+    result = idea.result_json or {}
+    measured = "; ".join(f"{c['what']}: {c['before']} → {c['after']}" for c in result.get("changes") or [])
+    return (f"Undo the change Saker made for \"{idea.title}\" and put the project back the way it was before it.\n\n"
+            f"That change was: {idea.action}\n\n"
+            + (f"It was done in the task \"{job.title}\". Read what that task changed first, then reverse exactly that, nothing else.\n\n"
+               if job is not None and job.title else "")
+            + (f"After it, the checks measured worse: {measured}.\n\n" if measured else "")
+            + "When you're done, check the result and say in two lines what you restored.")
+
+
+def _start_undo(db: Session, idea: CareIdea, *, status: str) -> WorkJob:
+    from app.services import agent_loop
+
+    job = db.get(WorkJob, idea.job_id) if idea.job_id else None
+    undo = agent_loop.create(db, idea.username, idea.project_id, _undo_goal(idea, job), title=f"Undo · {idea.title}"[:200],
+                             persist=False)
+    idea.result_json = {**(idea.result_json or {}), "undo_job_id": undo.id, "undone_at": _now().isoformat()}
+    flag_modified(idea, "result_json")
+    idea.status = status
+    return undo
+
+
+def _regressed(db: Session, plan: CarePlan, idea: CareIdea) -> None:
+    """A change made things worse. Done automatically: undo it automatically. Approved by the person: ask them."""
+    from app.services.notification_service import work_enabled
+
+    automatic = idea.status == "auto"
+    if automatic:
+        _start_undo(db, idea, status="rolled_back")
+        title = "Saker undid a change that made things worse"
+        message = (f"\"{idea.title}\" was applied automatically, and the next check measured worse "
+                   f"({(idea.result_json or {}).get('verdict', '')}). Saker is putting it back as it was.")
+    else:
+        title = "A change you approved made things worse"
+        message = (f"After \"{idea.title}\", the checks measured worse. Open the project to undo it with one tap, "
+                   "or keep it if you expected this.")
+    if not work_enabled(db, plan.username):
+        return
+    key = f"care_regressed:{idea.id}"
+    identity = hashlib.sha256(f"{plan.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_regressed", work_job_id=idea.job_id,
+                            mission_id=None, title=title[:200], message=message[:1000], created_at=_now()))
+        _email(db, plan.username, title[:200], message)
+
+
+def undo(db: Session, username: str, idea_id: str) -> dict[str, Any]:
+    """The person asks Saker to put back a change it made for an idea."""
+    from app.services import work_usage
+
+    idea = _idea(db, username, idea_id)
+    if idea.status not in {"approved", "auto"} or not idea.job_id:
+        raise HTTPException(409, "Only changes Saker has made can be undone.")
+    if (idea.result_json or {}).get("undo_job_id"):
+        raise HTTPException(409, "This change is already being undone.")
+    job = db.get(WorkJob, idea.job_id)
+    if job is not None and job.status not in {"completed", "failed", "cancelled"}:
+        raise HTTPException(409, "Its task is still running. Stop it first, or undo once it's done.")
+    try:
+        work_usage.require_task_available(db, username)
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    undo_job = _start_undo(db, idea, status="undone")
+    db.commit()
+    return {**idea_out(idea), "job_id": undo_job.id}
+
+
+# ------------------------------------------------------------------ morning brief
+
+BRIEF_HOUR = 8  # local time, once a day
+
+
+def _zone(db: Session, username: str):
+    from zoneinfo import ZoneInfo
+
+    for (plan_json,) in (db.query(WorkJob.plan_json).filter(WorkJob.username == username)
+                         .order_by(WorkJob.created_at.desc()).limit(5).all()):
+        name = (plan_json or {}).get("time_zone")
+        if name:
+            try:
+                return ZoneInfo(name)
+            except Exception:  # noqa: BLE001 - unknown zone: use UTC
+                break
+    return timezone.utc
+
+
+def brief_text(db: Session, username: str, since: datetime) -> str | None:
+    """What happened in Care since yesterday, project by project, in plain lines. None when there's nothing to say."""
+    lines: list[str] = []
+    plans = db.query(CarePlan).filter(CarePlan.username == username, CarePlan.enabled.is_(True)).all()
+    by_project: dict[str, list[CarePlan]] = {}
+    for plan in plans:
+        by_project.setdefault(plan.project_id, []).append(plan)
+    for project_id, project_plans in by_project.items():
+        project = db.get(Project, project_id)
+        if project is None:
+            continue
+        items: list[str] = []
+        ideas = db.query(CareIdea).filter(CareIdea.username == username, CareIdea.project_id == project_id).all()
+        waiting = [i for i in ideas if i.status == "new"]
+        if waiting:
+            items.append(f"{len(waiting)} idea{'s' if len(waiting) != 1 else ''} waiting for your OK, "
+                         f"starting with \"{waiting[0].title}\"")
+        for i in ideas:
+            measured = _utc(i.measured_at)
+            if measured and measured >= since and i.result_json:
+                items.append(f"\"{i.title}\": {i.result_json.get('verdict', 'measured')}")
+            decided = _utc(i.decided_at)
+            if i.status == "auto" and decided and decided >= since:
+                items.append(f"Done automatically: \"{i.title}\"")
+            if i.status == "rolled_back" and measured and measured >= since:
+                items.append(f"Undone automatically because it made things worse: \"{i.title}\"")
+        for plan in project_plans:
+            last = (plan.checks_json or [])[-1] if plan.checks_json else None
+            for site in (last or {}).get("sites") or []:
+                if not site.get("up"):
+                    items.append(f"{site.get('url')} is down")
+                elif site.get("broken_links"):
+                    n = len(site["broken_links"])
+                    items.append(f"{n} broken link{'s' if n != 1 else ''} on {site.get('url')}")
+        if items:
+            lines.append(f"{project.name}\n" + "\n".join(f"- {item}" for item in items[:8]))
+    return "\n\n".join(lines) if lines else None
+
+
+def morning_briefs(db: Session, now: datetime | None = None) -> int:
+    """Scheduler: once a day after 8:00 in each person's time zone, one short brief of what Care did and found."""
+    from app.services.notification_service import work_enabled
+
+    now = now or _now()
+    sent = 0
+    for (username,) in db.query(CarePlan.username).filter(CarePlan.enabled.is_(True)).distinct().limit(500).all():
+        local = now.astimezone(_zone(db, username))
+        if local.hour < BRIEF_HOUR:
+            continue
+        key = f"care_brief:{local.date().isoformat()}"
+        identity = hashlib.sha256(f"{username}\0{key}".encode()).hexdigest()
+        if db.get(Notification, identity) is not None or not work_enabled(db, username):
+            continue
+        body = brief_text(db, username, now - timedelta(days=1))
+        if body is None:
+            continue
+        title = f"Your Saker Care brief for {local:%A, %B} {local.day}"
+        db.add(Notification(id=identity, username=username, event_key=key, kind="care_brief", work_job_id=None,
+                            mission_id=None, title=title[:200], message=body[:1000], created_at=now))
+        _email(db, username, title[:200], body)
+        sent += 1
+    db.commit()
+    return sent
