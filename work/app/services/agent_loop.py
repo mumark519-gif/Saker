@@ -2150,7 +2150,31 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     if (job.plan_json or {}).get("care_plan_id"):
         from app.services import care
         care.after_run(db, job)
+    _scheduled_done_notice(db, job, latest_answer(agent))
     _save(db, job, agent, status="completed", completed_at=_now(), result_json={"answer": latest_answer(agent)})
+
+
+def _scheduled_done_notice(db: Session, job: WorkJob, answer: str) -> None:
+    """A scheduled task (a morning brief, a weekly check) finished on its own: tell the person, with the start of the
+    answer, so it reaches their phone (push, and WhatsApp or a text when they turned that on)."""
+    import hashlib
+
+    from app.models import Notification, WorkMission, WorkMissionRun
+    from app.services.notification_service import work_enabled
+
+    run = db.query(WorkMissionRun).filter(WorkMissionRun.job_id == job.id).first()
+    if run is None or not work_enabled(db, job.username):
+        return
+    mission = db.get(WorkMission, run.mission_id)
+    key = f"{job.id}:scheduled_done"
+    identity = hashlib.sha256(f"{job.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is not None:
+        return
+    text = " ".join((answer or "").split())
+    db.add(Notification(id=identity, username=job.username, event_key=key, kind="scheduled_done", work_job_id=job.id,
+                        mission_id=run.mission_id, title=((mission.title if mission else None) or job.title or "Scheduled task")[:200],
+                        message=(text[:600] + ("…" if len(text) > 600 else "")) or "Done. Open it to see the result.",
+                        created_at=_now()))
 
 
 def latest_answer(agent: dict) -> str:
