@@ -249,9 +249,32 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
          "input_schema": _schema({"path": {"type": "string"}}, ["path"])},
         {"name": "write_file", "description": "Create or replace a file in the person's project.",
          "input_schema": _schema({"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"])},
-        {"name": "create_document", "description": "Save a finished document, report, memo, code file or web page for the person. It appears in their Artifacts.",
-         "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": ["document", "report", "memo", "code", "website"]},
+        {"name": "create_document", "description": (
+            "Save a finished document, report, memo, code file or web page for the person, or make a spreadsheet, slide "
+            "deck or whiteboard they edit themselves (like Claude's Sheets, Slides and Whiteboard). It appears in their "
+            "Artifacts and opens in its own editor; they can share a link and download it (Word, Excel, CSV, PowerPoint, "
+            "SVG). Prefer kind=sheet for tables people fill in, sort or calculate with (budgets, trackers, lists), "
+            "kind=slides for anything to present, kind=board for brainstorms, flows and diagrams. For those three, "
+            "content is JSON:\n"
+            "sheet: {\"sheets\": [{\"name\": \"Budget\", \"cells\": [[\"Item\", \"Cost\"], [\"Rent\", \"1200\"], "
+            "[\"Total\", \"=SUM(B2:B2)\"]]}]}: cells are text; formulas start with = and use A1 refs, ranges, Sheet!A1, "
+            "+ - * / ^ & % comparisons and SUM AVERAGE MIN MAX COUNT COUNTA ROUND ABS IF AND OR NOT CONCAT LEN UPPER LOWER. "
+            "Put headers in row 1; use formulas for anything calculated, never typed-in results.\n"
+            "slides: {\"theme\": \"dark\"|\"light\", \"slides\": [{\"layout\": \"title\"|\"content\"|\"two\"|\"quote\", "
+            "\"title\": \"...\", \"body\": \"markdown bullets\", \"right\": \"second column (two)\", \"notes\": \"speaker notes\"}]}: "
+            "one idea per slide, 3 to 6 short bullets, a title slide first.\n"
+            "board: {\"items\": [{\"id\": \"a\", \"type\": \"note\"|\"box\"|\"text\", \"x\": 0, \"y\": 0, \"w\": 180, "
+            "\"h\": 110, \"text\": \"...\", \"color\": \"yellow|green|blue|pink|purple|orange|gray|white\"}, "
+            "{\"id\": \"e1\", \"type\": \"arrow\", \"from\": \"a\", \"to\": \"b\", \"text\": \"label\"}]}: lay items out on "
+            "a grid about 220 apart so nothing overlaps."),
+         "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": [
+             "document", "report", "memo", "code", "website", "sheet", "slides", "board"]},
                                   "content": {"type": "string"}}, ["title", "kind", "content"])},
+        {"name": "read_document", "description": (
+            "Read a document, spreadsheet, deck or whiteboard as it is now (by id), including the person's own edits. "
+            "Spreadsheets come back as cells with their formulas and computed values. Read before you change "
+            "something the person may have edited."),
+         "input_schema": _schema({"id": {"type": "string"}}, ["id"])},
         {"name": "run_python", "description": (
             "Run Python 3 on a private cloud computer to analyze data, calculate, make charts, or build files "
             "(Excel with openpyxl, Word with python-docx, PDF with reportlab, PowerPoint with python-pptx; pandas, "
@@ -443,7 +466,8 @@ def _saved_document(row, verb: str) -> tuple[str, dict]:
     from app.core.settings import settings
     from app.services import artifact_pages
 
-    text = f"{verb} the document \"{row.title}\" (id {row.id}). The person can open, preview and share it from the chat."
+    noun = {"sheet": "spreadsheet", "slides": "deck", "board": "whiteboard"}.get(row.kind, "document")
+    text = f"{verb} the {noun} \"{row.title}\" (id {row.id}). The person can open, edit and share it from the chat."
     if row.kind == "website":
         url = f"{settings.public_base_url.rstrip('/')}/api/v1/public/pages/{artifact_pages.preview_token(row.id)}"
         text += (f" To check how it looks, open this private preview with the browser: {url} . Look on a phone-sized "
@@ -451,17 +475,44 @@ def _saved_document(row, verb: str) -> tuple[str, dict]:
     return text, {"summary": row.title, "artifact": {"id": row.id, "title": row.title, "kind": row.kind}}
 
 
+def _set_cells(content: str, cells: dict) -> str:
+    import json
+    import re
+
+    data = json.loads(content)
+    sheets = {s["name"].lower(): s for s in data["sheets"]}
+    for ref, value in list(cells.items())[:2000]:
+        name, _, cell = str(ref).rpartition("!")
+        sheet = sheets.get(name.lower()) if name else data["sheets"][0]
+        m = re.fullmatch(r"\$?([A-Za-z]{1,3})\$?(\d+)", cell.strip())
+        if sheet is None or not m:
+            raise ValueError(f"{ref} isn't a cell. Use A1 or Sheet name!A1.")
+        from app.services.live_files import col_index
+
+        r, c = int(m.group(2)) - 1, col_index(m.group(1))
+        rows = sheet["cells"]
+        while len(rows) <= r:
+            rows.append([])
+        while len(rows[r]) <= c:
+            rows[r].append("")
+        rows[r][c] = "" if value is None else str(value)
+    return json.dumps(data, ensure_ascii=False)
+
+
 EDIT_DOCUMENT_SPEC = {
     "name": "edit_document",
     "description": (
-        "Change a document or website you saved earlier with create_document (use its id), like editing an artifact: "
-        "either send the whole new content, or a targeted change with find (the exact current text) and replace. "
+        "Change a document, website, spreadsheet, deck or whiteboard you saved earlier with create_document (use its id), "
+        "like editing an artifact: send the whole new content, a targeted change with find (the exact current text) and "
+        "replace, or for spreadsheets just the cells to change. Read it first with read_document if the person may have "
+        "edited it. "
         "Each change is a new version the person can go back to. Prefer this over making a new document."),
     "input_schema": {"type": "object", "properties": {
         "id": {"type": "string"}, "title": {"type": "string"},
         "content": {"type": "string", "description": "The full new content"},
         "find": {"type": "string", "description": "For a targeted change: exact text to replace"},
         "replace": {"type": "string"},
+        "cells": {"type": "object", "description": "Spreadsheets only: cells to set, e.g. {\"B2\": \"40\", \"Budget!C9\": \"=SUM(C2:C8)\"}"},
     }, "required": ["id"]},
 }
 
@@ -637,11 +688,20 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             db, job.username, title=str(args.get("title") or "Untitled")[:200], kind=str(args.get("kind") or "document"),
             content=str(args.get("content") or ""), project_id=job.project_id)
         return _saved_document(row, "Saved")
+    if name == "read_document":
+        from app.services import editable_artifact_service, live_files
+
+        current = editable_artifact_service.owned(db, job.username, str(args.get("id") or ""))
+        text = (live_files.as_text(current.kind, current.content) if current.kind in editable_artifact_service.LIVE_KINDS
+                else current.content)
+        return _clip(f"{current.title} ({current.kind}, version {current.current_version})\n\n{text}"), {"summary": current.title}
     if name == "edit_document":
         from app.services import editable_artifact_service
 
         current = editable_artifact_service.owned(db, job.username, str(args.get("id") or ""))
         content = str(args.get("content") if args.get("content") is not None else current.content)
+        if args.get("cells") and current.kind == "sheet":  # change cells in place: {"B2": "40", "Budget!C9": "=SUM(C2:C8)"}
+            content = _set_cells(current.content, dict(args["cells"]))
         if args.get("find"):  # a targeted change: replace one passage
             find = str(args["find"])
             if find not in current.content:

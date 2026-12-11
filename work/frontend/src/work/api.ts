@@ -226,7 +226,11 @@ export const workApi = {
   chromeCode: () => post<{ code: string; minutes: number }>("/chrome/code"),
   chromeDevices: () => json<{ devices: { id: string; name: string; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),
   chromeUnlink: (deviceId: string) => workRequest(`/chrome/devices/${id(deviceId)}`, { method: "DELETE" }).then(() => undefined),
-  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html", title: string) => {
+  saveArtifact: (artifactId: string, body: { title: string; content: string; expected_version: number; project_id?: string | null }) =>
+    json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`, { method: "PUT", body: JSON.stringify(body) }),
+  createArtifact: (body: { title: string; kind: string; content?: string; project_id?: string | null }) =>
+    post<EditableArtifact>("/artifacts/editable", body),
+  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html" | "xlsx" | "csv" | "pptx" | "svg", title: string) => {
     const response = await workRequest(`/artifacts/editable/${id(artifactId)}/export/${format}`);
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");

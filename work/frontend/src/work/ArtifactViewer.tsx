@@ -2,6 +2,15 @@ import { useEffect, useState } from "react";
 import { Check, Code2, Copy, Download, ExternalLink, Eye, Link2, Loader2, X } from "lucide-react";
 import { workApi, type EditableArtifact } from "./api";
 import Markdown from "./Markdown";
+import SheetEditor from "./SheetEditor";
+import SlidesEditor from "./SlidesEditor";
+import BoardEditor from "./BoardEditor";
+
+const LIVE: Record<string, { label: string; downloads: { format: "xlsx" | "csv" | "pptx" | "svg"; label: string }[] }> = {
+  sheet: { label: "Spreadsheet", downloads: [{ format: "xlsx", label: "Excel" }, { format: "csv", label: "CSV" }] },
+  slides: { label: "Slides", downloads: [{ format: "pptx", label: "PowerPoint" }] },
+  board: { label: "Whiteboard", downloads: [{ format: "svg", label: "Image" }] },
+};
 
 // An artifact opened like Claude's: a live preview (websites run for real, documents read like a page), the source,
 // and the things you do with it: copy, download, share a link anyone can open, open it in its own tab.
@@ -28,7 +37,8 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
   }, [onClose, inline]);
   useEffect(() => { if (!copied) return; const t = window.setTimeout(() => setCopied(null), 1600); return () => window.clearTimeout(t); }, [copied]);
 
-  const website = item ? item.kind === "website" || /^\s*(<!doctype|<html)/i.test(item.content) : false;
+  const live = item ? LIVE[item.kind] : undefined;
+  const website = item && !live ? item.kind === "website" || /^\s*(<!doctype|<html)/i.test(item.content) : false;
   const shareUrl = item?.share_path ? `${window.location.origin}${item.share_path}` : null;
 
   async function toggleShare() {
@@ -57,21 +67,25 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
       <header className="sk-av-head">
         <div className="sk-av-title">
           <strong>{item?.title ?? "Opening…"}</strong>
-          {item && <small>{website ? "Website" : item.kind.charAt(0).toUpperCase() + item.kind.slice(1)} · version {item.current_version}</small>}
+          {item && <small>{live ? live.label : website ? "Website" : item.kind.charAt(0).toUpperCase() + item.kind.slice(1)} · version {item.current_version}</small>}
         </div>
-        <div className="sk-av-switch" role="tablist" aria-label="View">
+        {!live && <div className="sk-av-switch" role="tablist" aria-label="View">
           <button type="button" role="tab" aria-selected={view === "preview"} onClick={() => setView("preview")}><Eye size={14} />Preview</button>
           <button type="button" role="tab" aria-selected={view === "code"} onClick={() => setView("code")}><Code2 size={14} />{website ? "Code" : "Source"}</button>
-        </div>
+        </div>}
         {onClose && <button type="button" className="sk-icon-btn" aria-label="Close" onClick={onClose}><X size={17} /></button>}
       </header>
       <div className="sk-av-actions">
+        {live && item ? live.downloads.map(d => (
+          <button key={d.format} type="button" className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(item.id, d.format, item.title)}><Download size={14} />{d.label}</button>
+        )) : <>
         <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} onClick={async () => {
           if (!item) return;
           try { await navigator.clipboard.writeText(item.content); setCopied("text"); } catch { /* blocked */ }
         }}>{copied === "text" ? <Check size={14} /> : <Copy size={14} />}{copied === "text" ? "Copied" : "Copy"}</button>
         <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} onClick={downloadSource}><Download size={14} />{website ? "HTML" : "Markdown"}</button>
         {item && !website && <button type="button" className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(item.id, "docx", item.title)}><Download size={14} />Word</button>}
+        </>}
         {preview && <a className="fw-btn fw-btn-quiet" href={preview} target="_blank" rel="noopener"><ExternalLink size={14} />Open</a>}
         <button type="button" className={`fw-btn ${item?.shared ? "fw-btn-quiet" : "fw-btn-primary"}`} disabled={!item || sharing} onClick={() => void toggleShare()}>
           {sharing ? <Loader2 size={14} className="sk-spin" /> : <Link2 size={14} />}{item?.shared ? "Stop sharing" : "Share link"}
@@ -88,6 +102,9 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
       <div className="sk-av-body">
         {!item ? <div className="sk-av-loading"><Loader2 size={20} className="sk-spin" /></div>
+          : item.kind === "sheet" ? <SheetEditor key={item.id} item={item} onSaved={next => setItem(i => (i ? { ...i, ...next } : next))} />
+          : item.kind === "slides" ? <SlidesEditor key={item.id} item={item} onSaved={next => setItem(i => (i ? { ...i, ...next } : next))} />
+          : item.kind === "board" ? <BoardEditor key={item.id} item={item} onSaved={next => setItem(i => (i ? { ...i, ...next } : next))} />
           : view === "code" ? <pre className="sk-av-code"><code>{item.content}</code></pre>
           : website ? (preview
               ? <iframe className="sk-av-frame" src={preview} title={`${item.title} preview`} sandbox="allow-scripts allow-forms allow-popups allow-modals" />

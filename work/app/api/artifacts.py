@@ -217,6 +217,22 @@ def export_editable_artifact(
     row = owned_editable(db, current_user, artifact_id)
     safe_name = "".join(character for character in row.title if character.isalnum() or character in "-_ ").strip()
     safe_name = safe_name[:80] or "falcon-artifact"
+    if row.kind in {"sheet", "slides", "board"}:
+        from app.services import live_files
+
+        files = {
+            ("sheet", "xlsx"): (lambda: live_files.export_xlsx(row.content), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("sheet", "csv"): (lambda: live_files.export_csv(row.content).encode(), "text/csv; charset=utf-8"),
+            ("slides", "pptx"): (lambda: live_files.export_pptx(row.content, row.title), "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            ("board", "svg"): (lambda: live_files.board_svg(row.content).encode(), "image/svg+xml"),
+        }
+        made = files.get((row.kind, export_format))
+        if made is None:
+            raise HTTPException(422, {"sheet": "Download a spreadsheet as xlsx or csv.", "slides": "Download a deck as pptx.",
+                                      "board": "Download a whiteboard as svg."}[row.kind])
+        build, media = made
+        return Response(build(), media_type=media,
+                        headers={"Content-Disposition": f'attachment; filename="{safe_name}.{export_format}"'})
     if export_format == "md":
         return Response(
             row.content,
