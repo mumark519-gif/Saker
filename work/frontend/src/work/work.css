@@ -1315,3 +1315,10 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-phone-form input, .sk-phone-form select { height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
 .sk-phone-form input[type="tel"] { width: 180px; }
 .sk-phone-form input[inputmode="numeric"] { width: 110px; letter-spacing: 2px; }
+
+/* A phone action card: alarm, timer, calendar event, call, map. */
+.sk-phone-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.sk-phone-card > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sk-phone-card span { color: var(--ink-2); font-size: 14px; }
+.sk-phone-card small { color: var(--ink-3); font-size: 12.5px; }
+.sk-phone-card .fw-btn { flex: none; text-decoration: none; }
