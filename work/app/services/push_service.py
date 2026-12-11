@@ -132,15 +132,29 @@ def _collect(session: Session, _ctx) -> None:
     new = [o for o in session.new if isinstance(o, Notification)]
     if new:
         session.info.setdefault(_PENDING, []).extend(
-            {"id": n.id, "username": n.username, "title": n.title, "message": n.message, "work_job_id": n.work_job_id}
+            {"id": n.id, "username": n.username, "title": n.title, "message": n.message, "work_job_id": n.work_job_id,
+             "kind": n.kind}
             for n in new)
+
+
+def _deliver_everywhere(notes: list[dict[str, Any]]) -> None:
+    """Phones and computers (push), then texts and WhatsApp for the ones people asked for."""
+    from app.services import phone_messages
+
+    for send in (deliver, phone_messages.deliver):
+        try:
+            send(notes)
+        except Exception as exc:  # noqa: BLE001 - one channel failing never stops another
+            log.warning("Notification delivery failed (%s)", type(exc).__name__)
 
 
 @event.listens_for(Session, "after_commit")
 def _send_after_commit(session: Session) -> None:
+    from app.services import phone_messages
+
     notes = session.info.pop(_PENDING, None)
-    if notes and configured():
-        threading.Thread(target=deliver, args=(notes,), name="saker-push", daemon=True).start()
+    if notes and (configured() or phone_messages.channels()):
+        threading.Thread(target=_deliver_everywhere, args=(notes,), name="saker-push", daemon=True).start()
 
 
 @event.listens_for(Session, "after_rollback")

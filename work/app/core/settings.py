@@ -97,6 +97,13 @@ class FalconSettings:
     vapid_public_key: str | None = os.getenv("VAPID_PUBLIC_KEY")
     vapid_private_key: str | None = env_secret("VAPID_PRIVATE_KEY")
     vapid_subject: str = os.getenv("VAPID_SUBJECT", "mailto:support@saker.llc")
+    # Texts and WhatsApp messages through Twilio (Saker Care alerts, "Saker needs you", the morning brief).
+    twilio_account_sid: str | None = os.getenv("TWILIO_ACCOUNT_SID")
+    twilio_auth_token: str | None = env_secret("TWILIO_AUTH_TOKEN")
+    twilio_sms_from: str | None = os.getenv("TWILIO_SMS_FROM")  # +15551234567 or a Messaging Service SID (MG...)
+    twilio_whatsapp_from: str | None = os.getenv("TWILIO_WHATSAPP_FROM")  # +14155238886
+    # WhatsApp needs an approved template outside the 24-hour window: a Content SID with {{1}} title and {{2}} message.
+    twilio_whatsapp_template_sid: str | None = os.getenv("TWILIO_WHATSAPP_TEMPLATE_SID")
     oauth_callback_base_url: str = os.getenv("OAUTH_CALLBACK_BASE_URL", "http://localhost:8000")
     google_oauth_client_id: str | None = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
     google_oauth_client_secret: str | None = env_secret("GOOGLE_OAUTH_CLIENT_SECRET")
