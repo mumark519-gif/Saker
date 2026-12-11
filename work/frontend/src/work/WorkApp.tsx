@@ -6,7 +6,7 @@ import { tone, workApi, type Account, type Job, type Project, type WorkMode } fr
 import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import ChatRow from "./ChatRow";
-import { ArtifactHost } from "./ArtifactViewer";
+import { ArtifactHost, openArtifact } from "./ArtifactViewer";
 import ShortcutsDialog from "./ShortcutsDialog";
 import { useConfirm } from "./useConfirm";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
@@ -147,6 +147,19 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const user = getUsernameFromToken() ?? "you";
+
+  // "Make your own copy" on a shared page links to #/copy/<token>: copy it into Artifacts and open it.
+  useEffect(() => {
+    const take = () => {
+      const token = window.location.hash.match(/^#\/copy\/([\w.~-]+)$/)?.[1];
+      if (!token) return;
+      window.location.hash = "#/artifacts";
+      workApi.copySharedArtifact(token).then(made => openArtifact(made.id)).catch(() => undefined);
+    };
+    take();
+    window.addEventListener("hashchange", take);
+    return () => window.removeEventListener("hashchange", take);
+  }, []);
 
   useEffect(() => {
     const onHash = () => {
