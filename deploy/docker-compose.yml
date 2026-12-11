@@ -39,6 +39,10 @@ x-work-env: &work-env
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
+  # Push notifications to phones and computers (make the pair with: python -m scripts.vapid_keys).
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:support@saker.llc}
   # One plan for both products: Saker Code holds billing, Saker Work reads the plan from it.
   SAKER_BILLING_API_URL: http://code-api:8000
   SAKER_INTERNAL_TOKEN: ${SAKER_INTERNAL_TOKEN:?Set SAKER_INTERNAL_TOKEN}

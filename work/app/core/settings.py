@@ -93,6 +93,10 @@ class FalconSettings:
     # Resend's HTTPS API, for hosts that block outgoing SMTP (Railway Hobby). Used instead of SMTP when set.
     resend_api_key: str | None = env_secret("RESEND_API_KEY")
     public_base_url: str = os.getenv("PUBLIC_BASE_URL", "http://localhost:5173")
+    # Push notifications to phones and computers (Web Push). Make a key pair once: `python scripts/vapid_keys.py`.
+    vapid_public_key: str | None = os.getenv("VAPID_PUBLIC_KEY")
+    vapid_private_key: str | None = env_secret("VAPID_PRIVATE_KEY")
+    vapid_subject: str = os.getenv("VAPID_SUBJECT", "mailto:support@saker.llc")
     oauth_callback_base_url: str = os.getenv("OAUTH_CALLBACK_BASE_URL", "http://localhost:8000")
     google_oauth_client_id: str | None = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
     google_oauth_client_secret: str | None = env_secret("GOOGLE_OAUTH_CLIENT_SECRET")

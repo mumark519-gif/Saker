@@ -32,6 +32,7 @@ from app.api.platform_search import router as platform_search_router
 from app.api.plugins import router as plugins_router
 from app.api.preferences import router as preferences_router
 from app.api.projects import router as projects_router
+from app.api.push import router as push_router
 from app.api.research import router as research_router
 from app.api.security import router as security_router
 from app.api.system import router as system_router
@@ -225,6 +226,7 @@ app.include_router(pages_router)
 app.include_router(v1_router)
 app.include_router(automations_router)
 app.include_router(models_router)
+app.include_router(push_router)
 app.include_router(notifications_router)
 app.include_router(help_router)
 app.include_router(browser_router)

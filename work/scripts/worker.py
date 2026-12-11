@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 
 from app.database import SessionLocal
+from app.services import push_service  # noqa: F401 - notifications made here also reach phones
 from app.services.agent_loop import process_next as process_next_agent_run
 from app.services.runtime_heartbeat import HeartbeatLoop, new_instance_id
 from app.services.task_service import process_next

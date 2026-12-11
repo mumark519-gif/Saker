@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
 import { Bell, Brain, Check, AppWindow, CreditCard, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
@@ -296,11 +297,50 @@ function Notifications() {
     catch (e) { setEnabled(!next); setError(errorText(e, "Could not save.")); }
   }
   return (
+    <>
     <Group title="In-app notifications">
       <Row label="Task updates" hint={`Tell me when ${BRAND.ai} needs a decision, finishes a task, or can't finish one.`}>
         <Switch checked={!!enabled} disabled={enabled === null} onChange={toggle} label="Task updates" />
       </Row>
       {error && <Notice tone="error">{error}</Notice>}
+    </Group>
+    <PushGroup />
+    </>
+  );
+}
+
+function PushGroup() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+  useEffect(() => { pushState().then(setState).catch(() => setState("unsupported")); }, []);
+  async function toggle(next: boolean) {
+    setBusy(true); setNote(null);
+    try { setState(next ? await turnOnPush() : await turnOffPush()); }
+    catch (e) { setNote({ tone: "error", text: errorText(e, "Could not change notifications on this device.") }); }
+    finally { setBusy(false); }
+  }
+  const hint = {
+    unsupported: "This browser can't show notifications. On a phone, use the Saker app or add Saker to your home screen.",
+    blocked: "Notifications are blocked for Saker on this device. Allow them in the browser or phone settings, then come back.",
+    "not-set-up": "Notifications to phones aren't switched on for this Saker server yet.",
+    off: `Get a notification on this device when ${BRAND.ai} needs you, finishes a task, or Saker Care finds something, even when Saker is closed.`,
+    on: "This device gets Saker's notifications, even when Saker is closed.",
+  }[state ?? "off"];
+  return (
+    <Group title="Notifications on this device">
+      <Row label="Phone and computer notifications" hint={hint}>
+        <Switch checked={state === "on"} disabled={state === null || busy || state === "unsupported" || state === "not-set-up" || state === "blocked"}
+                onChange={toggle} label="Phone and computer notifications" />
+      </Row>
+      {state === "on" && (
+        <Row label="Check it works" hint="Sends one notification to every device you've turned on.">
+          <button type="button" className="fw-btn fw-btn-small" disabled={busy}
+                  onClick={() => void testPush().then(() => setNote({ tone: "ok", text: "Sent. It should show up in a few seconds." }))
+                    .catch(e => setNote({ tone: "error", text: errorText(e, "Could not send.") }))}>Send a test</button>
+        </Row>
+      )}
+      {note && <Notice tone={note.tone}>{note.text}</Notice>}
     </Group>
   );
 }
