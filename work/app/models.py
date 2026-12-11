@@ -103,6 +103,22 @@ class PushSubscription(Base):
     last_sent_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class PhoneContact(Base):
+    """Where Saker texts or WhatsApps the person, once they've confirmed the number with a code."""
+    __tablename__ = "phone_contacts"
+    username = Column(String, ForeignKey("users.username", ondelete="CASCADE"), primary_key=True)
+    phone = Column(String(20), nullable=False)
+    channel = Column(String(10), nullable=False, default="whatsapp")  # whatsapp | sms
+    level = Column(String(12), nullable=False, default="important")  # important | everything
+    verified = Column(Boolean, nullable=False, default=False)
+    code_hash = Column(String(64), nullable=True)
+    code_expires_at = Column(DateTime(timezone=True), nullable=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    sent_today = Column(Integer, nullable=False, default=0)
+    sent_day = Column(String(10), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class PluginInstallation(Base):
     __tablename__ = "plugin_installations"
     username = Column(String, ForeignKey("users.username"), primary_key=True)
