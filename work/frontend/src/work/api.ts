@@ -117,6 +117,9 @@ export interface Plugin { id: string; name: string; description: string; categor
 export interface ToolServer { name: string; tools: number }
 export interface EditableArtifact { id: string; project_id: string; title: string; kind: string; content: string; current_version: number; updated_at: string;
   shared?: boolean; share_path?: string | null }
+export interface ArtifactVersion { version: number; content: string; created_at: string }
+export interface ArtifactComment { id: string; parent_id: string | null; author: "person" | "saker"; quote: string; body: string;
+  version: number | null; resolved: boolean; job_id: string | null; working: boolean; created_at: string | null }
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface CarePlan { project_id: string; enabled: boolean; about: string; goals: string; cadence: "daily" | "weekly" | "monthly"; auto_apply: boolean; next_run_at: string | null; last_run_at: string | null; last_job_id: string | null; exists: boolean }
 export interface SiteCheck { url: string; final_url?: string; at: string; up: boolean; status?: number; ms?: number; https?: boolean;
@@ -227,6 +230,16 @@ export const workApi = {
   chromeCode: () => post<{ code: string; minutes: number }>("/chrome/code"),
   chromeDevices: () => json<{ devices: { id: string; name: string; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),
   chromeUnlink: (deviceId: string) => workRequest(`/chrome/devices/${id(deviceId)}`, { method: "DELETE" }).then(() => undefined),
+  artifactVersions: (artifactId: string) => json<{ versions: ArtifactVersion[] }>(`/artifacts/editable/${id(artifactId)}/versions`).then(r => r.versions),
+  restoreArtifact: (artifactId: string, version: number, expected_version: number) =>
+    post<EditableArtifact>(`/artifacts/editable/${id(artifactId)}/restore`, { version, expected_version }),
+  artifactComments: (artifactId: string) => json<{ comments: ArtifactComment[] }>(`/artifacts/editable/${id(artifactId)}/comments`).then(r => r.comments),
+  addArtifactComment: (artifactId: string, body: { body: string; quote?: string; parent_id?: string | null; ask_saker?: boolean }) =>
+    post<ArtifactComment>(`/artifacts/editable/${id(artifactId)}/comments`, body),
+  resolveArtifactComment: (artifactId: string, commentId: string, resolved: boolean) =>
+    json<ArtifactComment>(`/artifacts/editable/${id(artifactId)}/comments/${id(commentId)}`, { method: "PATCH", body: JSON.stringify({ resolved }) }),
+  deleteArtifactComment: (artifactId: string, commentId: string) =>
+    workRequest(`/artifacts/editable/${id(artifactId)}/comments/${id(commentId)}`, { method: "DELETE" }).then(() => undefined),
   saveArtifact: (artifactId: string, body: { title: string; content: string; expected_version: number; project_id?: string | null }) =>
     json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`, { method: "PUT", body: JSON.stringify(body) }),
   createArtifact: (body: { title: string; kind: string; content?: string; project_id?: string | null }) =>

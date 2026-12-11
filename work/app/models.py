@@ -996,6 +996,24 @@ class EditableArtifact(Base):
     )
 
 
+class ArtifactComment(Base):
+    """A comment on an artifact, optionally on a quoted part. Saker can answer, and change the artifact, from one."""
+
+    __tablename__ = "artifact_comments"
+
+    id = Column(String(32), primary_key=True)
+    artifact_id = Column(String, ForeignKey("editable_artifacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    username = Column(String, nullable=False, index=True)  # the artifact's owner
+    parent_id = Column(String(32), nullable=True, index=True)  # a reply in a thread
+    author = Column(String(16), nullable=False, default="person")  # person | saker
+    quote = Column(Text, nullable=False, default="")
+    body = Column(Text, nullable=False)
+    version = Column(Integer, nullable=True)  # the artifact's version when written
+    resolved = Column(Boolean, nullable=False, default=False)
+    job_id = Column(String, nullable=True)  # the task Saker started for this comment
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class FinanceCalculationRecord(Base):
     """Shared, owner-scoped snapshots of audited deterministic calculations."""
 
