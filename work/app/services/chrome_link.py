@@ -246,3 +246,81 @@ def describe(result: dict[str, Any]) -> str:
     if result.get("note"):
         parts.append(str(result["note"]))
     return "\n".join(parts).strip() or "Done."
+
+
+# ---------------------------------------------------------------- tasks started from the side panel
+
+def _panel_project(db: Session, username: str) -> str:
+    """The person's most recently used project, or a new "Personal" one (what the app does on first start)."""
+    from app.models import Project
+
+    row = (db.query(Project).filter(Project.username == username)
+           .order_by(Project.updated_at.desc().nullslast(), Project.created_at.desc()).first())
+    if row is not None:
+        return row.id
+    project = Project(id=uuid4().hex, username=username, name="Personal", description="")
+    db.add(project)
+    db.commit()
+    return project.id
+
+
+def start_task(db: Session, device: ChromeDevice, goal: str, tab: dict[str, Any] | None,
+               time_zone: str | None = None) -> dict[str, Any]:
+    from app.core.settings import settings
+    from app.enterprise.billing.service import require_feature_http
+    from app.services import agent_loop, work_usage
+
+    goal = (goal or "").strip()
+    if not goal:
+        raise ValueError("Tell Saker what to do.")
+    require_feature_http(db, device.username, "work")
+    work_usage.require_task_available(db, device.username)
+    full = goal
+    if tab and tab.get("id") is not None:
+        title = str(tab.get("title") or "").strip()[:200]
+        url = str(tab.get("url") or "").strip()[:500]
+        full = (f"{goal}\n\n(I started this from Chrome, on the tab \"{title or url}\" ({url}). I shared that tab with you: "
+                f"use my_chrome with tab {int(tab['id'])} to read it and act on it. Ask before going to other websites.)")
+    job = agent_loop.create(db, device.username, _panel_project(db, device.username), full, title=goal[:120],
+                            time_zone=time_zone)
+    return {"id": job.id, "title": job.title, "url": f"{settings.public_base_url.rstrip('/')}/#/run/{job.id}"}
+
+
+def _owned_job(db: Session, device: ChromeDevice, job_id: str):
+    from app.models import WorkJob
+
+    job = db.query(WorkJob).filter(WorkJob.id == job_id, WorkJob.username == device.username).first()
+    if job is None:
+        raise LookupError("Task not found.")
+    return job
+
+
+def task_status(db: Session, device: ChromeDevice, job_id: str) -> dict[str, Any]:
+    """What the side panel shows: status, the last few things Saker did, what it's waiting for, and its answer."""
+    from app.core.settings import settings
+    from app.services import agent_loop
+
+    job = _owned_job(db, device, job_id)
+    agent = agent_loop.state(job)
+    transcript = agent.get("transcript") or []
+    last_user = max((i for i, e in enumerate(transcript) if e.get("type") == "user"), default=-1)
+    after = transcript[last_user + 1:]
+    activity = [str(e.get("label") or "")[:160] for e in after if e.get("type") in {"tool", "approval"} and e.get("label")]
+    answer = "\n\n".join(str(e.get("text") or "") for e in after if e.get("type") == "text").strip()
+    pending = agent.get("pending") or None
+    waiting = None
+    if pending:
+        entry = next((e for e in transcript if e.get("id") == pending.get("entry")), {})
+        waiting = {"kind": pending.get("kind"), "text": str(entry.get("text") or entry.get("label") or "")[:500]}
+    return {"id": job.id, "title": job.title or job.goal[:120], "status": job.status, "activity": activity[-6:],
+            "draft": str(agent.get("draft") or "")[-1500:], "answer": answer[:6000], "waiting": waiting,
+            "url": f"{settings.public_base_url.rstrip('/')}/#/run/{job.id}"}
+
+
+def stop_task(db: Session, device: ChromeDevice, job_id: str) -> dict[str, Any]:
+    from app.services import agent_loop
+
+    job = _owned_job(db, device, job_id)
+    if job.status not in {"completed", "cancelled", "failed"}:
+        agent_loop.cancel(db, job)
+    return task_status(db, device, job_id)

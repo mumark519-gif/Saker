@@ -2,13 +2,48 @@
   "manifest_version": 3,
   "name": "Saker for Chrome",
   "short_name": "Saker",
-  "version": "1.0.0",
-  "description": "Let Saker work in your own Chrome, where you're already signed in. It only uses tabs it opens, and asks before each new website.",
+  "version": "1.1.0",
+  "description": "Saker in a side panel: ask it to do things on the page you're on or across the web, in your own Chrome. It only uses tabs you share or it opens, and asks before each new website.",
   "homepage_url": "https://saker.llc",
   "minimum_chrome_version": "116",
-  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
-  "action": { "default_title": "Saker", "default_popup": "popup.html", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" } },
-  "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["tabs", "tabGroups", "scripting", "storage", "alarms"],
-  "host_permissions": ["<all_urls>"]
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Open Saker",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "storage",
+    "alarms",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Open Saker"
+    }
+  }
 }

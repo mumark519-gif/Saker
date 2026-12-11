@@ -86,3 +86,39 @@ def test_without_a_linked_chrome_the_tool_is_hidden(client, monkeypatch):
     _, headers = _auth(client)
     _start(client, headers, "Hello")
     assert "my_chrome" not in model.calls[0]["tools"]
+
+
+def test_tasks_start_from_the_side_panel_on_the_shared_tab(client, monkeypatch):
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
+    chrome = {"X-Saker-Chrome": token}
+    assert client.post("/api/v1/chrome/tasks", json={"goal": "Summarise this"}, headers={"X-Saker-Chrome": "bad"}).status_code == 401
+    assert client.post("/api/v1/chrome/tasks", json={"goal": "   "}, headers=chrome).status_code == 422
+
+    started = client.post("/api/v1/chrome/tasks", headers=chrome, json={
+        "goal": "Summarise this article", "tab": {"id": 42, "url": "https://news.example.com/a", "title": "Big news"}})
+    assert started.status_code == 201, started.text
+    task = started.json()
+    assert task["title"] == "Summarise this article" and task["url"].endswith(f"/#/run/{task['id']}")
+    # It's the person's own task, in their project, and Saker knows which tab they shared.
+    job = client.get(f"/work/jobs/{task['id']}", headers=headers).json()
+    assert "my_chrome with tab 42" in job["goal"] and "Big news" in job["goal"]
+
+    model = FakeModel([[_text("It's about a big announcement.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    client.post(f"/work/jobs/{task['id']}/run", headers=headers)
+    status = client.get(f"/api/v1/chrome/tasks/{task['id']}", headers=chrome).json()
+    assert status["status"] == "completed" and status["answer"] == "It's about a big announcement."
+
+    # Another person's Chrome can't see or stop it.
+    _, other = _auth(client)
+    other_code = client.post("/api/v1/chrome/code", headers=other).json()["code"]
+    other_chrome = {"X-Saker-Chrome": client.post("/api/v1/chrome/pair", json={"code": other_code}).json()["token"]}
+    assert client.get(f"/api/v1/chrome/tasks/{task['id']}", headers=other_chrome).status_code == 404
+    assert client.post(f"/api/v1/chrome/tasks/{task['id']}/stop", headers=other_chrome).status_code == 404
+
+    # Stopping from the panel.
+    second = client.post("/api/v1/chrome/tasks", headers=chrome, json={"goal": "Check my inbox"}).json()
+    stopped = client.post(f"/api/v1/chrome/tasks/{second['id']}/stop", headers=chrome).json()
+    assert stopped["status"] == "cancelled"
