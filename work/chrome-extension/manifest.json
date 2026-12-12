@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Saker for Chrome",
   "short_name": "Saker",
-  "version": "1.1.0",
-  "description": "Saker in a side panel: ask it to do things on the page you're on or across the web, in your own Chrome. It only uses tabs you share or it opens, and asks before each new website.",
+  "version": "1.2.0",
+  "description": "Saker in a side panel: it does things on the page you're on or across your tabs, in your own Chrome. Record a workflow once, save shortcuts and run them on a schedule.",
   "homepage_url": "https://saker.llc",
   "minimum_chrome_version": "116",
   "icons": {
@@ -29,7 +29,9 @@
     "scripting",
     "storage",
     "alarms",
-    "sidePanel"
+    "sidePanel",
+    "notifications",
+    "contextMenus"
   ],
   "host_permissions": [
     "<all_urls>"
