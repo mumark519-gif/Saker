@@ -3,7 +3,8 @@
 const KEY = "saker_arrival";
 const FRESH_MS = 60 * 60 * 1000;
 
-export type Arrival = { start?: "google" | "github"; email?: string; signup?: boolean; task?: string; at: number };
+// attach=photo comes from the Android widget's camera button: the message box offers a photo in one tap.
+export type Arrival = { start?: "google" | "github"; email?: string; signup?: boolean; task?: string; attach?: "photo"; at: number };
 
 export function captureArrival(): void {
   if (typeof window === "undefined") return;
@@ -16,9 +17,10 @@ export function captureArrival(): void {
     email: (p.get("email") || "").trim().slice(0, 254) || undefined,
     signup: p.get("signup") === "1" || undefined,
     task: (p.get("q") || "").trim().slice(0, 4000) || undefined,
+    attach: p.get("attach") === "photo" ? "photo" : undefined,
     at: Date.now(),
   };
-  if (!arrival.start && !arrival.email && !arrival.task) return;
+  if (!arrival.start && !arrival.email && !arrival.task && !arrival.attach) return;
   try { localStorage.setItem(KEY, JSON.stringify(arrival)); } catch { /* private mode: fine */ }
   // Keep the address clean, so a reload doesn't start sign-in again.
   window.history.replaceState({}, "", window.location.pathname + "#/");
@@ -42,10 +44,26 @@ export function takeSignIn(): Pick<Arrival, "start" | "email" | "signup"> | null
   return { start: a.start, email: a.email, signup: a.signup };
 }
 
+function keepRest(a: Arrival, without: keyof Arrival) {
+  const rest = { ...a, [without]: undefined };
+  try {
+    if (rest.start || rest.email || rest.task || rest.attach) localStorage.setItem(KEY, JSON.stringify(rest));
+    else localStorage.removeItem(KEY);
+  } catch { /* fine */ }
+}
+
 /** The task to put in the message box, used once. */
 export function takeTask(): string | null {
   const a = read();
   if (!a?.task) return null;
-  try { localStorage.removeItem(KEY); } catch { /* fine */ }
+  keepRest(a, "task");
   return a.task;
+}
+
+/** "photo" when the person came from the Android widget's camera button, used once. */
+export function takeAttach(): "photo" | null {
+  const a = read();
+  if (!a?.attach) return null;
+  keepRest(a, "attach");
+  return a.attach;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, AudioLines, CalendarClock, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
+  ArrowUp, AudioLines, CalendarClock, Camera, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
   Film, Music, PenLine, Telescope,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
@@ -8,6 +8,7 @@ import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Pro
 import { useDictation } from "./useDictation";
 import { voice, voiceSupported, useVoiceListener } from "./voice";
 import BrandIcon from "../components/BrandIcon";
+import { takeAttach } from "../lib/arrival";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "video" | "audio" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string; progress?: number; thumb?: string };
 
@@ -73,6 +74,8 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
+  // From the Android widget's camera button: offer a photo in one tap (a page can't open the camera by itself).
+  const [photoPrompt, setPhotoPrompt] = useState(() => takeAttach() === "photo");
   const root = useRef<HTMLDivElement>(null);
   const dictation = useDictation(text => onChange(value ? `${value.trimEnd()} ${text}` : text));
 
@@ -191,8 +194,9 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                 onChange={e => onChange(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
                 onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); void upload(e.clipboardData.files); } }} />
-      {(research || style !== "normal") && (
+      {(research || style !== "normal" || photoPrompt) && (
         <div className="sk-chips-row">
+          {photoPrompt && <button type="button" className="sk-chip sk-chip-accent" onClick={() => { setPhotoPrompt(false); photoPicker.current?.click(); }}><Camera size={13} />Take or choose a photo</button>}
           {research && <button type="button" className="sk-chip" onClick={() => setResearch(false)} title="Turn off Research"><Telescope size={13} />Research<X size={12} /></button>}
           {style !== "normal" && <button type="button" className="sk-chip" onClick={() => setStyle("normal")} title="Back to the normal style"><PenLine size={13} />{STYLES.find(x => x.id === style)?.label}<X size={12} /></button>}
         </div>
