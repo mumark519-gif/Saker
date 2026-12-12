@@ -10,7 +10,7 @@
   <Identity Name="__IDENTITY_NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Saker</DisplayName>
+    <DisplayName>Saker AI</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Saker: hand off work and get it back done, with an IDE and agents for code.</Description>
@@ -27,7 +27,7 @@
   <Applications>
     <Application Id="Saker" Executable="saker-code.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Saker"
+        DisplayName="Saker AI"
         Description="Saker: hand off work and get it back done."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
