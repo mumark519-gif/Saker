@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Saker Code",
-  "version": "0.1.0",
-  "identifier": "ai.saker.code",
+  "productName": "Saker",
+  "version": "1.0.0",
+  "identifier": "llc.saker.desktop",
   "build": {
     "beforeDevCommand": "npm run dev --prefix ../web",
     "devUrl": "http://127.0.0.1:5173",
@@ -10,19 +10,11 @@
     "frontendDist": "../../web/dist"
   },
   "app": {
-    "windows": [
-      {
-        "title": "Saker Code",
-        "width": 1440,
-        "height": 900,
-        "minWidth": 1024,
-        "minHeight": 680,
-        "resizable": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,
@@ -37,15 +29,27 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
       }
     },
-    "category": "DeveloperTool",
-    "shortDescription": "AI coding with background agents and proof of done",
+    "category": "Productivity",
+    "shortDescription": "Hand off work and get it back done. Saker Work and Saker Code in one app.",
     "linux": {
       "deb": {
         "depends": []
       }
     }
   },
-  "plugins": {}
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "saker"
+        ]
+      }
+    }
+  }
 }

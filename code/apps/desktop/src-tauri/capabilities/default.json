@@ -1,8 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "default",
-  "description": "Least-privilege desktop capabilities for Saker Code",
-  "windows": ["main"],
+  "description": "Least-privilege capabilities for the bundled Saker pages (Saker Code IDE and Quick Entry). Saker Work loads from the web and gets no app commands.",
+  "windows": [
+    "main",
+    "quick"
+  ],
   "permissions": [
     "core:default",
     "dialog:default",

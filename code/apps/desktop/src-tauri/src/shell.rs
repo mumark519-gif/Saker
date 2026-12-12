@@ -1,0 +1,453 @@
+//! The Saker desktop shell: one app for Saker Work and Saker Code, like Claude's desktop app.
+//!
+//! - The main window opens Saker Work (https://work.saker.llc). Links to Saker Code open the
+//!   IDE bundled in this app (it needs the local folder and terminal commands), not the website.
+//! - Quick Entry: a small box over any app (Ctrl+Alt+Space, or Option+Space on macOS).
+//! - Tray icon with New task, Quick Entry, Saker Code and Start at sign-in; closing the window
+//!   keeps Saker running in the tray.
+//! - saker:// links (saker://new?q=..., saker://code, saker://run/<id>), one instance only.
+//! - Screenshots straight into a new task (Windows and macOS).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::NewWindowResponse,
+    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
+};
+
+pub const WORK_HOME: &str = "https://work.saker.llc/#/";
+const CODE_SITE_HOST: &str = "code.saker.llc";
+#[cfg(target_os = "macos")]
+pub const QUICK_SHORTCUT: &str = "alt+space";
+#[cfg(not(target_os = "macos"))]
+pub const QUICK_SHORTCUT: &str = "ctrl+alt+space";
+#[cfg(target_os = "macos")]
+const QUICK_SHORTCUT_LABEL: &str = "⌥Space";
+#[cfg(not(target_os = "macos"))]
+const QUICK_SHORTCUT_LABEL: &str = "Ctrl+Alt+Space";
+
+static TOLD_ABOUT_TRAY: AtomicBool = AtomicBool::new(false);
+
+/// Where the bundled Saker Code IDE is served inside the app.
+fn local_app_base() -> &'static str {
+    if cfg!(windows) || cfg!(target_os = "android") {
+        "http://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    }
+}
+
+fn local_code_url(path_and_query: &str) -> Url {
+    let rest = if path_and_query.is_empty() {
+        "/"
+    } else {
+        path_and_query
+    };
+    Url::parse(&format!("{}{}", local_app_base(), rest))
+        .unwrap_or_else(|_| Url::parse(local_app_base()).unwrap())
+}
+
+/// Percent-encode text for a URL query value.
+pub fn encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() * 3);
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn is_saker_host(host: &str) -> bool {
+    host == "saker.llc"
+        || host.ends_with(".saker.llc")
+        || host == "tauri.localhost"
+        || host == "localhost"
+}
+
+/// Sign-in and "connect your account" pop-ups stay inside the app, so they can finish and close.
+fn looks_like_sign_in(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    let path = url.path().to_ascii_lowercase();
+    let known = [
+        "accounts.google.com",
+        "github.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "appleid.apple.com",
+    ];
+    known
+        .iter()
+        .any(|h| host == *h || host.ends_with(&format!(".{h}")))
+        || host.contains("paddle.com")
+        || [
+            "oauth",
+            "authorize",
+            "login",
+            "signin",
+            "sign-in",
+            "consent",
+            "auth",
+        ]
+        .iter()
+        .any(|w| path.contains(w) || host.starts_with(&format!("{w}.")))
+}
+
+fn open_in_browser(app: &AppHandle, url: &str) {
+    use tauri_plugin_opener::OpenerExt;
+    let _ = app.opener().open_url(url, None::<&str>);
+}
+
+pub fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("main")
+}
+
+pub fn show_main(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Show the main window at a page: a Saker Work address, or a Saker Code path (starting with "/").
+pub fn open_page(app: &AppHandle, page: Page) {
+    let url = match page {
+        Page::Work(fragment) => Url::parse(&format!("https://work.saker.llc/#/{fragment}")).ok(),
+        Page::Code(path) => Some(local_code_url(&path)),
+    };
+    if let (Some(w), Some(url)) = (main_window(app), url) {
+        let _ = w.navigate(url);
+    }
+    show_main(app);
+}
+
+pub enum Page {
+    /// The part after `#/` on work.saker.llc, e.g. "" (new task), "run/<id>", "?q=...".
+    Work(String),
+    /// A path in the bundled Saker Code app, e.g. "/".
+    Code(String),
+}
+
+pub fn new_task(app: &AppHandle, text: &str) {
+    let fragment = if text.trim().is_empty() {
+        String::new()
+    } else {
+        format!("?q={}", encode(text.trim()))
+    };
+    open_page(app, Page::Work(fragment));
+}
+
+pub fn build_main_window(app: &AppHandle, start_hidden: bool) -> tauri::Result<WebviewWindow> {
+    let nav_app = app.clone();
+    let popup_app = app.clone();
+    let home = Url::parse(WORK_HOME).expect("valid home url");
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(home))
+        .title("Saker")
+        .inner_size(1360.0, 880.0)
+        .min_inner_size(900.0, 620.0)
+        .visible(!start_hidden)
+        // Let the pages handle dropped files themselves (drag files into the message box).
+        .disable_drag_drop_handler()
+        .initialization_script(format!(
+            "window.__SAKER_DESKTOP__ = {{ version: {:?}, platform: {:?} }};",
+            app.package_info().version.to_string(),
+            std::env::consts::OS
+        ))
+        .on_navigation(move |url| {
+            // Saker Work's "Code" links go to the IDE in this app, not the website.
+            if url.host_str() == Some(CODE_SITE_HOST) {
+                let mut rest = url.path().to_string();
+                if let Some(q) = url.query() {
+                    rest.push('?');
+                    rest.push_str(q);
+                }
+                // The sign-in hand-back carries its one-time token after "#".
+                if let Some(f) = url.fragment() {
+                    rest.push('#');
+                    rest.push_str(f);
+                }
+                let app = nav_app.clone();
+                tauri::async_runtime::spawn(async move { open_page(&app, Page::Code(rest)) });
+                return false;
+            }
+            true
+        })
+        .on_new_window(move |url, _features| {
+            let host = url.host_str().unwrap_or("").to_string();
+            if is_saker_host(&host) || looks_like_sign_in(&url) {
+                NewWindowResponse::Allow
+            } else {
+                // Ordinary links (docs, sources, sites Saker built) open in the default browser.
+                open_in_browser(&popup_app, url.as_str());
+                NewWindowResponse::Deny
+            }
+        })
+        .build()?;
+
+    let close_app = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            // Like Claude: closing the window keeps Saker ready in the tray.
+            api.prevent_close();
+            if let Some(w) = main_window(&close_app) {
+                let _ = w.hide();
+            }
+            if !TOLD_ABOUT_TRAY.swap(true, Ordering::SeqCst)
+                && first_time(&close_app, "told-about-tray")
+            {
+                notify(
+                    &close_app,
+                    "Saker is still running",
+                    &format!("Open it from the tray, or press {QUICK_SHORTCUT_LABEL} in any app."),
+                );
+            }
+        }
+    });
+    Ok(window)
+}
+
+pub fn build_quick_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let window =
+        WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick-entry.html".into()))
+            .title("Saker Quick Entry")
+            .inner_size(720.0, 116.0)
+            .resizable(false)
+            .decorations(false)
+            .shadow(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .center()
+            .build()?;
+    let quick = window.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            let _ = quick.hide();
+        }
+    });
+    Ok(window)
+}
+
+pub fn toggle_quick(app: &AppHandle) {
+    if let Some(q) = app.get_webview_window("quick") {
+        if q.is_visible().unwrap_or(false) {
+            let _ = q.hide();
+        } else {
+            let _ = q.center();
+            let _ = q.show();
+            let _ = q.set_focus();
+            let _ = q.eval("window.sakerQuickOpened && window.sakerQuickOpened()");
+        }
+    }
+}
+
+/// True the first time this is asked for `key` on this computer.
+fn first_time(app: &AppHandle, key: &str) -> bool {
+    let Ok(dir) = app.path().app_config_dir() else {
+        return true;
+    };
+    let marker = dir.join(format!("{key}.flag"));
+    if marker.exists() {
+        return false;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(marker, b"1");
+    true
+}
+
+pub fn notify(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+/// Inside the Microsoft Store package, Windows manages "start at sign-in" in Settings → Apps → Startup.
+fn is_store_package() -> bool {
+    std::env::current_exe()
+        .map(|p| {
+            p.to_string_lossy()
+                .to_ascii_lowercase()
+                .contains("\\windowsapps\\")
+        })
+        .unwrap_or(false)
+}
+
+fn autostart_enabled(app: &AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    !is_store_package() && app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+fn toggle_autostart(app: &AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    if is_store_package() {
+        open_in_browser(app, "ms-settings:startupapps");
+        return false;
+    }
+    let launcher = app.autolaunch();
+    if launcher.is_enabled().unwrap_or(false) {
+        let _ = launcher.disable();
+    } else {
+        let _ = launcher.enable();
+    }
+    launcher.is_enabled().unwrap_or(false)
+}
+
+pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Saker", true, None::<&str>)?;
+    let new = MenuItem::with_id(app, "new", "New task", true, None::<&str>)?;
+    let quick = MenuItem::with_id(
+        app,
+        "quick",
+        format!("Quick Entry ({QUICK_SHORTCUT_LABEL})"),
+        true,
+        None::<&str>,
+    )?;
+    let screenshot = MenuItem::with_id(
+        app,
+        "screenshot",
+        "Screenshot into a new task",
+        cfg!(not(target_os = "linux")),
+        None::<&str>,
+    )?;
+    let code = MenuItem::with_id(app, "code", "Saker Code", true, None::<&str>)?;
+    let autostart = CheckMenuItem::with_id(
+        app,
+        "autostart",
+        if is_store_package() {
+            "Start at sign-in…"
+        } else {
+            "Start Saker when you sign in"
+        },
+        true,
+        autostart_enabled(app),
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Saker", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open,
+            &new,
+            &quick,
+            &screenshot,
+            &code,
+            &PredefinedMenuItem::separator(app)?,
+            &autostart,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
+
+    let autostart_item = autostart.clone();
+    let mut tray = TrayIconBuilder::<Wry>::with_id("saker")
+        .tooltip("Saker")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            "open" => show_main(app),
+            "new" => new_task(app, ""),
+            "quick" => toggle_quick(app),
+            "screenshot" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = crate::capture::screenshot_to_task(&app).await {
+                        notify(&app, "Couldn't take a screenshot", &e);
+                    }
+                });
+            }
+            "code" => open_page(app, Page::Code("/".into())),
+            "autostart" => {
+                let on = toggle_autostart(app);
+                let _ = autostart_item.set_checked(on);
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// saker://new?q=..., saker://task?q=..., saker://code[/path], saker://run/<id>, saker://open
+pub fn handle_link(app: &AppHandle, link: &str) {
+    let Ok(url) = Url::parse(link) else { return };
+    if url.scheme() != "saker" {
+        return;
+    }
+    let host = url.host_str().unwrap_or("");
+    let q = url
+        .query_pairs()
+        .find(|(k, _)| k == "q")
+        .map(|(_, v)| v.into_owned())
+        .unwrap_or_default();
+    match host {
+        "new" | "task" => new_task(app, &q),
+        "code" => open_page(
+            app,
+            Page::Code(if url.path().is_empty() {
+                "/".into()
+            } else {
+                url.path().into()
+            }),
+        ),
+        "run" => {
+            let id: String = url
+                .path()
+                .trim_matches('/')
+                .chars()
+                .filter(|c| c.is_ascii_hexdigit())
+                .take(32)
+                .collect();
+            open_page(
+                app,
+                Page::Work(if id.len() == 32 {
+                    format!("run/{id}")
+                } else {
+                    String::new()
+                }),
+            );
+        }
+        "quick" => toggle_quick(app),
+        _ => show_main(app),
+    }
+}
+
+#[tauri::command]
+pub fn quick_submit(app: AppHandle, text: String, target: Option<String>) {
+    if let Some(q) = app.get_webview_window("quick") {
+        let _ = q.hide();
+    }
+    if target.as_deref() == Some("code") {
+        open_page(&app, Page::Code("/".into()));
+    } else {
+        new_task(&app, &text);
+    }
+}
+
+#[tauri::command]
+pub fn quick_hide(app: AppHandle) {
+    if let Some(q) = app.get_webview_window("quick") {
+        let _ = q.hide();
+    }
+}
+
+#[tauri::command]
+pub async fn quick_screenshot(app: AppHandle) -> Result<(), String> {
+    crate::capture::screenshot_to_task(&app).await
+}
