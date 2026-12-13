@@ -9,6 +9,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+
+# Google AI Studio keys are often saved as GEMINI_API_KEY (or GOOGLE_GENERATIVE_AI_API_KEY). Saker reads
+# GOOGLE_API_KEY everywhere, so use the other name when that's the only one set.
+for _alias in ("GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"):
+    if not os.environ.get("GOOGLE_API_KEY", "").strip() and os.environ.get(_alias, "").strip():
+        os.environ["GOOGLE_API_KEY"] = os.environ[_alias].strip()
+
 def env_bool(name: str, default: bool = False) -> bool:
     v = os.getenv(name)
     return default if v is None else v.strip().lower() in {"1", "true", "yes", "on"}

@@ -1,0 +1,44 @@
+/* The model and effort picker (ModelMenu.tsx). Keep identical in work/frontend and code/apps/web. */
+.skm-trigger {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+  white-space: nowrap; transition: background .12s;
+}
+.skm-trigger:hover, .skm-trigger[aria-expanded="true"] { background: var(--line-soft, rgba(127, 127, 127, .12)); }
+.skm-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skm-trigger-effort { color: var(--ink-3, var(--ink-2)); font-weight: 400; }
+.skm-trigger svg { color: var(--ink-3, var(--ink-2)); }
+
+.skm-menu {
+  position: fixed; z-index: 1000; width: 340px; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 24px 60px -20px rgba(20, 20, 19, .5), 0 2px 8px rgba(20, 20, 19, .1);
+  animation: skm-pop .12s cubic-bezier(.2, .8, .2, 1);
+}
+.skm-side { width: 300px; }
+@keyframes skm-pop { from { opacity: 0; transform: translateY(4px) scale(.99); } to { opacity: 1; transform: none; } }
+
+.skm-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px; border: 0; border-radius: 9px;
+  background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.skm-row:hover:not(:disabled), .skm-row:focus-visible, .skm-row[data-on] { background: var(--line-soft, rgba(127, 127, 127, .12)); outline: none; }
+.skm-row:disabled { cursor: default; }
+.skm-row:disabled .skm-name { color: var(--ink-3, var(--ink-2)); }
+.skm-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.skm-name { font-size: 14px; font-weight: 500; line-height: 1.3; display: inline-flex; align-items: center; gap: 8px; }
+.skm-desc { font-size: 12.5px; line-height: 1.35; color: var(--ink-3, var(--ink-2)); }
+.skm-check { flex: none; color: var(--accent); }
+.skm-lock { flex: none; color: var(--ink-3, var(--ink-2)); }
+.skm-tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); }
+.skm-pill { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 11.5px; color: var(--ink-3, var(--ink-2));
+  padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.skm-row-tight { min-height: 32px; }
+.skm-row-tight .skm-name { flex: 1; }
+.skm-sub .skm-name { flex: 1; }
+.skm-value { font-size: 13.5px; color: var(--ink-3, var(--ink-2)); }
+.skm-sub svg { color: var(--ink-3, var(--ink-2)); }
+.skm-sep { height: 1px; margin: 5px 8px; background: var(--line); }
+.skm-footer { margin: 4px 4px 2px; padding: 8px 6px 4px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.4; color: var(--ink-3, var(--ink-2)); }
+.skm-footer a { color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .skm-menu { animation: none; } }

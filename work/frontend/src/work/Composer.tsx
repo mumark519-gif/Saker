@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, AudioLines, CalendarClock, Camera, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Lock, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
+  ArrowUp, AudioLines, CalendarClock, Camera, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
   Film, Music, PenLine, Telescope,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
 import { voice, voiceSupported, useVoiceListener } from "./voice";
-import BrandIcon from "../components/BrandIcon";
 import { takeAttach } from "../lib/arrival";
+import ModelMenu, { type MenuModel } from "../components/ModelMenu";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "video" | "audio" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string; progress?: number; thumb?: string };
 
@@ -55,21 +55,17 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const current = models.find(m => m.id === model && m.available) || models.find(m => m.available)
     || { id: model, label: "Claude Sonnet 5.5", description: "", provider: "anthropic", provider_name: "Anthropic", available: true, reason: null };
   const currentEffort = efforts.find(e => e.id === effort) || { id: "medium", label: "Medium", description: "" };
-  const [moreModels, setMoreModels] = useState(false);
   // Like Claude: name and one line on what the model is for, plus how fast it uses the limits.
-  const modelRow = (m: (typeof models)[number]) => (
-    <button key={m.id} role="menuitemradio" aria-checked={m.id === current.id} disabled={!m.available}
-            className="sk-model-row" onClick={() => setModel(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
-      <span className="sk-model-icon"><BrandIcon brand={m.provider} size={16} /></span>
-      <span><b>{m.label}</b>
-        <small>{!m.available ? m.reason : m.usage != null && m.usage >= 1.5
-          ? `${m.description} · uses your limits ${m.usage}× faster`
-          : m.usage != null && m.usage <= 0.5 ? `${m.description} · stretches your limits` : m.description}</small>
-      </span>
-      {m.id === current.id ? <Check size={15} className="sk-trail sk-model-on" />
-        : !m.available ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
-    </button>
-  );
+  const menuModels: MenuModel[] = models.map(m => ({
+    id: m.id,
+    label: m.label,
+    short: m.label.replace(/^Claude\s+/i, ""),
+    description: m.usage != null && m.usage >= 1.5 ? `${m.description} · uses your limits ${m.usage}× faster`
+      : m.usage != null && m.usage <= 0.5 ? `${m.description} · stretches your limits` : m.description,
+    available: m.available,
+    reason: m.reason,
+    more: !MAIN_PROVIDERS.has(m.provider),
+  }));
   const [projectFiles, setProjectFiles] = useState<FileEntry[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -149,7 +145,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const canTalk = voiceSupported() && !locked;
 
   return (
-    <div className="sk-composer-wrap">
+    <div className="sk-composer-wrap" ref={root}>
     {talk.phase !== "off" && (
       <div className="sk-voice" role="status" aria-live="polite" data-phase={talk.phase}>
         <button type="button" className="sk-voice-orb" aria-label={talk.phase === "speaking" ? "Stop talking and listen" : "Voice mode"}
@@ -163,7 +159,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
         <button type="button" className="sk-btn-quiet sk-voice-end" onClick={() => voice.stop()}>End</button>
       </div>
     )}
-    <div className="sk-composer" ref={root} data-dragging={dragging || undefined}
+    <div className="sk-composer" data-dragging={dragging || undefined}
          onDragOver={e => { if (!locked && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
          onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
          onDrop={e => { if (locked || !e.dataTransfer.files.length) return; e.preventDefault(); setDragging(false); void upload(e.dataTransfer.files); }}>
@@ -253,59 +249,6 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
           <input ref={photoPicker} type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,video/*" onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
         </div>
         <div className="sk-bar-right">
-          {onMode && (
-            <div className="sk-menu-anchor">
-              <button type="button" className="sk-mode" aria-haspopup="menu" aria-expanded={menu === "mode"}
-                      aria-label={mode === "together" ? "Ask first" : "On its own"}
-                      title={mode === "together" ? "Saker asks before each change" : "Saker works on its own and asks only before sending or changing things"}
-                      onClick={() => setMenu(m => m === "mode" ? null : "mode")}>
-                {mode === "together" ? <Hand size={14} /> : <Zap size={14} />}<span>{mode === "together" ? "Ask first" : "On its own"}</span><ChevronDown size={13} />
-              </button>
-              {menu === "mode" && (
-                <div className="sk-menu sk-menu-right" role="menu" aria-label="How Saker works">
-                  <button role="menuitemradio" aria-checked={mode !== "together"} onClick={() => { onMode("autonomous"); setMenu(null); }}>
-                    <Zap size={15} /><span>On its own<small>Works by itself. Asks before sending email or changing your apps.</small></span>
-                    {mode !== "together" && <Check size={14} className="sk-trail sk-model-on" />}
-                  </button>
-                  <button role="menuitemradio" aria-checked={mode === "together"} onClick={() => { onMode("together"); setMenu(null); }}>
-                    <Hand size={15} /><span>Ask first<small>Checks with you before every change.</small></span>
-                    {mode === "together" && <Check size={14} className="sk-trail sk-model-on" />}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          <div className="sk-menu-anchor">
-            <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={menu === "model"}
-                    title="Choose the model and how hard it works"
-                    onClick={() => setMenu(m => m === "model" ? null : "model")}>
-              <BrandIcon brand={current.provider} size={14} /><span className="sk-model-name">{current.label}</span><span className="sk-model-effort">{currentEffort.label}</span><ChevronDown size={13} />
-            </button>
-            {menu === "model" && (
-              <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">
-                <p className="sk-menu-head">Model</p>
-                <div className="sk-model-list">
-                  {models.filter(m => MAIN_PROVIDERS.has(m.provider)).map(modelRow)}
-                  {models.some(m => !MAIN_PROVIDERS.has(m.provider)) && (
-                    <>
-                      <button type="button" className="sk-model-more" aria-expanded={moreModels} onClick={() => setMoreModels(v => !v)}>
-                        <span>More models</span><ChevronDown size={14} className={moreModels ? "sk-rot" : ""} />
-                      </button>
-                      {moreModels && models.filter(m => !MAIN_PROVIDERS.has(m.provider)).map(modelRow)}
-                    </>
-                  )}
-                </div>
-                <p className="sk-menu-head">Effort</p>
-                <div className="sk-effort" role="radiogroup" aria-label="Effort">
-                  {efforts.map(e => (
-                    <button key={e.id} role="radio" aria-checked={e.id === currentEffort.id} title={e.description}
-                            onClick={() => setEffort(e.id)}>{e.label}</button>
-                  ))}
-                </div>
-                <p className="sk-effort-note">{currentEffort.description}</p>
-              </div>
-            )}
-          </div>
           {dictation.supported && (
             <button type="button" className="sk-icon-btn sk-mic" data-on={dictation.listening || undefined}
                     aria-label={dictation.listening ? "Stop voice input" : "Voice input"} aria-pressed={dictation.listening}
@@ -333,7 +276,35 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
         </div>
       </div>
     </div>
-    <div className="sk-below"><UsageDial usage={usage} plan={plan} /></div>
+    <div className="sk-below">
+      <div className="sk-below-left"><UsageDial usage={usage} plan={plan} /></div>
+      <div className="sk-below-right">
+        <ModelMenu models={menuModels} value={current.id} onChange={setModel}
+                   efforts={efforts} effort={currentEffort.id} onEffort={setEffort} />
+          {onMode && (
+          <div className="sk-menu-anchor">
+            <button type="button" className="sk-mode" aria-haspopup="menu" aria-expanded={menu === "mode"}
+                    aria-label={mode === "together" ? "Ask first" : "On its own"}
+                    title={mode === "together" ? "Saker asks before each change" : "Saker works on its own and asks only before sending or changing things"}
+                    onClick={() => setMenu(m => m === "mode" ? null : "mode")}>
+              {mode === "together" ? <Hand size={14} /> : <Zap size={14} />}<span>{mode === "together" ? "Ask first" : "On its own"}</span><ChevronDown size={13} />
+            </button>
+            {menu === "mode" && (
+              <div className="sk-menu sk-menu-right" role="menu" aria-label="How Saker works">
+                <button role="menuitemradio" aria-checked={mode !== "together"} onClick={() => { onMode("autonomous"); setMenu(null); }}>
+                  <Zap size={15} /><span>On its own<small>Works by itself. Asks before sending email or changing your apps.</small></span>
+                  {mode !== "together" && <Check size={14} className="sk-trail sk-model-on" />}
+                </button>
+                <button role="menuitemradio" aria-checked={mode === "together"} onClick={() => { onMode("together"); setMenu(null); }}>
+                  <Hand size={15} /><span>Ask first<small>Checks with you before every change.</small></span>
+                  {mode === "together" && <Check size={14} className="sk-trail sk-model-on" />}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
     </div>
   );
 }

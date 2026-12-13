@@ -670,7 +670,12 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-menu-right { left: auto; right: -6px; }
 .sk-menu [role="menuitemradio"]:disabled { opacity: .45; cursor: not-allowed; }
 .sk-composer-wrap { display: grid; gap: 8px; }
-.sk-below { display: flex; justify-content: flex-end; padding: 0 6px; }
+.sk-below { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 0; }
+.sk-below-left, .sk-below-right { display: flex; align-items: center; gap: 2px; min-width: 0; }
+/* Like Claude: model and how Saker works sit under the box as quiet text buttons; their menus open upward. */
+.sk-below .sk-mode { height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 500; }
+.sk-below .sk-mode:hover, .sk-below .sk-mode[aria-expanded="true"] { background: var(--line-soft); }
+.sk-below .sk-menu { top: auto; bottom: calc(100% + 8px); }
 .sk-usage-btn { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: 0.78rem; cursor: pointer; }
 .sk-usage-btn:hover, .sk-usage-btn[aria-expanded="true"] { background: var(--line-soft); color: var(--ink); }
 .sk-below .sk-dial-pop { right: 0; top: calc(100% + 8px); bottom: auto; }
