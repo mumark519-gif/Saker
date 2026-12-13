@@ -4,16 +4,17 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap desktop rescap">
 
-  <Identity Name="__IDENTITY_NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
+  <Identity Name="__IDENTITY_NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="__ARCH__" />
 
   <Properties>
     <DisplayName>Saker AI</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <Description>Saker: hand off work and get it back done, with an IDE and agents for code.</Description>
+    <Description>Saker: hand off work and get it back done. Saker Work and Saker Code in one app.</Description>
   </Properties>
 
   <Dependencies>
@@ -25,7 +26,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="Saker" Executable="saker-code.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Saker" Executable="saker.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Saker AI"
         Description="Saker: hand off work and get it back done."
@@ -34,6 +35,18 @@
         Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="Saker" />
       </uap:VisualElements>
+      <Extensions>
+        <!-- saker:// links (saker://new?q=..., saker://code, saker://run/<id>) open the app. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="saker">
+            <uap:DisplayName>Saker</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+        <!-- "Start at sign-in": off until the person turns it on in Settings → Apps → Startup. -->
+        <desktop:Extension Category="windows.startupTask" Executable="saker.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SakerStartup" Enabled="false" DisplayName="Saker" />
+        </desktop:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

@@ -15,7 +15,7 @@ Read `ARCHITECTURE.md` for the full picture and `LAUNCH.md` / `deploy/README.md`
 | `work/frontend` | Work web app (React + Vite). Hash routes in `src/work/WorkApp.tsx` |
 | `code/apps/api` | Code backend (FastAPI). Billing source of truth for both products |
 | `code/apps/web` | Code web app + marketing site (React + Vite). IDE in `src/pages/IdeWorkspace.tsx` |
-| `code/apps/desktop` | Tauri desktop shell around `code/apps/web` |
+| `code/apps/desktop` | Saker for desktop (Tauri): Saker Work as home plus the bundled Code IDE, Quick Entry, tray, `saker://` links (`src-tauri/src/shell.rs`) |
 | `code/infra/extensions/catalog` | Reviewed extensions (themes, snippets, language packs) |
 | `deploy/` | Production `docker-compose.yml`, Caddyfile, `.env.example` |
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Saker Quick Entry</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root { color-scheme: dark light; --bg: #262624; --field: #30302e; --line: #3d3d3a; --text: #f4f3ee; --muted: #a6a39a; --accent: #20b486; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #faf9f5; --field: #ffffff; --line: #e3e1d9; --text: #1f1e1d; --muted: #6b6960; --accent: #16a074; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 14px 16px 10px; gap: 8px; -webkit-user-select: none; user-select: none; }
+  .row { display: flex; align-items: flex-start; gap: 12px; }
+  .mark { width: 26px; height: 26px; flex: none; margin-top: 3px; }
+  textarea { flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: 17px; line-height: 1.45; height: 52px; padding: 4px 0; -webkit-user-select: text; user-select: text; }
+  textarea::placeholder { color: var(--muted); }
+  .bar { display: flex; align-items: center; justify-content: space-between; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .hint kbd { font: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+  .actions { display: flex; gap: 6px; }
+  button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.send { background: var(--accent); border-color: var(--accent); color: #fff; width: 30px; padding: 0; justify-content: center; }
+  button.send:disabled { opacity: .45; cursor: default; }
+  svg { width: 15px; height: 15px; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f1e1d"/><g fill="#20b486"><path d="M16 6.5A9.5 9.5 0 0 0 6.5 16h4.7a4.8 4.8 0 0 1 4.8-4.8h9.5V6.5z"/><path d="M16 25.5A9.5 9.5 0 0 0 25.5 16h-4.7a4.8 4.8 0 0 1-4.8 4.8H6.5v4.7z"/></g></svg>
+    <textarea id="text" placeholder="What should Saker do?" aria-label="What should Saker do?" autofocus></textarea>
+  </div>
+  <div class="bar">
+    <span class="hint"><kbd>Enter</kbd> start · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> close</span>
+    <div class="actions">
+      <button id="shot" type="button" title="Take a screenshot into a new task">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+        Screenshot
+      </button>
+      <button id="code" type="button" title="Open Saker Code">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+        Code
+      </button>
+      <button id="send" class="send" type="button" title="Start" aria-label="Start" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+  </div>
+<script>
+  const invoke = (cmd, args) => (window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core.invoke(cmd, args) : Promise.reject(new Error("Not in Saker for desktop")));
+  const text = document.getElementById("text");
+  const send = document.getElementById("send");
+  const isMac = navigator.platform.toUpperCase().includes("MAC");
+  if (isMac) document.querySelector(".hint").innerHTML = "<kbd>Return</kbd> start · <kbd>Shift</kbd>+<kbd>Return</kbd> new line · <kbd>Esc</kbd> close";
+
+  function update() { send.disabled = !text.value.trim(); }
+  function submit() {
+    const value = text.value.trim();
+    if (!value) return;
+    invoke("quick_submit", { text: value, target: "work" }).then(() => { text.value = ""; update(); });
+  }
+  text.addEventListener("input", update);
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+    if (e.key === "Escape") { e.preventDefault(); invoke("quick_hide"); }
+  });
+  send.addEventListener("click", submit);
+  document.getElementById("code").addEventListener("click", () => invoke("quick_submit", { text: "", target: "code" }));
+  document.getElementById("shot").addEventListener("click", () => invoke("quick_screenshot").catch(() => {}));
+  // Called by the app each time Quick Entry opens.
+  window.sakerQuickOpened = () => { text.focus(); text.select(); };
+</script>
+</body>
+</html>

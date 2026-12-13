@@ -10,10 +10,11 @@ const env = ((import.meta as any).env ?? {}) as Record<string, string | boolean 
 
 // On in production builds. Local development can run Code alone with its own email sign-in;
 // set VITE_SAKER_SHARED_SIGNIN=true to try the shared flow locally.
-// The desktop app keeps its own sign-in until it has a browser-based flow that returns to the app.
-const inDesktopApp = typeof window !== "undefined" && Boolean((window as any).__TAURI_INTERNALS__ || (window as any).__TAURI__);
-export const sharedSignIn = !inDesktopApp &&
-  (env.VITE_SAKER_SHARED_SIGNIN === "true" || (Boolean(env.PROD) && env.VITE_SAKER_SHARED_SIGNIN !== "false"));
+// The desktop app uses it too: Saker Work opens in the same window, and its hand-back link to
+// code.saker.llc/auth/continue is routed by the app (shell.rs) to this bundled page, which then
+// keeps the session as a bearer token (lib/api.ts).
+export const sharedSignIn =
+  env.VITE_SAKER_SHARED_SIGNIN === "true" || (Boolean(env.PROD) && env.VITE_SAKER_SHARED_SIGNIN !== "false");
 
 export function safeNext(next: string | null | undefined) {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/app";

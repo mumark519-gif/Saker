@@ -1,22 +1,23 @@
 name: Saker for Windows (Microsoft Store)
 
-# Builds the desktop app and packs it as an MSIX for the Microsoft Store. The Store signs it after
+# Builds Saker for Windows 10 and 11 on both Intel/AMD (x64) and Arm (arm64) PCs, packs each as an
+# MSIX and joins them into one Saker.msixbundle for the Microsoft Store. The Store signs it after
 # certification, so no code-signing certificate is needed.
-#   - Run it by hand (Actions → Saker for Windows → Run workflow): download Saker.msix from the run's Artifacts
-#     and upload it in Partner Center (partner.microsoft.com → Apps and games → Saker → Packages).
+#   - Run it by hand (Actions → Saker for Windows → Run workflow): download saker-windows-msixbundle
+#     from the run's Artifacts and upload Saker.msixbundle in Partner Center (Saker AI → Packages).
 #   - Push a tag like windows-v1.0.1 to build that version.
 # Repository variables (Settings → Secrets and variables → Actions → Variables), from Partner Center →
 # your app → Product identity:
-#   MSSTORE_IDENTITY_NAME       e.g. 12345Saker.Saker
+#   MSSTORE_IDENTITY_NAME       e.g. Saker.llc.SakerAI
 #   MSSTORE_PUBLISHER           e.g. CN=1A2B3C4D-....
-#   MSSTORE_PUBLISHER_NAME      e.g. Saker
+#   MSSTORE_PUBLISHER_NAME      e.g. Saker.llc
 # and SAKER_API_URL (https://code.saker.llc), the same one the desktop installers use.
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "code/apps/desktop/msix/**"
+      - "code/apps/desktop/**"
       - ".github/workflows/windows-store.yml"
   push:
     tags:
@@ -27,6 +28,14 @@ permissions:
 
 jobs:
   msix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
     runs-on: windows-latest
     defaults:
       run:
@@ -37,9 +46,12 @@ jobs:
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: code/apps/desktop/src-tauri
+          key: ${{ matrix.target }}
       - run: npm ci --prefix apps/web
       - run: npm ci --prefix apps/desktop
       - name: Build the app
@@ -47,7 +59,7 @@ jobs:
           VITE_SAKER_SURFACE: desktop
           VITE_API_URL: ${{ vars.SAKER_API_URL || 'https://code.saker.llc' }}
           NODE_OPTIONS: --max-old-space-size=4096
-        run: npm run tauri --prefix apps/desktop -- build --no-bundle
+        run: npm run tauri --prefix apps/desktop -- build --no-bundle --target ${{ matrix.target }}
       - name: Version
         shell: bash
         run: |
@@ -60,8 +72,32 @@ jobs:
             -IdentityName "${{ vars.MSSTORE_IDENTITY_NAME || 'Saker.Saker' }}" `
             -Publisher "${{ vars.MSSTORE_PUBLISHER || 'CN=Saker' }}" `
             -PublisherDisplayName "${{ vars.MSSTORE_PUBLISHER_NAME || 'Saker' }}" `
-            -Version "$env:MSIX_VERSION"
+            -Version "$env:MSIX_VERSION" `
+            -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: saker-windows-msix
-          path: code/apps/desktop/Saker.msix
+          name: saker-windows-msix-${{ matrix.arch }}
+          path: code/apps/desktop/Saker-${{ matrix.arch }}.msix
+
+  bundle:
+    needs: msix
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: saker-windows-msix-*
+          path: code/apps/desktop
+          merge-multiple: true
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="1.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "MSIX_VERSION=$v.0" >> "$GITHUB_ENV"
+      - name: Join x64 and arm64 into one bundle
+        shell: pwsh
+        run: ./code/apps/desktop/msix/make-msixbundle.ps1 -Version "$env:MSIX_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saker-windows-msixbundle
+          path: code/apps/desktop/Saker.msixbundle
