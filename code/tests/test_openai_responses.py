@@ -60,8 +60,8 @@ def test_gemini_gets_system_text_as_a_system_instruction(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, params=None, json=None):
-            seen["url"], seen["body"] = url, json
+        async def post(self, url, headers=None, json=None):
+            seen["url"], seen["body"], seen["headers"] = url, json, headers
             return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Hi."}]}}],
                                               "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 2}})
 
@@ -70,6 +70,8 @@ def test_gemini_gets_system_text_as_a_system_instruction(monkeypatch):
     result = asyncio.run(adapters._google_chat("google:gemini-4-neon", "gemini-4-neon",
                                                [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hello"}], 0.2))
     assert seen["url"].endswith("/models/gemini-4-neon:generateContent")
+    # The key goes in a header, never in the URL (URLs end up in logs).
+    assert seen["headers"] == {"x-goog-api-key": "AIza-test"} and "AIza" not in seen["url"]
     assert seen["body"]["systemInstruction"] == {"parts": [{"text": "Be brief."}]}
     assert seen["body"]["contents"] == [{"role": "user", "parts": [{"text": "Hello"}]}]
     assert result.text == "Hi."
