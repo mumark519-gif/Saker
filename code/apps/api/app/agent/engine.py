@@ -47,6 +47,30 @@ READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_c
 WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
 
 
+def _connections_note(db: Session, user_id: Any, project_row: Any) -> str:
+    """What's connected to the person's Saker account, so "is GitHub connected?" gets a true answer from Saker's
+    own records, not from guessing with git commands in the project folder."""
+    from app.models import GitHubConnection
+
+    gh = db.query(GitHubConnection).filter(GitHubConnection.user_id == user_id).first()
+    lines = [
+        "\n\nThe person's Saker account (facts, use them to answer questions about their setup):",
+        f"- GitHub: connected as @{gh.github_login}. Saker can clone their repos, push branches and open pull requests."
+        if gh else "- GitHub: not connected. They can connect it in Saker Code → Settings → GitHub (or the repo picker "
+                   "under the message box). Until then, Saker can't clone private repos or open pull requests for them.",
+    ]
+    if project_row is not None:
+        if getattr(project_row, "github_repo", None):
+            lines.append(f"- This project is the GitHub repo {project_row.github_repo}.")
+        elif getattr(project_row, "local_path", None):
+            lines.append("- This project is a folder on their own computer (through Saker Connect).")
+        else:
+            lines.append("- This project is a workspace on Saker's cloud computer, not linked to a GitHub repo.")
+    lines.append("When asked whether something is connected, answer from these facts first; only check the folder with "
+                 "git commands if they ask about the folder itself.")
+    return "\n".join(lines)
+
+
 def _allowed_tools_for_mode(mode: str) -> set[str] | None:
     """Return allowed tool names, or None if all tools are allowed."""
     m = (mode or "agent").lower()
@@ -392,6 +416,7 @@ async def run_agent_task(
         )
     if skill_bodies:
         system += f"\n\nActive skill instructions:\n{skill_bodies}"
+    system += _connections_note(db, task.user_id, project_row)
     system += shared_memory.prompt(owner_email)
 
     user_msg = (
