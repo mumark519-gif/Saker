@@ -1,3 +1,4 @@
+import logging
 import os
 from uuid import uuid4
 
@@ -60,6 +61,10 @@ if os.getenv("SENTRY_DSN"):
     sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment=settings.env, send_default_pii=False,
                     traces_sample_rate=0.0)
 
+
+# httpx logs every request's full address at INFO; addresses can carry keys and email addresses.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 app = FastAPI(
     title=settings.app_name,

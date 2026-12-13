@@ -212,7 +212,7 @@ async def provider_health() -> dict[str, dict[str, object]]:
             checks["anthropic"] = {"ok": False, "status": "not_configured"}
         if settings.google_api_key:
             try:
-                r = await client.get("https://generativelanguage.googleapis.com/v1beta/models", params={"key": settings.google_api_key, "pageSize": 1})
+                r = await client.get("https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": 1}, headers={"x-goog-api-key": settings.google_api_key})
                 checks["google"] = {"ok": r.status_code == 200, "status": r.status_code}
             except Exception as exc:
                 checks["google"] = {"ok": False, "error": str(exc)}

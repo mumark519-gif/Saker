@@ -1413,9 +1413,17 @@ def _call_gemini(*, system: str, messages: list[dict], tools: list[dict], model:
                      # Gemini 4 models think before answering; that thinking counts toward this limit.
                      "max_tokens": max_tokens + 8000}
     if tools:
-        request["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
-                                                               "parameters": t.get("input_schema") or {"type": "object", "properties": {}}}}
-                            for t in tools]
+        from app.services.gemini_schema import gemini_schema
+
+        def _declaration(t: dict) -> dict:
+            # Gemini rejects JSON Schema keys outside its subset ("additionalProperties", "$schema", ...), and an
+            # empty object for a tool with no inputs.
+            fn = {"name": t["name"], "description": t.get("description", "")}
+            params = gemini_schema(t.get("input_schema") or {"type": "object"})
+            fn["parameters"] = params if params.get("properties") else {"type": "object", "properties": {}}
+            return {"type": "function", "function": fn}
+
+        request["tools"] = [_declaration(t) for t in tools]
         kind = (tool_choice or {}).get("type")
         request["tool_choice"] = ("none" if kind == "none" else "required" if kind == "any" else
                                   {"type": "function", "function": {"name": tool_choice.get("name")}} if kind == "tool"
