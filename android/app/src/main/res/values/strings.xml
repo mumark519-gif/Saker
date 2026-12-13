@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_ask">Ask Saker</string>
+    <string name="widget_voice">Speak a task</string>
+    <string name="widget_photo">Task with a photo</string>
+    <string name="widget_description">Start a task, speak one, or add a photo</string>
+    <string name="voice_prompt">What should Saker do?</string>
+    <string name="voice_missing">This phone has no speech recognition. Type your task instead.</string>
+    <string name="share_label">Saker</string>
+    <string name="tile_label">Ask Saker</string>
+    <string name="shortcut_new">New task</string>
+    <string name="shortcut_new_long">Start a new task</string>
+    <string name="shortcut_voice">Speak a task</string>
+    <string name="shortcut_voice_long">Speak a task to Saker</string>
+    <string name="shortcut_code">Saker Code</string>
+</resources>

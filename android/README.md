@@ -23,3 +23,15 @@ with no browser bar, as a Play Store app. Package name `llc.saker.app`.
 ## Phone actions
 
 When Saker sets an alarm, starts a timer, adds a calendar event, calls a number or opens a map, the task shows a card. In this app, tapping it opens a `saker-phone://` link. `PhoneActionActivity` hands that link to the phone's own Clock, Calendar, Phone or Maps app, which shows the details before anything is saved. Its only extra permission is `SET_ALARM`, and it reads nothing from the phone. In a browser, events download as `.ics` files, calls open `tel:` links, and maps open Google Maps.
+
+## Like Claude's Android app
+
+- **Home-screen widget** (`SakerWidget`, `res/layout/widget_saker.xml`): "Ask Saker" starts a new task, the
+  microphone speaks one, the camera opens a new task with a one-tap "Take or choose a photo" (`#/?attach=photo`,
+  handled in `work/frontend/src/lib/arrival.ts` and `Composer.tsx`; a web page can't open the camera by itself).
+- **Speak a task** (`VoiceActivity`): the phone's own speech recognizer; Saker opens with the words in the message box.
+  No microphone permission: Saker only receives the text.
+- **Share → Saker** (`ShareActivity`): a link or text shared from any app becomes a new task.
+- **Launcher shortcuts** (long-press the icon, `res/xml/shortcuts.xml`): New task, Speak a task, Saker Code.
+- **Quick Settings tile** (`SakerTileService`): pull down, tap "Ask Saker", speak.
+- All of them open the app with `Launch.java` (`https://work.saker.llc/?app=android#/?q=…`).
