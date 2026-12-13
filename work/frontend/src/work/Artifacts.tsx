@@ -1,89 +1,222 @@
-import { useEffect, useState } from "react";
-import { Download, FileText, Globe, Image as ImageIcon, Loader2, PenTool, Presentation, Sheet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Download, FileCode2, FileText, Globe, Image as ImageIcon, LayoutGrid, List, Loader2, PenTool, Presentation, Search, Sheet,
+  FileSpreadsheet, FileArchive, FileVideo, Music, X,
+} from "lucide-react";
 import { when, workApi, type EditableArtifact, type Job } from "./api";
 import ArtifactViewer from "./ArtifactViewer";
 
 type Row =
   | { key: string; kind: "editable"; title: string; type: string; at: string; item: EditableArtifact }
-  | { key: string; kind: "file"; title: string; type: string; at: string; url: string; jobId: string };
+  | { key: string; kind: "file"; title: string; type: string; at: string; url: string; jobId: string; task: string };
 
-const ICONS: Record<string, typeof FileText> = { presentation: Presentation, slides: Presentation, spreadsheet: Sheet, sheet: Sheet, board: PenTool, image: ImageIcon, website: Globe };
-const NEW: { kind: "sheet" | "slides" | "board"; label: string; title: string }[] = [
-  { kind: "sheet", label: "Spreadsheet", title: "Untitled spreadsheet" }, { kind: "slides", label: "Slides", title: "Untitled deck" }, { kind: "board", label: "Whiteboard", title: "Untitled whiteboard" },
+type Tab = "recents" | "artifacts" | "files" | "tasks";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "recents", label: "Recents" }, { id: "artifacts", label: "Artifacts" }, { id: "files", label: "Files" }, { id: "tasks", label: "Tasks" },
 ];
 
-// Everything Saker has made for you: documents, decks, sheets and files from tasks.
+// What each kind looks like: an icon on a coloured tile, like Claude's library.
+export const LOOK: Record<string, { icon: typeof FileText; label: string; tone: string }> = {
+  document: { icon: FileText, label: "Doc", tone: "doc" }, report: { icon: FileText, label: "Report", tone: "doc" },
+  memo: { icon: FileText, label: "Memo", tone: "doc" }, code: { icon: FileCode2, label: "Code", tone: "code" },
+  website: { icon: Globe, label: "Page", tone: "site" }, sheet: { icon: Sheet, label: "Sheet", tone: "sheet" },
+  spreadsheet: { icon: Sheet, label: "Sheet", tone: "sheet" }, slides: { icon: Presentation, label: "Slides", tone: "slides" },
+  presentation: { icon: Presentation, label: "Slides", tone: "slides" }, board: { icon: PenTool, label: "Whiteboard", tone: "board" },
+  image: { icon: ImageIcon, label: "Image", tone: "image" },
+};
+const NEW: { kind: "document" | "sheet" | "slides" | "board"; label: string; title: string; content?: string }[] = [
+  { kind: "document", label: "Doc", title: "Untitled document", content: "# Untitled document\n\n" },
+  { kind: "slides", label: "Slides", title: "Untitled deck" },
+  { kind: "sheet", label: "Sheet", title: "Untitled spreadsheet" },
+  { kind: "board", label: "Whiteboard", title: "Untitled whiteboard" },
+];
+
+/** A file a task made, by its name: what kind it is. */
+function fileLook(title: string, kind: string) {
+  const ext = (title.split(".").pop() || "").toLowerCase();
+  if (LOOK[kind] && kind !== "file") return LOOK[kind];
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return LOOK.image;
+  if (["xlsx", "xls", "csv", "tsv"].includes(ext)) return { icon: FileSpreadsheet, label: ext.toUpperCase(), tone: "sheet" };
+  if (["pptx", "ppt", "key"].includes(ext)) return { icon: Presentation, label: ext.toUpperCase(), tone: "slides" };
+  if (["pdf", "docx", "doc", "md", "txt", "rtf"].includes(ext)) return { icon: FileText, label: ext.toUpperCase(), tone: "doc" };
+  if (["mp4", "mov", "webm", "mkv"].includes(ext)) return { icon: FileVideo, label: ext.toUpperCase(), tone: "image" };
+  if (["mp3", "wav", "m4a"].includes(ext)) return { icon: Music, label: ext.toUpperCase(), tone: "image" };
+  if (["zip", "tar", "gz"].includes(ext)) return { icon: FileArchive, label: ext.toUpperCase(), tone: "code" };
+  if (["html", "htm"].includes(ext)) return LOOK.website;
+  if (["py", "js", "ts", "tsx", "json", "sql", "sh"].includes(ext)) return { icon: FileCode2, label: ext.toUpperCase(), tone: "code" };
+  return { icon: FileText, label: ext ? ext.toUpperCase() : "File", tone: "doc" };
+}
+
+/** Build leftovers that aren't things a person made (compiled Python, caches, system files). */
+const JUNK = /(\.pyc|\.pyo|\.ds_store|thumbs\.db|\.log|\.tmp)$|__pycache__|(^|\/)\.[^/]+$/i;
+
+// Your library: everything you and Saker made, like Claude's. Artifacts you can edit, files from tasks and the tasks.
 export default function Artifacts() {
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  // #/artifacts/<id> (from "Recent artifacts" on the home screen) opens that one.
+  const [open, setOpen] = useState<string | null>(() => window.location.hash.match(/^#\/artifacts\/([\w-]+)/)?.[1] ?? null);
+  const [tab, setTab] = useState<Tab>("recents");
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("saker_library_view") as "grid" | "list") || "grid");
+  useEffect(() => { try { localStorage.setItem("saker_library_view", view); } catch { /* fine */ } }, [view]);
 
   useEffect(() => {
-    Promise.all([workApi.editableArtifacts().catch(() => []), workApi.jobs().catch(() => [] as Job[])]).then(([editable, jobs]) => {
-      const fromJobs: Row[] = jobs.flatMap(job => (job.artifacts || []).filter(a => !a.superseded).map(a => ({
-        key: `${job.id}-${a.id}`, kind: "file" as const, title: a.title, type: a.kind, url: a.url, jobId: job.id,
-        at: job.completed_at || job.updated_at || job.created_at || "",
-      })));
-      const own: Row[] = editable.map(item => ({ key: item.id, kind: "editable" as const, title: item.title, type: item.kind, at: item.updated_at, item }));
+    Promise.all([workApi.editableArtifacts().catch(() => []), workApi.jobs().catch(() => [] as Job[])]).then(([editable, allJobs]) => {
+      setJobs(allJobs);
+      // One row per file name (the newest), without build leftovers.
+      const seen = new Set<string>();
+      const fromJobs: Row[] = [];
+      const ordered = [...allJobs].sort((a, b) => (b.completed_at || b.updated_at || "").localeCompare(a.completed_at || a.updated_at || ""));
+      for (const job of ordered) {
+        for (const a of job.artifacts || []) {
+          if (a.superseded || JUNK.test(a.title) || seen.has(a.title.toLowerCase())) continue;
+          seen.add(a.title.toLowerCase());
+          fromJobs.push({ key: `${job.id}-${a.id}`, kind: "file", title: a.title, type: a.kind, url: a.url, jobId: job.id,
+            task: job.title || job.goal, at: job.completed_at || job.updated_at || job.created_at || "" });
+        }
+      }
+      const own: Row[] = editable.map(item => ({ key: item.id, kind: "editable", title: item.title, type: item.kind, at: item.updated_at, item }));
       setRows([...own, ...fromJobs].sort((a, b) => (b.at || "").localeCompare(a.at || "")));
     });
   }, []);
+
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(() => {
+    const list = (rows ?? []).filter(r => !q || r.title.toLowerCase().includes(q) || (r.kind === "file" && r.task.toLowerCase().includes(q)));
+    if (tab === "artifacts") return list.filter(r => r.kind === "editable");
+    if (tab === "files") return list.filter(r => r.kind === "file");
+    return list.slice(0, 24);
+  }, [rows, tab, q]);
+  const tasks = useMemo(() => jobs
+    .filter(j => !q || (j.title || j.goal).toLowerCase().includes(q))
+    .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || "")), [jobs, q]);
 
   const current = rows?.find(r => r.key === open);
   const [making, setMaking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function make(kind: (typeof NEW)[number]["kind"], title: string) {
-    setMaking(kind); setError(null);
+  async function make(n: (typeof NEW)[number]) {
+    setMaking(n.kind); setError(null);
     try {
-      const item = await workApi.createArtifact({ title, kind });
+      const item = await workApi.createArtifact({ title: n.title, kind: n.kind, ...(n.content ? { content: n.content } : {}) });
       setRows(r => [{ key: item.id, kind: "editable", title: item.title, type: item.kind, at: item.updated_at, item }, ...(r ?? [])]);
       setOpen(item.id);
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn't make it."); }
     finally { setMaking(null); }
   }
 
+  const card = (row: Row) => {
+    const look = row.kind === "editable" ? (LOOK[row.type] || LOOK.document) : fileLook(row.title, row.type);
+    const Icon = look.icon;
+    const meta = row.kind === "editable" ? `${look.label} · ${when(row.at)}` : `${look.label} · from a task · ${when(row.at)}`;
+    const act = () => row.kind === "editable" ? setOpen(row.key) : void workApi.downloadFile(row.url, row.title);
+    return (
+      <li key={row.key}>
+        <button type="button" className="sk-lib-card" aria-pressed={open === row.key} onClick={act}
+                title={row.kind === "editable" ? `Open ${row.title}` : `Download ${row.title}`}>
+          <span className="sk-lib-thumb" data-tone={look.tone} aria-hidden><Icon size={view === "grid" ? 30 : 17} strokeWidth={1.6} /></span>
+          <span className="sk-lib-text"><strong>{row.title}</strong><small>{meta}</small></span>
+          {row.kind === "file" && <Download size={15} aria-hidden className="sk-lib-dl" />}
+        </button>
+      </li>
+    );
+  };
+
   return (
-    <div className="fw-page sk-artifacts">
-      <header className="fw-page-head">
-        <h1>Artifacts</h1>
-        <p>Documents, decks, sheets and files Saker made for you. Make your own too.</p>
-        <div className="sk-artifacts-new" role="group" aria-label="New">
-          {NEW.map(n => (
-            <button key={n.kind} type="button" className="fw-btn fw-btn-quiet" disabled={making !== null} onClick={() => void make(n.kind, n.title)}>
-              {making === n.kind ? <Loader2 size={14} className="sk-spin" /> : (() => { const I = ICONS[n.kind]; return <I size={14} />; })()}New {n.label.toLowerCase()}
-            </button>
-          ))}
-        </div>
-        {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+    <div className="fw-page sk-library">
+      <header className="sk-lib-head">
+        <h1>Your library</h1>
+        <label className="sk-lib-search">
+          <Search size={15} aria-hidden />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" aria-label="Search your library" />
+          {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
+        </label>
       </header>
-      {rows === null ? <p className="fw-empty">Loading…</p> : rows.length === 0
-        ? <p className="fw-empty">Nothing here yet. Ask Saker to write a report, a deck or a sheet and it lands here.</p>
-        : (
-          <div className="sk-artifacts-layout" data-open={current ? "" : undefined}>
-            <ul className="sk-artifact-list">
-              {rows.map(row => {
-                const Icon = ICONS[row.type] || FileText;
-                return (
-                  <li key={row.key}>
-                    {row.kind === "editable"
-                      ? <button type="button" aria-pressed={open === row.key} onClick={() => setOpen(row.key)}>
-                          <Icon size={17} aria-hidden /><span><strong>{row.title}</strong><small>{when(row.at)}</small></span>
-                        </button>
-                      : <button type="button" onClick={() => void workApi.downloadFile(row.url, row.title)} title={`Download ${row.title}`}>
-                          <Icon size={17} aria-hidden /><span><strong>{row.title}</strong><small>From a task, {when(row.at)}</small></span>
-                          <Download size={15} aria-hidden className="sk-trail" />
-                        </button>}
-                  </li>
-                );
-              })}
-            </ul>
-            {current?.kind === "editable" && (
-              <article className="fw-card sk-artifact-view sk-artifact-view-live">
-                <ArtifactViewer artifactId={current.item.id} inline />
-              </article>
-            )}
+      <div className="sk-lib-bar">
+        <nav className="sk-lib-tabs" role="tablist" aria-label="Library">
+          {TABS.map(t => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setOpen(null); }}>{t.label}</button>
+          ))}
+        </nav>
+        {tab !== "tasks" && (
+          <div className="sk-lib-view" role="group" aria-label="View">
+            <button type="button" aria-pressed={view === "grid"} aria-label="Grid" onClick={() => setView("grid")}><LayoutGrid size={15} /></button>
+            <button type="button" aria-pressed={view === "list"} aria-label="List" onClick={() => setView("list")}><List size={15} /></button>
           </div>
         )}
+      </div>
+
+      {(tab === "recents" || tab === "artifacts") && !q && (
+        <section className="sk-lib-new" aria-label="Make something new">
+          <h2>Make something new</h2>
+          <div className="sk-lib-new-row">
+            {NEW.map(n => {
+              const look = LOOK[n.kind]; const Icon = look.icon;
+              return (
+                <button key={n.kind} type="button" className="sk-lib-new-card" data-tone={look.tone} disabled={making !== null} onClick={() => void make(n)}>
+                  <span aria-hidden>{making === n.kind ? <Loader2 size={26} className="sk-spin" /> : <Icon size={26} strokeWidth={1.6} />}</span>
+                  <b>{n.label}</b>
+                </button>
+              );
+            })}
+          </div>
+          {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+        </section>
+      )}
+
+      {tab === "tasks" ? (
+        tasks.length === 0 ? <p className="fw-empty">{q ? "No tasks match." : "No tasks yet."}</p> : (
+          <ul className="sk-lib-tasks">
+            {tasks.map(j => (
+              <li key={j.id}>
+                <a href={`#/run/${j.id}`}><strong>{j.title || j.goal}</strong>
+                  <small>{j.status === "completed" ? "Done" : j.status === "failed" ? "Couldn't finish" : j.status === "cancelled" ? "Stopped" : "In progress"} · {when(j.updated_at || j.created_at || "")}</small></a>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : rows === null ? <p className="fw-empty">Loading…</p> : shown.length === 0 ? (
+        <p className="fw-empty">{q ? "Nothing matches your search." : tab === "files" ? "Files Saker makes in tasks show up here." : "Nothing here yet. Ask Saker for a report, a deck or a sheet, or make one above."}</p>
+      ) : (
+        <div className="sk-lib-layout" data-open={current?.kind === "editable" ? "" : undefined}>
+          <ul className="sk-lib-items" data-view={view}>{shown.map(card)}</ul>
+          {current?.kind === "editable" && (
+            <article className="fw-card sk-artifact-view sk-artifact-view-live">
+              <button type="button" className="sk-lib-close" aria-label="Close" onClick={() => setOpen(null)}><X size={16} /></button>
+              <ArtifactViewer artifactId={current.item.id} inline />
+            </article>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** The home screen's "Recent artifacts", like Claude's: the last three things made, and a link to the library. */
+export function RecentArtifacts() {
+  const [items, setItems] = useState<EditableArtifact[] | null>(null);
+  useEffect(() => { workApi.editableArtifacts().then(list => setItems([...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 3))).catch(() => setItems([])); }, []);
+  if (!items || items.length === 0) return null;
+  return (
+    <section className="sk-recent-art" aria-labelledby="sk-recent-art-title">
+      <div className="sk-recent-art-head">
+        <h2 id="sk-recent-art-title">Recent artifacts</h2>
+        <a href="#/artifacts">View all</a>
+      </div>
+      <ul>
+        {items.map(item => {
+          const look = LOOK[item.kind] || LOOK.document; const Icon = look.icon;
+          return (
+            <li key={item.id}>
+              <a href={`#/artifacts/${item.id}`} className="sk-lib-card">
+                <span className="sk-lib-thumb" data-tone={look.tone} aria-hidden><Icon size={26} strokeWidth={1.6} /></span>
+                <span className="sk-lib-text"><strong>{item.title}</strong><small>{look.label} · {when(item.updated_at)}</small></span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
