@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
 import { tone, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
-import { Blocks, CalendarClock, FolderClosed, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
+import { Blocks, CalendarClock, FolderClosed, HeartPulse, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import ChatRow from "./ChatRow";
 import { ArtifactHost, openArtifact } from "./ArtifactViewer";
@@ -22,11 +22,12 @@ import FilesView from "./FilesView";
 import PlanView from "./PlanView";
 import Projects from "./Projects";
 import Artifacts from "./Artifacts";
+import CareHome from "./CareHome";
 import Customize, { CUSTOMIZE_TABS, type CustomizeTab } from "./Customize";
 
 type Route =
   | { name: "home" } | { name: "runs" } | { name: "run"; id: string } | { name: "proof" }
-  | { name: "projects" } | { name: "automations" } | { name: "artifacts" } | { name: "scheduled" }
+  | { name: "projects" } | { name: "care" } | { name: "automations" } | { name: "artifacts" } | { name: "scheduled" }
   | { name: "customize"; tab: CustomizeTab } | { name: "files" } | { name: "plan" }
   | { name: "settings"; section: SectionId };
 
@@ -62,7 +63,7 @@ function parse(hash: string): Route {
   // Older links keep working.
   if (first === "connections") return { name: "customize", tab: "connectors" };
   if (first === "routines") return { name: "scheduled" };
-  if (["runs", "proof", "projects", "automations", "artifacts", "scheduled", "files", "plan"].includes(first)) {
+  if (["runs", "proof", "projects", "care", "automations", "artifacts", "scheduled", "files", "plan"].includes(first)) {
     return { name: first } as Route;
   }
   if (window.location.pathname.startsWith("/billing/")) return { name: "plan" };
@@ -73,15 +74,16 @@ export function go(path: string) { window.location.hash = path; }
 
 const NAV: { route: Route["name"]; path: string; label: string; icon: typeof Search }[] = [
   { route: "projects", path: "#/projects", label: "Projects", icon: FolderClosed },
+  { route: "care", path: "#/care", label: "Care", icon: HeartPulse },
   { route: "automations", path: "#/automations", label: "Automations", icon: Zap },
-  { route: "artifacts", path: "#/artifacts", label: "Artifacts", icon: Layers },
+  { route: "artifacts", path: "#/artifacts", label: "Library", icon: Layers },
   { route: "scheduled", path: "#/scheduled", label: "Scheduled", icon: CalendarClock },
   { route: "customize", path: "#/customize", label: "Customize", icon: Blocks },
 ];
 
 const TITLES: Record<Route["name"], string> = {
-  home: "", runs: "Tasks", run: "Task", proof: "Proof", projects: "Projects", automations: "Automations",
-  artifacts: "Artifacts", scheduled: "Scheduled", customize: "Customize", files: "Files", plan: "Plan", settings: "Settings",
+  home: "", runs: "Tasks", run: "Task", proof: "Proof", projects: "Projects", care: "Saker Care", automations: "Automations",
+  artifacts: "Your library", scheduled: "Scheduled", customize: "Customize", files: "Files", plan: "Plan", settings: "Settings",
 };
 
 // Only one "Personal" project, even if the app starts twice at once (two tabs, or React's dev double-run).
@@ -346,6 +348,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           {project && route.name === "automations" && <Routines project={project} kind="automations" />}
           {project && route.name === "scheduled" && <Routines project={project} kind="scheduled" />}
           {route.name === "artifacts" && <Artifacts />}
+          {route.name === "care" && <CareHome />}
           {route.name === "customize" && <Customize tab={route.tab} />}
           {project && route.name === "files" && <FilesView project={project} />}
           {route.name === "plan" && <PlanView />}

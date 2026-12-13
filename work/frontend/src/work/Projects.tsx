@@ -1,63 +1,127 @@
 import { useEffect, useState } from "react";
-import { FolderClosed, Plus } from "lucide-react";
-import { workApi, type Job, type Project } from "./api";
+import { ArrowLeft, FolderClosed, Plus, Search } from "lucide-react";
+import { when, workApi, type Job, type Project } from "./api";
 import CarePanel from "./CarePanel";
 import FilesView from "./FilesView";
 import SignedInSites from "./SignedInSites";
 import { JobList } from "./Home";
 
-// Projects keep related tasks and files together. The active one is where new tasks go.
+// Projects, like Claude's: a grid of projects; each opens a page with its tasks on the left and what Saker knows
+// about it (instructions, files) on the right. The project you open is where new tasks go.
 export default function Projects({ active, onActive }: { active: Project; onActive: (p: Project) => void }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [viewing, setViewing] = useState<string | null>(() => sessionStorage.getItem("saker_project_view"));
+  const [query, setQuery] = useState("");
+  const [making, setMaking] = useState(false);
   const [name, setName] = useState("");
+  const [about, setAbout] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = () => workApi.projects().then(setProjects).catch(e => setError(e instanceof Error ? e.message : "Couldn't load projects."));
   useEffect(() => { void load(); workApi.jobs().then(setJobs).catch(() => undefined); }, []);
+  useEffect(() => { try { viewing ? sessionStorage.setItem("saker_project_view", viewing) : sessionStorage.removeItem("saker_project_view"); } catch { /* fine */ } }, [viewing]);
 
   async function create() {
     if (!name.trim()) return;
     setCreating(true); setError(null);
     try {
-      const project = await workApi.createProject(name.trim());
-      setName(""); onActive(project); await load();
+      let project = await workApi.createProject(name.trim());
+      if (about.trim()) project = await workApi.updateProject(project.id, { description: about.trim() });
+      setName(""); setAbout(""); setMaking(false); onActive(project); setViewing(project.id); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn't create the project."); }
     finally { setCreating(false); }
   }
 
-  const tasks = jobs.filter(j => j.project_id === active.id).slice(0, 8);
+  const lastUsed = (id: string) => jobs.filter(j => j.project_id === id).map(j => j.updated_at || j.created_at || "").sort().pop() || "";
+  const list = (projects ?? [])
+    .filter(p => !query.trim() || `${p.name} ${p.description}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => lastUsed(b.id).localeCompare(lastUsed(a.id)));
+  const open = (projects ?? []).find(p => p.id === viewing);
+
+  if (open) {
+    const tasks = jobs.filter(j => j.project_id === open.id);
+    const isActive = open.id === active.id;
+    return (
+      <div className="fw-page sk-project-page">
+        <button type="button" className="sk-back" onClick={() => setViewing(null)}><ArrowLeft size={15} aria-hidden />All projects</button>
+        <header className="sk-project-head">
+          <div>
+            <h1>{open.name}</h1>
+            {open.description && <p className="fw-muted">{open.description}</p>}
+          </div>
+          <a className="fw-btn fw-btn-primary" href="#/" onClick={() => onActive(open)}><Plus size={15} aria-hidden />New task here</a>
+        </header>
+        {!isActive && <p className="fw-muted sk-project-note">New tasks go into {active.name} until you start one here.</p>}
+        <div className="sk-project-cols">
+          <div className="sk-project-main">
+            <section aria-label={`Tasks in ${open.name}`}>
+              <h2 className="fw-section-title">Tasks</h2>
+              {tasks.length === 0 ? <p className="fw-empty">No tasks here yet. Start one and it stays with this project.</p>
+                : <div className="fw-panel fw-panel-flush"><JobList jobs={tasks.slice(0, 30)} /></div>}
+            </section>
+            <CarePanel key={`care-${open.id}`} project={open} />
+          </div>
+          <aside className="sk-project-side" aria-label="What Saker knows about this project">
+            <ProjectInstructions key={`instructions-${open.id}`} project={open} onSaved={p => { if (p.id === active.id) onActive(p); void load(); }} />
+            <FilesView key={open.id} project={open} embedded />
+            <SignedInSites key={`signins-${open.id}`} project={open} />
+          </aside>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fw-page sk-projects">
-      <header className="fw-page-head">
+      <header className="sk-lib-head">
         <h1>Projects</h1>
-        <p>Keep related tasks and files together. Saker reads this project's files and instructions in every task here, and new tasks go into the project you have open.</p>
+        <button type="button" className="fw-btn fw-btn-primary" onClick={() => setMaking(true)}><Plus size={15} aria-hidden />New project</button>
       </header>
-      <form className="sk-inline-form" onSubmit={e => { e.preventDefault(); void create(); }}>
-        <input value={name} maxLength={120} onChange={e => setName(e.target.value)} placeholder="New project name" aria-label="New project name" />
-        <button className="fw-btn fw-btn-primary" disabled={creating || !name.trim()}><Plus size={15} aria-hidden />Create project</button>
-      </form>
-      {error && <p className="fw-banner fw-banner-error">{error}</p>}
-      <ul className="sk-project-grid">
-        {(projects ?? []).map(p => (
-          <li key={p.id}>
-            <button type="button" className="sk-project" aria-pressed={p.id === active.id} onClick={() => onActive(p)}>
-              <FolderClosed size={18} aria-hidden />
-              <span><strong>{p.name}</strong><small>{p.id === active.id ? "Open now" : p.description || "Open this project"}</small></span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <ProjectInstructions key={`instructions-${active.id}`} project={active} onSaved={p => { onActive(p); void load(); }} />
-      <CarePanel key={`care-${active.id}`} project={active} />
-      <SignedInSites key={`signins-${active.id}`} project={active} />
-      <section className="sk-project-detail" aria-label={`${active.name} tasks`}>
-        <h2 className="fw-section-title">Tasks in {active.name}</h2>
-        {tasks.length === 0 ? <p className="fw-empty">No tasks in this project yet.</p> : <div className="fw-panel fw-panel-flush"><JobList jobs={tasks} /></div>}
-      </section>
-      <FilesView key={active.id} project={active} embedded />
+      <p className="fw-muted sk-projects-intro">Keep related tasks and files together. Saker reads a project's instructions and files in every task in it.</p>
+      <label className="sk-lib-search sk-projects-search">
+        <Search size={15} aria-hidden />
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" />
+      </label>
+      {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+      {projects === null ? <p className="fw-empty">Loading…</p> : (
+        <ul className="sk-project-cards">
+          {list.map(p => {
+            const count = jobs.filter(j => j.project_id === p.id).length;
+            const used = lastUsed(p.id);
+            return (
+              <li key={p.id}>
+                <button type="button" className="sk-project-card" onClick={() => setViewing(p.id)}>
+                  <strong><FolderClosed size={16} aria-hidden />{p.name}{p.id === active.id && <em>Current</em>}</strong>
+                  <span>{p.description || "No description"}</span>
+                  <small>{count} task{count === 1 ? "" : "s"}{used ? ` · updated ${when(used)}` : ""}</small>
+                </button>
+              </li>
+            );
+          })}
+          {list.length === 0 && <li className="fw-empty">No projects match.</li>}
+        </ul>
+      )}
+      {making && (
+        <div className="fw-dialog-backdrop" onMouseDown={() => setMaking(false)}>
+          <form className="fw-dialog sk-new-project" role="dialog" aria-modal="true" aria-labelledby="np-title"
+                onMouseDown={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setMaking(false); }}
+                onSubmit={e => { e.preventDefault(); void create(); }}>
+            <h2 id="np-title">New project</h2>
+            <label>What are you working on?
+              <input autoFocus value={name} maxLength={120} onChange={e => setName(e.target.value)} placeholder="Name your project" />
+            </label>
+            <label>What are you trying to achieve? <small>Optional</small>
+              <textarea value={about} rows={3} maxLength={500} onChange={e => setAbout(e.target.value)} placeholder="Describe your project, goals or subject" />
+            </label>
+            <div className="fw-dialog-actions">
+              <button type="button" className="fw-btn fw-btn-quiet" onClick={() => setMaking(false)}>Cancel</button>
+              <button className="fw-btn fw-btn-primary" disabled={creating || !name.trim()}>{creating ? "Creating…" : "Create project"}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -164,6 +164,7 @@ export const workApi = {
   deleteGuardian: (guardianId: string) => workRequest(`/work/care/guardians/${id(guardianId)}`, { method: "DELETE" }).then(() => undefined),
   runGuardian: (guardianId: string) => post<{ job_id: string }>(`/work/care/guardians/${id(guardianId)}/run`),
   checkGuardian: (guardianId: string) => post<Guardian>(`/work/care/guardians/${id(guardianId)}/check`),
+  careOverview: () => json<unknown>("/work/care/overview"),
   careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
   approveIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null }),
   undoIdea: (ideaId: string) => post<CareIdea & { job_id: string }>(`/work/care/ideas/${id(ideaId)}/undo`),

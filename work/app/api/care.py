@@ -76,6 +76,12 @@ def run_now(project_id: str, current_user: str = Depends(get_current_user), db: 
     return care.run_now(db, current_user, project_id)
 
 
+@router.get("/overview")
+def care_overview(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """The Care dashboard: everything Care looks after, ideas waiting and results."""
+    return care.overview(db, current_user)
+
+
 @router.get("/ideas")
 def list_ideas(project_id: str | None = None, status: str | None = None,
                current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):

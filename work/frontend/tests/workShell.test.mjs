@@ -18,7 +18,7 @@ test("one brand file names both products and both ways of working", () => {
 
 test("the sidebar is New task, the five sections and recent tasks; the top bar has no mode switch", () => {
   const shell = read("src/work/WorkApp.tsx");
-  for (const label of ["Projects", "Automations", "Artifacts", "Scheduled", "Customize"]) {
+  for (const label of ["Projects", "Automations", "Library", "Scheduled", "Customize"]) {
     assert.match(shell, new RegExp(`label: "${label}"`));
   }
   assert.match(shell, /New task/);

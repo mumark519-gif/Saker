@@ -323,3 +323,31 @@ def test_a_change_that_makes_things_worse_is_undone_and_briefed(client, site):
         mine = [n for n in db.query(Notification).filter(Notification.kind == "care_brief").all()
                 if n.username == db.get(care.CarePlan, guardian["id"]).username]
         assert len(mine) == 1 and project["name"] in mine[0].message and "broken link" in mine[0].message
+
+
+def test_hourly_uptime_tells_you_when_a_site_goes_down_and_comes_back(client, site, monkeypatch):
+    from app.services import agent_loop
+
+    monkeypatch.setattr(agent_loop, "call_model", lambda **kw: (_ for _ in ()).throw(AssertionError("no AI for uptime")))
+    headers, project = _setup(client)
+    guardian = client.post(f"/work/care/projects/{project['id']}/guardians", headers=headers, json={
+        "kind": "website", "assets": [{"url": site + "/", "label": "Shop"}, {"url": site + "/menu", "label": "Rival", "role": "competitor"}]}).json()
+    with SessionLocal() as db:
+        now = care._now()
+        assert care.uptime_due(db, now) == 1  # only your own site, not competitors
+        assert care.uptime_due(db, now + care.timedelta(minutes=10)) == 0  # not again within the hour
+        PAGES["down"] = True
+        assert care.uptime_due(db, now + care.timedelta(hours=1)) == 1
+        PAGES["down"] = False
+        care.uptime_due(db, now + care.timedelta(hours=2))
+        titles = [n.title for n in db.query(Notification).filter(Notification.kind == "care_alert").order_by(Notification.created_at).all()]
+        assert titles[-2:] == ["Shop is down", "Shop is back up"]
+        asset = db.get(care.CarePlan, guardian["id"]).assets_json[0]
+        assert asset["up"] is True and "down_since" not in asset
+
+    # The dashboard: what Care looks after across projects, up or down, and ideas waiting.
+    view = client.get("/work/care/overview", headers=headers).json()
+    assert view["summary"] == {"guardians": 1, "sites": 1, "down": 0, "waiting": 0}
+    assert view["guardians"][0]["project_name"] == project["name"] and view["guardians"][0]["uptime"][0]["label"] == "Shop"
+    stranger, _ = _setup(client)
+    assert client.get("/work/care/overview", headers=stranger).json()["guardians"] == []

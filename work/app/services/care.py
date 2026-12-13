@@ -198,6 +198,11 @@ def _run_or_explain(db: Session, plan: CarePlan) -> dict[str, Any]:
 def run_due(db: Session, now: datetime | None = None) -> int:
     """Scheduler: daily checks of every Guardian's sites (no AI, no usage), then research runs that are due."""
     now = now or _now()
+    try:
+        uptime_due(db, now)
+    except Exception as exc:  # noqa: BLE001 - uptime never stops the daily checks
+        db.rollback()
+        log.error("Guardian uptime check failed (%s)", type(exc).__name__)
     stale = now - timedelta(hours=CHECK_EVERY_HOURS)
     for plan in (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.assets_json.is_not(None))
                  .filter((CarePlan.last_check_at.is_(None)) | (CarePlan.last_check_at <= stale)).limit(20).all()):
@@ -224,6 +229,108 @@ def run_due(db: Session, now: datetime | None = None) -> int:
         db.rollback()
         log.error("Saker Care brief failed (%s)", type(exc).__name__)
     return started
+
+
+# ------------------------------------------------------------------ uptime, every hour
+
+PING_EVERY_MINUTES = 55
+
+
+def _ping(url: str) -> tuple[bool, int | None, str | None]:
+    """Is the site answering? (up, milliseconds, what went wrong). A plain request: no AI, no usage."""
+    import requests
+
+    try:
+        response, _, ms = guardian_checks._get(url, timeout=12)
+        status = response.status_code
+        response.close()
+        if status >= 500:
+            return False, round(ms), f"the server answered with an error ({status})"
+        return True, round(ms), None
+    except HTTPException as exc:
+        return False, None, str(exc.detail)
+    except requests.RequestException:
+        return False, None, "no answer"
+
+
+def uptime_due(db: Session, now: datetime | None = None) -> int:
+    """Every hour, check that each site a Guardian looks after is up, and tell the person the moment one goes down
+    and when it's back. The full daily check (links, speed, what search engines see) stays in run_checks."""
+    from app.services.notification_service import work_enabled
+
+    now = now or _now()
+    pinged = 0
+    plans = (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.assets_json.is_not(None)).limit(200).all())
+    for plan in plans:
+        assets = [dict(a) for a in (plan.assets_json or [])]
+        changed = False
+        for asset in assets:
+            if asset.get("role") == "competitor" or not asset.get("url"):
+                continue
+            last = _parse(asset.get("pinged_at"))
+            if last and now - last < timedelta(minutes=PING_EVERY_MINUTES):
+                continue
+            up, ms, why = _ping(asset["url"])
+            was_up = asset.get("up", True)
+            asset.update({"up": up, "ms": ms, "pinged_at": now.isoformat()})
+            if not up and was_up:
+                asset["down_since"] = now.isoformat()
+                if work_enabled(db, plan.username):
+                    _notify(db, plan, f"{asset.get('label') or asset['url']} is down",
+                            f"{asset['url']} isn't answering: {why}. Saker checks again every hour and tells you when it's back.", now)
+            elif up and not was_up:
+                since = _parse(asset.pop("down_since", None))
+                gone = f" after about {max(1, round((now - since).total_seconds() / 60))} minutes" if since else ""
+                if work_enabled(db, plan.username):
+                    _notify(db, plan, f"{asset.get('label') or asset['url']} is back up",
+                            f"{asset['url']} is answering again{gone}.", now)
+            changed = True
+            pinged += 1
+        if changed:
+            plan.assets_json = assets
+            flag_modified(plan, "assets_json")
+            db.commit()
+    return pinged
+
+
+def _notify(db: Session, plan: CarePlan, title: str, message: str, now: datetime) -> None:
+    key = f"guardian-uptime:{plan.id}:{title}:{now.isoformat()[:13]}"
+    identity = hashlib.sha256(f"{plan.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=plan.username, event_key=key, kind="care_alert", work_job_id=None,
+                            mission_id=None, title=title[:200], message=message[:1000], created_at=now))
+        _email(db, plan.username, title[:200], message)
+
+
+# ------------------------------------------------------------------ the Care dashboard
+
+def overview(db: Session, username: str) -> dict[str, Any]:
+    """Everything Care is doing for this person, across projects: what it looks after (up or down right now),
+    ideas waiting for their OK, and what changed after ideas were applied."""
+    projects = {p.id: p for p in db.query(Project).filter(Project.username == username).all()}
+    guardians = []
+    for plan in db.query(CarePlan).filter(CarePlan.username == username).order_by(CarePlan.created_at).all():
+        project = projects.get(plan.project_id)
+        if project is None:
+            continue
+        waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
+        guardians.append({**plan_out(plan, project), "ideas_waiting": waiting, "project_name": project.name,
+                          "uptime": [{k: a.get(k) for k in ("url", "label", "up", "ms", "pinged_at", "down_since")}
+                                     for a in (plan.assets_json or []) if a.get("role") != "competitor"]})
+    ideas = (db.query(CareIdea).filter(CareIdea.username == username).order_by(CareIdea.created_at.desc()).limit(200).all())
+    waiting = [{**idea_out(i), "project_name": projects[i.project_id].name if i.project_id in projects else ""}
+               for i in ideas if i.status == "new"][:30]
+    done = [{**idea_out(i), "project_name": projects[i.project_id].name if i.project_id in projects else ""}
+            for i in ideas if i.status in {"approved", "auto", "undone", "rolled_back"}][:20]
+    sites = [u for g in guardians if g.get("enabled") for u in g["uptime"]]
+    return {
+        "guardians": guardians,
+        "waiting": waiting,
+        "done": done,
+        "summary": {"guardians": len(guardians), "sites": len(sites),
+                    "down": sum(1 for u in sites if u.get("up") is False),
+                    "waiting": len(waiting)},
+    }
 
 
 def care_plan_id(job: WorkJob) -> str | None:
@@ -591,7 +698,7 @@ def _email(db: Session, username: str, subject: str, body: str) -> None:
     if not user or not getattr(user, "email", None) or not getattr(user, "email_verified", 0):
         return
     try:
-        send_email(user.email, subject, body + "\n\nSee everything in Saker: Projects → Care.\n"
+        send_email(user.email, subject, body + "\n\nSee everything in Saker → Care.\n"
                    "You get these because Care is on. Turn emails off in Settings → Notifications.")
     except Exception as exc:  # noqa: BLE001 - mail trouble never stops Care
         log.warning("Care email failed (%s)", type(exc).__name__)

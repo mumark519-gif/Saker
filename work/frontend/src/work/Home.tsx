@@ -11,6 +11,7 @@ import { go } from "./WorkApp";
 import { SakerMark } from "../components/SakerMark";
 import YouMessage from "./YouMessage";
 import { displayName, greeting } from "./greeting";
+import { RecentArtifacts } from "./Artifacts";
 
 const STARTERS = [
   { label: "Research", text: "Research the three best CRM tools for a 10-person sales team and write a comparison with sources" },
@@ -118,6 +119,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
           ))}
         </div>
       </section>
+      {!incognito && <RecentArtifacts />}
     </div>
   );
 }

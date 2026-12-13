@@ -1,0 +1,162 @@
+import { useEffect, useState } from "react";
+import { Activity, Check, ExternalLink, HeartPulse, Loader2, RefreshCw, Sparkles, Undo2, X } from "lucide-react";
+import { when, workApi, type CareIdea, type Guardian } from "./api";
+
+type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null };
+type Overview = {
+  guardians: (Guardian & { project_name: string; uptime: Uptime[] })[];
+  waiting: (CareIdea & { project_name: string })[];
+  done: (CareIdea & { project_name: string })[];
+  summary: { guardians: number; sites: number; down: number; waiting: number };
+};
+
+const IMPACT_LABEL: Record<CareIdea["impact"], string> = { high: "Big impact", medium: "Good impact", low: "Small win" };
+
+// Saker Care: everything Saker looks after for you after the work is done, in one place. Sites checked every hour,
+// ideas waiting for your OK (with why, evidence and an example), and what changed after ideas were applied.
+export default function CareHome() {
+  const [data, setData] = useState<Overview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [openIdea, setOpenIdea] = useState<string | null>(null);
+
+  const load = () => workApi.careOverview().then(d => setData(d as Overview)).catch(e => setError(e instanceof Error ? e.message : "Couldn't load Care."));
+  useEffect(() => { void load(); }, []);
+
+  async function act(key: string, fn: () => Promise<unknown>) {
+    setBusy(key); setError(null);
+    try { await fn(); await load(); } catch (e) { setError(e instanceof Error ? e.message : "That didn't work."); }
+    finally { setBusy(null); }
+  }
+
+  if (!data) return <div className="fw-page sk-care-home"><p className="fw-empty">{error ?? "Loading…"}</p></div>;
+  const { summary } = data;
+
+  return (
+    <div className="fw-page sk-care-home">
+      <header className="sk-lib-head">
+        <div>
+          <h1>Saker Care</h1>
+          <p className="fw-muted">Saker keeps looking after your sites, pages and projects after the work is done.</p>
+        </div>
+        <a className="fw-btn fw-btn-primary" href="#/projects"><HeartPulse size={15} aria-hidden />Add a Guardian</a>
+      </header>
+      {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+
+      {summary.guardians === 0 ? (
+        <section className="sk-care-empty">
+          <HeartPulse size={30} aria-hidden />
+          <h2>Nothing to look after yet</h2>
+          <p>Open a project and add a Guardian: give it your website, shop or social pages. Saker checks them every hour, tells you
+            the moment something breaks, researches what works for businesses like yours and brings you ideas with examples.
+            Nothing changes without your OK.</p>
+          <a className="fw-btn fw-btn-primary" href="#/projects">Choose a project</a>
+        </section>
+      ) : (
+        <>
+          <ul className="sk-care-stats" aria-label="At a glance">
+            <li data-tone={summary.down ? "bad" : "good"}><strong>{summary.down ? `${summary.down} down` : "All up"}</strong><span>{summary.sites} site{summary.sites === 1 ? "" : "s"} checked every hour</span></li>
+            <li data-tone={summary.waiting ? "needs" : undefined}><strong>{summary.waiting}</strong><span>idea{summary.waiting === 1 ? "" : "s"} waiting for your OK</span></li>
+            <li><strong>{summary.guardians}</strong><span>Guardian{summary.guardians === 1 ? "" : "s"} at work</span></li>
+          </ul>
+
+          {data.waiting.length > 0 && (
+            <section className="sk-care-sec" aria-labelledby="care-waiting">
+              <h2 id="care-waiting">Waiting for your OK</h2>
+              <ul className="sk-care-ideas">
+                {data.waiting.map(idea => {
+                  const expanded = openIdea === idea.id;
+                  return (
+                    <li key={idea.id} className="sk-care-idea">
+                      <button type="button" className="sk-care-idea-top" aria-expanded={expanded} onClick={() => setOpenIdea(expanded ? null : idea.id)}>
+                        <Sparkles size={16} aria-hidden />
+                        <span><strong>{idea.title}</strong><small>{idea.project_name} · {IMPACT_LABEL[idea.impact]}{idea.effort ? ` · ${idea.effort}` : ""}{idea.safe ? " · safe to undo" : ""}</small></span>
+                      </button>
+                      {expanded && (
+                        <div className="sk-care-idea-body">
+                          {idea.why && <p><b>Why:</b> {idea.why}</p>}
+                          {idea.example && <p><b>Example:</b> {idea.example}</p>}
+                          {idea.evidence.length > 0 && (
+                            <p className="sk-care-evidence"><b>Evidence:</b> {idea.evidence.slice(0, 4).map(e => (
+                              <a key={e.url} href={e.url} target="_blank" rel="noreferrer">{e.title || new URL(e.url).hostname}<ExternalLink size={11} aria-hidden /></a>
+                            ))}</p>
+                          )}
+                        </div>
+                      )}
+                      <div className="sk-care-idea-actions">
+                        <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={busy !== null}
+                                onClick={() => void act(`ok-${idea.id}`, () => workApi.approveIdea(idea.id))}>
+                          {busy === `ok-${idea.id}` ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} aria-hidden />}Do it
+                        </button>
+                        <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" disabled={busy !== null}
+                                onClick={() => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id))}><X size={14} aria-hidden />Not now</button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          <section className="sk-care-sec" aria-labelledby="care-watch">
+            <h2 id="care-watch">Looking after</h2>
+            <ul className="sk-care-guardians">
+              {data.guardians.map(g => (
+                <li key={g.id} className="sk-care-guardian" data-paused={!g.enabled || undefined}>
+                  <div className="sk-care-guardian-head">
+                    <strong>{g.name}</strong>
+                    <small>{g.project_name}{!g.enabled ? " · paused" : g.last_check_at ? ` · full check ${when(g.last_check_at)}` : ""}</small>
+                  </div>
+                  {g.uptime.length > 0 ? (
+                    <ul className="sk-care-sites">
+                      {g.uptime.map(u => (
+                        <li key={u.url}>
+                          <span className="sk-care-dot" data-up={u.up === false ? "no" : u.up ? "yes" : undefined} aria-label={u.up === false ? "Down" : u.up ? "Up" : "Not checked yet"} />
+                          <a href={u.url} target="_blank" rel="noreferrer">{u.label || u.url.replace(/^https?:\/\//, "")}</a>
+                          <small>{u.up === false ? `down since ${when(u.down_since || u.pinged_at || "")}` : u.ms ? `${u.ms} ms` : "checking soon"}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="fw-muted sk-care-about">{g.about || "Researches ideas for this project."}</p>}
+                  <div className="sk-care-guardian-actions">
+                    {g.uptime.length > 0 && (
+                      <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" disabled={busy !== null || !g.enabled}
+                              onClick={() => void act(`check-${g.id}`, () => workApi.checkGuardian(g.id))}>
+                        {busy === `check-${g.id}` ? <Loader2 size={14} className="sk-spin" /> : <RefreshCw size={14} aria-hidden />}Check now
+                      </button>
+                    )}
+                    {g.ideas_waiting > 0 && <span className="sk-care-pill">{g.ideas_waiting} new idea{g.ideas_waiting === 1 ? "" : "s"}</span>}
+                    <a className="fw-btn fw-btn-quiet fw-btn-small" href="#/projects" onClick={() => { try { sessionStorage.setItem("saker_project_view", g.project_id); } catch { /* fine */ } }}>Open</a>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {data.done.length > 0 && (
+            <section className="sk-care-sec" aria-labelledby="care-done">
+              <h2 id="care-done">What Saker did</h2>
+              <ul className="sk-care-done">
+                {data.done.map(idea => (
+                  <li key={idea.id}>
+                    <Activity size={15} aria-hidden />
+                    <span>
+                      <strong>{idea.title}</strong>
+                      <small>{idea.project_name} · {idea.status === "auto" ? "applied automatically" : idea.status === "undone" || idea.status === "rolled_back" ? "undone" : "approved"}
+                        {idea.result?.verdict ? ` · ${idea.result.verdict}` : idea.status !== "undone" && idea.status !== "rolled_back" ? " · results measured at the next check" : ""}</small>
+                    </span>
+                    {idea.job_id && <a href={`#/run/${idea.job_id}`} className="sk-care-link">See the task</a>}
+                    {(idea.status === "approved" || idea.status === "auto") && idea.safe && (
+                      <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" disabled={busy !== null}
+                              onClick={() => void act(`undo-${idea.id}`, () => workApi.undoIdea(idea.id))}><Undo2 size={14} aria-hidden />Undo</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
