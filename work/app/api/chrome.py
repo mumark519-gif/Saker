@@ -1,7 +1,7 @@
 """Saker for Chrome: link a browser, and the extension's long-poll for steps (see services/chrome_link.py)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -89,7 +89,12 @@ class PanelTask(BaseModel):
     model_config = ConfigDict(extra="forbid")
     goal: str = Field(min_length=1, max_length=20000)
     tab: TabInfo | None = None
+    # More tabs the person shared ("All tabs in this window"), like Claude in Chrome's multi-tab work.
+    tabs: list[TabInfo] = Field(default_factory=list, max_length=12)
     time_zone: str | None = Field(default=None, max_length=64)
+    # act: Saker works on its own. ask: it asks before each step. plan: it shows a plan once, then works on its own.
+    mode: Literal["act", "ask", "plan"] = "act"
+    model: str | None = Field(default=None, max_length=80)
 
 
 @router.post("/tasks", status_code=201)
@@ -97,11 +102,21 @@ def start_task(body: PanelTask, x_saker_chrome: str | None = Header(default=None
     """Start a Saker task from the extension's side panel, optionally on the tab the person shared."""
     device = _device(db, x_saker_chrome)
     try:
-        return chrome_link.start_task(db, device, body.goal, body.tab.model_dump() if body.tab else None, body.time_zone)
+        return chrome_link.start_task(db, device, body.goal, body.tab.model_dump() if body.tab else None, body.time_zone,
+                                      tabs=[t.model_dump() for t in body.tabs], mode=body.mode, model=body.model)
     except PermissionError as exc:
         raise HTTPException(429, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/models")
+def models(x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    """The model picker in the side panel: the same choices as Saker's message bar."""
+    from app.services import work_models
+
+    _device(db, x_saker_chrome)
+    return work_models.list_choices()
 
 
 @router.get("/tasks/{job_id}")

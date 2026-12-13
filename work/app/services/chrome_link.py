@@ -27,7 +27,7 @@ from app.models import ChromeCommand, ChromeDevice
 CODE_MINUTES = 10
 ONLINE_SECONDS = 90
 STEP_TIMEOUT = 60.0
-ACTIONS = {"tabs", "open", "read", "click", "type", "scroll", "screenshot", "back", "close"}
+ACTIONS = {"tabs", "open", "read", "click", "type", "scroll", "screenshot", "back", "close", "console"}
 TYPE_LIMIT = 4000
 
 SPEC = {
@@ -38,7 +38,8 @@ SPEC = {
         "public pages. Actions: tabs (your open tabs), open (url: opens a new tab in the Saker group), read (tab: the "
         "page's text and its links, buttons and fields, each with a number), click (tab, ref: a number from read), "
         "type (tab, ref, text, submit: true presses Enter), scroll (tab, direction up/down), screenshot (tab), back "
-        "(tab), close (tab). Read before you click or type, and read again after. The first time you use a website the "
+        "(tab), close (tab), console (tab: errors, warnings and failed network requests the page logged since Saker "
+        "started using the tab; useful when testing a site). Read before you click or type, and read again after. The first time you use a website the "
         "person approves it. Never type passwords or card numbers: ask the person to sign in or pay themselves. Before "
         "anything that sends, posts, buys, books or deletes, stop and ask the person with ask_user."),
     "input_schema": {
@@ -264,8 +265,14 @@ def _panel_project(db: Session, username: str) -> str:
     return project.id
 
 
+PLAN_FIRST = ("\n\n(Plan first: before acting, write a short numbered plan and ask me to approve it with ask_user. After I "
+              "approve, carry it out on your own without asking again, except before anything that sends, posts, buys, "
+              "books or deletes.)")
+
+
 def start_task(db: Session, device: ChromeDevice, goal: str, tab: dict[str, Any] | None,
-               time_zone: str | None = None) -> dict[str, Any]:
+               time_zone: str | None = None, *, tabs: list[dict[str, Any]] | None = None, mode: str = "act",
+               model: str | None = None) -> dict[str, Any]:
     from app.core.settings import settings
     from app.enterprise.billing.service import require_feature_http
     from app.services import agent_loop, work_usage
@@ -275,14 +282,27 @@ def start_task(db: Session, device: ChromeDevice, goal: str, tab: dict[str, Any]
         raise ValueError("Tell Saker what to do.")
     require_feature_http(db, device.username, "work")
     work_usage.require_task_available(db, device.username)
+    shared: list[dict[str, Any]] = []
+    for t in ([tab] if tab else []) + list(tabs or []):
+        if t and t.get("id") is not None and all(int(s["id"]) != int(t["id"]) for s in shared):
+            shared.append(t)
     full = goal
-    if tab and tab.get("id") is not None:
-        title = str(tab.get("title") or "").strip()[:200]
-        url = str(tab.get("url") or "").strip()[:500]
+    if len(shared) == 1:
+        t = shared[0]
+        title = str(t.get("title") or "").strip()[:200]
+        url = str(t.get("url") or "").strip()[:500]
         full = (f"{goal}\n\n(I started this from Chrome, on the tab \"{title or url}\" ({url}). I shared that tab with you: "
-                f"use my_chrome with tab {int(tab['id'])} to read it and act on it. Ask before going to other websites.)")
+                f"use my_chrome with tab {int(t['id'])} to read it and act on it. Ask before going to other websites.)")
+    elif shared:
+        listed = "\n".join(f"- tab {int(t['id'])}: \"{str(t.get('title') or '').strip()[:120]}\" ({str(t.get('url') or '').strip()[:300]})"
+                           for t in shared[:12])
+        full = (f"{goal}\n\n(I started this from Chrome and shared these tabs with you. Use my_chrome with the tab number "
+                f"to read and act on each one; the first is the one I was looking at. Ask before going to other websites.)\n{listed}")
+    if mode == "plan":
+        full += PLAN_FIRST
     job = agent_loop.create(db, device.username, _panel_project(db, device.username), full, title=goal[:120],
-                            time_zone=time_zone)
+                            time_zone=time_zone, mode="together" if mode == "ask" else "autonomous",
+                            model_choice=(model or None))
     return {"id": job.id, "title": job.title, "url": f"{settings.public_base_url.rstrip('/')}/#/run/{job.id}"}
 
 

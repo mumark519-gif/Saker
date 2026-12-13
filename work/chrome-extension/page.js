@@ -66,3 +66,69 @@ export function typeRef(ref, text, submit) {
   }
   return {};
 }
+
+/** Runs in the page's own world: keeps errors, warnings and failed requests so Saker can read them (console step). */
+export function consoleHook() {
+  if (window.__sakerConsole) return {};
+  const log = (window.__sakerConsole = []);
+  const keep = (kind, text) => { log.push({ kind, text: String(text).slice(0, 500), at: Date.now() }); if (log.length > 200) log.shift(); };
+  const show = (args) => args.map((a) => { try { return a instanceof Error ? `${a.name}: ${a.message}` : typeof a === "object" ? JSON.stringify(a) : String(a); } catch { return String(a); } }).join(" ");
+  for (const kind of ["error", "warn"]) {
+    const original = console[kind];
+    console[kind] = function (...args) { keep(kind, show(args)); return original.apply(this, args); };
+  }
+  window.addEventListener("error", (e) => keep("error", e.message || "Script error"));
+  window.addEventListener("unhandledrejection", (e) => keep("error", `Unhandled promise: ${show([e.reason])}`));
+  const realFetch = window.fetch;
+  window.fetch = async function (...args) {
+    try {
+      const res = await realFetch.apply(this, args);
+      if (!res.ok) keep("network", `${res.status} ${res.url}`);
+      return res;
+    } catch (err) { keep("network", `Failed ${String(args[0]?.url || args[0]).slice(0, 200)}: ${err?.message || err}`); throw err; }
+  };
+  return {};
+}
+
+/** Runs in the page's own world: what consoleHook kept. */
+export function consoleRead() {
+  const log = window.__sakerConsole;
+  if (!log) return { text: "Nothing captured yet: Saker starts listening when it opens or is given a tab. Reload the page to see errors from the start." };
+  if (!log.length) return { text: "No errors, warnings or failed requests so far." };
+  return { text: log.map((e) => `[${e.kind}] ${e.text}`).join("\n").slice(-8000) };
+}
+
+/** Records what the person does in this tab, for "Record a workflow". Sends each step to the extension. */
+export function recorder() {
+  if (window.__sakerRecorder) return {};
+  window.__sakerRecorder = true;
+  const label = (el) => (el.getAttribute("aria-label") || el.innerText || el.value || el.placeholder || el.title || el.alt || el.name || el.id || "")
+    .replace(/\s+/g, " ").trim().slice(0, 80);
+  const kind = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "a" || el.getAttribute("role") === "link") return "link";
+    if (tag === "select") return "dropdown";
+    if (tag === "input" && /checkbox|radio/.test(el.type)) return el.type;
+    if (tag === "input" || tag === "textarea" || el.isContentEditable) return "field";
+    return "button";
+  };
+  const send = (text) => { try { chrome.runtime.sendMessage({ type: "rec-step", text }); } catch { /* extension reloaded */ } };
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("a, button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [contenteditable=true]");
+    if (!el || (el.tagName === "INPUT" && /text|email|search|url|tel|number|password/.test(el.type))) return;
+    const name = label(el);
+    if (name) send(`Click the ${kind(el)} "${name}"`);
+  }, true);
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el || !el.tagName) return;
+    const name = label(el.labels?.[0] || el) || label(el);
+    const sensitive = el.tagName === "INPUT" && /password|cc-|card/i.test(`${el.type} ${el.autocomplete} ${el.name}`);
+    if (el.tagName === "SELECT") send(`Choose "${el.options[el.selectedIndex]?.text || el.value}" in "${name}"`);
+    else if (el.tagName === "INPUT" && /checkbox|radio/.test(el.type)) send(`${el.checked ? "Tick" : "Untick"} "${name}"`);
+    else if (sensitive) send(`Ask me to fill in "${name}" myself (it's private)`);
+    else if (el.value) send(`Type "${String(el.value).slice(0, 200)}" into "${name}"`);
+  }, true);
+  document.addEventListener("submit", () => send("Submit the form"), true);
+  return {};
+}

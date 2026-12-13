@@ -38,8 +38,10 @@ jobs:
       - name: Check the manifest
         run: |
           jq -e '.manifest_version == 3 and (.version | test("^[0-9]+(\\.[0-9]+){0,3}$"))' manifest.json
-          for f in background.js page.js popup.html popup.css popup.js icons/icon-128.png; do test -f "$f"; done
-          node --check popup.js
+          for f in background.js page.js schedule.js panel.html panel.css panel.js icons/icon-128.png; do test -f "$f"; done
+          for f in background.js page.js schedule.js panel.js; do node --check "$f"; done
+      - name: Tests
+        run: npm test
       - name: Zip
         run: npm run zip
       - uses: actions/upload-artifact@v4

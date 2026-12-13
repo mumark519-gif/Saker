@@ -1,6 +1,7 @@
 // Saker for Chrome: runs the steps a Saker task asks for, in tabs Saker opened (the "Saker" tab group).
 // It holds no secrets but its own device token, and it only ever touches tabs it opened itself.
-import { snapshot, clickRef, typeRef } from "./page.js";
+import { snapshot, clickRef, typeRef, consoleHook, consoleRead, recorder } from "./page.js";
+import { nextRun } from "./schedule.js";
 
 const DEFAULT_SERVER = "https://work.saker.llc";
 let running = false;
@@ -58,6 +59,11 @@ async function run(tabId, func, args = []) {
 
 const summary = tab => ({ tab: tab.id, title: tab.title || "", url: tab.url || "" });
 
+/** Start keeping the page's errors and failed requests, so the console step has something to show. */
+async function hookConsole(tabId) {
+  try { await chrome.scripting.executeScript({ target: { tabId }, func: consoleHook, world: "MAIN" }); } catch { /* e.g. the Web Store */ }
+}
+
 const actions = {
   async tabs() {
     return { tabs: (await ownTabs()).map(t => ({ id: t.id, title: t.title || "", url: t.url || "" })) };
@@ -74,6 +80,7 @@ const actions = {
       await chrome.storage.local.set({ group: groupId });
     } catch { /* tab groups unavailable */ }
     const loaded = await waitForLoad(tab.id);
+    await hookConsole(tab.id);
     return { ...summary(loaded), text: (await run(tab.id, snapshot)).text };
   },
   async read({ tab }) {
@@ -113,6 +120,11 @@ const actions = {
     await chrome.tabs.goBack(t.id);
     const loaded = await waitForLoad(t.id);
     return { ...summary(loaded), text: (await run(t.id, snapshot)).text };
+  },
+  async console({ tab }) {
+    const t = await ownTab(tab);
+    const [result] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: consoleRead, world: "MAIN" });
+    return { ...summary(t), text: result?.result?.text || "" };
   },
   async close({ tab }) {
     const t = await ownTab(tab);
@@ -161,8 +173,11 @@ async function setBadge(state) {
 
 // Wake up every 30 seconds (service workers sleep), and right away on install, start-up and any settings change.
 chrome.alarms.create("saker-poll", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === "saker-poll") void loop(); });
-chrome.runtime.onStartup.addListener(() => void loop());
+chrome.alarms.onAlarm.addListener(a => {
+  if (a.name === "saker-poll") { void loop(); void watchTasks(); }
+  else if (a.name.startsWith("sc:")) void runScheduled(a.name.slice(3));
+});
+chrome.runtime.onStartup.addListener(() => { void loop(); void syncSchedules(); });
 chrome.runtime.onInstalled.addListener(() => void loop());
 chrome.storage.onChanged.addListener(changes => { if (changes.token || changes.paused) void loop(); });
 chrome.tabs.onRemoved.addListener(async id => {
@@ -184,20 +199,19 @@ async function shareTab(tabId) {
     await chrome.tabGroups.update(groupId, { title: "Saker", color: "green" });
     await chrome.storage.local.set({ group: groupId });
   } catch { /* tab groups unavailable */ }
+  await hookConsole(tabId);
 }
 
 // The side panel asks the worker to start, check and stop tasks (the device token never leaves the worker).
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
-  const kinds = { start: 1, status: 1, stop: 1 };
+  const kinds = { start: 1, status: 1, stop: 1, models: 1 };
   if (!kinds[message?.type]) return false;
   (async () => {
     try {
       if (message.type === "start") {
-        let tab = null;
-        if (message.tab) { await shareTab(message.tab.id); tab = message.tab; }
-        const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        reply({ ok: true, task: await api("/tasks", { method: "POST", body: JSON.stringify({ goal: message.goal, tab, time_zone }) }) });
-        void loop();
+        reply({ ok: true, task: await startTask(message) });
+      } else if (message.type === "models") {
+        reply({ ok: true, models: await api("/models") });
       } else if (message.type === "status") {
         reply({ ok: true, task: await api(`/tasks/${encodeURIComponent(message.id)}`) });
       } else {
@@ -206,6 +220,186 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
   })();
   return true;
+});
+
+/** Start a task: from the panel, a shortcut, a schedule or the right-click menu. Remembered for notifications. */
+async function startTask({ goal, tab = null, tabs = [], mode = "act", model = null, source = "panel" }) {
+  if (tab) await shareTab(tab.id);
+  for (const t of tabs) await shareTab(t.id);
+  const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const body = { goal, tab, tabs, time_zone, mode, ...(model && model !== "auto" ? { model } : {}) };
+  const task = await api("/tasks", { method: "POST", body: JSON.stringify(body) });
+  const { panelTasks = [], watched = {}, goals = {} } = await chrome.storage.local.get(["panelTasks", "watched", "goals"]);
+  watched[task.id] = { state: "running", title: task.title, url: task.url, source };
+  goals[task.id] = goal;
+  const keep = Object.keys(goals).slice(-40);
+  await chrome.storage.local.set({
+    panelTasks: [task.id, ...panelTasks.filter((id) => id !== task.id)].slice(0, 8),
+    watched, goals: Object.fromEntries(keep.map((k) => [k, goals[k]])),
+  });
+  void loop();
+  return task;
+}
+
+// ---------------------------------------------------------------- notifications (like Claude in Chrome)
+
+function stateOf(t) {
+  if (t.waiting) return "waiting";
+  return ["completed", "failed", "cancelled"].includes(t.status) ? t.status : "running";
+}
+
+/** Check the tasks this Chrome started; tell the person when one needs them or is done. */
+async function watchTasks() {
+  const { watched = {}, token, notify = true } = await chrome.storage.local.get(["watched", "token", "notify"]);
+  if (!token) return;
+  let changed = false;
+  for (const [id, before] of Object.entries(watched)) {
+    if (["completed", "failed", "cancelled"].includes(before.state)) continue;
+    let task;
+    try { task = await api(`/tasks/${encodeURIComponent(id)}`); } catch { continue; }
+    const now = stateOf(task);
+    if (now === before.state) continue;
+    watched[id] = { ...before, state: now };
+    changed = true;
+    if (!notify || now === "cancelled") continue;
+    const message = now === "waiting" ? (task.waiting?.kind === "question" ? "Saker has a question." : "Saker needs your OK to continue.")
+      : now === "completed" ? (task.answer || "Done.").slice(0, 180) : now === "failed" ? "Saker couldn't finish this." : "";
+    if (message) chrome.notifications?.create(`task:${id}`, { type: "basic", iconUrl: "icons/icon-128.png", title: task.title || "Saker", message, priority: now === "waiting" ? 2 : 0 });
+  }
+  const ids = Object.keys(watched);
+  if (ids.length > 30) { for (const id of ids.slice(0, ids.length - 30)) delete watched[id]; changed = true; }
+  if (changed) await chrome.storage.local.set({ watched });
+}
+
+chrome.notifications?.onClicked.addListener(async (id) => {
+  const [kind, rest] = id.split(/:(.*)/);
+  const { watched = {} } = await chrome.storage.local.get("watched");
+  if (kind === "task" && watched[rest]?.url) await chrome.tabs.create({ url: watched[rest].url });
+  chrome.notifications.clear(id);
+});
+
+// ---------------------------------------------------------------- shortcuts on a schedule
+
+async function syncSchedules() {
+  const { shortcuts = [] } = await chrome.storage.local.get("shortcuts");
+  const alarms = await chrome.alarms.getAll();
+  for (const a of alarms) if (a.name.startsWith("sc:") && !shortcuts.some((s) => `sc:${s.id}` === a.name && s.schedule)) await chrome.alarms.clear(a.name);
+  for (const s of shortcuts) {
+    if (!s.schedule) continue;
+    const existing = alarms.find((a) => a.name === `sc:${s.id}`);
+    if (!existing) chrome.alarms.create(`sc:${s.id}`, { when: nextRun(s.schedule) });
+  }
+}
+
+async function runScheduled(id) {
+  const { shortcuts = [], paused, token } = await chrome.storage.local.get(["shortcuts", "paused", "token"]);
+  const s = shortcuts.find((x) => x.id === id);
+  if (!s || !s.schedule) return;
+  chrome.alarms.create(`sc:${id}`, { when: nextRun(s.schedule) });
+  if (!token || paused) return;
+  try {
+    await startTask({ goal: s.prompt, mode: s.mode || "act", model: s.model || null, source: "schedule" });
+  } catch (e) {
+    chrome.notifications?.create(`sc-fail:${id}`, { type: "basic", iconUrl: "icons/icon-128.png", title: `Couldn't run "${s.name}"`, message: String(e?.message || e).slice(0, 180) });
+  }
+}
+
+// ---------------------------------------------------------------- record a workflow
+
+// Steps arrive close together (a click, then the form's submit): handle them one at a time so none is lost.
+let recQueue = Promise.resolve();
+const inOrder = (fn) => (recQueue = recQueue.then(fn, fn));
+
+async function recordingState() {
+  return (await chrome.storage.session.get("recording")).recording || null;
+}
+
+async function startRecording(tab) {
+  const rec = { tabId: tab.id, steps: [`Go to ${tab.url}`], lastUrl: tab.url };
+  await chrome.storage.session.set({ recording: rec });
+  try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: recorder }); } catch { /* not a web page */ }
+  await chrome.action.setBadgeText({ text: "REC" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#c0532b" });
+  return rec;
+}
+
+async function addStep(text) {
+  const rec = await recordingState();
+  if (!rec) return;
+  if (rec.steps[rec.steps.length - 1] === text) return;
+  // Typing in a field fires once per change: keep only the last value for the same field.
+  const prev = rec.steps[rec.steps.length - 1] || "";
+  const field = (t) => (t.match(/^Type ".*" into (".*")$/) || [])[1];
+  if (field(text) && field(prev) === field(text)) rec.steps.pop();
+  rec.steps.push(text);
+  await chrome.storage.session.set({ recording: rec });
+}
+
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (info.status === "complete") void inOrder(() => pageLoaded(tabId, tab)); });
+
+async function pageLoaded(tabId, tab) {
+  const rec = await recordingState();
+  if (!rec || rec.tabId !== tabId) return;
+  {
+    if (tab.url && tab.url !== rec.lastUrl) {
+      const last = rec.steps[rec.steps.length - 1] || "";
+      // A page opened by a click doesn't need its own "Go to" step.
+      if (!/^(Click|Submit)/.test(last)) rec.steps.push(`Go to ${tab.url}`);
+      rec.lastUrl = tab.url;
+      await chrome.storage.session.set({ recording: rec });
+    }
+    try { await chrome.scripting.executeScript({ target: { tabId }, func: recorder }); } catch { /* not a web page */ }
+  }
+}
+
+async function stopRecording() {
+  await recQueue;
+  const rec = await recordingState();
+  await chrome.storage.session.remove("recording");
+  await setBadge("on");
+  return rec ? rec.steps : [];
+}
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  const kinds = { "rec-start": 1, "rec-stop": 1, "rec-state": 1, "rec-step": 1, "schedules-changed": 1, "run-shortcut": 1 };
+  if (!kinds[message?.type]) return false;
+  (async () => {
+    try {
+      if (message.type === "rec-step") {
+        const rec = await recordingState();
+        if (rec && sender.tab?.id === rec.tabId) await inOrder(() => addStep(String(message.text).slice(0, 300)));
+        reply({ ok: true });
+      } else if (message.type === "rec-start") {
+        reply({ ok: true, recording: await startRecording(message.tab) });
+      } else if (message.type === "rec-stop") {
+        reply({ ok: true, steps: await stopRecording() });
+      } else if (message.type === "rec-state") {
+        reply({ ok: true, recording: await recordingState() });
+      } else if (message.type === "run-shortcut") {
+        reply({ ok: true, task: await startTask({ ...message, source: "shortcut" }) });
+      } else {
+        await syncSchedules();
+        reply({ ok: true });
+      }
+    } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
+  })();
+  return true;
+});
+
+// ---------------------------------------------------------------- right-click: ask Saker
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus?.removeAll(() => {
+    chrome.contextMenus.create({ id: "ask-page", title: "Ask Saker about this page", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "ask-selection", title: "Ask Saker about \"%s\"", contexts: ["selection"] });
+  });
+  void syncSchedules();
+});
+
+chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
+  if (tab?.id != null) await chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+  const draft = info.menuItemId === "ask-selection" ? `About this: "${(info.selectionText || "").slice(0, 1500)}"\n\n` : "Summarise this page.";
+  await chrome.storage.session.set({ draft });
 });
 
 // The side panel asks the worker to link with a code.

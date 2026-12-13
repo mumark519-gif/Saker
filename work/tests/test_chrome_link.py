@@ -122,3 +122,37 @@ def test_tasks_start_from_the_side_panel_on_the_shared_tab(client, monkeypatch):
     second = client.post("/api/v1/chrome/tasks", headers=chrome, json={"goal": "Check my inbox"}).json()
     stopped = client.post(f"/api/v1/chrome/tasks/{second['id']}/stop", headers=chrome).json()
     assert stopped["status"] == "cancelled"
+
+
+def test_side_panel_modes_models_and_several_tabs(client, monkeypatch):
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    chrome = {"X-Saker-Chrome": client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]}
+
+    # The model picker gets the same choices as Saker's message bar.
+    choices = client.get("/api/v1/chrome/models", headers=chrome).json()
+    assert choices["default_model"] == "auto" and any(m["id"] == "auto" for m in choices["models"])
+    assert client.get("/api/v1/chrome/models", headers={"X-Saker-Chrome": "bad"}).status_code == 401
+
+    # Plan first: Saker shows a plan once, then works on its own.
+    planned = client.post("/api/v1/chrome/tasks", headers=chrome, json={"goal": "Tidy my calendar", "mode": "plan"}).json()
+    job = client.get(f"/work/jobs/{planned['id']}", headers=headers).json()
+    assert "Plan first" in job["goal"]
+
+    # Ask first runs in "ask before acting" mode; an unknown model is refused.
+    asked = client.post("/api/v1/chrome/tasks", headers=chrome, json={"goal": "Reply to Sam", "mode": "ask"})
+    assert asked.status_code == 201
+    with SessionLocal() as db:
+        from app.models import WorkJob
+        assert db.get(WorkJob, asked.json()["id"]).plan_json["mode"] == "together"
+    assert client.post("/api/v1/chrome/tasks", headers=chrome, json={"goal": "x", "model": "nope"}).status_code == 422
+    assert client.post("/api/v1/chrome/tasks", headers=chrome, json={"goal": "x", "mode": "wild"}).status_code == 422
+
+    # Several shared tabs are listed for Saker, the one in front first, without repeats.
+    multi = client.post("/api/v1/chrome/tasks", headers=chrome, json={
+        "goal": "Compare these prices",
+        "tab": {"id": 7, "url": "https://shop-a.example/p", "title": "Shop A"},
+        "tabs": [{"id": 7, "url": "https://shop-a.example/p", "title": "Shop A"},
+                 {"id": 9, "url": "https://shop-b.example/p", "title": "Shop B"}]}).json()
+    goal = client.get(f"/work/jobs/{multi['id']}", headers=headers).json()["goal"]
+    assert "tab 7" in goal and "tab 9" in goal and goal.count("tab 7") == 1 and goal.index("tab 7") < goal.index("tab 9")
