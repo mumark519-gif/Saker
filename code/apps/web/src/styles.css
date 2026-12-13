@@ -1709,7 +1709,8 @@ button.code-first-btn { border: 0; cursor: pointer; font: inherit; font-size: 0.
 
 .sk-auto-icon { color: var(--cere); }
 .sk-model-sep { height: 1px; margin: 5px 6px; background: var(--line-soft); }
-.sk-branch-btn > span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: .8rem; font-weight: 500; }
+.sk-branch-btn > span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.sk-menu-head { margin: 6px 10px 4px; color: var(--ink-3); font-size: 0.74rem; font-weight: 600; }
 @media (max-width: 560px) { .kcomposer.sk-composer .sk-branch { display: none; } }
 
 /* ==================================================================

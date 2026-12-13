@@ -9,7 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Image as ImageIcon,
-  Lock,
+
   Mic,
   Paperclip,
   Plus,
@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
-import BrandIcon from "./BrandIcon";
+import ModelMenu, { type MenuModel } from "./ModelMenu";
 import { getEffort, setEffortPref, type Effort } from "../lib/api";
 import type { CloudEnvironment } from "../lib/api";
 import { SLASH_HINTS, parseSlashInvokes } from "../lib/slash";
@@ -136,7 +136,6 @@ export default function AgentComposer({
   const [plusOpen, setPlusOpen] = useState<false | "main" | "skills">(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [modelQuery, setModelQuery] = useState("");
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const isListening = listening ?? localListening;
 
@@ -145,15 +144,7 @@ export default function AgentComposer({
     return flagged.length ? flagged : models.slice(0, 8);
   }, [models]);
 
-  const filteredModels = useMemo(() => {
-    const q = modelQuery.trim().toLowerCase();
-    const list = models;
-    if (!q) return list;
-    return list.filter((m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q));
-  }, [models, modelQuery]);
-
   const isAuto = modelId === "auto" || !modelId;
-  const [showMore, setShowMore] = useState(false);
   const [effort, setEffort] = useState<Effort>(() => getEffort());
   // Like Claude: a short list of the models most people need, the rest under "More models".
   const mainModels = useMemo(() => {
@@ -161,20 +152,20 @@ export default function AgentComposer({
     return (main.length ? main : popular).slice(0, 6);
   }, [models, popular]);
   const moreModels = useMemo(() => models.filter((m) => !mainModels.includes(m)), [models, mainModels]);
-  const modelRow = (m: Model) => (
-    <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === modelId} disabled={!m.configured}
-            className="sk-model-row" onClick={() => { onModelChange(m.id); setModelOpen(false); }}
-            title={m.configured ? undefined : "Add a key for this provider in Settings to use it"}>
-      <span className="sk-model-icon"><BrandIcon brand={brandOf(m.provider)} size={16} /></span>
-      <span>
-        <b>{m.name}{m.extra_only && <em className="sk-model-tag">Extra usage</em>}</b>
-        <small>{modelBlurb(m)}</small>
-      </span>
-      {m.id === modelId ? <Check size={15} className="sk-trail sk-model-on" />
-        : !m.configured ? <Lock size={13} className="sk-trail" aria-label="Not available" /> : null}
-    </button>
-  );
-  const selected = isAuto ? undefined : models.find((m) => m.id === modelId) || popular[0];
+  // Like Claude: the main models, then "More models" and "Effort" as side menus.
+  const menuModels: MenuModel[] = [
+    { id: "auto", label: "Auto", short: "Auto", description: "Picks the most efficient model for each task", available: true },
+    ...models.map((m) => ({
+      id: m.id,
+      label: m.name,
+      short: m.name.replace(/^Claude\s+/i, ""),
+      description: modelBlurb(m),
+      available: m.configured,
+      reason: m.configured ? null : "Needs an API key. Add one in Models.",
+      more: !mainModels.includes(m),
+      tag: m.extra_only ? "Extra usage" : undefined,
+    })),
+  ];
   const voiceSupported = !!onVoiceToggle || (typeof window !== "undefined"
     && !!((window as unknown as { webkitSpeechRecognition?: unknown; SpeechRecognition?: unknown }).webkitSpeechRecognition
       || (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition));
@@ -391,54 +382,6 @@ export default function AgentComposer({
         </div>
 
         <div className="kcomposer-right sk-bar-right">
-          {/* Model picker in the bar, like Claude: what each model is for and how fast it uses the limits. */}
-          <div className="sk-menu-anchor">
-            <button type="button" className="sk-model" aria-haspopup="menu" aria-expanded={modelOpen} title="Choose the model"
-                    onClick={() => { setModelOpen((v) => !v); setPlusOpen(false); setModeOpen(false); setEnvOpen(false); }}>
-              {isAuto ? <Sparkles size={14} className="sk-auto-icon" /> : selected && <BrandIcon brand={brandOf(selected.provider)} size={14} />}
-              <span className="sk-model-full">{isAuto ? "Auto" : selected?.name || "Model"}</span>
-              <span className="sk-model-short">{isAuto ? "Auto" : (selected?.name || "Model").replace(/^(Claude|GPT|Gemini|Llama)\s+/i, "")}</span>
-              {effort !== "medium" && <span className="sk-model-effort">{EFFORTS.find((e) => e.id === effort)?.label}</span>}
-              <ChevronDown size={13} />
-            </button>
-            {modelOpen && (
-              <div className="sk-menu sk-menu-right sk-model-menu" role="menu" aria-label="Model and effort">
-                {models.length > 8 && (
-                  <input className="sk-model-search" placeholder="Search models" value={modelQuery}
-                         onChange={(e) => setModelQuery(e.target.value)} autoFocus />
-                )}
-                <div className="sk-model-list">
-                  {!modelQuery.trim() && (
-                    <button type="button" role="menuitemradio" aria-checked={isAuto} className="sk-model-row"
-                            onClick={() => { onModelChange("auto"); setModelOpen(false); }}>
-                      <span className="sk-model-icon"><Sparkles size={16} className="sk-auto-icon" /></span>
-                      <span><b>Auto</b><small>Picks the most efficient model for each task</small></span>
-                      {isAuto && <Check size={15} className="sk-trail sk-model-on" />}
-                    </button>
-                  )}
-                  {(modelQuery.trim() ? filteredModels : mainModels).map((m) => modelRow(m))}
-                  {!modelQuery.trim() && moreModels.length > 0 && (
-                    <>
-                      <button type="button" className="sk-model-more" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)}>
-                        <span>More models</span><ChevronDown size={14} className={showMore ? "sk-rot" : ""} />
-                      </button>
-                      {showMore && moreModels.map((m) => modelRow(m))}
-                    </>
-                  )}
-                </div>
-                <div className="sk-effort-wrap">
-                  <p className="sk-effort-head">Effort</p>
-                  <div className="sk-effort" role="radiogroup" aria-label="Effort">
-                    {EFFORTS.map((e) => (
-                      <button key={e.id} type="button" role="radio" aria-checked={e.id === effort} title={e.note}
-                              onClick={() => { setEffort(e.id); setEffortPref(e.id); }}>{e.label}</button>
-                    ))}
-                  </div>
-                  <p className="sk-effort-note">{EFFORTS.find((e) => e.id === effort)?.note}</p>
-                </div>
-              </div>
-            )}
-          </div>
           {voiceSupported && (
             <button type="button" className="sk-icon-btn sk-mic" data-on={isListening || undefined}
                     aria-label={isListening ? "Stop voice input" : "Voice input"} aria-pressed={isListening} onClick={toggleVoice}>
@@ -468,15 +411,16 @@ export default function AgentComposer({
             <div className="sk-menu-anchor">
               <button type="button" className="sk-mode sk-env" aria-haspopup="menu" aria-expanded={envOpen}
                       title="Where the agent's cloud computer runs" onClick={() => { setEnvOpen((v) => !v); setModelOpen(false); setModeOpen(false); setPlusOpen(false); }}>
-                {env?.network === "off" ? <CloudOff size={14} /> : <Cloud size={14} />}<span>{env?.name ?? "Default"}</span><ChevronDown size={13} />
+                {env?.network === "off" ? <CloudOff size={14} /> : <Cloud size={14} />}<span>{!env || /^default$/i.test(env.name) ? "Cloud" : env.name}</span><ChevronDown size={13} />
               </button>
               {envOpen && (
                 <div className="sk-menu" role="menu" aria-label="Cloud environment">
+                  <p className="sk-menu-head">Runs on Saker's cloud computer</p>
                   {environments.map((e) => (
                     <button key={e.id} type="button" role="menuitemradio" aria-checked={e.id === env?.id}
                             onClick={() => { onEnvironmentChange(e.id); setEnvOpen(false); }}>
                       {e.network === "off" ? <CloudOff size={15} /> : <Cloud size={15} />}
-                      <span>{e.name}<small>{[e.network === "off" ? "No internet" : "Internet on", e.variables.length ? `${e.variables.length} variable${e.variables.length === 1 ? "" : "s"}` : "", e.setup.trim() ? "setup script" : ""].filter(Boolean).join(" · ")}</small></span>
+                      <span>{/^default$/i.test(e.name) ? "Cloud (default)" : e.name}<small>{[e.network === "off" ? "No internet" : "Internet on", e.variables.length ? `${e.variables.length} variable${e.variables.length === 1 ? "" : "s"}` : "", e.setup.trim() ? "setup script" : ""].filter(Boolean).join(" · ")}</small></span>
                       {e.id === env?.id && <Check size={14} className="sk-trail sk-model-on" />}
                     </button>
                   ))}
@@ -492,6 +436,9 @@ export default function AgentComposer({
           )}
       </div>
       <div className="sk-under-right">
+          <ModelMenu models={menuModels} value={isAuto ? "auto" : modelId} onChange={(id) => onModelChange(id)}
+                     efforts={EFFORTS.map((e) => ({ id: e.id, label: e.label, description: e.note }))} effort={effort}
+                     onEffort={(id) => { setEffort(id as Effort); setEffortPref(id as Effort); }} />
           {/* One control for how the agent works: its mode and whether it asks before running commands. */}
           <div className="k-menu-anchor">
             <button

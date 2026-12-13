@@ -39,7 +39,11 @@ test("Auto or Ask first is chosen right in the message bar, next to the model", 
 
 test("the message bar picks a model and an effort level", () => {
   const composer = read("src/work/Composer.tsx");
-  assert.match(composer, /role="radiogroup" aria-label="Effort"/);
+  // Claude-style menu: effort and more models are side menus, and the menu always fits in the window.
+  assert.match(composer, /<ModelMenu models=\{menuModels\}/);
+  const menu = read("src/components/ModelMenu.tsx");
+  assert.match(menu, /aria-label=\{side === "effort" \? "Effort" : "More models"\}/);
+  assert.match(menu, /const up = height > below && above > below/);
   assert.match(composer, /`\$\{current\.id\}:\$\{currentEffort\.id\}`/);
   assert.match(composer, /stored\("saker_model_v2", "auto"\)/);  // Auto is the default
 });
