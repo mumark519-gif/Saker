@@ -23,8 +23,9 @@ def both_keys(monkeypatch):
 
 def test_auto_prefers_openai_and_saves_frontier_models_for_heavy_work():
     assert work_models.auto_model("medium") == "gpt-6.2-sol"
-    assert work_models.auto_model("max") == "gpt-6.2-astra"
-    assert work_models.auto_model("low", heavy=True) == "gpt-6.2-astra"
+    # Heavy work goes to a frontier model every plan has (Opus), never to Max-only Astra or Fable.
+    assert work_models.auto_model("max") == "claude-opus-5-5"
+    assert work_models.auto_model("low", heavy=True) == "claude-opus-5-5"
     assert work_models.routing_for("auto:medium")["model"] == "gpt-6.2-sol"
     work_models.mark_down("openai", 60)
     assert work_models.auto_model("medium") == "claude-sonnet-5-5"
@@ -32,7 +33,7 @@ def test_auto_prefers_openai_and_saves_frontier_models_for_heavy_work():
 
 def test_heavier_models_use_limits_faster():
     usage = {m["id"]: m.get("usage") for m in work_models.list_choices()["models"]}
-    assert usage["gpt-6.2-sol"] == 1 and usage["claude-opus-5-5"] == 2 and usage["gpt-6.2-astra"] == 4
+    assert usage["gpt-6.2-sol"] == 1 and usage["claude-opus-5-5"] == 2 and usage["gpt-6.3-astra"] == 4 and usage["claude-fable-5-2"] == 4
     assert usage["claude-haiku-5-5"] < 1
 
 
@@ -54,7 +55,7 @@ def test_out_of_credit_switches_to_the_other_provider_and_stays_away(monkeypatch
 
     monkeypatch.setattr(agent_loop, "_call_one", one)
     reply = agent_loop.call_model(system="s", messages=[], tools=[], model="claude-opus-5-5", max_tokens=10, on_text=lambda t: None)
-    assert reply["model_used"] == "gpt-6.2-astra" and calls == ["claude-opus-5-5", "gpt-6.2-astra"]
+    assert reply["model_used"] == "gpt-6.2-sol" and calls == ["claude-opus-5-5", "gpt-6.2-sol"]
     # The next turn doesn't even try the provider that's out of credit.
     calls.clear()
     agent_loop.call_model(system="s", messages=[], tools=[], model="claude-sonnet-5-5", max_tokens=10, on_text=lambda t: None)

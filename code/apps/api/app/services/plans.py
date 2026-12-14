@@ -72,7 +72,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
             "Coding agents that edit, test and open pull requests",
             "Gmail, Calendar and Drive, always with your approval",
             "Scheduled tasks and Guardians that keep things running",
-            "Claude, GPT and your own API keys",
+            "Claude Opus and Sonnet, GPT-6.2 Sol, Gemini and your own API keys",
         ],
         "recommended": True,
     },
@@ -99,7 +99,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "highlights": [
             "Everything in Pro",
             "5x more usage than Pro",
-            "Claude Fable, Claude Opus, GPT-6.2 Astra and every frontier model",
+            "Claude Fable 5.2 and GPT-6.3 Astra, our most capable models",
             "Up to 8 tasks and agents working at once",
             "Priority access when demand is high",
             "Early access to new features",
@@ -247,8 +247,9 @@ FEATURE_MATRIX: list[dict[str, Any]] = [
     _row("Saker Code", "Agents keep working after you close the tab", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Saker Code", "GitHub and pull requests", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Saker Code", "Desktop IDE for Windows, macOS and Linux", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
-    _row("Models", "Claude Sonnet and Haiku, GPT-6.2 Sol", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
-    _row("Models", "Frontier models (Claude Opus, GPT-6.2 Astra)", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Models", "Claude Sonnet and Haiku, GPT-6.2 Sol, Gemini 4 Neon and Hydrogen", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Models", "Claude Opus 5.5 and Gemini 4 Carbon", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Models", "Claude Fable 5.2 and GPT-6.3 Astra", free="—", pro="—", max="Yes", ultra="Yes", team="—", enterprise="Yes"),
     _row("Models", "Use your own API keys", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Customize", "Memory, skills and project rules", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Team skills", enterprise="Org-managed"),
     _row("Customize", "MCP tool servers", free="—", pro="Yes", max="Yes", ultra="Yes", team="Policy-controlled", enterprise="Policy-controlled"),
@@ -270,7 +271,7 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "What uses more of my limit?",
-        "a": "Usage follows what the work really costs. Long tasks, big files, many web pages and the most capable models (Claude Opus, GPT-6.2 Astra) use more. Lighter models like Claude Haiku and GPT-6.2 Sol go much further. Failed requests at the model provider are never counted.",
+        "a": "Usage follows what the work really costs. Long tasks, big files, many web pages and the most capable models (Claude Fable, GPT-6.3 Astra, Claude Opus) use more. Lighter models like Claude Haiku and GPT-6.2 Sol go much further. Failed requests at the model provider are never counted.",
     },
     {
         "q": "What happens when I reach a limit?",
@@ -324,16 +325,24 @@ PRICING_PROMISES: list[dict[str, str]] = [
 # Credits per 1k tokens = 10 x the provider's $ per 1M tokens. Keep these at list price:
 # included credits are sized so no plan loses money even when fully used.
 CREDITS_PER_DOLLAR = 10_000
-# Like Claude's top tier: the most expensive models run on extra usage only, never on the plan's limits,
-# so a plan used to the limit can't cost more than it brings in.
-EXTRA_ONLY_MODELS = {"anthropic:claude-fable-5-2"}
-# Max and Ultra include those models in their limits (they use the limits faster, like any heavy model).
-TOP_MODEL_PLANS = {"max", "ultra"}
+# The most capable (and most expensive) models are on Max and above only. On other plans they show locked,
+# unless the person uses their own API key for that provider (then Saker pays nothing for them).
+MAX_ONLY_MODELS = {"anthropic:claude-fable-5-2", "openai:gpt-6.3-astra"}
+TOP_MODEL_PLANS = {"max", "ultra", "enterprise"}
+MAX_ONLY_MESSAGE = "{name} is on the Max plan and above. Pick another model, or switch to Max."
+
+
+def plan_allows(model_id: str | None, plan: str | None) -> bool:
+    """False when this model is on Max and above only and the plan is below that."""
+    from app.ai.registry import RENAMED
+
+    model_id = RENAMED.get(model_id or "", model_id)
+    return not (model_id in MAX_ONLY_MODELS and str(plan or "free") not in TOP_MODEL_PLANS)
 
 
 def needs_extra_usage(model_id: str | None, plan: str | None) -> bool:
-    """True when this model runs on extra usage only for this plan."""
-    return bool(model_id) and model_id in EXTRA_ONLY_MODELS and str(plan or "free") not in TOP_MODEL_PLANS
+    """No model runs on extra usage only any more (Max-only models are locked instead). Kept for older callers."""
+    return False
 
 
 def usage_weight(model_id: str) -> float | None:
@@ -348,6 +357,7 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "default": {"in_per_1k": 40, "out_per_1k": 200},
     "openai:gpt-4o-mini": {"in_per_1k": 2, "out_per_1k": 6},
     "openai:gpt-4o": {"in_per_1k": 25, "out_per_1k": 100},
+    "openai:gpt-6.3-astra": {"in_per_1k": 80, "out_per_1k": 400},  # $8 / $40 per million
     "openai:gpt-6.2-astra": {"in_per_1k": 80, "out_per_1k": 400},
     "openai:gpt-6.2-sol": {"in_per_1k": 20, "out_per_1k": 100},
     "anthropic:claude-opus-5-5": {"in_per_1k": 40, "out_per_1k": 200},

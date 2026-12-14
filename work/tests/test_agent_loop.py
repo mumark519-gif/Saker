@@ -913,7 +913,7 @@ def test_a_turn_moves_on_when_two_providers_are_out_of_credit(monkeypatch):
     monkeypatch.setattr(work_models, "_down", {})
     reply = agent_loop.call_model(system="s", messages=[{"role": "user", "content": "Hi"}], tools=[],
                                   model="claude-opus-5-5", max_tokens=100, on_text=lambda _: None)
-    assert tried == ["claude-opus-5-5", "gpt-6.2-astra", "gemini-4-carbon"] and reply["model_used"] == "gemini-4-carbon"
+    assert tried == ["claude-opus-5-5", "gpt-6.2-sol", "gemini-4-carbon"] and reply["model_used"] == "gemini-4-carbon"
 
 
 def test_move_a_task_to_another_project(client, monkeypatch):

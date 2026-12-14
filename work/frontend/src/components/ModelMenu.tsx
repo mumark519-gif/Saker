@@ -3,7 +3,8 @@
 // Keep this file and ModelMenu.css identical in work/frontend and code/apps/web.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ChevronRight, Lock } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Lock, Sparkles } from "lucide-react";
+import BrandIcon from "./BrandIcon";
 import "./ModelMenu.css";
 
 export type MenuModel = {
@@ -19,11 +20,23 @@ export type MenuModel = {
   /** In the main list, or under "More models". */
   more?: boolean;
   tag?: string;
+  /** Whose model it is, for its logo: "auto", "anthropic", "openai", "gemini", "xai". */
+  brand?: string;
 };
 export type MenuEffort = { id: string; label: string; description: string };
 
 type Pos = { left: number; top?: number; bottom?: number; maxHeight: number };
 type Side = "effort" | "more" | null;
+
+/** The model's logo (Claude, GPT, Gemini, Grok), or a sparkle for Auto. */
+function ModelLogo({ brand, size }: { brand?: string; size: number }) {
+  if (!brand) return null;
+  return (
+    <span className="skm-logo" aria-hidden>
+      {brand === "auto" ? <Sparkles size={size} /> : <BrandIcon brand={brand} size={size} />}
+    </span>
+  );
+}
 
 const GAP = 8;
 const EDGE = 8;
@@ -129,6 +142,7 @@ export default function ModelMenu({
     <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === current?.id} disabled={!m.available}
             className="skm-row" onClick={() => pick(m.id)} onMouseEnter={() => hoverSide(null)}
             title={m.available ? undefined : m.reason ?? undefined}>
+      <ModelLogo brand={m.brand} size={16} />
       <span className="skm-text">
         <span className="skm-name">{m.label}{m.tag && <em className="skm-tag">{m.tag}</em>}</span>
         <span className="skm-desc">{m.available ? m.description : m.reason || "Not available"}</span>
@@ -143,6 +157,7 @@ export default function ModelMenu({
       <button ref={button} type="button" className="skm-trigger" aria-haspopup="menu" aria-expanded={open}
               title="Choose the model and how hard it works"
               onClick={() => { setOpen((o) => !o); setSide(null); setPos(null); }}>
+        <ModelLogo brand={current?.brand} size={14} />
         <span className="skm-trigger-model">{current?.short ?? "Model"}</span>
         {!compact && currentEffort && <span className="skm-trigger-effort">{currentEffort.label}</span>}
         <ChevronDown size={14} aria-hidden />
@@ -187,8 +202,9 @@ export default function ModelMenu({
                 : more.map((m) => (
                   <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === current?.id} disabled={!m.available}
                           className="skm-row skm-row-tight" onClick={() => pick(m.id)} title={m.available ? m.description : m.reason ?? undefined}>
+                    <ModelLogo brand={m.brand} size={16} />
                     <span className="skm-name">{m.label}</span>
-                    {!m.available && <span className="skm-pill"><Lock size={11} aria-hidden />{m.reason ? "Needs a key" : "Not available"}</span>}
+                    {!m.available && <span className="skm-pill"><Lock size={11} aria-hidden />{m.tag || (m.reason ? "Needs a key" : "Not available")}</span>}
                     {m.id === current?.id && <Check size={16} className="skm-check" aria-hidden />}
                   </button>
                 ))}

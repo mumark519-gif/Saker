@@ -26,6 +26,7 @@ DEFAULT_BUDGET = {
 # Upper-bound list prices (USD per million tokens) so the default models work out of
 # the box. FALCON_WORK_MODEL_COST_CEILINGS_JSON adds models or overrides these.
 DEFAULT_MODEL_COST_CEILINGS = {
+    "anthropic:claude-fable-5-2": {"input_usd_per_million": 8, "output_usd_per_million": 40},
     "anthropic:claude-opus-5-5": {"input_usd_per_million": 4, "output_usd_per_million": 20},
     "anthropic:claude-sonnet-5-5": {"input_usd_per_million": 2, "output_usd_per_million": 10},
     # Haiku's long-prompt rate, so the ceiling holds for any prompt length.
@@ -36,8 +37,8 @@ DEFAULT_MODEL_COST_CEILINGS = {
     "gemini:gemini-4-hydrogen": {"input_usd_per_million": 1.5, "output_usd_per_million": 7.5},
     # xAI list price (docs.grok.com, Grok 4.7, December 2026).
     "xai:grok-4.7": {"input_usd_per_million": 2, "output_usd_per_million": 6},
-    # OpenAI list prices (developers.openai.com, GPT-6.2, November 2026).
-    "openai:gpt-6.2-astra": {"input_usd_per_million": 8, "output_usd_per_million": 40},
+    # OpenAI list prices (developers.openai.com: GPT-6.3 Astra and GPT-6.2 Sol, December 2026).
+    "openai:gpt-6.3-astra": {"input_usd_per_million": 8, "output_usd_per_million": 40},
     "openai:gpt-6.2-sol": {"input_usd_per_million": 2, "output_usd_per_million": 10},
 }
 

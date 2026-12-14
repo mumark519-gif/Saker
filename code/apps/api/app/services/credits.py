@@ -90,12 +90,10 @@ def debit_usage(
     from app.services import usage_limits
     from app.services.provider_keys import has_own_key
 
-    from app.services.plans import needs_extra_usage
-
     own_key = has_own_key(db, user.id, model_id.split(":", 1)[0])
     return usage_limits.record(
         db, user, 0 if own_key else estimate_credits(model_id, tokens_in, tokens_out), kind="usage",
-        idempotency_key=idempotency_key, own_key=own_key, extra_only=needs_extra_usage(model_id, _plan_of(user)),
+        idempotency_key=idempotency_key, own_key=own_key,
         meta={"model_id": model_id, "tokens_in": tokens_in, "tokens_out": tokens_out, **(meta or {})})
 
 
@@ -105,17 +103,17 @@ def _plan_of(user: User) -> str:
 
 
 def require_usage(db: Session, user: User, model_id: str | None = None) -> None:
-    """Before starting new work: raises PermissionError with a plain message when a limit is reached.
-    Models that run on extra usage only need some extra usage, and don't depend on the plan's limits."""
-    from app.services.plans import needs_extra_usage
+    """Before starting new work: raises PermissionError with a plain message when a limit is reached, or when the
+    model is on Max and above and the person's plan is below that (their own API key for that provider is fine)."""
+    from app.services.plans import MAX_ONLY_MESSAGE, plan_allows
     from app.services.provider_keys import has_own_key
     from app.services.usage_limits import check
 
-    if needs_extra_usage(model_id, _plan_of(user)) and not has_own_key(db, user.id, model_id.split(":", 1)[0]):
-        if int(ensure_wallet(db, user).balance or 0) <= 0:
-            raise PermissionError("On your plan this model runs on extra usage. Add extra usage in Settings, "
-                                  "switch to Max or Ultra, or pick another model.")
-        return
+    if model_id and not plan_allows(model_id, _plan_of(user)) and not has_own_key(db, user.id, model_id.split(":", 1)[0]):
+        from app.ai.registry import get_model
+
+        spec = get_model(model_id)
+        raise PermissionError(MAX_ONLY_MESSAGE.format(name=spec.name if spec else "This model"))
     check(db, user)
 
 

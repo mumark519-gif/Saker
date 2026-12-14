@@ -12,17 +12,21 @@ from __future__ import annotations
 import json
 import os
 
+# Same lineup, names, order and words as Saker Code (code/apps/api/app/ai/registry.py, MODELS and DESCRIPTIONS);
+# code/tests/test_model_parity.py checks it. Gemini shows Google's three newest models.
 MODELS = [
     {"id": "auto", "label": "Auto", "provider": "auto",
      "description": "Picks the most efficient model for each task"},
+    {"id": "claude-fable-5-2", "label": "Claude Fable 5.2", "provider": "anthropic",
+     "description": "Most capable, for the hardest work"},
     {"id": "claude-opus-5-5", "label": "Claude Opus 5.5", "provider": "anthropic",
      "description": "For complex work"},
     {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "provider": "anthropic",
      "description": "Most efficient for everyday tasks"},
     {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "provider": "anthropic",
      "description": "Fastest, for quick tasks"},
-    {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "provider": "openai",
-     "description": "For complex work"},
+    {"id": "gpt-6.3-astra", "label": "GPT-6.3 Astra", "provider": "openai",
+     "description": "OpenAI's most capable, for complex work"},
     {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "provider": "openai",
      "description": "Most efficient for everyday tasks"},
     {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "provider": "gemini",
@@ -38,21 +42,28 @@ BY_ID = {m["id"]: m for m in MODELS}
 DEFAULT_MODEL = "auto"
 PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI"}
 
+# On Max and above only (the same models as Saker Code's plans.MAX_ONLY_MODELS). Other plans see them locked.
+MAX_ONLY = {"claude-fable-5-2", "gpt-6.3-astra"}
+TOP_MODEL_PLANS = {"max", "ultra", "enterprise"}
+
 # ---------------------------------------------------------------- Auto, and switching providers when one fails
 # Auto uses the provider set in SAKER_AUTO_PROVIDER (OpenAI unless set otherwise) when it's connected and working:
 # an efficient model for everyday messages, a frontier one for high effort and Research. A provider that runs out of
 # credit or fails is avoided for a while, and the same task carries on with the other one.
+# Auto and stand-ins never pick a Max-only model, so they work the same on every plan.
 # Grok 4.7 is xAI's only model here, so it serves both tiers. Set SAKER_AUTO_PROVIDER=xai to make it Auto's first pick.
 EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon", "xai": "grok-4.7"}
-FRONTIER = {"openai": "gpt-6.2-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon", "xai": "grok-4.7"}
+FRONTIER = {"openai": "gpt-6.3-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon", "xai": "grok-4.7"}
 # The order Auto tries providers in after the preferred one, and the order stand-ins come in.
 PROVIDER_ORDER = ("openai", "anthropic", "gemini", "xai")
-COUNTERPART = {"claude-opus-5-5": "gpt-6.2-astra", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
-               "gpt-6.2-astra": "claude-opus-5-5", "gpt-6.2-sol": "claude-sonnet-5-5",
-               "gemini-4-carbon": "gpt-6.2-astra", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
+COUNTERPART = {"claude-fable-5-2": "gpt-6.3-astra", "gpt-6.3-astra": "claude-opus-5-5",
+               "claude-opus-5-5": "gpt-6.2-sol", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
+               "gpt-6.2-sol": "claude-sonnet-5-5",
+               "gemini-4-carbon": "claude-opus-5-5", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
                "grok-4.7": "gpt-6.2-sol"}
 # The same tier on each provider, so a turn can move to whichever provider is still answering.
-TIER = {"claude-opus-5-5": "frontier", "gpt-6.2-astra": "frontier", "gemini-4-carbon": "frontier"}
+TIER = {"claude-fable-5-2": "frontier", "gpt-6.3-astra": "frontier", "claude-opus-5-5": "frontier",
+        "gemini-4-carbon": "frontier"}
 
 
 def stand_ins(model: str) -> list[str]:
@@ -61,7 +72,9 @@ def stand_ins(model: str) -> list[str]:
     mine = BY_ID.get(model, {}).get("provider")
     first = COUNTERPART.get(model)
     rest = [table[p] for p in PROVIDER_ORDER if p != mine and table[p] != first]
-    return [m for m in [first, *rest] if m]
+    out = [m for m in dict.fromkeys([first, *rest]) if m and m != model]
+    # Only a Max-only model stands in for a Max-only model, so no plan gets one by accident.
+    return out if model in MAX_ONLY else [m for m in out if m not in MAX_ONLY]
 _down: dict[str, float] = {}
 
 
@@ -92,11 +105,18 @@ def task_providers() -> list[str]:
 def auto_model(effort: str, *, heavy: bool = False) -> str:
     providers = task_providers()
     provider = providers[0] if providers else "anthropic"
-    return (FRONTIER if heavy or effort in {"high", "max"} else EFFICIENT)[provider]
+    if not (heavy or effort in {"high", "max"}):
+        return EFFICIENT[provider]
+    # Heavy work goes to the first ready provider whose frontier model is on every plan (Opus or Gemini Carbon,
+    # not Fable or Astra), so Auto works the same on Pro and Max.
+    for name in providers:
+        if FRONTIER[name] not in MAX_ONLY:
+            return FRONTIER[name]
+    return EFFICIENT[provider]
 
 # Earlier names for the same choices.
 ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
-           "gpt-6.1-terra": "gpt-6.2-sol",
+           "gpt-6.1-terra": "gpt-6.2-sol", "gpt-6.2-astra": "gpt-6.3-astra",
            # Older Gemini names, and Grok 4.6 (removed; only Grok 4.7 is offered): saved choices keep working.
            "gemini-4-argon": "gemini-4-carbon", "gemini-3.8-flash": "gemini-4-hydrogen", "grok-4.6": "gpt-6.2-sol"}
 # Providers Work tasks can run on today. Others stay listed, locked, until they're connected.
@@ -134,7 +154,32 @@ def _ceilings() -> set[str]:
     return keys
 
 
-def list_choices() -> dict:
+def plan_allows(model: str, plan: str | None) -> bool:
+    """False when the model is on Max and above and the plan is below that. ``plan`` None means no shared billing
+    (local development), where nothing is locked."""
+    model = ALIASES.get(model, model)
+    return plan is None or model not in MAX_ONLY or plan in TOP_MODEL_PLANS
+
+
+def require_plan(choice: str | None, plan: str | None) -> None:
+    """Raise PermissionError when a stored choice ("<model>:<effort>") names a model the plan doesn't include."""
+    model = (choice or "").partition(":")[0]
+    if model and not plan_allows(model, plan):
+        name = BY_ID.get(ALIASES.get(model, model), {}).get("label", "This model")
+        raise PermissionError(f"{name} is on the Max plan and above. Pick another model, or switch to Max.")
+
+
+def person_plan(db, username: str) -> str | None:
+    """The person's shared plan for model access, or None when Work runs without Saker Code's billing."""
+    from app.enterprise.billing import shared
+    from app.enterprise.billing.service import effective_plan
+
+    if not shared.enabled():
+        return None
+    return effective_plan(db, username)
+
+
+def list_choices(plan: str | None = None) -> dict:
     providers = _available_providers()
     ceilings = _ceilings()
     models = []
@@ -147,15 +192,18 @@ def list_choices() -> dict:
         configured = m["provider"] in providers
         priced = f"{m['provider']}:{m['id']}" in ceilings
         runs = m["provider"] in TASK_PROVIDERS
+        allowed = plan_allows(m["id"], plan)
         models.append({
             "id": m["id"], "label": m["label"], "description": m["description"],
-            "provider": m["provider"], "provider_name": PROVIDER_NAMES[m["provider"]],
+            "provider": m["provider"], "provider_name": PROVIDER_NAMES.get(m["provider"], m["provider"]),
             # Like Claude: heavier models use your 5-hour and weekly limits faster (usage follows real model cost).
             "usage": usage_weight(m["provider"], m["id"]),
-            "available": configured and priced and runs,
-            "reason": None if configured and priced and runs else (
+            "plan_locked": not allowed,
+            "available": configured and priced and runs and allowed,
+            "reason": None if configured and priced and runs and allowed else (
                 "Coming soon to Work tasks" if not runs else
-                "Not connected on this server" if not configured else "Not set up for tasks yet"),
+                "Not connected on this server" if not configured else
+                "Not set up for tasks yet" if not priced else "On Max and above"),
         })
     efforts = [{"id": key, "label": e["label"], "description": e["description"]} for key, e in EFFORTS.items()]
     return {"models": models, "efforts": efforts, "default_model": DEFAULT_MODEL, "default_effort": DEFAULT_EFFORT}

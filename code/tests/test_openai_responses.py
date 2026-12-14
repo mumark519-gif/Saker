@@ -35,7 +35,7 @@ def test_openai_tools_go_through_the_responses_api(monkeypatch):
     monkeypatch.setattr(adapters, "provider_key", lambda provider: "sk-test")
     tools = [{"type": "function", "function": {"name": "read_file", "description": "Read a file",
                                                "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}}]
-    result = asyncio.run(adapters._openai_chat("openai:gpt-6.2-astra", "gpt-6.2-astra",
+    result = asyncio.run(adapters._openai_chat("openai:gpt-6.3-astra", "gpt-6.3-astra",
                                                [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Open a.py"}],
                                                0.2, tools=tools))
     assert seen["url"] == "https://api.openai.com/v1/responses"
