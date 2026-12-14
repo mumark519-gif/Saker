@@ -466,7 +466,7 @@ def _start_guardian(db: Session, job: WorkJob, args: dict) -> tuple[str, dict]:
                                     cadence=str(args.get("cadence") or "weekly"), auto_apply=False)
     except HTTPException as exc:
         raise ValueError(str(exc.detail)) from exc
-    lines = [f"Guardian \"{made['name']}\" is on. It checks every day, sends a weekly report, and brings ideas "
+    lines = [f"Saker Care \"{made['name']}\" is on. It checks every day, sends a weekly report, and brings ideas "
              f"{made.get('cadence', 'weekly')}. The person can change or pause it in Saker Care."]
     for site in ((made.get("last_check") or {}).get("sites") or []):
         state = "up" if site.get("up") else "DOWN"
@@ -2163,7 +2163,32 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
         from app.services import care
         care.after_run(db, job)
     _scheduled_done_notice(db, job, latest_answer(agent))
+    _auto_title(job, agent)
     _save(db, job, agent, status="completed", completed_at=_now(), result_json={"answer": latest_answer(agent)})
+
+
+def _auto_title(job: WorkJob, agent: dict) -> None:
+    """Give a new chat a short topic title after its first answer, like Claude ("TCP vs UDP, quadratic equation")
+    instead of the first message cut off. A title the person set is never replaced. Best effort: any failure keeps
+    the old behaviour, where the first message stands in for the title."""
+    if (job.title or "").strip() or (job.plan_json or {}).get("care_plan_id"):
+        return
+    try:
+        from app.services import work_models
+
+        answer = latest_answer(agent)[:1500]
+        ask = (f"Message: {(job.goal or '')[:1500]}\n\nAnswer: {answer}\n\n"
+               "Write a title for this chat in 2 to 6 words, in the language of the message. Sentence case, no quotes, "
+               "no full stop, no emoji. Name the topic, not the request (\"Restaurants in Islamabad\", not "
+               "\"Help with restaurants\"). For a greeting with nothing else, answer exactly: Greeting")
+        reply = call_model(system="You write short, plain titles for chats.", messages=[{"role": "user", "content": ask}],
+                           tools=[], model=work_models.auto_model("low"), max_tokens=24, on_text=lambda _t: None)
+        text = " ".join(b.get("text", "") for b in reply.get("content", []) if b.get("type") == "text")
+        title = " ".join(text.split()).strip(" \"'.")[:80]
+        if title and title.lower() != "greeting":
+            job.title = title
+    except Exception as exc:  # noqa: BLE001 - a title is a nicety; the answer matters
+        log.info("chat title skipped: %s", type(exc).__name__)
 
 
 def _scheduled_done_notice(db: Session, job: WorkJob, answer: str) -> None:

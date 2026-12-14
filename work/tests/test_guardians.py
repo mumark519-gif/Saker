@@ -71,11 +71,11 @@ def test_guardians_look_after_sites_alert_and_measure_results(client, site):
         "kind": "website", "assets": [{"url": site + "/", "label": "Shop"}]})
     assert made.status_code == 201, made.text
     guardian = made.json()
-    assert guardian["name"] == "Website Guardian" and guardian["last_check"]["sites"][0]["broken_links"]
+    assert guardian["name"] == "Website care" and guardian["last_check"]["sites"][0]["broken_links"]
     growth = client.post(f"/work/care/projects/{pid}/guardians", headers=headers, json={
         "kind": "growth", "about": "A bakery in Lahore that wants more online orders"}).json()
     listed = client.get(f"/work/care/projects/{pid}/guardians", headers=headers).json()["guardians"]
-    assert [g["name"] for g in listed] == ["Website Guardian", "Growth Guardian"]
+    assert [g["name"] for g in listed] == ["Website care", "Growth care"]
     assert client.post(f"/work/care/guardians/{growth['id']}/check", headers=headers).status_code == 409
 
     # The site goes down: one alert, right away.
@@ -180,7 +180,7 @@ def test_saker_sets_up_a_guardian_from_chat(client, site, monkeypatch):
     assert done["status"] == "completed", done.get("error")
     assert "start_guardian" in [t["name"] for t in seen[0]["tools"]]
     told = str(seen[1]["messages"][-1])
-    assert 'Guardian "Maison Noir website" is on' in told and "First check of" in told
+    assert 'Saker Care "Maison Noir website" is on' in told and "First check of" in told
     listed = client.get(f"/work/care/projects/{project['id']}/guardians", headers=headers).json()["guardians"]
     assert [g["name"] for g in listed] == ["Maison Noir website"] and listed[0]["last_check"]
 

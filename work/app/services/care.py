@@ -488,9 +488,9 @@ KEEP_CHECKS = 30
 MAX_GUARDIANS = 10
 MAX_ASSETS = 10
 KINDS = {
-    "website": ("Website Guardian", "Keep the site healthy, fast and easy to find, and fix what holds it back."),
-    "growth": ("Growth Guardian", "Find realistic ways to get more customers, sales or sign-ups."),
-    "social": ("Social Guardian", "Grow the audience on social pages with content that works right now."),
+    "website": ("Website care", "Keep the site healthy, fast and easy to find, and fix what holds it back."),
+    "growth": ("Growth care", "Find realistic ways to get more customers, sales or sign-ups."),
+    "social": ("Social care", "Grow the audience on social pages with content that works right now."),
     "general": ("Saker Care", "Keep looking after this and make it better."),
 }
 
@@ -515,7 +515,7 @@ def _clean_assets(assets: list[dict] | None) -> list[dict]:
 def _guardian(db: Session, username: str, guardian_id: str) -> CarePlan:
     plan = db.get(CarePlan, guardian_id)
     if not plan or plan.username != username:
-        raise HTTPException(404, "Guardian not found")
+        raise HTTPException(404, "That care plan wasn't found.")
     return plan
 
 
@@ -537,10 +537,10 @@ def create_guardian(db: Session, username: str, project_id: str, *, kind: str, n
     if cadence not in CADENCE_DAYS:
         raise HTTPException(422, "Choose daily, weekly or monthly.")
     if db.query(CarePlan).filter(CarePlan.project_id == project.id).count() >= MAX_GUARDIANS:
-        raise HTTPException(409, f"A project can have up to {MAX_GUARDIANS} Guardians.")
+        raise HTTPException(409, f"A project can have up to {MAX_GUARDIANS} care plans.")
     clean = _clean_assets(assets)
     if kind == "website" and not [a for a in clean if a.get("role") != "competitor"]:
-        raise HTTPException(422, "Add the address of the site this Guardian looks after.")
+        raise HTTPException(422, "Add the address of the site Saker should look after.")
     if len(about.strip()) < 10 and not clean:
         raise HTTPException(422, "Tell Saker what to look after (a website, a page, a business…).")
     now = _now()
@@ -586,14 +586,14 @@ def delete_guardian(db: Session, username: str, guardian_id: str) -> None:
 def run_guardian(db: Session, username: str, guardian_id: str) -> dict[str, Any]:
     plan = _guardian(db, username, guardian_id)
     if not plan.enabled:
-        raise HTTPException(409, "This Guardian is paused. Turn it back on first.")
+        raise HTTPException(409, "This care plan is paused. Turn it back on first.")
     return _run_or_explain(db, plan)
 
 
 def check_now(db: Session, username: str, guardian_id: str) -> dict[str, Any]:
     plan = _guardian(db, username, guardian_id)
     if not plan.assets_json:
-        raise HTTPException(409, "Add a site or page for this Guardian to check.")
+        raise HTTPException(409, "Add a site or page for Saker to check.")
     snapshot = run_checks(db, plan)
     return {**plan_out(plan, db.get(Project, plan.project_id)), "last_check": snapshot}
 

@@ -39,7 +39,7 @@ export default function CareHome() {
           <h1>Saker Care</h1>
           <p className="fw-muted">Saker keeps looking after your sites, pages and projects after the work is done.</p>
         </div>
-        <a className="fw-btn fw-btn-primary" href="#/projects"><HeartPulse size={15} aria-hidden />Add a Guardian</a>
+        <a className="fw-btn fw-btn-primary" href="#/projects"><HeartPulse size={15} aria-hidden />Add care to a project</a>
       </header>
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
 
@@ -47,7 +47,7 @@ export default function CareHome() {
         <section className="sk-care-empty">
           <HeartPulse size={30} aria-hidden />
           <h2>Nothing to look after yet</h2>
-          <p>Open a project and add a Guardian: give it your website, shop or social pages. Saker checks them every hour, tells you
+          <p>Open a project and add care: give Saker your website, shop or social pages. It checks them on the schedule you pick, tells you
             the moment something breaks, researches what works for businesses like yours and brings you ideas with examples.
             Nothing changes without your OK.</p>
           <a className="fw-btn fw-btn-primary" href="#/projects">Choose a project</a>
@@ -57,7 +57,7 @@ export default function CareHome() {
           <ul className="sk-care-stats" aria-label="At a glance">
             <li data-tone={summary.down ? "bad" : "good"}><strong>{summary.down ? `${summary.down} down` : "All up"}</strong><span>{summary.sites} site{summary.sites === 1 ? "" : "s"} checked every hour</span></li>
             <li data-tone={summary.waiting ? "needs" : undefined}><strong>{summary.waiting}</strong><span>idea{summary.waiting === 1 ? "" : "s"} waiting for your OK</span></li>
-            <li><strong>{summary.guardians}</strong><span>Guardian{summary.guardians === 1 ? "" : "s"} at work</span></li>
+            <li><strong>{summary.guardians}</strong><span>{summary.guardians === 1 ? "Care plan" : "Care plans"} running</span></li>
           </ul>
 
           {data.waiting.length > 0 && (

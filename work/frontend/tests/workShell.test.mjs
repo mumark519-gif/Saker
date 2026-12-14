@@ -51,7 +51,7 @@ test("the message bar picks a model and an effort level", () => {
 test("home greets by time of day with the Saker mark", () => {
   const home = read("src/work/Home.tsx");
   assert.match(home, /<SakerMark size=\{34\}/);
-  assert.match(home, /greeting\(displayName\(username\)\)/);
+  assert.match(home, /greeting\(displayName\(username, name\)\)/);
   const greet = read("src/work/greeting.ts");
   for (const part of ["dawn", "morning", "afternoon", "evening", "night"]) assert.match(greet, new RegExp(`${part}: \\[`));
 });

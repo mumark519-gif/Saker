@@ -229,7 +229,7 @@
 [data-theme="light"] .hljs-deletion { color: #b3311a; }
 /* Math */
 .sk-md math, .chat-md math { font-size: 1.08em; }
-.sk-md math[display="block"], .chat-md math[display="block"] { display: block; width: fit-content; max-width: 100%; margin: 12px auto; overflow-x: auto; }
+.sk-md math[display="block"], .chat-md math[display="block"] { display: block; width: fit-content; max-width: 100%; margin: 12px auto; padding: 4px 0; overflow-x: auto; overflow-y: hidden; }
 /* Keyboard shortcuts list */
 .sk-keys-backdrop { position: fixed; inset: 0; z-index: 2200; display: grid; place-items: center; padding: 20px; background: rgb(10 10 9 / .5); }
 .sk-keys { width: min(440px, 100%); padding: 20px 22px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); color: var(--ink);

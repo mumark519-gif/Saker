@@ -20,8 +20,8 @@ const STARTERS = [
   { label: "Summarize", text: "Turn my notes in Files into a one-page project brief" },
 ];
 
-export default function Home({ project, mode, onMode, onStarted, plan, username }: {
-  project: Project; mode: WorkMode; onMode: (m: WorkMode) => void; onStarted: () => void; plan: string | null; username: string | null;
+export default function Home({ project, mode, onMode, onStarted, plan, username, name }: {
+  project: Project; mode: WorkMode; onMode: (m: WorkMode) => void; onStarted: () => void; plan: string | null; username: string | null; name?: string | null;
 }) {
   const [goal, setGoal] = useState(() => takeTask() ?? "");
   // Like Claude's incognito chats: not in your history, not used for memory, and deleted after a day.
@@ -33,7 +33,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username 
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
   // Picked once per visit so the line doesn't change while you type.
-  const hello = useMemo(() => greeting(displayName(username)), [username]);
+  const hello = useMemo(() => greeting(displayName(username, name)), [username, name]);
 
   useEffect(() => {
     let live = true;

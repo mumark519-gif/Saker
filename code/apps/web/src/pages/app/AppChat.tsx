@@ -41,6 +41,7 @@ export default function AppChat() {
   const nav = useNavigate();
   const toast = useToast();
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [pin, setPin] = useState(0);
   const [models, setModels] = useState<Model[]>([]);
   const [modelId, setModelIdRaw] = useState(savedModel);
   const setModelId = (id: string) => { setModelIdRaw(id); saveModel(id); };
@@ -177,6 +178,7 @@ export default function AppChat() {
   async function onSend(again?: string) {
     const text = again ?? message;
     if (!text.trim() || pending) return;
+    setPin((n) => n + 1);
     // Saker is working: the message goes to it, and it reads it before its next step.
     if (agentRunning && runningTask && !again) {
       setMessage("");
@@ -458,7 +460,7 @@ export default function AppChat() {
             <div ref={bottomRef} />
             </div>
           </div>
-          <FollowLatest scroller={scrollEl} content={contentEl} />
+          <FollowLatest scroller={scrollEl} content={contentEl} pin={pin} />
 {pending && <TrustCard pending={pending} busy={pendingBusy} onContinue={() => void continuePending()} onCancel={() => setPending(null)} />}
           {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
           <div className="agents-composer-dock">

@@ -103,7 +103,7 @@ export interface GoogleStatus {
   account: string | null; capabilities: string[]; connected_at: string | null;
 }
 
-export interface Account { username: string; email: string | null; email_verified: boolean; mfa_enabled: boolean; plan: string }
+export interface Account { username: string; display_name?: string | null; email: string | null; email_verified: boolean; mfa_enabled: boolean; plan: string }
 export interface AuthSessionRow {
   id: string; user_agent: string | null; ip_address: string | null; created_at: string; expires_at: string;
   revoked: boolean; active: boolean; current: boolean; last_seen_at: string | null; new_environment: boolean;

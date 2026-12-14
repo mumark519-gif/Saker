@@ -52,6 +52,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const live = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [pin, setPin] = useState(0);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   // Saker's computer: the side panel with its browser, terminal and files.
   // Three sizes, like a real working panel: mini (a small card), normal (beside the chat), full screen.
@@ -120,7 +121,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
 
   async function act(run: () => Promise<Job>) {
     setBusy(true); setError(null);
-    try { setJob(await run()); stick.current = true; setPollKey(k => k + 1); }
+    try { setJob(await run()); stick.current = true; setPin(n => n + 1); setPollKey(k => k + 1); }
     catch (e) { setError(e instanceof Error ? e.message : "That didn't work."); }
     finally { setBusy(false); }
   }
@@ -262,7 +263,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
           </button>
         )}
         {working && (agent.draft
-          ? <div className="sk-turn sk-turn-saker"><Markdown text={agent.draft} className="sk-streaming" /></div>
+          ? <div className="sk-turn sk-turn-saker"><Markdown text={settleDraft(agent.draft)} className="sk-streaming" /></div>
           : <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
 
         <div ref={end} />
@@ -294,7 +295,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
         </p>
       ) : null}
 
-      <FollowLatest content={threadEl} />
+      <FollowLatest content={threadEl} pin={pin} />
       <div className="sk-reply">
         {project ? (
           <Composer project={project} value={reply} onChange={setReply} inputRef={replyInput} busy={busy}
@@ -372,7 +373,7 @@ function Steps({ entries, live }: { entries: AgentEntry[]; live: boolean }) {
     <div className="sk-worklog" data-open={open || undefined}>
       <button type="button" className="sk-worklog-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         {live && running ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} className="sk-worklog-done" />}
-        <span>{live && running ? thinkingLabel([running]) : stepsSummary(tools)}{!live && failed ? ` · ${failed} didn't work` : ""}</span>
+        <span>{live && running ? thinkingLabel([running]) : stepsSummary(tools)}{/* Like Claude: a step that failed on the way (a page that wouldn't load) stays in the details; the summary only says so when nothing worked. */}{!live && failed && failed === tools.length ? " · didn't work" : ""}</span>
         <ChevronRight size={14} className="sk-worklog-chev" />
       </button>
       {open && (
@@ -741,3 +742,12 @@ function PhoneActionCard({ entry }: { entry: Extract<AgentEntry, { type: "phone_
     </div>
   );
 }
+
+// While an answer streams in, a half-written "**bold" or "`code" would flash as raw symbols. Hide a dangling
+// opener at the very end until its partner arrives, like Claude does.
+function settleDraft(text: string): string {
+  const fences = (text.match(/^```/gm) || []).length;
+  if (fences % 2 === 1) return text; // inside a code block: show it as it is
+  return text.replace(/(\*\*|\*|__|`)\s*$/, "").replace(/(^|\s)(\*\*|__)(?=[^*_\n]*$)/, "$1");
+}
+
