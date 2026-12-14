@@ -4,12 +4,15 @@ import DOMPurify from "dompurify";
 import markedKatex from "marked-katex-extension";
 import { highlightCode } from "./codeHighlight";
 import { encodeSource, hydrateVisuals } from "./Visuals";
+import { normalizeTexDelimiters } from "./texDelimiters";
 
 marked.setOptions({ gfm: true, breaks: false });
 // Math like Claude: $inline$ and $$display$$, rendered as native MathML. Standard rules, so prices like "$3 to $5" stay text.
 marked.use(markedKatex({ throwOnError: false, output: "mathml", nonStandard: false }));
 // MathML keeps the TeX source in an <annotation> for screen readers and copying; it must not show as text.
 const withoutTexSource = (html: string) => html.replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/g, "");
+// Tables wrap their text to fit the chat like Claude's; only a table too wide to fit scrolls sideways, inside its own box.
+const withTableWrap = (html: string) => html.replace(/<table>/g, '<div class="sk-table"><table>').replace(/<\/table>/g, "</table></div>");
 
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // Code blocks get a header with the language and a Copy button (same design as Saker Code).
@@ -46,7 +49,7 @@ DOMPurify.addHook("afterSanitizeAttributes", node => {
 });
 
 export function renderMarkdown(text: string): string {
-  return DOMPurify.sanitize(withoutTexSource(marked.parse(text, { async: false }) as string), {
+  return DOMPurify.sanitize(withTableWrap(withoutTexSource(marked.parse(normalizeTexDelimiters(text), { async: false }) as string)), {
     FORBID_TAGS: ["style", "iframe", "form", "input", "img"],
     FORBID_ATTR: ["style"],
   });
