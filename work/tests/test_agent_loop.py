@@ -929,3 +929,17 @@ def test_move_a_task_to_another_project(client, monkeypatch):
     theirs = client.post("/projects", headers=stranger, json={"name": "Theirs", "description": ""}).json()
     assert client.put(f"/work/jobs/{job['id']}/project", headers=headers, json={"project_id": theirs["id"]}).status_code == 404
     assert client.put(f"/work/jobs/{job['id']}/project", headers=stranger, json={"project_id": theirs["id"]}).status_code == 404
+
+
+def test_auto_reads_the_whole_task_so_a_short_follow_up_keeps_its_model():
+    import types
+
+    job = types.SimpleNamespace(goal="Fix the bug in my Python script", plan_json={"agent": {"messages": [
+        {"role": "user", "content": "Fix the bug in my Python script"},
+        {"role": "assistant", "content": [{"type": "text", "text": "Found it. Should I apply the fix?"}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]},
+        {"role": "user", "content": "yes, go on"}]}})
+    from app.services import work_models
+
+    text = agent_loop._task_text(job)
+    assert text.endswith("yes, go on") and work_models.task_kind(text) == "code"

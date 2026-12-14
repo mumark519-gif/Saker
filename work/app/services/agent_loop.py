@@ -1219,14 +1219,38 @@ class ModelUnavailable(RuntimeError):
     """The chosen model can't run on this server; the message says what to do instead."""
 
 
-def _routing(job: WorkJob) -> tuple[str, int]:
+def _task_text(job: WorkJob) -> str:
+    """Everything the person has written in this task, oldest first (what Auto reads to pick a model). A short
+    follow-up like "yes, go on" is read with what came before, so it doesn't switch a coding task to a quick model."""
+    asks = [m["content"] for m in state(job).get("messages") or []
+            if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    return "\n\n".join(asks) or job.goal or ""
+
+
+def _auto_plan(db: Session | None, job: WorkJob) -> str | None:
+    """The person's plan, so Auto only picks models it includes. Unknown plan: treated as below Max."""
+    if db is None:
+        return ""
+    from app.services.work_models import person_plan
+
+    try:
+        return person_plan(db, job.username)
+    except Exception:  # noqa: BLE001 - a billing hiccup must not stop the task; Auto then skips Max-only models
+        log.warning("couldn't read the plan for Auto's model pick", exc_info=True)
+        return ""
+
+
+def _routing(job: WorkJob, db: Session | None = None) -> tuple[str, int]:
     from app.core.settings import settings
-    from app.services.work_models import BY_ID, auto_model, routing_for
+    from app.services.work_models import BY_ID, DEFAULT_EFFORT, auto_model, auto_pick, routing_for
 
     choice = state(job).get("model_choice") or "auto"
     routing = routing_for(choice)
-    if choice.startswith("auto") and state(job).get("research"):
-        routing["model"] = auto_model("high", heavy=True)  # Research goes to the frontier model
+    if choice.startswith("auto"):
+        # Auto picks the model for this kind of task (code, writing, analysis, quick, hardest), plan permitting.
+        effort = choice.partition(":")[2] or DEFAULT_EFFORT
+        routing["model"] = auto_pick(_task_text(job), effort, research=bool(state(job).get("research")),
+                                     plan=_auto_plan(db, job))
     model = routing.get("model") or auto_model("medium")
     provider = BY_ID.get(model, {}).get("provider")
     if provider == "openai" and not settings.openai_api_key:
@@ -1806,7 +1830,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     _save(db, job, agent, status="running", started_at=job.started_at or _now(), error=None)
     if agent.get("resume"):
         _resume(db, job, agent)
-    model, max_tokens = _routing(job)
+    model, max_tokens = _routing(job, db)
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
     db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below

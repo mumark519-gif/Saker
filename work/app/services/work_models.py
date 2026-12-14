@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 # Same lineup, names, order and words as Saker Code (code/apps/api/app/ai/registry.py, MODELS and DESCRIPTIONS);
 # code/tests/test_model_parity.py checks it. Gemini shows Google's three newest models.
@@ -113,6 +114,58 @@ def auto_model(effort: str, *, heavy: bool = False) -> str:
         if FRONTIER[name] not in MAX_ONLY:
             return FRONTIER[name]
     return EFFICIENT[provider]
+
+# ---------------------------------------------------------------- Auto picks a model for the kind of task
+# Auto reads the person's latest message and sorts it into one kind of task, then takes the first model on that
+# kind's list whose provider is connected and working and which the person's plan includes. "everyday" keeps
+# the provider order above. If the picked model fails or hits a limit mid-task, the turn moves on (stand_ins).
+CODE_WORDS = re.compile(
+    r"```|\b(code|coding|bug|debug|script|function|python|javascript|typescript|java|sql|regex|api|repo|github|"
+    r"deploy|compile|stack ?trace|traceback|refactor|unit tests?|html|css|react|backend|frontend)\b", re.I)
+ANALYSIS_WORDS = re.compile(
+    r"\b(analy[sz]e|analysis|compare|comparison|spreadsheet|csv|excel|dataset|data set|statistics|chart|pdf|"
+    r"long document|contract|research paper)\b", re.I)
+WRITING_WORDS = re.compile(
+    r"\b(write|draft|rewrite|email|essay|letter|blog|article|caption|proofread|reword|tone|summari[sz]e|translate)\b",
+    re.I)
+AUTO_PICKS = {
+    # The hardest work: Research, and high or max effort. Fable and Astra only on Max and above.
+    "hardest": ["claude-fable-5-2", "gpt-6.3-astra", "claude-opus-5-5", "gemini-4-carbon", "grok-4.7"],
+    "code": ["grok-4.7", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"],
+    "analysis": ["gemini-4-neon", "claude-sonnet-5-5", "gpt-6.2-sol", "grok-4.7"],
+    "writing": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
+    "quick": ["claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6.2-sol", "grok-4.7"],
+}
+LONG_INPUT_CHARS = 6000
+QUICK_CHARS = 160
+
+
+def task_kind(text: str, effort: str = "medium", *,
+              research: bool = False) -> str:
+    """The kind of task a message is, for Auto: hardest, code, analysis, writing, quick or everyday."""
+    text = text or ""
+    if research or effort in {"high", "max"}:
+        return "hardest"
+    if CODE_WORDS.search(text):
+        return "code"
+    if len(text) > LONG_INPUT_CHARS or ANALYSIS_WORDS.search(text):
+        return "analysis"
+    if WRITING_WORDS.search(text):
+        return "writing"
+    if effort == "low" or len(text.strip()) < QUICK_CHARS:
+        return "quick"
+    return "everyday"
+
+
+def auto_pick(text: str, effort: str, *, research: bool = False, plan: str | None = None) -> str:
+    """The model Auto uses for this message: the best ready model for its kind of task that the plan includes."""
+    kind = task_kind(text, effort, research=research)
+    ready = task_providers()
+    for model in AUTO_PICKS.get(kind, []):
+        if BY_ID[model]["provider"] in ready and not is_down(BY_ID[model]["provider"]) and plan_allows(model, plan):
+            return model
+    return auto_model(effort, heavy=kind == "hardest")
+
 
 # Earlier names for the same choices.
 ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
