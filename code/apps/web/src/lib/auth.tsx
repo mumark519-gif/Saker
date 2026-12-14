@@ -56,3 +56,8 @@ export function useAuth() {
   if (!ctx) throw new Error("AuthProvider missing");
   return ctx;
 }
+
+/** The signed-in person, or null when there's no AuthProvider (marketing pages rendered on their own, tests). */
+export function useOptionalUser() {
+  return useContext(AuthContext)?.user ?? null;
+}

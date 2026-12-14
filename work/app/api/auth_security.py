@@ -650,7 +650,8 @@ def handoff_to_code(body: HandoffToCodeBody, current_user: str = Depends(get_cur
     user = db.query(User).filter(User.username == current_user).first()
     if user is None or not user.email or not bool(user.email_verified):
         raise HTTPException(403, "Verify your email to use Saker Code.")
-    token = handoff.issue(settings.saker_internal_token, audience="saker-code", email=str(user.email), name=str(user.username))
+    token = handoff.issue(settings.saker_internal_token, audience="saker-code", email=str(user.email),
+                           name=str(user.display_name or user.username))
     base = settings.saker_code_public_url.rstrip("/")
     return {"url": f"{base}/auth/continue#token={token}&next={quote(_safe_next(body.next), safe='/')}"}
 

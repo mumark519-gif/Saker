@@ -183,8 +183,15 @@ def handoff_exchange(body: HandoffRequest, request: Request, response: Response,
         db.add(user)
         db.flush()
         db.add(Subscription(user_id=user.id, plan=user.plan, provider="none", status="active"))
-    elif not user.email_verified:
-        user.email_verified = True
+    else:
+        if not user.email_verified:
+            user.email_verified = True
+        # Saker Work now sends the person's first name from Google or GitHub. Replace a name that was only ever
+        # their username (lowercase, no spaces), never one they chose themselves.
+        sent = str(claims.get("name") or "").strip()[:120]
+        current = (user.name or "").strip()
+        if sent and sent != current and (not current or (current == current.lower() and " " not in current)):
+            user.name = sent
     # Each link works once.
     nonce = handoff.nonce_hash(claims)
     if db.query(AuthToken).filter(AuthToken.token_hash == nonce).first():
