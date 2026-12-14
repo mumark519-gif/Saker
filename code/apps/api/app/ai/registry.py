@@ -118,10 +118,11 @@ def default_model_id() -> str:
     for m in MODELS:
         if m.popular and m.id not in MAX_ONLY_MODELS and provider_configured(m.provider):
             return m.id
+    # Nothing popular is set up: still never default to a Max-only model, so every plan can use the default.
     for m in MODELS:
-        if provider_configured(m.provider):
+        if m.id not in MAX_ONLY_MODELS and provider_configured(m.provider):
             return m.id
-    return MODELS[0].id
+    return next(m.id for m in MODELS if m.popular and m.id not in MAX_ONLY_MODELS)
 
 
 # The same tier on the other provider, so a provider that's out of credit or failing never stops the work.

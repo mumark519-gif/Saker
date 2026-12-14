@@ -44,6 +44,12 @@ def test_auto_and_stand_ins_never_pick_a_max_only_model(monkeypatch):
     for model in ("anthropic:claude-opus-5-5", "anthropic:claude-sonnet-5-5", "openai:gpt-6.2-sol"):
         assert not {FABLE, ASTRA} & set(registry.fallback_model_ids(model))
     assert registry.resolve_model_id("openai:gpt-6.2-astra") == ASTRA
+    # With no provider set up (or only Anthropic), Auto and the default still aren't Max-only.
+    monkeypatch.setattr(registry, "provider_configured", lambda provider: False)
+    assert registry.default_model_id() not in {FABLE, ASTRA}
+    assert registry.resolve_model_id("auto") not in {FABLE, ASTRA}
+    monkeypatch.setattr(registry, "provider_configured", lambda provider: provider == "anthropic")
+    assert registry.resolve_model_id("auto") not in {FABLE, ASTRA}
 
 
 def test_more_effort_gives_the_model_a_bigger_budget():
