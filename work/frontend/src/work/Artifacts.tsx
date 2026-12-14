@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { when, workApi, type EditableArtifact, type Job } from "./api";
 import ArtifactViewer from "./ArtifactViewer";
+import { queueTask } from "../lib/arrival";
 
 type Row =
   | { key: string; kind: "editable"; title: string; type: string; at: string; item: EditableArtifact }
@@ -24,6 +25,18 @@ export const LOOK: Record<string, { icon: typeof FileText; label: string; tone: 
   presentation: { icon: Presentation, label: "Slides", tone: "slides" }, board: { icon: PenTool, label: "Whiteboard", tone: "board" },
   image: { icon: ImageIcon, label: "Image", tone: "image" },
 };
+// Like Claude's Inspiration: ideas that put a ready-to-edit task in the message box. Nothing runs until you send it.
+const IDEAS: { title: string; hint: string; task: string }[] = [
+  { title: "Flashcards", hint: "Study any topic with cards you can flip", task: "Make an interactive set of 20 flashcards to help me learn " },
+  { title: "Monthly budget", hint: "A sheet that totals itself", task: "Make a monthly budget sheet with income, fixed costs, spending categories and totals that add up automatically" },
+  { title: "Pitch deck", hint: "10 slides for an idea", task: "Make a 10-slide pitch deck for this idea: " },
+  { title: "Trip plan", hint: "Day by day, with costs", task: "Plan a trip day by day with places, travel times and a cost estimate: " },
+  { title: "Research brief", hint: "A cited report on any question", task: "Research this and write a short cited brief: " },
+  { title: "Landing page", hint: "A one-page site you can share", task: "Make a clean one-page landing page for " },
+  { title: "Weekly planner", hint: "A tracker for habits and tasks", task: "Make a weekly planner sheet for habits and tasks, with a checkbox for each day" },
+  { title: "Quiz", hint: "Test yourself, with scores", task: "Make an interactive 10-question quiz about " },
+];
+
 const NEW: { kind: "document" | "sheet" | "slides" | "board"; label: string; title: string; content?: string }[] = [
   { kind: "document", label: "Doc", title: "Untitled document", content: "# Untitled document\n\n" },
   { kind: "slides", label: "Slides", title: "Untitled deck" },
@@ -162,6 +175,14 @@ export default function Artifacts() {
             })}
           </div>
           {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+          <h2>Ideas to try</h2>
+          <div className="sk-lib-ideas">
+            {IDEAS.map(i => (
+              <button key={i.title} type="button" className="sk-lib-idea" onClick={() => { queueTask(i.task); window.location.hash = "#/"; }}>
+                <b>{i.title}</b><small>{i.hint}</small>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 

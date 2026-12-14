@@ -67,3 +67,9 @@ export function takeAttach(): "photo" | null {
   keepRest(a, "attach");
   return a.attach;
 }
+
+/** Put a task in the message box on the home screen (used by "Ideas to try" in the library). Nothing is sent. */
+export function queueTask(task: string): void {
+  const a = read() ?? { at: Date.now() };
+  try { localStorage.setItem(KEY, JSON.stringify({ ...a, task: task.slice(0, 4000), at: Date.now() })); } catch { /* fine */ }
+}

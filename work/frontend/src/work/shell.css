@@ -568,3 +568,12 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-title-pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .sk-menu-danger { color: var(--alert, #e5684f) !important; }
 .sk-share-btn { flex: none; margin-left: auto; }
+
+/* Library: Ideas to try */
+.sk-lib-new h2 + .sk-lib-ideas, .sk-lib-new .sk-lib-new-row + .fw-banner + h2, .sk-lib-new .sk-lib-new-row + h2 { margin-top: 22px; }
+.sk-lib-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.sk-lib-idea { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.sk-lib-idea:hover { border-color: var(--accent); }
+.sk-lib-idea b { font-size: var(--step--1); font-weight: 600; }
+.sk-lib-idea small { color: var(--ink-3); font-size: .78rem; line-height: 1.35; }
