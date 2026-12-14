@@ -4,23 +4,7 @@ import { workApi, type Project } from "./api";
 import { BRAND } from "./brand";
 import LiveBrowser from "./LiveBrowser";
 import { useConfirm } from "./useConfirm";
-
-// Cookies come from ads, analytics and CDNs too; those aren't sites anyone signed in to.
-const NOT_SITES = /(^|\.)(3lift|adform|adsrvr|adnxs|doubleclick|googlesyndication|google-analytics|googletagmanager|googleadservices|optimizely|criteo|taboola|outbrain|scorecardresearch|quantserve|rubiconproject|pubmatic|openx|casalemedia|bidswitch|amazon-adsystem|facebook\.net|hotjar|segment|mixpanel|demdex|everesttech|krxd|rlcdn|agkn|tapad|bluekai|exelator|moatads|chartbeat|newrelic|nr-data|sentry|cloudfront|akamaihd|fastly|cdn|yieldmo|sharethrough|teads|smartadserver|lijit|sonobi|indexww|media\.net|zemanta|tiqcdn|cookielaw|onetrust|trustarc|consensu)(\.|$)/i;
-const TWO_PART = /\.(co|com|org|net|ac|gov|edu)\.[a-z]{2}$/i;
-
-/** "a1.api.bbc.com" → "bbc.com"; ads and analytics are left out. */
-export function siteNames(domains: string[]) {
-  const out: string[] = [];
-  for (const raw of domains) {
-    const host = raw.replace(/^\./, "").toLowerCase();
-    if (!host || NOT_SITES.test(host)) continue;
-    const parts = host.split(".");
-    const site = parts.slice(TWO_PART.test(host) ? -3 : -2).join(".");
-    if (!out.includes(site)) out.push(site);
-  }
-  return out;
-}
+import { siteNames } from "./siteNames";
 
 // Saker's browser for this project: sign in to sites yourself so Saker can use them, see where it's signed in, sign it out.
 export default function SignedInSites({ project }: { project: Project }) {
