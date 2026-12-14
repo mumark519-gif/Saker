@@ -9,6 +9,7 @@ const SUBPROCESSORS: { name: string; purpose: string }[] = [
   { name: "Anthropic", purpose: "AI model processing for prompts and task steps" },
   { name: "OpenAI", purpose: "AI model processing for prompts and task steps" },
   { name: "Google (Gemini API)", purpose: "AI model processing for prompts and task steps" },
+  { name: "xAI (Grok API)", purpose: "AI model processing for task steps when you pick Grok 4.7" },
   { name: "Railway", purpose: "Application servers, databases and backups" },
   { name: "E2B", purpose: "Isolated cloud computers that run code, browsing and tests for tasks" },
   { name: "Tavily", purpose: "Web search for tasks that look things up online" },

@@ -1233,9 +1233,11 @@ def _routing(job: WorkJob) -> tuple[str, int]:
         raise ModelUnavailable("OpenAI isn't connected on this server, so GPT models can't run tasks yet. Pick another model.")
     if provider == "gemini" and not settings.google_api_key:
         raise ModelUnavailable("Google isn't connected on this server, so Gemini models can't run tasks yet. Pick another model.")
-    if provider not in {"anthropic", "openai", "gemini"}:
+    if provider == "xai" and not settings.xai_api_key:
+        raise ModelUnavailable("xAI isn't connected on this server, so Grok 4.7 can't run tasks yet. Pick another model.")
+    if provider not in {"anthropic", "openai", "gemini", "xai"}:
         name = BY_ID.get(model, {}).get("label", model)
-        raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude, GPT or Gemini model.")
+        raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude, GPT, Gemini or Grok model.")
     return model, int(routing.get("max_tokens") or 2048)
 
 
@@ -1315,6 +1317,9 @@ def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: st
     if _provider(model) == "openai":
         return _call_openai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
                             on_text=on_text, tool_choice=tool_choice)
+    if _provider(model) == "xai":
+        return _call_xai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+                         on_text=on_text, tool_choice=tool_choice)
     if _provider(model) == "gemini":
         return _call_gemini(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
                             on_text=on_text, tool_choice=tool_choice)
@@ -1526,9 +1531,33 @@ def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model:
     if not settings.openai_api_key:
         raise RuntimeError("OpenAI isn't connected on this server yet.")
     client = openai.OpenAI(api_key=settings.openai_api_key, timeout=180, max_retries=2)
+    return _call_responses(client, "OpenAI", system=system, messages=messages, tools=tools, model=model,
+                           max_tokens=max_tokens, on_text=on_text, tool_choice=tool_choice)
+
+
+XAI_BASE = "https://api.x.ai/v1"
+
+
+def _call_xai(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
+              on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    """The same turn on xAI (Grok 4.7) through xAI's OpenAI-compatible Responses API."""
+    import openai
+
+    from app.core.settings import settings
+
+    if not settings.xai_api_key:
+        raise RuntimeError("xAI isn't connected on this server yet.")
+    client = openai.OpenAI(api_key=settings.xai_api_key, base_url=XAI_BASE, timeout=180, max_retries=2)
+    return _call_responses(client, "xAI", system=system, messages=messages, tools=tools, model=model,
+                           max_tokens=max_tokens, on_text=on_text, tool_choice=tool_choice)
+
+
+def _call_responses(client, label: str, *, system: str, messages: list[dict], tools: list[dict], model: str,
+                    max_tokens: int, on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    """One streamed turn on a Responses API endpoint (OpenAI's, or xAI's), in the loop's own block format."""
     request: dict = {"model": model, "input": responses_input(openai_messages(system, messages)), "stream": True,
                      "store": False,
-                     # GPT-6 models think before answering; that thinking counts toward this limit.
+                     # GPT-6 and Grok 4.7 think before answering; that thinking counts toward this limit.
                      "max_output_tokens": max_tokens + 8000}
     if tools:
         request["tools"] = [{"type": "function", "name": t["name"], "description": t.get("description", ""),
@@ -1549,7 +1578,7 @@ def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model:
         elif kind in {"response.failed", "error"}:
             response = getattr(event, "response", None)
             error = getattr(response, "error", None) or getattr(event, "message", None) or "the model call failed"
-            raise RuntimeError(f"OpenAI error: {getattr(error, 'message', error)}")
+            raise RuntimeError(f"{label} error: {getattr(error, 'message', error)}")
     return _responses_reply(final, "".join(text))
 
 

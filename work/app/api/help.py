@@ -18,7 +18,7 @@ ARTICLES = [
         "id": "models",
         "title": "Models",
         "body": (
-            "The model picker includes Claude, GPT and Gemini models, plus Auto. "
+            "The model picker includes Claude, GPT and Gemini models, Grok 4.7, plus Auto. "
             "Each provider is used when its key is configured on the server; "
             "Saker modules remain available through Saker's own runtime."
         ),

@@ -34,6 +34,8 @@ DEFAULT_MODEL_COST_CEILINGS = {
     "gemini:gemini-4-carbon": {"input_usd_per_million": 4, "output_usd_per_million": 20},
     "gemini:gemini-4-neon": {"input_usd_per_million": 3, "output_usd_per_million": 15},
     "gemini:gemini-4-hydrogen": {"input_usd_per_million": 1.5, "output_usd_per_million": 7.5},
+    # xAI list price (docs.grok.com, Grok 4.7, December 2026).
+    "xai:grok-4.7": {"input_usd_per_million": 2, "output_usd_per_million": 6},
     # OpenAI list prices (developers.openai.com, GPT-6.2, November 2026).
     "openai:gpt-6.2-astra": {"input_usd_per_million": 8, "output_usd_per_million": 40},
     "openai:gpt-6.2-sol": {"input_usd_per_million": 2, "output_usd_per_million": 10},
@@ -164,7 +166,7 @@ def model_call_reservation(provider: str, model: str, prompt: str, max_output_to
         ):
             return 0.0, "local_zero_provider_bill"
         raise ValueError("Saker's configured inference backend has no enforceable model cost ceiling.")
-    if provider not in {"openai", "anthropic", "openai-compatible", "kimi", "gemini"}:
+    if provider not in {"openai", "anthropic", "openai-compatible", "kimi", "gemini", "xai"}:
         raise ValueError(f"Model cost ceiling is not available for provider {provider}.")
     try:
         ceilings = {**DEFAULT_MODEL_COST_CEILINGS,

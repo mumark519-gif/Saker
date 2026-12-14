@@ -31,10 +31,12 @@ MODELS = [
      "description": "Google's model for deeper analysis"},
     {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "provider": "gemini",
      "description": "Google's fastest, for quick tasks"},
+    {"id": "grok-4.7", "label": "Grok 4.7", "provider": "xai",
+     "description": "xAI's model for code and agents"},
 ]
 BY_ID = {m["id"]: m for m in MODELS}
 DEFAULT_MODEL = "auto"
-PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google"}
+PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI"}
 
 # ---------------------------------------------------------------- Auto, and switching providers when one fails
 # Auto uses the provider set in SAKER_AUTO_PROVIDER (OpenAI unless set otherwise) when it's connected and working:
@@ -44,7 +46,8 @@ EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini"
 FRONTIER = {"openai": "gpt-6.2-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon"}
 COUNTERPART = {"claude-opus-5-5": "gpt-6.2-astra", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
                "gpt-6.2-astra": "claude-opus-5-5", "gpt-6.2-sol": "claude-sonnet-5-5",
-               "gemini-4-carbon": "gpt-6.2-astra", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol"}
+               "gemini-4-carbon": "gpt-6.2-astra", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
+               "grok-4.7": "gpt-6.2-sol"}
 # The same tier on each provider, so a turn can move to whichever provider is still answering.
 TIER = {"claude-opus-5-5": "frontier", "gpt-6.2-astra": "frontier", "gemini-4-carbon": "frontier"}
 
@@ -91,10 +94,11 @@ def auto_model(effort: str, *, heavy: bool = False) -> str:
 # Earlier names for the same choices.
 ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
            "gpt-6.1-terra": "gpt-6.2-sol",
-           # Older Gemini names, and Grok (removed): saved choices keep working.
+           # Older Gemini names, and Grok 4.6 (removed; only Grok 4.7 is offered): saved choices keep working.
            "gemini-4-argon": "gemini-4-carbon", "gemini-3.8-flash": "gemini-4-hydrogen", "grok-4.6": "gpt-6.2-sol"}
 # Providers Work tasks can run on today. Others stay listed, locked, until they're connected.
-TASK_PROVIDERS = {"anthropic", "openai", "gemini"}
+# xAI runs only when Grok 4.7 is picked: Auto never chooses it.
+TASK_PROVIDERS = {"anthropic", "openai", "gemini", "xai"}
 
 EFFORTS = {
     "low": {"label": "Low", "description": "Quick replies · uses the least of your limits", "max_tokens": 2048, "complexity": "simple"},
