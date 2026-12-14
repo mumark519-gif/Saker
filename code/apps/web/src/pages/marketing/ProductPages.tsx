@@ -39,7 +39,7 @@ const WORK_CAPABILITIES: { title: string; items: string[] }[] = [
   { title: "Many at once", items: ["Run several tasks side by side", "Helpers that split a big job in parallel", "Scheduled tasks that run on their own", "Saker Care looks after your projects"] },
   { title: "Your apps", items: ["Gmail, Calendar and Drive", "Tool servers you connect", "Files and images you share", "Memory of how you like to work"] },
   { title: "Stay in control", items: ["Nothing sends, posts, pays or deletes without your OK", "Passwords go straight to the site", "Your work is never used to train models", "Stop any task with one tap"] },
-  { title: "Work where you are", items: ["On the web and on your phone", "The same plan as Saker Code", "Share a task with a link", "Pick Claude, GPT and more"] },
+  { title: "Work where you are", items: ["On the web and on your phone", "The same plan as Saker Code", "Share a task with a link", "Pick Claude, GPT or Gemini, or leave it on Auto"] },
 ];
 
 const WORK_FAQ: [string, string][] = [
@@ -48,7 +48,8 @@ const WORK_FAQ: [string, string][] = [
   ["Can it do several things at once?", "Yes. Start as many tasks as your plan allows and they run side by side. Inside a big task, Saker can also send helpers to work on parts in parallel, then bring the results together."],
   ["What is Saker Care?", "Turn it on for a website, shop, social page or business. Saker checks on it every day, tells you when something breaks, and brings ideas with sources and an example. Approve one and Saker does it, then measures whether it helped."],
   ["What does Saker need access to?", "Nothing by default. If you connect Google, Saker asks only to send email you approve, manage calendar events, and use Drive files it created or you opened with it."],
-  ["Is Saker free?", "Chatting with Saker is free. Pro ($20 a month) lets Saker do the work for you with its own computer and browser; Max and Ultra add much more usage."],
+  ["Which models can Saker use?", "Claude Fable, Opus, Sonnet and Haiku, GPT-6.3 Astra and GPT-6.2 Sol, and Gemini 4 Carbon, Neon and Hydrogen, the same as Saker Code. Auto picks the most efficient one for each task. Claude Fable 5.2 and GPT-6.3 Astra are on Max and above."],
+  ["Is Saker free?", "Chatting with Saker is free. Pro ($20 a month) lets Saker do the work for you with its own computer and browser; Max and Ultra add much more usage and the most capable models."],
 ];
 
 export function WorkProduct() {
@@ -140,7 +141,7 @@ const CODE_FEATURES: Feature[] = [
 ];
 
 const CODE_FAQ: [string, string][] = [
-  ["Which models can I use?", "Frontier models from Anthropic, OpenAI and Google. Pick per chat or let Saker route by task, or add your own API key to use your account with that provider."],
+  ["Which models can I use?", "The same models as Saker: Claude Fable, Opus, Sonnet and Haiku, GPT-6.3 Astra and GPT-6.2 Sol, and Gemini 4 Carbon, Neon and Hydrogen. Pick per chat or leave it on Auto. Claude Fable 5.2 and GPT-6.3 Astra are on Max and above, or on any plan with your own API key for that provider."],
   ["Where does Saker Code run?", "In your browser: chat, background agents and projects, with the same account and plan as Saker. Your code is never used to train models."],
   ["How does usage work?", "Every plan has a limit that resets every 5 hours and a weekly limit, shared with Saker Work. Requests made with your own API key don't count."],
 ];
@@ -157,7 +158,7 @@ export function CodeProduct() {
             <Link to="/signup" className="mk-btn mk-btn-primary mk-btn-lg">Start coding free</Link>
             <Link to="/pricing" className="mk-btn mk-btn-secondary mk-btn-lg">See pricing</Link>
           </div>
-          <p className="mk-hero-note">Models from Anthropic, OpenAI and Google, or your own key.</p>
+          <p className="mk-hero-note">Claude, GPT and Gemini models, or your own key.</p>
         </div>
         <div className="mk-hero-visual"><AgentRun /></div>
       </section>
@@ -276,6 +277,17 @@ export function EnterprisePage() {
 }
 
 const CHANGES: { title: string; date: string; items: string[] }[] = [
+  {
+    title: "One model lineup, with GPT-6.3 Astra",
+    date: "December 2026",
+    items: [
+      "The same models in Saker and Saker Code: Claude Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5, GPT-6.3 Astra and GPT-6.2 Sol, and Gemini 4 Carbon, Neon and Hydrogen.",
+      "GPT-6.3 Astra replaces GPT-6.2 Astra. Tasks set to the old model move to the new one.",
+      "Claude Fable 5.2 now works in Saker Work tasks too, and Claude Haiku 5.5 in Saker Code.",
+      "Claude Fable 5.2 and GPT-6.3 Astra are on Max, Ultra and Enterprise. In Saker Code they also work on any plan with your own API key.",
+      "Every model shows its logo again in the model picker.",
+    ],
+  },
   {
     title: "Saker's computer and Saker Care",
     date: "December 2026",
