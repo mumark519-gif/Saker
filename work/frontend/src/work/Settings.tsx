@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { workRequest } from "../lib/api";
 import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
-import { Bell, Brain, Check, AppWindow, CreditCard, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
+import { Bell, Brain, Check, AppWindow, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
 import { BRAND } from "./brand";
 import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
@@ -20,6 +20,7 @@ export const SECTIONS = [
   { id: "connections", label: "Connections", icon: Plug },
   { id: "chrome", label: "Saker for Chrome", icon: AppWindow },
   { id: "billing", label: "Plan and billing", icon: CreditCard },
+  { id: "usage", label: "Usage", icon: Gauge },
   { id: "privacy", label: "Privacy and data", icon: KeyRound },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
@@ -56,6 +57,7 @@ export default function Settings(props: Props) {
         {current.id === "connections" && <ConnectionsLink />}
         {current.id === "chrome" && <ChromeLink />}
         {current.id === "billing" && <Billing />}
+        {current.id === "usage" && <UsageSection />}
         {current.id === "privacy" && <Privacy account={props.account} onSignOut={props.onSignOut} />}
       </div>
     </div>
@@ -607,15 +609,20 @@ function Privacy({ account, onSignOut }: { account: Account | null; onSignOut: (
 }
 
 function Billing() {
+  return <PlanView embedded />;
+}
+
+// Like Claude's Usage page: the 5-hour session limit and the weekly limit, shared by Saker Work and Saker Code.
+function UsageSection() {
   const usage = useUsage();
   return (
     <>
-      {usage && (
-        <Group title="This month">
-          <div className="fw-row fw-row-stack"><UsageMeter usage={usage} /></div>
-        </Group>
-      )}
-      <PlanView embedded />
+      <Group title="Plan usage limits">
+        <div className="fw-row fw-row-stack">
+          {usage ? <UsageMeter usage={usage} /> : <p className="fw-row-hint">Loading…</p>}
+        </div>
+      </Group>
+      <p className="fw-row-hint">Saker Work and Saker Code share these limits. Need more? <a href="#/settings/billing">See plans</a>.</p>
     </>
   );
 }

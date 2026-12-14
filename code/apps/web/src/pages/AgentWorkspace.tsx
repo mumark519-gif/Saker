@@ -11,6 +11,7 @@ import BranchSelect from "../components/BranchSelect";
 import SessionsMenu from "../components/SessionsMenu";
 import { saveModel, savedModel, usableModel } from "../lib/modelChoice";
 import { askToNotify } from "../lib/notify";
+import RunsOnMenu from "../components/RunsOnMenu";
 import RepoSelect from "../components/RepoSelect";
 import { friendlyError } from "../lib/friendlyError";
 import { SakerMark } from "../components/SakerMark";
@@ -301,6 +302,7 @@ export default function AgentWorkspace() {
                   <RepoSelect projects={projects} projectId={selectedProject} onSelect={setSelectedProject}
                               autoOpenClone={cloneSignal || new URLSearchParams(window.location.search).get("repo") === "pick"}
                               onCreated={async () => { setProjects(await api.projects()); }} />
+                  <RunsOnMenu projects={projects} projectId={selectedProject} onSelect={setSelectedProject} />
                   {(() => { const cp = projects.find((p) => p.id === selectedProject);
                     return cp && !cp.local_path ? <>
                       {cp.github_repo && !cp.parent_project_id && <BranchSelect project={cp} onChanged={() => void api.projects().then(setProjects)} />}

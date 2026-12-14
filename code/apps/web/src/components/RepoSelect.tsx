@@ -31,6 +31,13 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
   const current = projects.find((p) => p.id === projectId);
 
   useEffect(() => { if (autoOpenClone) setDialog("clone"); }, [autoOpenClone]);
+  // "Runs on → Your computer" in the message bar opens the same Connect a folder dialog.
+  useEffect(() => {
+    if (adding) return;
+    const openConnect = () => setDialog("connect");
+    window.addEventListener("saker:connect-computer", openConnect);
+    return () => window.removeEventListener("saker:connect-computer", openConnect);
+  }, [adding]);
 
   // Which folders on the person's computer are connected right now.
   const hasLocal = projects.some((p) => p.local_path);

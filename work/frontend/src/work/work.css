@@ -1336,3 +1336,6 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-phone-card span { color: var(--ink-2); font-size: 14px; }
 .sk-phone-card small { color: var(--ink-3); font-size: 12.5px; }
 .sk-phone-card .fw-btn { flex: none; text-decoration: none; }
+
+/* Menus never run off the window: long ones scroll inside. */
+.sk-menu { max-height: min(72vh, 600px); overflow-y: auto; overscroll-behavior: contain; }
