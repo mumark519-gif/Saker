@@ -1171,6 +1171,10 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "answer: a ```mermaid code block for diagrams (flowchart, sequence, timeline, mindmap, gantt), or a ```chart "
         "block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\": \"…\", \"labels\": [...], "
         "\"series\": [{\"name\": \"…\", \"values\": [...]}], \"unit\": \"…\"} for numbers. Keep them simple.",
+        "- Reply in the language of the person's latest message. If they switch languages, switch with them, unless "
+        "they asked you to keep using one language. Earlier messages in another language don't decide it.",
+        "- Write math in LaTeX: $...$ inline and $$...$$ on its own line for display. Put code in fenced code blocks "
+        "with the language named.",
         "- Be specific and concrete. No filler, no hedging, no repeating the question.",
         "- Never claim you did something a tool didn't actually do.",
     ]
