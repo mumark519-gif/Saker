@@ -28,7 +28,7 @@ export type PermissionMode = "default" | "yolo";
 
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string;
-  usage?: number | null; extra_only?: boolean };
+  usage?: number | null; description?: string; plan_locked?: boolean };
 
 /** What a model is for, the way Claude describes its models, plus how fast it uses the limits. */
 const brandOf = (provider?: string) => (provider === "google" ? "gemini" : provider || "");
@@ -39,15 +39,14 @@ const EFFORTS: { id: Effort; label: string; note: string }[] = [
   { id: "max", label: "Max", note: "Deepest work · uses your limits fastest" },
 ];
 
+// The same words as Saker Work's picker: the model's one line from the API, plus how fast it uses the limits.
 function modelBlurb(m: Model): string {
   if (!m.configured) return "Needs a key";
-  if (m.extra_only) return "Most capable, for the hardest work";
-  if (/fable/i.test(m.id)) return `Most capable, for the hardest work · uses your limits ${m.usage ?? 4}× faster`;
+  const line = m.description || (m.tier === "legacy" ? "Older model" : "Most efficient for everyday tasks");
   const u = m.usage ?? 1;
-  if (u >= 1.5) return `For complex work · uses your limits ${u >= 10 ? Math.round(u) : Math.round(u * 10) / 10}× faster`;
-  if (u <= 0.5) return "Fastest, for quick tasks · stretches your limits";
-  if (m.tier === "legacy") return "Older model";
-  return "Most efficient for everyday tasks";
+  if (u >= 1.5) return `${line} · uses your limits ${u >= 10 ? Math.round(u) : Math.round(u * 10) / 10}× faster`;
+  if (u <= 0.5) return `${line} · stretches your limits`;
+  return line;
 }
 
 type Props = {
@@ -148,22 +147,25 @@ export default function AgentComposer({
   const [effort, setEffort] = useState<Effort>(() => getEffort());
   // Like Claude: a short list of the models most people need, the rest under "More models".
   const mainModels = useMemo(() => {
+    // Claude and GPT in the main list, Gemini under "More models", the same as Saker Work.
     const main = models.filter((m) => (m.provider === "openai" || m.provider === "anthropic") && m.tier !== "legacy");
-    return (main.length ? main : popular).slice(0, 6);
+    return main.length ? main : popular.slice(0, 6);
   }, [models, popular]);
   const moreModels = useMemo(() => models.filter((m) => !mainModels.includes(m)), [models, mainModels]);
   // Like Claude: the main models, then "More models" and "Effort" as side menus.
   const menuModels: MenuModel[] = [
-    { id: "auto", label: "Auto", short: "Auto", description: "Picks the most efficient model for each task", available: true },
+    { id: "auto", label: "Auto", short: "Auto", description: "Picks the most efficient model for each task", available: true, brand: "auto" },
     ...models.map((m) => ({
       id: m.id,
       label: m.name,
       short: m.name.replace(/^Claude\s+/i, ""),
       description: modelBlurb(m),
-      available: m.configured,
-      reason: m.configured ? null : "Needs an API key. Add one in Models.",
+      // Claude Fable and GPT Astra are on Max and above: shown, locked, on other plans.
+      available: m.configured && !m.plan_locked,
+      reason: !m.configured ? "Needs an API key. Add one in Models." : m.plan_locked ? "On Max and above" : null,
       more: !mainModels.includes(m),
-      tag: m.extra_only ? "Extra usage" : undefined,
+      tag: m.plan_locked ? "Max" : undefined,
+      brand: brandOf(m.provider),
     })),
   ];
   const voiceSupported = !!onVoiceToggle || (typeof window !== "undefined"

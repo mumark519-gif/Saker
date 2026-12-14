@@ -21,15 +21,31 @@ class ModelSpec:
 # Frontier / popular models first — API name is the segment after ":".
 # Unconfigured providers stay unavailable; never fake completions.
 MODELS: tuple[ModelSpec, ...] = (
-    ModelSpec("openai:gpt-6.2-astra", "openai", "GPT-6.2 Astra", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
-    ModelSpec("openai:gpt-6.2-sol", "openai", "GPT-6.2 Sol", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "frontier"),
-    ModelSpec("anthropic:claude-opus-5-5", "anthropic", "Claude Opus 5.5", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
+    # Same lineup, names and order as Saker Work (work/app/services/work_models.py); tests/test_model_parity.py checks it.
     ModelSpec("anthropic:claude-fable-5-2", "anthropic", "Claude Fable 5.2", ("agent", "reasoning", "coding"), ("stream", "tools"), False, "frontier"),
+    ModelSpec("anthropic:claude-opus-5-5", "anthropic", "Claude Opus 5.5", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
     ModelSpec("anthropic:claude-sonnet-5-5", "anthropic", "Claude Sonnet 5.5", ("coding", "reasoning", "agent"), ("stream", "tools"), True, "standard"),
-    ModelSpec("google:gemini-4-carbon", "google", "Gemini 4 Carbon", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
-    ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "standard"),
+    ModelSpec("anthropic:claude-haiku-5-5", "anthropic", "Claude Haiku 5.5", ("coding", "agent"), ("stream", "tools"), False, "fast"),
+    ModelSpec("openai:gpt-6.3-astra", "openai", "GPT-6.3 Astra", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
+    ModelSpec("openai:gpt-6.2-sol", "openai", "GPT-6.2 Sol", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "standard"),
+    ModelSpec("google:gemini-4-carbon", "google", "Gemini 4 Carbon", ("agent", "reasoning", "coding"), ("stream", "tools"), False, "frontier"),
+    ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), False, "standard"),
     ModelSpec("google:gemini-4-hydrogen", "google", "Gemini 4 Hydrogen", ("agent", "coding"), ("stream", "tools"), False, "fast"),
 )
+# One line on what each model is for, shown in the picker (the same words as Saker Work).
+DESCRIPTIONS = {
+    "anthropic:claude-fable-5-2": "Most capable, for the hardest work",
+    "anthropic:claude-opus-5-5": "For complex work",
+    "anthropic:claude-sonnet-5-5": "Most efficient for everyday tasks",
+    "anthropic:claude-haiku-5-5": "Fastest, for quick tasks",
+    "openai:gpt-6.3-astra": "OpenAI's most capable, for complex work",
+    "openai:gpt-6.2-sol": "Most efficient for everyday tasks",
+    "google:gemini-4-carbon": "Google's model for complex work",
+    "google:gemini-4-neon": "Google's model for deeper analysis",
+    "google:gemini-4-hydrogen": "Google's fastest, for quick tasks",
+}
+# Earlier ids, so saved choices and old automations keep working.
+RENAMED = {"openai:gpt-6.2-astra": "openai:gpt-6.3-astra", "google:gemini-4-argon": "google:gemini-4-carbon"}
 
 
 # Keys a user brought themselves, bound for the current request or agent run.
@@ -63,7 +79,7 @@ def provider_configured(provider: str) -> bool:
 
 
 def list_models(plan: str | None = None) -> list[dict]:
-    from app.services.plans import needs_extra_usage, usage_weight
+    from app.services.plans import plan_allows, usage_weight
 
     out = []
     for m in MODELS:
@@ -72,21 +88,24 @@ def list_models(plan: str | None = None) -> list[dict]:
                 "id": m.id,
                 "provider": m.provider,
                 "name": m.name,
+                "description": DESCRIPTIONS.get(m.id, ""),
                 "roles": list(m.roles),
                 "capabilities": list(m.capabilities),
                 "configured": provider_configured(m.provider),
                 "popular": m.popular,
                 "tier": m.tier,
                 "usage": usage_weight(m.id),
-                "extra_only": needs_extra_usage(m.id, plan),
+                # Claude Fable and GPT Astra are on Max and above; the picker shows them locked on other plans.
+                "plan_locked": not plan_allows(m.id, plan),
             }
         )
-    # Popular frontier first
-    out.sort(key=lambda row: (0 if row["popular"] else 1, 0 if row["configured"] else 1, row["name"]))
+    # The lineup's own order (Claude, GPT, Gemini), the ones that are set up first.
+    out.sort(key=lambda row: 0 if row["configured"] else 1)
     return out
 
 
 def get_model(model_id: str) -> ModelSpec | None:
+    model_id = RENAMED.get(model_id, model_id)
     for m in MODELS:
         if m.id == model_id:
             return m
@@ -94,20 +113,25 @@ def get_model(model_id: str) -> ModelSpec | None:
 
 
 def default_model_id() -> str:
+    from app.services.plans import MAX_ONLY_MODELS
+
     for m in MODELS:
-        if m.popular and provider_configured(m.provider):
+        if m.popular and m.id not in MAX_ONLY_MODELS and provider_configured(m.provider):
             return m.id
+    # Nothing popular is set up: still never default to a Max-only model, so every plan can use the default.
     for m in MODELS:
-        if provider_configured(m.provider):
+        if m.id not in MAX_ONLY_MODELS and provider_configured(m.provider):
             return m.id
-    return MODELS[0].id
+    return next(m.id for m in MODELS if m.popular and m.id not in MAX_ONLY_MODELS)
 
 
 # The same tier on the other provider, so a provider that's out of credit or failing never stops the work.
+# A Max-only model (Fable, Astra) is never a stand-in for another model, so no plan gets it by accident.
 COUNTERPART = {
-    "anthropic:claude-opus-5-5": "openai:gpt-6.2-astra", "anthropic:claude-fable-5-2": "openai:gpt-6.2-astra",
+    "anthropic:claude-fable-5-2": "openai:gpt-6.3-astra", "openai:gpt-6.3-astra": "anthropic:claude-opus-5-5",
+    "anthropic:claude-opus-5-5": "openai:gpt-6.2-sol",
     "anthropic:claude-sonnet-5-5": "openai:gpt-6.2-sol", "anthropic:claude-haiku-5-5": "openai:gpt-6.2-sol",
-    "openai:gpt-6.2-astra": "anthropic:claude-opus-5-5", "openai:gpt-6.2-sol": "anthropic:claude-sonnet-5-5",
+    "openai:gpt-6.2-sol": "anthropic:claude-sonnet-5-5",
 }
 # When Claude and GPT both can't answer, Gemini of the same tier takes the turn.
 GEMINI_FOR_TIER = {"frontier": "google:gemini-4-carbon", "standard": "google:gemini-4-neon", "fast": "google:gemini-4-hydrogen"}
@@ -127,6 +151,9 @@ def is_down(provider: str) -> bool:
 
 
 def fallback_model_ids(preferred: str) -> list[str]:
+    from app.services.plans import MAX_ONLY_MODELS
+
+    preferred = RENAMED.get(preferred, preferred)
     preferred_spec = get_model(preferred)
     ordered: list[str] = []
     if preferred_spec and provider_configured(preferred_spec.provider):
@@ -139,6 +166,8 @@ def fallback_model_ids(preferred: str) -> list[str]:
         ordered.append(third)
     settings = get_settings()
     for mid in [x.strip() for x in settings.model_fallback_ids.split(",") if x.strip()]:
+        if mid in MAX_ONLY_MODELS and preferred not in MAX_ONLY_MODELS:
+            continue
         if mid != preferred and mid not in ordered and get_model(mid):
             spec = get_model(mid)
             if spec and provider_configured(spec.provider):
@@ -156,7 +185,7 @@ def resolve_model_id(model_id: str | None, task: str = "agent") -> str:
     """'Auto' (or nothing) becomes the best model that's set up right now; any other id is kept as chosen."""
     if not model_id or model_id.strip().lower() == AUTO:
         return route_model_id(task)
-    return model_id
+    return RENAMED.get(model_id, model_id)
 
 
 def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
@@ -168,11 +197,12 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
                 return preferred
     difficulty = (task or "routine").lower()
     # Everyday agent work goes to the efficient tier; frontier models (which use limits faster) when asked for.
+    # Auto never picks a Max-only model (Fable, Astra), so it works the same on every plan.
     if difficulty in {"difficult", "frontier", "complex"}:
         candidates = (
-            "openai:gpt-6.2-astra",
             "anthropic:claude-opus-5-5",
             "google:gemini-4-carbon",
+            "openai:gpt-6.2-sol",
         )
     else:
         candidates = (
