@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { SakerMark } from "../components/SakerMark";
 import { api } from "../lib/api";
+import { applySearchMeta } from "../lib/pageTitle";
 
 /** A chat someone shared: read-only, no sign-in. */
 export default function SharedChat() {
@@ -10,6 +11,7 @@ export default function SharedChat() {
   const [chat, setChat] = useState<{ title: string; created_at: string | null; messages: { role: string; content: string }[] } | null>(null);
   const [missing, setMissing] = useState(false);
 
+  useEffect(() => { applySearchMeta("/share"); }, []);
   useEffect(() => {
     void api.sharedConversation(token).then((c) => { setChat(c); document.title = `${c.title} · Saker`; }).catch(() => setMissing(true));
   }, [token]);
