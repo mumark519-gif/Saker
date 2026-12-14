@@ -74,3 +74,20 @@ def test_link_to_work_for_the_signed_in_person(auth_client, monkeypatch):
 def test_link_to_work_needs_configuration(auth_client, monkeypatch):
     monkeypatch.setattr(get_settings(), "saker_work_url", "")
     assert auth_client.post("/api/auth/handoff/work", json={}).status_code == 503
+
+
+def test_first_name_from_work_replaces_a_username_but_not_a_chosen_name(client, monkeypatch):
+    _configure(monkeypatch)
+    first = handoff.issue(SECRET, audience="saker-code", email="umar@example.com", name="umarkt")
+    assert client.post("/api/auth/handoff", json={"token": first}).status_code == 200
+    again = handoff.issue(SECRET, audience="saker-code", email="umar@example.com", name="Muhammad")
+    assert client.post("/api/auth/handoff", json={"token": again}).status_code == 200
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.email == "umar@example.com").one()
+        assert user.name == "Muhammad"
+        user.name = "Muhammad Umar"
+        db.commit()
+    later = handoff.issue(SECRET, audience="saker-code", email="umar@example.com", name="Muhammad")
+    assert client.post("/api/auth/handoff", json={"token": later}).status_code == 200
+    with SessionLocal() as db:
+        assert db.query(User).filter(User.email == "umar@example.com").one().name == "Muhammad Umar"

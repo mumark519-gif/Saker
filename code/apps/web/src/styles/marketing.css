@@ -628,6 +628,9 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
 .hx-join { display: grid; gap: 12px; width: min(400px, 100%); margin-top: 34px; padding: 22px; border-radius: 20px; background: var(--mk-surface); border: 1px solid var(--mk-line); box-shadow: var(--mk-shadow); }
 .hx-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 46px; border-radius: 12px; border: 1px solid var(--mk-line); background: var(--mk-bg); color: var(--mk-ink); font-weight: 600; text-decoration: none; transition: border-color .15s; }
 .hx-google:hover { border-color: var(--mk-muted); }
+.hx-join-back { justify-items: stretch; }
+.hx-join-back .mk-btn { justify-content: center; gap: 8px; }
+.hx-welcome { margin: 0 0 4px; font-weight: 600; color: var(--mk-ink); }
 .hx-or { display: flex; align-items: center; gap: 12px; color: var(--mk-muted); font-size: .82rem; }
 .hx-or::before, .hx-or::after { content: ""; flex: 1; height: 1px; background: var(--mk-line); }
 .hx-email { display: grid; gap: 10px; }
@@ -685,6 +688,10 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
 
 @media (max-width: 980px) {
   .hx-hero { grid-template-columns: 1fr; gap: 40px; padding-top: 48px; }
+  /* One column: center the promise and the way in, so the space beside them isn't left empty. */
+  .hx-hero-copy { text-align: center; }
+  .hx-hero-copy .hx-lead { margin-left: auto; margin-right: auto; }
+  .hx-join { margin-left: auto; margin-right: auto; text-align: left; }
   .hx-tasks, .hx-points { grid-template-columns: 1fr; gap: 18px; }
   .hx-plans { grid-template-columns: 1fr 1fr; }
   .hx-product-grid { grid-template-columns: 1fr; }

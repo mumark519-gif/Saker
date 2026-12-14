@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUp, Check, Code2, Github, HeartHandshake, Mail, MousePointerClick, Search } from "lucide-react";
 import { BRAND } from "../brand";
 import { api } from "../lib/api";
+import { useOptionalUser } from "../lib/auth";
+import { displayName } from "../lib/greeting";
 import { Faq } from "./marketing/parts";
 
 /* ------------------------------------------------------------------ */
@@ -116,6 +118,7 @@ export default function Landing() {
 
 /* ---------- Hero: the promise on the left, a way in, Saker working on the right ---------- */
 function Hero() {
+  const user = useOptionalUser();
   const [email, setEmail] = useState("");
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   return (
@@ -123,6 +126,14 @@ function Hero() {
       <div className="hx-hero-copy">
         <h1 className="lp-display hx-title">Hand it off.<br /><em>Get it done.</em></h1>
         <p className="hx-lead">Saker is the AI that does the work for you, on its own computer you can watch.</p>
+        {user ? (
+          // Signed in already: no sign-up form, just the way back in (like claude.com).
+          <div className="hx-join hx-join-back">
+            <p className="hx-welcome">Welcome back, {displayName(user.name || user.email)}.</p>
+            <a className="mk-btn mk-btn-primary" href={BRAND.workUrl}>Open {BRAND.ai} <ArrowRight size={16} aria-hidden /></a>
+            <Link className="mk-btn" to="/app/chat"><Code2 size={16} aria-hidden /> Open {BRAND.name}</Link>
+          </div>
+        ) : (
         <div className="hx-join">
           <a className="hx-google" href={workLink({ start: "google", signup: "1" })}>
             <GoogleLogo /> Continue with Google
@@ -136,6 +147,7 @@ function Hero() {
           </form>
           <p className="hx-fine">Free to start. By continuing, you agree to the <Link to="/terms">Terms</Link> and <Link to="/privacy">Privacy Policy</Link>.</p>
         </div>
+        )}
       </div>
       <div className="hx-hero-art"><TaskDemo /></div>
     </section>
