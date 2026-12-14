@@ -65,6 +65,9 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
     available: m.available,
     reason: m.reason,
     more: !MAIN_PROVIDERS.has(m.provider),
+    // Claude Fable and GPT Astra are on Max and above: shown, locked, on other plans.
+    tag: m.plan_locked ? "Max" : undefined,
+    brand: m.provider,
   }));
   const [projectFiles, setProjectFiles] = useState<FileEntry[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);

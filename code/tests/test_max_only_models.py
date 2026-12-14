@@ -1,42 +1,49 @@
-"""Like Claude's top tier, Fable runs on extra usage only: it never uses the plan's limits."""
+"""Claude Fable and GPT Astra are on Max and above only; other plans see them locked."""
 import pytest
 
 FABLE = "anthropic:claude-fable-5-2"
+ASTRA = "openai:gpt-6.3-astra"
 
 
-def test_fable_needs_extra_usage_and_spends_only_that():
+def test_max_only_models_are_locked_below_max():
     from app.ai.registry import list_models
     from app.db import SessionLocal
     from app.models import User
-    from app.services import credits, usage_limits
+    from app.services import credits
 
     with SessionLocal() as db:
         user = User(email="fable@example.com", password_hash="x", name="F", email_verified=True, plan="pro")
         db.add(user)
         db.commit()
-        wallet = credits.ensure_wallet(db, user)
-        wallet.balance = 0
+        credits.ensure_wallet(db, user).balance = 500_000  # extra usage doesn't unlock them
         db.commit()
-        with pytest.raises(PermissionError, match="extra usage"):
-            credits.require_usage(db, user, FABLE)
-        credits.require_usage(db, user, "openai:gpt-6.2-sol")  # other models use the plan as usual
+        for model in (FABLE, ASTRA, "openai:gpt-6.2-astra"):  # the old Astra id is the same model
+            with pytest.raises(PermissionError, match="Max plan"):
+                credits.require_usage(db, user, model)
+        credits.require_usage(db, user, "openai:gpt-6.2-sol")  # Sol stays on Pro
+        credits.require_usage(db, user, "anthropic:claude-opus-5-5")
 
-        wallet.balance = 50_000
-        db.commit()
-        credits.require_usage(db, user, FABLE)
-        before = usage_limits.status(db, user)
-        row = usage_limits.record(db, user, 20_000, kind="usage", idempotency_key="fable-1", extra_only=True)
-        after = usage_limits.status(db, user)
-        assert row.meta["extra"] == 20_000 and row.amount == 0
-        assert credits.ensure_wallet(db, user).balance == 30_000
-        before.pop("extra_credits"), after.pop("extra_credits")
-        assert after == before  # the 5-hour and weekly limits didn't move
+    pro = {m["id"]: m for m in list_models("pro")}
+    assert pro[FABLE]["plan_locked"] is True and pro[ASTRA]["plan_locked"] is True
+    assert pro["openai:gpt-6.2-sol"]["plan_locked"] is False
+    for plan in ("max", "ultra", "enterprise"):
+        rows = {m["id"]: m for m in list_models(plan)}
+        assert rows[FABLE]["plan_locked"] is False and rows[ASTRA]["plan_locked"] is False
+    assert pro["openai:gpt-6.2-sol"]["usage"] == 1.0
+    assert pro[ASTRA]["usage"] > 1
 
-    rows = {m["id"]: m for m in list_models("pro")}
-    assert rows[FABLE]["extra_only"] is True
-    assert {m["id"]: m for m in list_models("max")}[FABLE]["extra_only"] is False
-    assert rows["openai:gpt-6.2-sol"]["usage"] == 1.0
-    assert rows["openai:gpt-6.2-astra"]["usage"] > 1
+
+def test_auto_and_stand_ins_never_pick_a_max_only_model(monkeypatch):
+    from app.ai import registry
+
+    monkeypatch.setattr(registry, "provider_configured", lambda provider: True)
+    registry._down.clear()
+    for task in ("routine", "agent", "difficult"):
+        assert registry.route_model_id(task) not in {FABLE, ASTRA}
+    assert registry.default_model_id() not in {FABLE, ASTRA}
+    for model in ("anthropic:claude-opus-5-5", "anthropic:claude-sonnet-5-5", "openai:gpt-6.2-sol"):
+        assert not {FABLE, ASTRA} & set(registry.fallback_model_ids(model))
+    assert registry.resolve_model_id("openai:gpt-6.2-astra") == ASTRA
 
 
 def test_more_effort_gives_the_model_a_bigger_budget():

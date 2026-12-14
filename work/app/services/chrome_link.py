@@ -282,6 +282,10 @@ def start_task(db: Session, device: ChromeDevice, goal: str, tab: dict[str, Any]
         raise ValueError("Tell Saker what to do.")
     require_feature_http(db, device.username, "work")
     work_usage.require_task_available(db, device.username)
+    if model and model != "auto":
+        from app.services.work_models import person_plan, require_plan
+
+        require_plan(model, person_plan(db, device.username))  # PermissionError: Fable and Astra are on Max and above
     shared: list[dict[str, Any]] = []
     for t in ([tab] if tab else []) + list(tabs or []):
         if t and t.get("id") is not None and all(int(s["id"]) != int(t["id"]) for s in shared):

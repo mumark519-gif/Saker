@@ -115,8 +115,8 @@ def models(x_saker_chrome: str | None = Header(default=None), db: Session = Depe
     """The model picker in the side panel: the same choices as Saker's message bar."""
     from app.services import work_models
 
-    _device(db, x_saker_chrome)
-    return work_models.list_choices()
+    device = _device(db, x_saker_chrome)
+    return work_models.list_choices(work_models.person_plan(db, device.username))
 
 
 @router.get("/tasks/{job_id}")

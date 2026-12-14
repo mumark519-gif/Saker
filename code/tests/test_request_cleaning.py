@@ -99,5 +99,5 @@ def test_out_of_credit_moves_to_the_other_provider(monkeypatch):
     assert registry.route_model_id("routine").startswith("openai:")
     tried.clear()
     asyncio.run(adapters.complete_with_fallback("anthropic:claude-opus-5-5", [{"role": "user", "content": "hi"}]))
-    assert tried[0] == "openai:gpt-6.2-astra"
+    assert tried[0] == "openai:gpt-6.2-sol"  # a Max-only model is never a stand-in
     registry._down.clear()

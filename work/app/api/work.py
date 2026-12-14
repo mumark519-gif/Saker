@@ -384,6 +384,7 @@ def create_work_job(
         work_usage.require_task_available(db, current_user)
     except PermissionError as exc:
         raise HTTPException(429, str(exc)) from exc
+    _require_model_plan(db, current_user, body.model)
     if body.engine == "agent":
         _require_work_access(db, current_user)
         try:
@@ -409,10 +410,22 @@ def create_work_job(
 
 
 @router.get("/models")
-def work_models(current_user: str = Depends(get_current_user)):
-    from app.services.work_models import list_choices
+def work_models(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services.work_models import list_choices, person_plan
 
-    return list_choices()
+    return list_choices(person_plan(db, current_user))
+
+
+def _require_model_plan(db: Session, username: str, model: str | None) -> None:
+    """Claude Fable and GPT Astra are on Max and above: a lower plan gets a plain 403 instead of a task."""
+    from app.services.work_models import person_plan, require_plan
+
+    if not model or model == "auto":
+        return
+    try:
+        require_plan(model, person_plan(db, username))
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
 
 
 @router.get("/tool-servers")
@@ -891,6 +904,7 @@ def reply_to_agent(job_id: str, body: AgentReply, current_user: str = Depends(ge
             work_usage.require_task_available(db, current_user)
         except PermissionError as exc:
             raise HTTPException(429, str(exc)) from exc
+    _require_model_plan(db, current_user, body.model)
     try:
         from app.services.work_models import validate_choice
         agent_loop.reply(db, job, body.text, model_choice=validate_choice(body.model) if body.model else None,

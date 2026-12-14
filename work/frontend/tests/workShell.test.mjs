@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -46,6 +46,14 @@ test("the message bar picks a model and an effort level", () => {
   assert.match(menu, /const up = height > below && above > below/);
   assert.match(composer, /`\$\{current\.id\}:\$\{currentEffort\.id\}`/);
   assert.match(composer, /stored\("saker_model_v2", "auto"\)/);  // Auto is the default
+  // Each model shows its logo (Claude, GPT, Gemini), in the list and on the button, and Max-only models say so.
+  assert.match(menu, /<ModelLogo brand=\{m\.brand\} size=\{16\} \/>/);
+  assert.match(menu, /<ModelLogo brand=\{current\?\.brand\} size=\{14\} \/>/);
+  assert.match(composer, /brand: m\.provider/);
+  assert.match(composer, /tag: m\.plan_locked \? "Max" : undefined/);
+  // The same menu file in Saker Code (when the whole repository is checked out).
+  const codeMenu = new URL("../../../code/apps/web/src/components/ModelMenu.tsx", import.meta.url);
+  if (existsSync(codeMenu)) assert.equal(menu, readFileSync(codeMenu, "utf8"));
 });
 
 test("home greets by time of day with the Saker mark", () => {
