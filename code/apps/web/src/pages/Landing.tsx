@@ -5,6 +5,7 @@ import { BRAND } from "../brand";
 import { api } from "../lib/api";
 import { useOptionalUser } from "../lib/auth";
 import { displayName } from "../lib/greeting";
+import { ModelLineup } from "./marketing/ModelLineup";
 import { Faq } from "./marketing/parts";
 
 /* ------------------------------------------------------------------ */
@@ -63,7 +64,8 @@ const FAQ: [string, string][] = [
   ["What is Saker?", "Saker is an AI that does the work for you. Ask it for a result (a report, a website, an updated store, a fixed bug) and it plans the steps, uses its own computer and browser, checks its work and hands it back. Saker Code is the same Saker for software."],
   ["What can I use Saker for?", "Research and reports, documents, spreadsheets and decks, websites, work on any website (with your OK before anything goes live), email and calendar, photo and video edits, and code changes in your repos. You can run several tasks at once."],
   ["Is it safe to let Saker use websites for me?", "Yes. You see its browser live and can take over any time. Passwords go into a secure box straight to the site; Saker never sees them. Anything that sends, posts, pays or deletes waits for your OK. Your work is never used to train models."],
-  ["How much does it cost?", "Chatting with Saker is free. Pro is $20 a month and lets Saker do the work for you; Max and Ultra add much more usage. One plan covers Saker and Saker Code."],
+  ["Which AI models does Saker use?", "The best from Anthropic, OpenAI and Google: Claude Fable, Opus, Sonnet and Haiku, GPT-6.3 Astra and GPT-6.2 Sol, and Gemini 4. Leave it on Auto and Saker picks the most efficient model for each task, or choose one yourself. Claude Fable 5.2 and GPT-6.3 Astra are on Max and above."],
+  ["How much does it cost?", "Chatting with Saker is free. Pro is $20 a month and lets Saker do the work for you; Max ($100) and Ultra ($200) add much more usage and the most capable models. One plan covers Saker and Saker Code."],
 ];
 
 export default function Landing() {
@@ -100,6 +102,8 @@ export default function Landing() {
           </Link>
         </div>
       </section>
+
+      <ModelLineup />
 
       <Plans />
 
