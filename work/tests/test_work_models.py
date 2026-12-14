@@ -46,9 +46,9 @@ def test_routing_maps_model_and_effort():
 
 
 def test_a_failing_provider_hands_the_turn_to_the_same_tier_elsewhere():
-    assert work_models.stand_ins("claude-opus-5-5") == ["gpt-6.2-astra", "gemini-4-carbon"]
-    assert work_models.stand_ins("gpt-6.2-sol") == ["claude-sonnet-5-5", "gemini-4-neon"]
-    assert work_models.stand_ins("gemini-4-neon") == ["gpt-6.2-sol", "claude-sonnet-5-5"]
+    assert work_models.stand_ins("claude-opus-5-5") == ["gpt-6.2-astra", "gemini-4-carbon", "grok-4.7"]
+    assert work_models.stand_ins("gpt-6.2-sol") == ["claude-sonnet-5-5", "gemini-4-neon", "grok-4.7"]
+    assert work_models.stand_ins("gemini-4-neon") == ["gpt-6.2-sol", "claude-sonnet-5-5", "grok-4.7"]
 
 
 def test_grok_4_7_is_offered_only_when_xai_is_connected(monkeypatch):

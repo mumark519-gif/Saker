@@ -1263,6 +1263,8 @@ def _outage(exc: Exception) -> float | None:
         return 15 * 60
     if name in {"AuthenticationError", "PermissionDeniedError"} or "isn't connected" in text or "no model is connected" in text:
         return 30 * 60
+    if name == "RateLimitError" or getattr(exc, "status_code", None) == 429 or "rate limit" in text or "rate_limit" in text:
+        return 60  # too many requests for now: the turn moves on, and this provider gets a minute's rest
     status = getattr(exc, "status_code", None)
     if name in {"APIConnectionError", "APITimeoutError", "InternalServerError", "OverloadedError", "ServiceUnavailableError"} \
             or (isinstance(status, int) and status >= 500) or "overloaded" in text:

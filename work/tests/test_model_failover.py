@@ -76,3 +76,36 @@ def test_outage_kinds():
     assert agent_loop._outage(type("AuthenticationError", (Exception,), {})()) == 30 * 60
     assert agent_loop._outage(type("X", (Exception,), {"status_code": 529})()) == 120
     assert agent_loop._outage(Exception("Your quota is used up: insufficient_quota")) == 15 * 60
+
+
+def test_a_rate_limit_moves_the_turn_on_and_rests_that_provider_briefly():
+    assert agent_loop._outage(type("RateLimitError", (Exception,), {})()) == 60
+    assert agent_loop._outage(type("X", (Exception,), {"status_code": 429})()) == 60
+    assert agent_loop._outage(Exception("Rate limit reached for requests")) == 60
+
+
+def test_auto_can_pick_grok_4_7_and_it_stands_in_when_others_fail(monkeypatch):
+    import dataclasses
+
+    from app.core import settings as settings_module
+
+    monkeypatch.setattr(settings_module, "settings", dataclasses.replace(
+        settings_module.settings, openai_api_key="sk-test", anthropic_api_key="", google_api_key="", xai_api_key="xai-test"))
+    assert work_models.task_providers() == ["openai", "xai"]
+    assert work_models.auto_model("medium") == "gpt-6.2-sol"
+    monkeypatch.setenv("SAKER_AUTO_PROVIDER", "xai")
+    assert work_models.auto_model("medium") == "grok-4.7" and work_models.auto_model("max") == "grok-4.7"
+    monkeypatch.delenv("SAKER_AUTO_PROVIDER")
+
+    calls = []
+
+    def one(**kw):
+        calls.append(kw["model"])
+        if kw["model"] == "gpt-6.2-sol":
+            raise type("RateLimitError", (Exception,), {"status_code": 429})("Rate limit reached")
+        return {"content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn", "input_tokens": 1, "output_tokens": 1}
+
+    monkeypatch.setattr(agent_loop, "_call_one", one)
+    reply = agent_loop.call_model(system="s", messages=[], tools=[], model="gpt-6.2-sol", max_tokens=10, on_text=lambda t: None)
+    assert reply["model_used"] == "grok-4.7" and calls == ["gpt-6.2-sol", "grok-4.7"]
+    assert work_models.is_down("openai") and work_models.auto_model("medium") == "grok-4.7"

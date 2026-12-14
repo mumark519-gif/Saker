@@ -42,8 +42,11 @@ PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI",
 # Auto uses the provider set in SAKER_AUTO_PROVIDER (OpenAI unless set otherwise) when it's connected and working:
 # an efficient model for everyday messages, a frontier one for high effort and Research. A provider that runs out of
 # credit or fails is avoided for a while, and the same task carries on with the other one.
-EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon"}
-FRONTIER = {"openai": "gpt-6.2-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon"}
+# Grok 4.7 is xAI's only model here, so it serves both tiers. Set SAKER_AUTO_PROVIDER=xai to make it Auto's first pick.
+EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon", "xai": "grok-4.7"}
+FRONTIER = {"openai": "gpt-6.2-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon", "xai": "grok-4.7"}
+# The order Auto tries providers in after the preferred one, and the order stand-ins come in.
+PROVIDER_ORDER = ("openai", "anthropic", "gemini", "xai")
 COUNTERPART = {"claude-opus-5-5": "gpt-6.2-astra", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
                "gpt-6.2-astra": "claude-opus-5-5", "gpt-6.2-sol": "claude-sonnet-5-5",
                "gemini-4-carbon": "gpt-6.2-astra", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
@@ -57,7 +60,7 @@ def stand_ins(model: str) -> list[str]:
     table = FRONTIER if TIER.get(model) == "frontier" else EFFICIENT
     mine = BY_ID.get(model, {}).get("provider")
     first = COUNTERPART.get(model)
-    rest = [table[p] for p in ("openai", "anthropic", "gemini") if p != mine and table[p] != first]
+    rest = [table[p] for p in PROVIDER_ORDER if p != mine and table[p] != first]
     return [m for m in [first, *rest] if m]
 _down: dict[str, float] = {}
 
@@ -79,9 +82,9 @@ def task_providers() -> list[str]:
     from app.core.settings import settings
 
     keys = {"openai": bool(settings.openai_api_key), "anthropic": bool(settings.anthropic_api_key),
-            "gemini": bool(settings.google_api_key)}
+            "gemini": bool(settings.google_api_key), "xai": bool(settings.xai_api_key)}
     first = (os.getenv("SAKER_AUTO_PROVIDER") or "openai").strip().lower()
-    order = [first] + [p for p in ("openai", "anthropic", "gemini") if p != first]
+    order = [first] + [p for p in PROVIDER_ORDER if p != first]
     ready = [p for p in order if keys.get(p)]
     return [p for p in ready if not is_down(p)] or ready
 
@@ -97,7 +100,6 @@ ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-
            # Older Gemini names, and Grok 4.6 (removed; only Grok 4.7 is offered): saved choices keep working.
            "gemini-4-argon": "gemini-4-carbon", "gemini-3.8-flash": "gemini-4-hydrogen", "grok-4.6": "gpt-6.2-sol"}
 # Providers Work tasks can run on today. Others stay listed, locked, until they're connected.
-# xAI runs only when Grok 4.7 is picked: Auto never chooses it.
 TASK_PROVIDERS = {"anthropic", "openai", "gemini", "xai"}
 
 EFFORTS = {
