@@ -10,7 +10,8 @@ const SUBPROCESSORS: { name: string; purpose: string }[] = [
   { name: "OpenAI", purpose: "AI model processing for prompts and task steps" },
   { name: "Google (Gemini API)", purpose: "AI model processing for prompts and task steps" },
   { name: "Railway", purpose: "Application servers, databases and backups" },
-  { name: "Code sandbox provider", purpose: "Isolated environments that run tests for Saker Code" },
+  { name: "E2B", purpose: "Isolated cloud computers that run code, browsing and tests for tasks" },
+  { name: "Tavily", purpose: "Web search for tasks that look things up online" },
   { name: "Paddle (merchant of record)", purpose: "Checkout, invoices, sales tax and VAT" },
   { name: "Resend", purpose: "Account and notification email" },
 ];
