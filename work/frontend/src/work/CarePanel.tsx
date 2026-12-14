@@ -19,9 +19,9 @@ function when(iso: string | null): string {
 }
 
 const KINDS: { id: Guardian["kind"]; name: string; line: string; needsSite: boolean }[] = [
-  { id: "website", name: "Website Guardian", line: "Checks your site every day (up, speed, broken links, search basics) and brings fixes.", needsSite: true },
-  { id: "growth", name: "Growth Guardian", line: "Finds realistic ways to get more customers, sales or sign-ups.", needsSite: false },
-  { id: "social", name: "Social Guardian", line: "Grows your social pages with content that works right now.", needsSite: false },
+  { id: "website", name: "Website care", line: "Checks your site every day (up, speed, broken links, search basics) and brings fixes.", needsSite: true },
+  { id: "growth", name: "Growth care", line: "Finds realistic ways to get more customers, sales or sign-ups.", needsSite: false },
+  { id: "social", name: "Social care", line: "Grows your social pages with content that works right now.", needsSite: false },
   { id: "general", name: "Custom", line: "Anything else you want Saker to keep looking after.", needsSite: false },
 ];
 
@@ -47,7 +47,7 @@ export default function CarePanel({ project }: { project: Project }) {
 
   const load = () => Promise.all([workApi.guardians(project.id), workApi.careIdeas(project.id)])
     .then(([g, i]) => { setGuardians(g.guardians); setIdeas(i); })
-    .catch(() => setError("Couldn't load your Guardians."));
+    .catch(() => setError("Couldn't load Saker Care for this project."));
   useEffect(() => { void load(); }, [project.id]);
 
   async function act(key: string, work: () => Promise<unknown>) {
@@ -65,14 +65,14 @@ export default function CarePanel({ project }: { project: Project }) {
       <header className="sk-care-head">
         <span className="sk-care-mark" aria-hidden><ShieldCheck size={18} /></span>
         <div>
-          <h2 id="care-title">Guardians</h2>
+          <h2 id="care-title">Saker Care</h2>
           <p>{empty
             ? <>Give Saker something to look after for {project.name}. It checks it for real, researches what works, brings you ideas with examples and measures what changed. Nothing changes without your OK.</>
             : <>Looking after {project.name}. {guardians.filter(g => g.enabled).length} active.</>}</p>
         </div>
         {!adding && (
           <div className="sk-care-actions">
-            <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add a Guardian</button>
+            <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add care</button>
           </div>
         )}
       </header>

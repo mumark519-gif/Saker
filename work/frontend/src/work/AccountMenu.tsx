@@ -13,7 +13,7 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
   const [open, setOpen] = useState(false);
   const usage = useUsage(open);
   const root = useRef<HTMLDivElement>(null);
-  const name = account?.username ?? fallbackName;
+  const name = account?.display_name?.trim() || account?.username || fallbackName;
 
   useEffect(() => {
     if (!open) return;

@@ -25,12 +25,14 @@ export function greeting(name: string, now = new Date(), pick = Math.random()): 
 
 const NAME_KEY = "saker_name";
 
-// What Saker calls you: the name you set, otherwise a tidy version of your username.
-export function displayName(username: string | null | undefined): string {
+// What Saker calls you: the name you set, else your first name from Google or GitHub sign-in,
+// else a tidy version of your username.
+export function displayName(username: string | null | undefined, accountName?: string | null): string {
   try {
     const saved = localStorage.getItem(NAME_KEY)?.trim();
     if (saved) return saved;
   } catch { /* storage unavailable */ }
+  if (accountName?.trim()) return accountName.trim();
   const base = (username || "").split(/[@._\-\d]/).find(Boolean) || "there";
   return base === "there" ? base : base.charAt(0).toUpperCase() + base.slice(1);
 }

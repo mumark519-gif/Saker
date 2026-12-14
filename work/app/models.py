@@ -49,6 +49,8 @@ class User(Base):
     password = Column(String, nullable=False)
     email_verified = Column(Integer, nullable=False, default=0)
     mfa_required = Column(Integer, nullable=False, default=0)
+    # What Saker calls the person (the greeting): their first name from Google or GitHub sign-in.
+    display_name = Column(String(80), nullable=True)
 
 
 class SkillInstallation(Base):

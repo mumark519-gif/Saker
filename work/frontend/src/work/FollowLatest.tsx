@@ -4,7 +4,8 @@ import { ArrowDown } from "lucide-react";
 // Keeps a conversation scrolled to the newest message while you're at the bottom, and offers a
 // "jump to latest" button when you've scrolled up. Same component in Saker and Saker Code.
 // `scroller` is the scrolling element; leave it out when the whole page scrolls.
-export default function FollowLatest({ scroller, content }: { scroller?: HTMLElement | null; content: HTMLElement | null }) {
+// `pin` changes whenever the person sends a message: the view then follows the new answer, like Claude.
+export default function FollowLatest({ scroller, content, pin }: { scroller?: HTMLElement | null; content: HTMLElement | null; pin?: number }) {
   const [away, setAway] = useState(false);
   const atBottom = useRef(true);
 
@@ -28,6 +29,14 @@ export default function FollowLatest({ scroller, content }: { scroller?: HTMLEle
     return () => follow.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, scroller]);
+
+  useEffect(() => {
+    if (!pin) return;
+    atBottom.current = true;
+    const frame = requestAnimationFrame(() => jump("auto"));
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin]);
 
   function jump(behavior: ScrollBehavior = "smooth") {
     const el = scroller ?? document.scrollingElement ?? document.documentElement;

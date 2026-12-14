@@ -102,6 +102,7 @@ def account_me(current_user: str = Depends(get_current_user), db: Session = Depe
 
     return {
         "username": user.username,
+        "display_name": user.display_name or None,
         "email": user.email,
         "email_verified": bool(user.email_verified),
         "mfa_enabled": mfa is not None,

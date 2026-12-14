@@ -337,7 +337,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
           {projectError && <p className="fw-banner fw-banner-error">{projectError} Reload to try again.</p>}
           {!project && !projectError && <div className="fw-loading" aria-live="polite">Opening your workspace…</div>}
           {project && route.name === "home" && (
-            <Home project={project} mode={defaultMode} onMode={setDefaultMode} onStarted={refreshPulse} plan={plan} username={account?.username ?? user} />
+            <Home project={project} mode={defaultMode} onMode={setDefaultMode} onStarted={refreshPulse} plan={plan} username={account?.username ?? user} name={account?.display_name} />
           )}
           {project && route.name === "runs" && <RunsView />}
           {project && route.name === "run" && (

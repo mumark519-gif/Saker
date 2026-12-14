@@ -14,7 +14,7 @@ const DESCRIBE: Record<string, { name: string; line: string; benefits: string[] 
   pro: { name: "Pro", line: "Saker does the work for you.",
          benefits: ["Everything in Free", "Its own computer and browser, live, and you can take over",
                     "Real documents, spreadsheets, decks and websites", "Coding agents that edit, test and open pull requests",
-                    "Gmail, Calendar and Drive, with your approval", "Scheduled tasks and Guardians"] },
+                    "Gmail, Calendar and Drive, with your approval", "Scheduled tasks and Saker Care"] },
   max: { name: "Max", line: "For people who rely on Saker every day.",
          benefits: ["Everything in Pro", "5x more usage than Pro", "Claude Fable, Claude Opus, GPT-6.2 Astra and every frontier model",
                     "Up to 8 tasks working at once", "Priority access when demand is high"] },

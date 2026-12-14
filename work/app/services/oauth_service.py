@@ -221,5 +221,13 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
         )
         db.add(identity)
     identity.last_login_at = datetime.now(timezone.utc)
+    if not (user.display_name or "").strip() and (first := _first_name(profile)):
+        user.display_name = first
     db.commit()
     return token_record(db, str(user.username), "oauth_session", 5 / 60), row.return_to
+
+
+def _first_name(profile: dict) -> str:
+    """The name Saker greets people by: Google's given name, else the first word of the full name (GitHub)."""
+    name = str(profile.get("given_name") or "").strip() or str(profile.get("name") or "").strip().split(" ")[0]
+    return name[:80]
