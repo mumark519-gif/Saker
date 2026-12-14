@@ -102,7 +102,7 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
               title={current?.github_repo ? `${current.github_repo} · ${current.github_branch || current.default_branch}` : "Choose a repository"}
               onClick={() => setOpen((v) => !v)}>
         {current?.local_path ? <Laptop size={14} /> : current?.github_repo ? <Github size={14} /> : <FolderGit2 size={14} />}
-        <span>{current ? current.name : "Choose repo"}</span>
+        <span>{current ? current.name : "Start from scratch"}</span>
         {current?.local_path && <i className="sk-repo-dot" data-on={online[current.id] || undefined} aria-label={online[current.id] ? "Connected" : "Not connected"} />}
         <ChevronDown size={13} />
       </button>
@@ -110,8 +110,11 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
       {open && (
         <div className={`sk-menu sk-repo-menu ${adding ? "sk-menu-right sk-menu-down" : ""}`} role="menu" aria-label="Repository">
           {!adding && <>
-          {projects.length > 6 && (
-            <input className="sk-model-search" placeholder="Search repositories" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <input className="sk-model-search" placeholder="Search" aria-label="Search projects and repositories" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          {!q && (
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("new"); }}>
+              <Plus size={15} /><span>Start from scratch<small>A new, empty project on Saker's cloud computer</small></span>
+            </button>
           )}
           <div className="sk-model-list">
             {list.map((p) => (
@@ -136,9 +139,11 @@ export default function RepoSelect({ projects, projectId, onSelect, onCreated, a
           <button type="button" role="menuitem" onClick={() => { setOpen(false); folderInput.current?.click(); }}>
             <FolderUp size={15} /><span>Upload a folder<small>Copy a folder from this device</small></span>
           </button>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("new"); }}>
-            <FolderPlus size={15} /><span>New empty project</span>
-          </button>
+          {adding && (
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog("new"); }}>
+              <FolderPlus size={15} /><span>New empty project</span>
+            </button>
+          )}
         </div>
       )}
       {dialog === "clone" && <CloneDialog onClose={() => setDialog(false)} onDone={async (id) => { await onCreated({ id }); onSelect(id); setDialog(false); }} />}

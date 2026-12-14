@@ -482,6 +482,25 @@ def star_work_job(job_id: str, body: JobStar, current_user: str = Depends(get_cu
     return {"id": job.id, "starred": job.starred}
 
 
+class JobMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: str = Field(min_length=1, max_length=64)
+
+
+@router.put("/jobs/{job_id}/project")
+def move_work_job(job_id: str, body: JobMove, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Move a task to another of the person's projects, like "Add to project" on a Claude chat."""
+    from app.models import Project
+
+    job = _job(db, current_user, job_id)
+    project = db.query(Project).filter(Project.id == body.project_id, Project.username == current_user).first()
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    job.project_id = project.id
+    db.commit()
+    return {"id": job.id, "project_id": job.project_id}
+
+
 @router.delete("/jobs/{job_id}")
 def delete_work_job(job_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     """Delete a task and everything recorded for it. Files it made stay in Artifacts."""

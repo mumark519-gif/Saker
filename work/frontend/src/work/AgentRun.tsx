@@ -1,3 +1,4 @@
+import TaskTitleMenu from "./TaskTitleMenu";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
@@ -204,7 +205,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   return (
     <div className="sk-run">
       <header className="sk-run-head">
-        <h1 title={job.goal}>{job.title || job.goal}</h1>
+        <TaskTitleMenu job={job} onChange={onChange} share={share} />
         {/* Like Claude: no status badge while it simply works or after it answers; only when it needs you or failed. */}
         {(WAITING_ON_YOU.has(job.status) || job.status === "failed") && (
           <span className="sk-run-status" data-tone={tone(job.status)}>
