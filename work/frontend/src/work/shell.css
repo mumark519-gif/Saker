@@ -551,3 +551,20 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-care-done small { color: var(--ink-3); }
 .sk-care-link { color: var(--ink-2); font-size: .88rem; white-space: nowrap; }
 @media (max-width: 700px) { .sk-care-stats { grid-template-columns: 1fr; } }
+.sk-lib-head > .fw-btn, .sk-lib-head > a.fw-btn { flex: none; white-space: nowrap; }
+.sk-project-card em { color: var(--accent) !important; border: 1px solid var(--accent) !important; background: transparent; }
+
+/* Task header: the title opens Star / Rename / Move to project / Delete, like a Claude chat. */
+.sk-title-menu { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.sk-title-btn { display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 110px); min-width: 0; padding: 4px 8px; margin-left: -8px;
+  border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.sk-title-btn:hover, .sk-title-btn[aria-expanded="true"] { background: var(--line-soft); }
+.sk-title-btn h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--step-1); font-weight: 620; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-title-btn > svg:last-child { flex: none; color: var(--ink-3); }
+.sk-title-star { flex: none; color: #e3b341; fill: #e3b341; }
+.sk-title-input { flex: 1; min-width: 0; max-width: 560px; padding: 5px 9px; border: 1px solid var(--accent); border-radius: 9px; background: var(--surface); color: var(--ink);
+  font: inherit; font-size: var(--step-1); font-weight: 620; outline: none; }
+.sk-title-pop { top: calc(100% + 6px); left: -8px; min-width: 220px; }
+.sk-title-pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.sk-menu-danger { color: var(--alert, #e5684f) !important; }
+.sk-share-btn { flex: none; margin-left: auto; }

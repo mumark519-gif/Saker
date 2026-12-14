@@ -94,8 +94,8 @@ export default function Projects({ active, onActive }: { active: Project; onActi
               <li key={p.id}>
                 <button type="button" className="sk-project-card" onClick={() => setViewing(p.id)}>
                   <strong><FolderClosed size={16} aria-hidden />{p.name}{p.id === active.id && <em>Current</em>}</strong>
-                  <span>{p.description || "No description"}</span>
-                  <small>{count} task{count === 1 ? "" : "s"}{used ? ` · updated ${when(used)}` : ""}</small>
+                  {p.description ? <span>{p.description}</span> : <span className="sk-project-card-empty" />}
+                  <small>{count >= 100 ? "100+ tasks" : `${count} task${count === 1 ? "" : "s"}`}{used ? ` · updated ${when(used)}` : ""}</small>
                 </button>
               </li>
             );

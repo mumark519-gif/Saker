@@ -178,6 +178,7 @@ export const workApi = {
   setMemoryEnabled: (enabled: boolean) => workRequest("/work/memory/settings", { method: "PUT", body: JSON.stringify({ enabled }), headers: { "Content-Type": "application/json" } }),
   renameJob: (jobId: string, title: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "PATCH", body: JSON.stringify({ title }), headers: { "Content-Type": "application/json" } }),
   starJob: (jobId: string, starred: boolean) => json<{ id: string; starred: boolean }>(`/work/jobs/${id(jobId)}/star`, { method: "PUT", body: JSON.stringify({ starred }) }),
+  moveJob: (jobId: string, projectId: string) => json<{ id: string; project_id: string }>(`/work/jobs/${id(jobId)}/project`, { method: "PUT", body: JSON.stringify({ project_id: projectId }) }),
   deleteJob: (jobId: string) => workRequest(`/work/jobs/${id(jobId)}`, { method: "DELETE" }),
   job: (jobId: string) => json<Job>(`/work/jobs/${id(jobId)}`).then(remember),
   create: (projectId: string, goal: string, mode: WorkMode, documentIds: string[] = [], model = "auto", engine: "agent" | "pipeline" = "agent",
