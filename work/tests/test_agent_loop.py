@@ -765,7 +765,7 @@ def test_models_work_cant_run_are_locked_not_swapped():
     from app.services import work_models
 
     choices = {m["id"]: m for m in work_models.list_choices()["models"]}
-    assert not any(m.startswith("grok") for m in choices)
+    assert [m for m in choices if m.startswith("grok")] == ["grok-4.7"]
     assert "gpt-6.2-sol" in choices and work_models.validate_choice("gpt-6.1-terra:medium") == "gpt-6.2-sol:medium"
 
 
@@ -849,6 +849,54 @@ def test_gemini_runs_tasks_through_googles_openai_endpoint(monkeypatch):
     assert (reply["input_tokens"], reply["output_tokens"]) == (10, 5)
 
 
+def test_grok_4_7_runs_tasks_through_xais_responses_api(monkeypatch):
+    import dataclasses
+    import sys
+    import types as t
+
+    from app.core import settings as settings_mod
+
+    seen = {}
+    ns = t.SimpleNamespace
+
+    class Responses:
+        def create(self, **request):
+            seen.update(request)
+            final = ns(output=[ns(type="function_call", call_id="x1", name="web_search", arguments='{"query": "x"}')],
+                       incomplete_details=None, usage=ns(input_tokens=10, output_tokens=5, input_tokens_details=None))
+            return iter([ns(type="response.output_text.delta", delta="Checking. "),
+                         ns(type="response.completed", response=final)])
+
+    def client(**kw):
+        seen["client"] = kw
+        return ns(responses=Responses())
+
+    fake = t.ModuleType("openai")
+    fake.OpenAI = client
+    monkeypatch.setitem(sys.modules, "openai", fake)
+    monkeypatch.setattr(settings_mod, "settings", dataclasses.replace(settings_mod.settings, xai_api_key="xai-test"))
+    reply = agent_loop.call_model(system="Be brief.", messages=[{"role": "user", "content": "Hi"}],
+                                  tools=[{"name": "web_search", "description": "Search", "input_schema": {"type": "object"}}],
+                                  model="grok-4.7", max_tokens=1000, on_text=lambda _: None)
+    assert seen["client"]["base_url"] == "https://api.x.ai/v1" and seen["client"]["api_key"] == "xai-test"
+    assert seen["model"] == "grok-4.7" and seen["tools"][0]["name"] == "web_search"
+    assert reply["stop_reason"] == "tool_use" and reply["model_used"] == "grok-4.7"
+    assert reply["content"] == [{"type": "text", "text": "Checking. "},
+                                {"type": "tool_use", "id": "x1", "name": "web_search", "input": {"query": "x"}}]
+    assert (reply["input_tokens"], reply["output_tokens"]) == (10, 5)
+
+
+def test_grok_4_7_says_plainly_when_xai_isnt_connected(monkeypatch):
+    import dataclasses
+
+    from app.core import settings as settings_mod
+
+    monkeypatch.setattr(settings_mod, "settings", dataclasses.replace(settings_mod.settings, xai_api_key=""))
+    monkeypatch.setattr(agent_loop, "state", lambda job: {"model_choice": "grok-4.7:medium"})
+    with pytest.raises(agent_loop.ModelUnavailable, match="xAI isn't connected"):
+        agent_loop._routing(object())
+
+
 def test_a_turn_moves_on_when_two_providers_are_out_of_credit(monkeypatch):
     from app.services import work_models
 
@@ -881,3 +929,17 @@ def test_move_a_task_to_another_project(client, monkeypatch):
     theirs = client.post("/projects", headers=stranger, json={"name": "Theirs", "description": ""}).json()
     assert client.put(f"/work/jobs/{job['id']}/project", headers=headers, json={"project_id": theirs["id"]}).status_code == 404
     assert client.put(f"/work/jobs/{job['id']}/project", headers=stranger, json={"project_id": theirs["id"]}).status_code == 404
+
+
+def test_auto_reads_the_whole_task_so_a_short_follow_up_keeps_its_model():
+    import types
+
+    job = types.SimpleNamespace(goal="Fix the bug in my Python script", plan_json={"agent": {"messages": [
+        {"role": "user", "content": "Fix the bug in my Python script"},
+        {"role": "assistant", "content": [{"type": "text", "text": "Found it. Should I apply the fix?"}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]},
+        {"role": "user", "content": "yes, go on"}]}})
+    from app.services import work_models
+
+    text = agent_loop._task_text(job)
+    assert text.endswith("yes, go on") and work_models.task_kind(text) == "code"

@@ -1219,23 +1219,49 @@ class ModelUnavailable(RuntimeError):
     """The chosen model can't run on this server; the message says what to do instead."""
 
 
-def _routing(job: WorkJob) -> tuple[str, int]:
+def _task_text(job: WorkJob) -> str:
+    """Everything the person has written in this task, oldest first (what Auto reads to pick a model). A short
+    follow-up like "yes, go on" is read with what came before, so it doesn't switch a coding task to a quick model."""
+    asks = [m["content"] for m in state(job).get("messages") or []
+            if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    return "\n\n".join(asks) or job.goal or ""
+
+
+def _auto_plan(db: Session | None, job: WorkJob) -> str | None:
+    """The person's plan, so Auto only picks models it includes. Unknown plan: treated as below Max."""
+    if db is None:
+        return ""
+    from app.services.work_models import person_plan
+
+    try:
+        return person_plan(db, job.username)
+    except Exception:  # noqa: BLE001 - a billing hiccup must not stop the task; Auto then skips Max-only models
+        log.warning("couldn't read the plan for Auto's model pick", exc_info=True)
+        return ""
+
+
+def _routing(job: WorkJob, db: Session | None = None) -> tuple[str, int]:
     from app.core.settings import settings
-    from app.services.work_models import BY_ID, auto_model, routing_for
+    from app.services.work_models import BY_ID, DEFAULT_EFFORT, auto_model, auto_pick, routing_for
 
     choice = state(job).get("model_choice") or "auto"
     routing = routing_for(choice)
-    if choice.startswith("auto") and state(job).get("research"):
-        routing["model"] = auto_model("high", heavy=True)  # Research goes to the frontier model
+    if choice.startswith("auto"):
+        # Auto picks the model for this kind of task (code, writing, analysis, quick, hardest), plan permitting.
+        effort = choice.partition(":")[2] or DEFAULT_EFFORT
+        routing["model"] = auto_pick(_task_text(job), effort, research=bool(state(job).get("research")),
+                                     plan=_auto_plan(db, job))
     model = routing.get("model") or auto_model("medium")
     provider = BY_ID.get(model, {}).get("provider")
     if provider == "openai" and not settings.openai_api_key:
         raise ModelUnavailable("OpenAI isn't connected on this server, so GPT models can't run tasks yet. Pick another model.")
     if provider == "gemini" and not settings.google_api_key:
         raise ModelUnavailable("Google isn't connected on this server, so Gemini models can't run tasks yet. Pick another model.")
-    if provider not in {"anthropic", "openai", "gemini"}:
+    if provider == "xai" and not settings.xai_api_key:
+        raise ModelUnavailable("xAI isn't connected on this server, so Grok 4.7 can't run tasks yet. Pick another model.")
+    if provider not in {"anthropic", "openai", "gemini", "xai"}:
         name = BY_ID.get(model, {}).get("label", model)
-        raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude, GPT or Gemini model.")
+        raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude, GPT, Gemini or Grok model.")
     return model, int(routing.get("max_tokens") or 2048)
 
 
@@ -1261,6 +1287,8 @@ def _outage(exc: Exception) -> float | None:
         return 15 * 60
     if name in {"AuthenticationError", "PermissionDeniedError"} or "isn't connected" in text or "no model is connected" in text:
         return 30 * 60
+    if name == "RateLimitError" or getattr(exc, "status_code", None) == 429 or "rate limit" in text or "rate_limit" in text:
+        return 60  # too many requests for now: the turn moves on, and this provider gets a minute's rest
     status = getattr(exc, "status_code", None)
     if name in {"APIConnectionError", "APITimeoutError", "InternalServerError", "OverloadedError", "ServiceUnavailableError"} \
             or (isinstance(status, int) and status >= 500) or "overloaded" in text:
@@ -1315,6 +1343,9 @@ def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: st
     if _provider(model) == "openai":
         return _call_openai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
                             on_text=on_text, tool_choice=tool_choice)
+    if _provider(model) == "xai":
+        return _call_xai(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+                         on_text=on_text, tool_choice=tool_choice)
     if _provider(model) == "gemini":
         return _call_gemini(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
                             on_text=on_text, tool_choice=tool_choice)
@@ -1526,9 +1557,33 @@ def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model:
     if not settings.openai_api_key:
         raise RuntimeError("OpenAI isn't connected on this server yet.")
     client = openai.OpenAI(api_key=settings.openai_api_key, timeout=180, max_retries=2)
+    return _call_responses(client, "OpenAI", system=system, messages=messages, tools=tools, model=model,
+                           max_tokens=max_tokens, on_text=on_text, tool_choice=tool_choice)
+
+
+XAI_BASE = "https://api.x.ai/v1"
+
+
+def _call_xai(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
+              on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    """The same turn on xAI (Grok 4.7) through xAI's OpenAI-compatible Responses API."""
+    import openai
+
+    from app.core.settings import settings
+
+    if not settings.xai_api_key:
+        raise RuntimeError("xAI isn't connected on this server yet.")
+    client = openai.OpenAI(api_key=settings.xai_api_key, base_url=XAI_BASE, timeout=180, max_retries=2)
+    return _call_responses(client, "xAI", system=system, messages=messages, tools=tools, model=model,
+                           max_tokens=max_tokens, on_text=on_text, tool_choice=tool_choice)
+
+
+def _call_responses(client, label: str, *, system: str, messages: list[dict], tools: list[dict], model: str,
+                    max_tokens: int, on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
+    """One streamed turn on a Responses API endpoint (OpenAI's, or xAI's), in the loop's own block format."""
     request: dict = {"model": model, "input": responses_input(openai_messages(system, messages)), "stream": True,
                      "store": False,
-                     # GPT-6 models think before answering; that thinking counts toward this limit.
+                     # GPT-6 and Grok 4.7 think before answering; that thinking counts toward this limit.
                      "max_output_tokens": max_tokens + 8000}
     if tools:
         request["tools"] = [{"type": "function", "name": t["name"], "description": t.get("description", ""),
@@ -1549,7 +1604,7 @@ def _call_openai(*, system: str, messages: list[dict], tools: list[dict], model:
         elif kind in {"response.failed", "error"}:
             response = getattr(event, "response", None)
             error = getattr(response, "error", None) or getattr(event, "message", None) or "the model call failed"
-            raise RuntimeError(f"OpenAI error: {getattr(error, 'message', error)}")
+            raise RuntimeError(f"{label} error: {getattr(error, 'message', error)}")
     return _responses_reply(final, "".join(text))
 
 
@@ -1775,7 +1830,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     _save(db, job, agent, status="running", started_at=job.started_at or _now(), error=None)
     if agent.get("resume"):
         _resume(db, job, agent)
-    model, max_tokens = _routing(job)
+    model, max_tokens = _routing(job, db)
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
     db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 # Same lineup, names, order and words as Saker Code (code/apps/api/app/ai/registry.py, MODELS and DESCRIPTIONS);
 # code/tests/test_model_parity.py checks it. Gemini shows Google's three newest models.
@@ -35,10 +36,12 @@ MODELS = [
      "description": "Google's model for deeper analysis"},
     {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "provider": "gemini",
      "description": "Google's fastest, for quick tasks"},
+    {"id": "grok-4.7", "label": "Grok 4.7", "provider": "xai",
+     "description": "xAI's model for code and agents"},
 ]
 BY_ID = {m["id"]: m for m in MODELS}
 DEFAULT_MODEL = "auto"
-PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google"}
+PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI"}
 
 # On Max and above only (the same models as Saker Code's plans.MAX_ONLY_MODELS). Other plans see them locked.
 MAX_ONLY = {"claude-fable-5-2", "gpt-6.3-astra"}
@@ -49,12 +52,16 @@ TOP_MODEL_PLANS = {"max", "ultra", "enterprise"}
 # an efficient model for everyday messages, a frontier one for high effort and Research. A provider that runs out of
 # credit or fails is avoided for a while, and the same task carries on with the other one.
 # Auto and stand-ins never pick a Max-only model, so they work the same on every plan.
-EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon"}
-FRONTIER = {"openai": "gpt-6.3-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon"}
+# Grok 4.7 is xAI's only model here, so it serves both tiers. Set SAKER_AUTO_PROVIDER=xai to make it Auto's first pick.
+EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon", "xai": "grok-4.7"}
+FRONTIER = {"openai": "gpt-6.3-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon", "xai": "grok-4.7"}
+# The order Auto tries providers in after the preferred one, and the order stand-ins come in.
+PROVIDER_ORDER = ("openai", "anthropic", "gemini", "xai")
 COUNTERPART = {"claude-fable-5-2": "gpt-6.3-astra", "gpt-6.3-astra": "claude-opus-5-5",
                "claude-opus-5-5": "gpt-6.2-sol", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
                "gpt-6.2-sol": "claude-sonnet-5-5",
-               "gemini-4-carbon": "claude-opus-5-5", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol"}
+               "gemini-4-carbon": "claude-opus-5-5", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
+               "grok-4.7": "gpt-6.2-sol"}
 # The same tier on each provider, so a turn can move to whichever provider is still answering.
 TIER = {"claude-fable-5-2": "frontier", "gpt-6.3-astra": "frontier", "claude-opus-5-5": "frontier",
         "gemini-4-carbon": "frontier"}
@@ -65,7 +72,7 @@ def stand_ins(model: str) -> list[str]:
     table = FRONTIER if TIER.get(model) == "frontier" else EFFICIENT
     mine = BY_ID.get(model, {}).get("provider")
     first = COUNTERPART.get(model)
-    rest = [table[p] for p in ("openai", "anthropic", "gemini") if p != mine and table[p] != first]
+    rest = [table[p] for p in PROVIDER_ORDER if p != mine and table[p] != first]
     out = [m for m in dict.fromkeys([first, *rest]) if m and m != model]
     # Only a Max-only model stands in for a Max-only model, so no plan gets one by accident.
     return out if model in MAX_ONLY else [m for m in out if m not in MAX_ONLY]
@@ -89,9 +96,9 @@ def task_providers() -> list[str]:
     from app.core.settings import settings
 
     keys = {"openai": bool(settings.openai_api_key), "anthropic": bool(settings.anthropic_api_key),
-            "gemini": bool(settings.google_api_key)}
+            "gemini": bool(settings.google_api_key), "xai": bool(settings.xai_api_key)}
     first = (os.getenv("SAKER_AUTO_PROVIDER") or "openai").strip().lower()
-    order = [first] + [p for p in ("openai", "anthropic", "gemini") if p != first]
+    order = [first] + [p for p in PROVIDER_ORDER if p != first]
     ready = [p for p in order if keys.get(p)]
     return [p for p in ready if not is_down(p)] or ready
 
@@ -108,13 +115,65 @@ def auto_model(effort: str, *, heavy: bool = False) -> str:
             return FRONTIER[name]
     return EFFICIENT[provider]
 
+# ---------------------------------------------------------------- Auto picks a model for the kind of task
+# Auto reads the person's latest message and sorts it into one kind of task, then takes the first model on that
+# kind's list whose provider is connected and working and which the person's plan includes. "everyday" keeps
+# the provider order above. If the picked model fails or hits a limit mid-task, the turn moves on (stand_ins).
+CODE_WORDS = re.compile(
+    r"```|\b(code|coding|bug|debug|script|function|python|javascript|typescript|java|sql|regex|api|repo|github|"
+    r"deploy|compile|stack ?trace|traceback|refactor|unit tests?|html|css|react|backend|frontend)\b", re.I)
+ANALYSIS_WORDS = re.compile(
+    r"\b(analy[sz]e|analysis|compare|comparison|spreadsheet|csv|excel|dataset|data set|statistics|chart|pdf|"
+    r"long document|contract|research paper)\b", re.I)
+WRITING_WORDS = re.compile(
+    r"\b(write|draft|rewrite|email|essay|letter|blog|article|caption|proofread|reword|tone|summari[sz]e|translate)\b",
+    re.I)
+AUTO_PICKS = {
+    # The hardest work: Research, and high or max effort. Fable and Astra only on Max and above.
+    "hardest": ["claude-fable-5-2", "gpt-6.3-astra", "claude-opus-5-5", "gemini-4-carbon", "grok-4.7"],
+    "code": ["grok-4.7", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"],
+    "analysis": ["gemini-4-neon", "claude-sonnet-5-5", "gpt-6.2-sol", "grok-4.7"],
+    "writing": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
+    "quick": ["claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6.2-sol", "grok-4.7"],
+}
+LONG_INPUT_CHARS = 6000
+QUICK_CHARS = 160
+
+
+def task_kind(text: str, effort: str = "medium", *,
+              research: bool = False) -> str:
+    """The kind of task a message is, for Auto: hardest, code, analysis, writing, quick or everyday."""
+    text = text or ""
+    if research or effort in {"high", "max"}:
+        return "hardest"
+    if CODE_WORDS.search(text):
+        return "code"
+    if len(text) > LONG_INPUT_CHARS or ANALYSIS_WORDS.search(text):
+        return "analysis"
+    if WRITING_WORDS.search(text):
+        return "writing"
+    if effort == "low" or len(text.strip()) < QUICK_CHARS:
+        return "quick"
+    return "everyday"
+
+
+def auto_pick(text: str, effort: str, *, research: bool = False, plan: str | None = None) -> str:
+    """The model Auto uses for this message: the best ready model for its kind of task that the plan includes."""
+    kind = task_kind(text, effort, research=research)
+    ready = task_providers()
+    for model in AUTO_PICKS.get(kind, []):
+        if BY_ID[model]["provider"] in ready and not is_down(BY_ID[model]["provider"]) and plan_allows(model, plan):
+            return model
+    return auto_model(effort, heavy=kind == "hardest")
+
+
 # Earlier names for the same choices.
 ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
            "gpt-6.1-terra": "gpt-6.2-sol", "gpt-6.2-astra": "gpt-6.3-astra",
-           # Older Gemini names, and Grok (removed): saved choices keep working.
+           # Older Gemini names, and Grok 4.6 (removed; only Grok 4.7 is offered): saved choices keep working.
            "gemini-4-argon": "gemini-4-carbon", "gemini-3.8-flash": "gemini-4-hydrogen", "grok-4.6": "gpt-6.2-sol"}
 # Providers Work tasks can run on today. Others stay listed, locked, until they're connected.
-TASK_PROVIDERS = {"anthropic", "openai", "gemini"}
+TASK_PROVIDERS = {"anthropic", "openai", "gemini", "xai"}
 
 EFFORTS = {
     "low": {"label": "Low", "description": "Quick replies · uses the least of your limits", "max_tokens": 2048, "complexity": "simple"},
