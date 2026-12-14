@@ -27,9 +27,10 @@ def test_sheets_slides_and_boards_edit_and_save(stack, viewport, tmp_path):  # n
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(stack["url"] + "/#/artifacts")
+        make = page.get_by_role("region", name="Make something new")
 
         # Spreadsheet: type numbers and a formula; the total computes at once and saves.
-        page.get_by_role("button", name="New spreadsheet").click()
+        make.get_by_role("button", name="Sheet", exact=True).click()
         grid = page.get_by_role("grid")
         expect(grid).to_be_visible()
         grid.locator('[data-cell="0-0"]').click()
@@ -49,7 +50,7 @@ def test_sheets_slides_and_boards_edit_and_save(stack, viewport, tmp_path):  # n
         assert json.loads(sheet["content"])["sheets"][0]["cells"][3] == ["Total", "=SUM(B2:B3)*2"]
 
         # Slides: write a title slide, add a bullet slide, present it.
-        page.get_by_role("button", name="New slides").click()
+        make.get_by_role("button", name="Slides", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Saker launch")
         page.get_by_role("button", name="Slide", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Why now")
@@ -66,7 +67,7 @@ def test_sheets_slides_and_boards_edit_and_save(stack, viewport, tmp_path):  # n
         expect(page.locator(".sk-present")).to_have_count(0)
 
         # Whiteboard: two notes and an arrow between them.
-        page.get_by_role("button", name="New whiteboard").click()
+        make.get_by_role("button", name="Whiteboard", exact=True).click()
         page.get_by_role("button", name="Note", exact=True).click()
         page.get_by_label("Text").fill("Idea")
         page.keyboard.press("Escape")

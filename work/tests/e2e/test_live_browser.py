@@ -58,7 +58,9 @@ def test_sign_in_yourself_from_the_project_page(stack, monkeypatch, tmp_path):  
             page = browser.new_context(viewport={"width": 1280, "height": 900}).new_page()
             page.add_init_script(f"localStorage.setItem('falcon_token', {json.dumps(stack['token'])});")
             page.goto(stack["url"] + "/#/projects")
-            page.get_by_role("button", name="Open the browser").first.click()
+            # Projects is a grid of cards; Saker's browser is on a project's own page.
+            page.locator(".sk-project-card").first.click()
+            page.get_by_role("button", name="Open the browser").click()
             dialog = page.get_by_role("dialog", name="Saker's browser for")
             expect(dialog).to_be_visible()
             address = dialog.get_by_label("Address or search")
