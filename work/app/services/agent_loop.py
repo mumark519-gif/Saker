@@ -2167,12 +2167,19 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     _save(db, job, agent, status="completed", completed_at=_now(), result_json={"answer": latest_answer(agent)})
 
 
+_TITLES_IN_TESTS = False
+
+
 def _auto_title(job: WorkJob, agent: dict) -> None:
     """Give a new chat a short topic title after its first answer, like Claude ("TCP vs UDP, quadratic equation")
     instead of the first message cut off. A title the person set is never replaced. Best effort: any failure keeps
     the old behaviour, where the first message stands in for the title."""
-    if (job.title or "").strip() or (job.plan_json or {}).get("care_plan_id"):
-        return
+    placeholder = ((job.goal or "").splitlines() or [""])[0][:160]
+    if (job.title or "").strip() not in {"", placeholder.strip()} or (job.plan_json or {}).get("care_plan_id"):
+        return  # the person named it themselves (or it's a Saker Care run)
+    from app.core.settings import settings
+    if settings.env == "testing" and not _TITLES_IN_TESTS:
+        return  # tests script every model reply; a title call would use one up
     try:
         from app.services import work_models
 
