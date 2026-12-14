@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { api } from "../../lib/api";
+import { applySearchMeta } from "../../lib/pageTitle";
 import { BRAND } from "../../brand";
 import { SakerMark } from "../../components/SakerMark";
 
@@ -74,6 +75,7 @@ function Checkout() {
 
   useEffect(() => {
     document.title = "Checkout · Saker";
+    applySearchMeta("/checkout");
     void api.plans().then((r) => setPlans((r.plans || []) as unknown as Plan[])).catch(() => undefined);
   }, []);
 
