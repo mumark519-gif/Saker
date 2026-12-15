@@ -13,6 +13,9 @@ import "./styles/marketing.css";
 import "./styles/dialog.css";
 import "./styles/conversation.css";
 import "./styles/checkout.css";
+import { applyReadingPrefs } from "./lib/readingPrefs";
+
+applyReadingPrefs();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

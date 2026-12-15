@@ -30,6 +30,7 @@ import { api, type SecurityCenterData, type ProviderKey } from "../lib/api";
 import { friendlyError } from "../lib/friendlyError";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
+import { applyReadingPrefs, readingPrefs, type ChatFont, type TextSize } from "../lib/readingPrefs";
 
 const SECTIONS = [
   { id: "general", label: "General", icon: Monitor, group: "You" },
@@ -350,6 +351,7 @@ export default function Settings() {
                 ))}
               </div>
             </Group>
+            <ReadingPrefs />
             <Personalization onError={setError} />
             <Group title="Where you work">
               <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
@@ -363,7 +365,9 @@ export default function Settings() {
         {active === "account" && (
           <>
             <Group title="Profile">
-              <Row label="Name"><span className="set-value">{user?.name || "Not set"}</span></Row>
+              <Row label="Name" hint="How Saker greets you, and what teammates see.">
+                <NameField current={user?.name || ""} onSaved={() => void refresh()} onError={setError} />
+              </Row>
               <Row label="Email" hint={user?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link."}><span className="set-value">{user?.email}</span></Row>
               <Row label="Plan"><button type="button" className="set-btn" onClick={() => nav("/app/settings/plans")}>{planLabel(user?.plan, user?.trial_active)}</button></Row>
             </Group>
@@ -478,16 +482,20 @@ export default function Settings() {
           <>
             <Group title="Project">
               <Row label="Skills for" hint={<>Project skills live in <code>.saker/skills/&lt;name&gt;/SKILL.md</code>.</>}>
-                <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+                {projects.length === 0
+                  ? <Link className="set-btn" to="/app/chat">Start a project</Link>
+                  : (
+                    <select className="set-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                      {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  )}
               </Row>
             </Group>
             <Group title="Installed skills">
-              {skills.length === 0 && <Row label="No skills yet" />}
+              {skills.length === 0 && <Row label="No skills yet" hint="Skills are saved instructions Saker follows when you type their /name." />}
               {skills.map((sk) => (
                 <Row key={String(sk.id)} label={<code>{String(sk.invoke || sk.name)}</code>} hint={String(sk.description)}>
-                  <span className="set-tag">{String(sk.source)}</span>
+                  <span className="set-tag">{({ bundled: "Built in", project: "This project", user: "Yours", marketplace: "Extension" } as Record<string, string>)[String(sk.source)] || String(sk.source)}</span>
                 </Row>
               ))}
             </Group>
@@ -566,9 +574,16 @@ export default function Settings() {
         {active === "security" && <YourData onError={setError} />}
 
         {active === "sessions" && (
-          <Group title="This device" note="You stay signed in with a secure, http-only cookie.">
-            <Row label="Current browser" hint="Signed in now"><button type="button" className="set-btn" onClick={() => void logout()}>Sign out</button></Row>
-          </Group>
+          <>
+            <Group title="This device" note="You stay signed in with a secure, http-only cookie.">
+              <Row label="Current browser" hint="Signed in now"><button type="button" className="set-btn" onClick={() => void logout()}>Sign out</button></Row>
+            </Group>
+            <Group title="All your devices" note="Saker Work and Saker Code share one sign-in, so devices are managed in one place.">
+              <Row label="See where you're signed in" hint="Every browser, phone and desktop app, with a button to sign out of all the others.">
+                <a className="set-btn" href={`${BRAND.workUrl.replace(/\/$/, "")}/#/settings/security`} target="_blank" rel="noopener noreferrer">Manage devices</a>
+              </Row>
+            </Group>
+          </>
         )}
 
         {active === "memory" && (
@@ -604,6 +619,11 @@ export default function Settings() {
                       .catch((err) => setError(err instanceof Error ? err.message : "Could not decline"))}>Decline</button>
                   </Row>
                 ))}
+              </Group>
+            )}
+            {!organizations.some((o) => o.status !== "invited") && (
+              <Group title="Work together" note="Team plans are $40 a seat a month, with one bill.">
+                <Row label="Share Saker with your team" hint="Shared projects, skills and scheduled tasks, one bill, admin controls, audit logs, and sign-in with your company's identity provider." />
               </Group>
             )}
             <Group title="Create a team">
@@ -648,9 +668,18 @@ export default function Settings() {
         )}
 
         {active === "desktop" && (
-          <Group title="Saker Code for desktop">
-            <Row label="Desktop IDE" hint="Downloads appear here once each build is signed and its checksum is published."><Link className="set-btn set-btn-primary" to="/download">Go to downloads</Link></Row>
-          </Group>
+          <>
+            <Group title="Saker for desktop" note="The full editor with Saker built in, plus Saker Work, Quick Entry from anywhere and notifications. The editor is only in the desktop app.">
+              <Row label="Windows" hint="Windows 10 and 11, 64-bit."><Link className="set-btn set-btn-primary" to="/download">Download</Link></Row>
+              <Row label="macOS" hint="Apple silicon and Intel."><Link className="set-btn" to="/download">Download</Link></Row>
+              <Row label="Linux" hint="AppImage, .deb and .rpm."><Link className="set-btn" to="/download">Download</Link></Row>
+            </Group>
+            <Group title="Already installed?">
+              <Row label="Open Saker for desktop" hint="Your projects, chats and settings are the same there.">
+                <a className="set-btn" href="saker://code/app/chat">Open the app</a>
+              </Row>
+            </Group>
+          </>
         )}
       </section>
     </div>
@@ -777,6 +806,51 @@ const LANGUAGES = ["English", "Urdu", "Arabic", "Hindi", "Bengali", "Punjabi", "
 function timeZones(): string[] {
   try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone"); }
   catch { return ["UTC"]; }
+}
+
+/** Your name, editable in place. */
+function NameField({ current, onSaved, onError }: { current: string; onSaved: () => void; onError: (m: string) => void }) {
+  const [name, setName] = useState(current);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setName(current), [current]);
+  const dirty = name.trim() !== current && name.trim().length > 0;
+  return (
+    <form className="set-name" onSubmit={(e) => {
+      e.preventDefault();
+      if (!dirty) return;
+      setBusy(true);
+      void api.updateProfile(name.trim()).then(onSaved).catch((err) => onError(friendlyError(err))).finally(() => setBusy(false));
+    }}>
+      <input className="set-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Your name" placeholder="Your name" />
+      {dirty && <button className="set-btn set-btn-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</button>}
+    </form>
+  );
+}
+
+/** Chat font and text size, like Claude's appearance settings (this device). */
+function ReadingPrefs() {
+  const [p, setP] = useState(readingPrefs);
+  const set = (next: Partial<{ font: ChatFont; size: TextSize }>) => { applyReadingPrefs(next); setP(readingPrefs()); };
+  return (
+    <Group title="Reading" note="Applies to chats on this device.">
+      <Row label="Chat font">
+        <div className="set-seg" role="radiogroup" aria-label="Chat font">
+          {([["default", "Default"], ["system", "System"], ["serif", "Serif"], ["mono", "Mono"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={p.font === id} className={p.font === id ? "is-on" : ""}
+                    data-font={id} onClick={() => set({ font: id })}>{label}</button>
+          ))}
+        </div>
+      </Row>
+      <Row label="Text size">
+        <div className="set-seg" role="radiogroup" aria-label="Text size">
+          {([["small", "Small"], ["default", "Default"], ["large", "Large"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={p.size === id} className={p.size === id ? "is-on" : ""}
+                    onClick={() => set({ size: id })}>{label}</button>
+          ))}
+        </div>
+      </Row>
+    </Group>
+  );
 }
 
 /** How Saker works for you: your instructions, the language it replies in, and your time zone. */

@@ -7,8 +7,10 @@ import "./styles/auth-premium.css";
 import "./work/work.css";
 import "./work/shell.css";
 import "./work/conversation.css";
+import { applyReadingPrefs } from "./work/readingPrefs";
 
 captureArrival();
+applyReadingPrefs();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

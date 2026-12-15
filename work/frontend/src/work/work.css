@@ -1404,3 +1404,13 @@ body.sk-resizing .sk-panel { transition: none; }
   border: 1px dashed color-mix(in srgb, currentColor 12%, transparent); }
 .sk-nav-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center;
   font-size: 11px; font-weight: 600; background: var(--saker-accent, #20b486); color: #fff; }
+
+/* Settings: intro text inside a card, segmented choices */
+.fw-group-note.fw-group-intro { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line, rgba(127,127,127,.18)); }
+.fw-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.fw-seg button { height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: none; color: var(--ink-2, inherit); font: inherit;
+  font-size: 13px; cursor: pointer; }
+.fw-seg button.is-on { background: var(--bg, #262624); color: var(--ink, inherit); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.fw-seg button[data-font="serif"] { font-family: Georgia, serif; }
+.fw-seg button[data-font="mono"] { font-family: ui-monospace, Menlo, monospace; }
+.fw-seg button[data-font="system"] { font-family: system-ui, sans-serif; }

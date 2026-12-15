@@ -3,6 +3,7 @@ import { workRequest } from "../lib/api";
 import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
 import { Bell, Brain, Check, AppWindow, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
+import { applyReadingPrefs, readingPrefs, type ChatFont, type TextSize } from "./readingPrefs";
 import { BRAND } from "./brand";
 import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
@@ -115,7 +116,7 @@ function ChromeLink() {
   return (
     <>
       <Group title="Use Saker in your own Chrome">
-        <p className="fw-group-note">
+        <p className="fw-group-note fw-group-intro">
           With the extension, {BRAND.ai} can work in your own Chrome, where you're already signed in: your email, socials, shop admin.
           It only uses tabs it opens (in a green "Saker" group), asks you before each new website, never types passwords or card numbers,
           and asks before it sends, posts, buys or deletes anything.
@@ -297,6 +298,7 @@ function Appearance({ theme, onTheme }: Props) {
     { id: "system", label: "System", hint: "Follows your device" },
   ];
   return (
+    <>
     <Group title="Theme">
       <div className="fw-theme-cards" role="radiogroup" aria-label="Theme">
         {options.map(o => (
@@ -306,6 +308,34 @@ function Appearance({ theme, onTheme }: Props) {
           </button>
         ))}
       </div>
+    </Group>
+    <ReadingGroup />
+    </>
+  );
+}
+
+/** Chat font and text size, like Claude's appearance settings (this device). */
+function ReadingGroup() {
+  const [p, setP] = useState(readingPrefs);
+  const set = (next: Partial<{ font: ChatFont; size: TextSize }>) => { applyReadingPrefs(next); setP(readingPrefs()); };
+  return (
+    <Group title="Reading">
+      <Row label="Chat font" hint="For answers and your messages on this device.">
+        <div className="fw-seg" role="radiogroup" aria-label="Chat font">
+          {([["default", "Default"], ["system", "System"], ["serif", "Serif"], ["mono", "Mono"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={p.font === id} className={p.font === id ? "is-on" : ""} data-font={id}
+                    onClick={() => set({ font: id })}>{label}</button>
+          ))}
+        </div>
+      </Row>
+      <Row label="Text size">
+        <div className="fw-seg" role="radiogroup" aria-label="Text size">
+          {([["small", "Small"], ["default", "Default"], ["large", "Large"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={p.size === id} className={p.size === id ? "is-on" : ""}
+                    onClick={() => set({ size: id })}>{label}</button>
+          ))}
+        </div>
+      </Row>
     </Group>
   );
 }
@@ -578,6 +608,12 @@ function ConnectionsLink() {
       <Row label="Google Workspace" hint="Gmail, Google Calendar and Google Drive. Anything that sends or creates something waits for your approval.">
         <a className="fw-btn fw-btn-small" href="#/connections">Manage</a>
       </Row>
+      <Row label="More apps" hint="Slack, Notion, GitHub and other apps Saker can work in, plus your own tool servers.">
+        <a className="fw-btn fw-btn-small" href="#/customize/connectors">Browse</a>
+      </Row>
+      <Row label="Your own Chrome" hint="Let Saker work in your browser, where you're already signed in.">
+        <a className="fw-btn fw-btn-small" href="#/settings/chrome">Set up</a>
+      </Row>
     </Group>
   );
 }
@@ -634,13 +670,32 @@ function Billing() {
 
 // Like Claude's Usage page: the 5-hour session limit and the weekly limit, shared by Saker Work and Saker Code.
 function UsageSection() {
-  const usage = useUsage();
+  const [retry, setRetry] = useState(0);
+  const usage = useUsage(retry);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { setWaited(false); const t = window.setTimeout(() => setWaited(true), 6000); return () => window.clearTimeout(t); }, [retry]);
+  const ready = !!(usage?.session && usage.weekly);
+  const code = BRAND.codeUrl.replace(/\/$/, "");
   return (
     <>
       <Group title="Plan usage limits">
         <div className="fw-row fw-row-stack">
-          {usage ? <UsageMeter usage={usage} /> : <p className="fw-row-hint">Loading…</p>}
+          {ready ? <UsageMeter usage={usage} />
+            : usage || waited ? (
+              <div className="fw-row-actions" style={{ justifyContent: "space-between" }}>
+                <span className="fw-row-hint">Your usage couldn't be loaded right now.</span>
+                <button className="fw-btn fw-btn-small" onClick={() => setRetry(x => x + 1)}>Try again</button>
+              </div>
+            ) : <p className="fw-row-hint">Loading…</p>}
         </div>
+      </Group>
+      <Group title="Extra usage">
+        <Row label="Keep going after a limit" hint="Add credit from $5 to $500 so Saker keeps working when you reach your 5-hour or weekly limit. It never expires and works in Saker Work and Saker Code.">
+          <a className="fw-btn fw-btn-small" href={`${code}/app/settings/usage`} target="_blank" rel="noopener noreferrer">Add extra usage</a>
+        </Row>
+        <Row label="Use your own model key" hint="Requests on your own Anthropic, OpenAI or Google key don't count toward your limits.">
+          <a className="fw-btn fw-btn-small" href={`${code}/app/settings/models`} target="_blank" rel="noopener noreferrer">Add a key</a>
+        </Row>
       </Group>
       <p className="fw-row-hint">Saker Work and Saker Code share these limits. Need more? <a href="#/settings/billing">See plans</a>.</p>
     </>

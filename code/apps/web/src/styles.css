@@ -2074,3 +2074,13 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
   -moz-appearance: textfield; }
 .set-extra-input input::-webkit-outer-spin-button, .set-extra-input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .chat-limit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Settings: segmented choices (chat font, text size) and the name field */
+.set-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.set-seg button { height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.set-seg button.is-on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.set-seg button[data-font="serif"] { font-family: Georgia, serif; }
+.set-seg button[data-font="mono"] { font-family: "JetBrains Mono Variable", ui-monospace, monospace; }
+.set-seg button[data-font="system"] { font-family: system-ui, sans-serif; }
+.set-name { display: flex; gap: 6px; align-items: center; }
+.set-name .set-input { width: 200px; }
