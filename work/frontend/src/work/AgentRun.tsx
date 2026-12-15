@@ -2,7 +2,7 @@ import TaskTitleMenu from "./TaskTitleMenu";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
-  AtSign, CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
+  AtSign, CalendarPlus, ShoppingBag, Star, ExternalLink, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
   Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin,
 } from "lucide-react";
 import { inStoreApp } from "../lib/storeApp";
@@ -13,7 +13,7 @@ import { MiniPanel } from "./PanelOverview";
 const MINI_KEY = "saker_panel_mini";
 function miniPreferred() { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } }
 function rememberMini(on: boolean) { try { localStorage.setItem(MINI_KEY, on ? "1" : "0"); } catch { /* not kept */ } }
-import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type FoundApp, type Job, type Project, type WorkMode } from "./api";
+import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type FoundApp, type Product, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
 import Markdown from "./Markdown";
 import AnswerActions from "./AnswerActions";
@@ -28,7 +28,7 @@ import { connectorApp } from "../lib/connectors";
 import { handoffToCode } from "../lib/api";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
-  run_helpers: Users, web_search: Search, search_x: AtSign, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
+  run_helpers: Users, web_search: Search, search_x: AtSign, show_products: ShoppingBag, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
   create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
   run_python: Code2, browser: MousePointerClick, ask_person_to_type: KeyRound,
@@ -235,7 +235,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
           return (
             <Fragment key={block.key}>
               {block.kind === "steps"
-                ? <><Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} /><FoundApps entries={block.entries} /></>
+                ? <><Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} /><FoundApps entries={block.entries} /><ProductCards entries={block.entries} /></>
                 : block.entries[0].type === "user"
                 ? <YouMessage text={block.entries[0].text}
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
@@ -330,6 +330,54 @@ function blocks(transcript: AgentEntry[]): Block[] {
     out.push({ key: entry.id, kind: step ? "steps" : "entry", entries: [entry], indexes: [i] });
   });
   return out;
+}
+
+/** Products Saker compared (show_products): photo, price, store, rating, pros and cons, a link to buy. */
+function ProductCards({ entries }: { entries: AgentEntry[] }) {
+  const shown = entries.filter((e): e is Extract<AgentEntry, { type: "tool" }> => e.type === "tool" && e.tool === "show_products" && !!e.products?.length);
+  if (!shown.length) return null;
+  return (
+    <>
+      {shown.map(e => (
+        <section key={e.id} className="sk-products" aria-label={e.products_title || "Products"}>
+          {e.products_title && <h3>{e.products_title}</h3>}
+          <div className="sk-product-row" role="list">
+            {(e.products as Product[]).map(p => (
+              <article key={p.url} className={`sk-product ${p.top_pick ? "is-pick" : ""}`} role="listitem">
+                {p.top_pick && <span className="sk-product-badge">Top pick</span>}
+                <a className="sk-product-photo" href={p.url} target="_blank" rel="noreferrer noopener" tabIndex={-1} aria-hidden>
+                  {p.image ? <img src={p.image} alt="" loading="lazy" referrerPolicy="no-referrer"
+                                  onError={ev => { (ev.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                           : <ShoppingBag size={28} />}
+                </a>
+                <div className="sk-product-body">
+                  <strong title={p.name}>{p.name}</strong>
+                  <div className="sk-product-meta">
+                    <span className="sk-product-price">{p.price || "Price on site"}</span>
+                    <span className="sk-product-store"><img src={favicon(p.url)} alt="" width={12} height={12} />{p.store}</span>
+                  </div>
+                  {p.rating != null && (
+                    <span className="sk-product-rating"><Star size={12} aria-hidden />{p.rating.toFixed(1)}{p.reviews ? ` (${p.reviews.toLocaleString()})` : ""}</span>
+                  )}
+                  {p.best_for && <span className="sk-product-best">{p.best_for}</span>}
+                  {(p.pros.length > 0 || p.cons.length > 0) && (
+                    <ul className="sk-product-points">
+                      {p.pros.map(x => <li key={`+${x}`} className="is-pro">{x}</li>)}
+                      {p.cons.map(x => <li key={`-${x}`} className="is-con">{x}</li>)}
+                    </ul>
+                  )}
+                  <a className="fw-btn fw-btn-small sk-product-buy" href={p.url} target="_blank" rel="noreferrer noopener">
+                    View at {p.store} <ExternalLink size={12} aria-hidden />
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="sk-product-note">Prices and stock can change. Check on the store's page before you buy.</p>
+        </section>
+      ))}
+    </>
+  );
 }
 
 /** Apps Saker found for the task (find_app): connecting happens in the person's browser, through Saker Code. */
