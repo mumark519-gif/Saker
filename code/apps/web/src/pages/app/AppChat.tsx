@@ -75,10 +75,22 @@ export default function AppChat() {
     window.addEventListener("saker:computer-open", open);
     return () => window.removeEventListener("saker:computer-open", open);
   }, []);
+  // "Review changes" under a finished run sends a review request from here.
+  const sendRef = useRef<(text: string) => void>(() => undefined);
+  useEffect(() => {
+    function onAsk(e: Event) { const text = (e as CustomEvent).detail?.text; if (typeof text === "string" && text.trim()) sendRef.current(text); }
+    window.addEventListener("saker:send", onAsk);
+    return () => window.removeEventListener("saker:send", onAsk);
+  }, []);
   const [attachments, setAttachments] = useState<{ path: string; name: string; thumb?: string }[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectIdRaw] = useState<string>(() => { try { return localStorage.getItem("saker_code_project") || ""; } catch { return ""; } });
-  const setProjectId = (id: string) => { setProjectIdRaw(id); try { localStorage.setItem("saker_code_project", id); } catch { /* storage unavailable */ } };
+  const setProjectId = (id: string) => {
+    setProjectIdRaw(id);
+    try { localStorage.setItem("saker_code_project", id); } catch { /* storage unavailable */ }
+    // The sidebar shows the picked project with its chats under it.
+    window.dispatchEvent(new CustomEvent("saker:project-changed", { detail: id }));
+  };
   const current = projects.find((p) => p.id === projectId) ?? projects[0];
   const reloadProjects = useCallback(async () => { const p = await api.projects(); setProjects(p); return p; }, []);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
@@ -134,6 +146,9 @@ export default function AppChat() {
     if (!cid) {
       setConversationId(undefined);
       setLog([]);
+      // "New chat" in a project from the sidebar: work happens in that project.
+      const pick = params.get("project");
+      if (pick && pick !== projectId) setProjectId(pick);
       return;
     }
     void api
@@ -145,6 +160,8 @@ export default function AppChat() {
         setLog(c.messages.map((m) => ({ role: m.role, content: m.content,
           taskId: typeof m.meta?.agent_task_id === "string" ? m.meta.agent_task_id : undefined })));
         if (c.model_id) setModelIdRaw(c.model_id);
+        // A chat keeps working in the project it started in.
+        if (c.project_id && c.project_id !== projectId) setProjectId(c.project_id);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load chat"));
   }, [params]);
@@ -175,6 +192,7 @@ export default function AppChat() {
 
   // Coding work first checks where it will happen: a repo named in the message is cloned, a folder named
   // in it is opened, and the first time in any folder or repo Saker asks whether you trust it.
+  sendRef.current = (t: string) => { void onSend(t); };
   async function onSend(again?: string) {
     const text = again ?? message;
     if (!text.trim() || pending) return;
@@ -262,6 +280,8 @@ export default function AppChat() {
             attachments: attachPaths,
             skills: parseSlashInvokes(userMsg),
             mentions: parseAtMentions(userMsg),
+            // The run reads this chat's earlier turns, so "continue" or "fix it" means the work above.
+            conversation_id: conversationId,
           },
         });
         setAgentRunning(true);

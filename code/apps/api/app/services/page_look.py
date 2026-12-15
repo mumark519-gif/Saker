@@ -39,7 +39,7 @@ def _public(url: str) -> bool:
     return all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
 
 
-def _render(url: str, mobile: bool, full_page: bool, check) -> dict[str, Any]:
+def _render(url: str, mobile: bool, full_page: bool, check, headers: dict[str, str] | None = None) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
     out: dict[str, Any] = {"console": [], "failed": []}
@@ -48,10 +48,16 @@ def _render(url: str, mobile: bool, full_page: bool, check) -> dict[str, Any]:
         try:
             ctx = browser.new_context(viewport={"width": 390, "height": 844} if mobile else {"width": 1280, "height": 800},
                                       device_scale_factor=2 if mobile else 1, is_mobile=mobile, has_touch=mobile)
+            target_host = urlparse(url).hostname
 
             def route(r):
                 u = r.request.url
-                if u.startswith(("data:", "blob:", "about:")) or check(u):
+                if u.startswith(("data:", "blob:", "about:")):
+                    return r.continue_()
+                if check(u):
+                    if headers and urlparse(u).hostname == target_host:
+                        # Only the app's own host gets the access headers (e.g. the cloud computer's preview token).
+                        return r.continue_(headers={**r.request.headers, **headers})
                     return r.continue_()
                 return r.abort("blockedbyclient")
 
@@ -81,12 +87,13 @@ def _render(url: str, mobile: bool, full_page: bool, check) -> dict[str, Any]:
     return out
 
 
-def look(url: str, *, mobile: bool = False, full_page: bool = False, check=None) -> dict[str, Any]:
+def look(url: str, *, mobile: bool = False, full_page: bool = False, check=None,
+         headers: dict[str, str] | None = None) -> dict[str, Any]:
     """Render ``url``. ``check(url) -> bool`` decides which requests may go out (default: public addresses only)."""
     check = check or _public
     if not check(url):
         raise LookError("Only public web addresses can be opened.")
     try:
-        return _pool.submit(_render, url, mobile, full_page, check).result(timeout=75)
+        return _pool.submit(_render, url, mobile, full_page, check, headers).result(timeout=75)
     except concurrent.futures.TimeoutError as exc:
         raise LookError("The page took too long to open.") from exc

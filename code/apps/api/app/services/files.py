@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from app.config import get_settings
 
-SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", "dist", "build", ".next"}
+SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", "dist", "build", ".next", ".saker"}  # .saker: undo checkpoints, internal
 
 
 # ---- Projects on the person's computer (Saker Connect): the same calls, answered by their machine.

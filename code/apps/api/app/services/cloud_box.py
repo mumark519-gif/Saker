@@ -109,12 +109,16 @@ def _open(project_id: uuid.UUID | str, *, create: bool = True):
             metadata={"saker_project": key, "saker_environment": str(env.get("id"))}, api_key=settings.e2b_api_key,
             envs=dict(env.get("env") or {}),
         )
+        # Preview links must open in the person's browser, which can't send E2B's access header.
+        # Newer E2B accounts lock sandbox URLs by default ("Missing traffic access token"), so open them.
+        create_args["network"] = {"allow_public_traffic": True}
         if env.get("network") == "off":
             create_args["allow_internet_access"] = False
         try:
             box = e2b.Sandbox.create(**create_args)
         except TypeError:  # an older SDK without these options
             create_args.pop("allow_internet_access", None)
+            create_args.pop("network", None)
             create_args.pop("envs", None)
             try:
                 box = e2b.Sandbox.create(**create_args)
@@ -124,7 +128,7 @@ def _open(project_id: uuid.UUID | str, *, create: bool = True):
         except Exception as exc:  # noqa: BLE001
             logger.warning("cloud box start failed for %s: %s", key, type(exc).__name__)
             raise CloudBoxError("Couldn't start a cloud computer. Try again in a moment.") from exc
-        entry = {"sandbox_id": box.sandbox_id, "synced": {}, "env": wanted, "setup_pending": bool((env.get("setup") or "").strip())}
+        entry = {"sandbox_id": box.sandbox_id, "public": True, "synced": {}, "env": wanted, "setup_pending": bool((env.get("setup") or "").strip())}
         state[key] = entry
         _save(state)
         return box, entry
@@ -234,6 +238,12 @@ def run(project_id: uuid.UUID | str, command: str, *, timeout: int | None = None
                 "timed_out": True, "sandbox_id": box.sandbox_id}
     return {"ok": code == 0, "exit_code": code, "stdout": (stdout or "")[-OUTPUT_LIMIT:],
             "stderr": (stderr or "")[-OUTPUT_LIMIT:], "sandbox_id": box.sandbox_id}
+
+
+def access_headers(box) -> dict[str, str]:
+    """Headers that open a locked sandbox URL (sandboxes started before previews were made public)."""
+    token = getattr(box, "traffic_access_token", None)
+    return {"e2b-traffic-access-token": token} if isinstance(token, str) and token else {}
 
 
 def preview_url(project_id: uuid.UUID | str, port: int) -> str:
@@ -365,17 +375,25 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
     if page_look.available():
         # Fast path: a browser on the Saker Code server. The app in the cloud computer is reached at its preview address.
         shown = target
+        headers: dict[str, str] = {}
         if port is not None:
             box, _ = _open(project_id, create=False)
             target = f"https://{box.get_host(int(port))}/{str(path or '/').lstrip('/')}"
+            headers = access_headers(box)
         try:
-            report = page_look.look(target, mobile=mobile, full_page=full_page)
+            report = page_look.look(target, mobile=mobile, full_page=full_page, headers=headers or None)
         except page_look.LookError as exc:
             raise CloudBoxError(str(exc)) from exc
         if report.get("error"):
             hint = (" Is the app running? Start it in the background first, e.g. nohup npm run dev -- --host 0.0.0.0 > /tmp/dev.log 2>&1 &"
                     if port else "")
             return {"ok": False, "url": shown, "error": report["error"] + hint, "console": report.get("console", [])}
+        if (report.get("status") or 0) >= 400:
+            # An error page is not the app: don't let the agent call this verified.
+            return {"ok": False, "url": shown, "status": report.get("status"),
+                    "error": f"The page answered {report.get('status')} instead of loading the app. Text on it: "
+                             + (report.get("text") or "")[:300],
+                    "console": report.get("console", []), "_image": report.get("image")}
         return {"ok": True, "url": shown if port is not None else report.get("final_url") or target, "status": report.get("status"),
                 "title": report.get("title", ""), "text": report.get("text", ""), "console": report.get("console", []),
                 "failed_requests": report.get("failed", []), "viewport": "phone" if mobile else "desktop",
