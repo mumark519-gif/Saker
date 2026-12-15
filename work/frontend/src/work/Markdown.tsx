@@ -29,6 +29,43 @@ marked.use({
   },
 });
 
+// Citations like Perplexity: a link whose text is just a number ("[3](https://…)") becomes a small numbered chip.
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+marked.use({
+  renderer: {
+    link(token: { href: string; text: string }) {
+      if (/^\d{1,2}$/.test(token.text.trim()) && /^https?:\/\//.test(token.href)) {
+        const host = hostOf(token.href);
+        return `<a class="sk-cite" href="${escapeHtml(token.href)}" title="${escapeHtml(host)}" aria-label="Source ${token.text.trim()}: ${escapeHtml(host)}">${token.text.trim()}</a>`;
+      }
+      return false;
+    },
+  },
+});
+
+export type Citation = { n: number; url: string; host: string };
+
+/** Splits an answer into what's shown as text, its numbered sources (in order) and the follow-up questions block. */
+export function splitAnswer(text: string): { body: string; citations: Citation[]; followups: string[] } {
+  let body = text;
+  let followups: string[] = [];
+  const block = body.match(/```followups\s*\n([\s\S]*?)```\s*$/);
+  if (block) {
+    followups = block[1].split("\n").map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 4);
+    body = body.slice(0, block.index).trimEnd();
+  } else {
+    // Still being written: hide the unfinished block instead of flashing it as code.
+    const open = body.lastIndexOf("```followups");
+    if (open >= 0) body = body.slice(0, open).trimEnd();
+  }
+  const seen = new Map<number, Citation>();
+  for (const m of body.matchAll(/\[(\d{1,2})\]\((https?:\/\/[^\s)]+)\)/g)) {
+    const n = Number(m[1]);
+    if (!seen.has(n)) seen.set(n, { n, url: m[2], host: hostOf(m[2]) });
+  }
+  return { body, citations: [...seen.values()].sort((a, b) => a.n - b.n), followups };
+}
+
 // One click handler for every Copy button inside rendered answers.
 function onCopyClick(e: React.MouseEvent<HTMLDivElement>) {
   const button = (e.target as HTMLElement).closest("[data-copy-code]") as HTMLButtonElement | null;

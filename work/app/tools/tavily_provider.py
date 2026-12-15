@@ -36,6 +36,7 @@ class TavilyProvider(SearchProvider):
             "include_answer": bool(kwargs.get("include_answer", True)),
             "include_raw_content": bool(kwargs.get("include_raw_content", False)),
             "include_images": bool(kwargs.get("include_images", False)),
+            "include_image_descriptions": bool(kwargs.get("include_images", False)),
         }
         response = requests.post(self.endpoint, json=payload, timeout=self.timeout)
         if response.status_code == 401:
@@ -53,5 +54,7 @@ class TavilyProvider(SearchProvider):
                 "score": item.get("score"),
                 "raw_content": item.get("raw_content"),
             })
-        return {"query": query, "answer": data.get("answer"), "results": results,
+        images = [i if isinstance(i, str) else {"url": i.get("url"), "description": i.get("description")}
+                  for i in data.get("images") or [] if i]
+        return {"query": query, "answer": data.get("answer"), "results": results, "images": images,
                 "response_time": data.get("response_time"), "retrieved_at": datetime.now(timezone.utc).isoformat()}
