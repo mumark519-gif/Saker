@@ -19,6 +19,8 @@ from app.models import (
     AgentEvent,
     AgentTask,
     AgentTaskStatus,
+    Conversation,
+    Message,
     PlanTier,
     Project,
     UsageEvent,
@@ -392,6 +394,18 @@ async def run_agent_task(
                if (mode or "").lower() == "debug" else "")
             + "Keep the list current as you work, and before finishing check every requirement is done; "
             "if one isn't, say so plainly in your summary."
+            "\nBuild to the scope the person asked for. When they ask for an app, site or platform (\"a platform like "
+            "Amazon\", \"an app like Uber\"), build a real, working product, not a mock-up, demo or prototype: a backend "
+            "with a real database and data model, sign-up and sign-in, every core flow of that kind of product working end "
+            "to end (for a marketplace: buyer and seller accounts, sellers adding and managing products with images, "
+            "categories, search with filters, product pages with reviews, cart, checkout that creates real orders, order "
+            "history and status, a seller dashboard and an admin area), input validation, error and empty states, and a "
+            "polished responsive UI. Payments go through a real provider's SDK wired to environment keys (test mode "
+            "until keys are set), never a fake 'demo checkout'. Seed realistic data, but the app must work with data "
+            "people add themselves. Don't shrink the job, and don't call the result a prototype or demo unless they "
+            "asked for one. Write several files per turn to move fast. If it can't all fit in this run, build the full "
+            "structure and the most important flows completely first, then list exactly what's left and offer to "
+            "continue; never present a partial build as finished."
         )
     project_row = db.get(Project, task.project_id)
     if project_row is not None and (project_row.github_repo or project_row.local_path) and (mode or "agent").lower() in {"agent", "debug"}:
@@ -419,8 +433,16 @@ async def run_agent_task(
     system += _connections_note(db, task.user_id, project_row)
     system += shared_memory.prompt(owner_email)
 
+    history = _chat_history(db, task, ide_context.get("conversation_id"))
+    if history:
+        system += (
+            "\n\nThis message continues an ongoing chat. What was asked and done earlier is under 'Earlier in this chat'. "
+            "Treat it as your own memory of the conversation: \"continue\", \"fix it\" or \"do the rest\" refer to that "
+            "work. Never say you don't have the previous task's details."
+        )
     user_msg = (
-        f"Surface: {task.surface.value}\n"
+        (f"Earlier in this chat:\n{history}\n\n" if history else "")
+        + f"Surface: {task.surface.value}\n"
         f"Mode: {mode}\n"
         f"Goal: {task.goal}\n"
         f"Open files: {open_files}\n"
@@ -862,3 +884,51 @@ async def run_agent_task(
         _finish(db, task)
         _emit(db, task, "failed", {"error": task.error})
         return task
+
+
+def _chat_history(db: Session, task: AgentTask, conversation_id: Any, *, limit_chars: int = 18_000) -> str:
+    """The chat this run belongs to, oldest first: what was asked, and what earlier runs did and left undone."""
+    if not conversation_id:
+        return ""
+    try:
+        cid = uuid.UUID(str(conversation_id))
+    except ValueError:
+        return ""
+    conversation = db.get(Conversation, cid)
+    if conversation is None or conversation.user_id != task.user_id:
+        return ""
+    rows = (db.query(Message).filter(Message.conversation_id == cid).order_by(Message.created_at.asc()).all())
+    parts: list[str] = []
+    for m in rows:
+        if m.role == "user":
+            parts.append(f"Person: {m.content.strip()[:3000]}")
+            continue
+        ref = (m.meta or {}).get("agent_task_id") if isinstance(m.meta, dict) else None
+        if ref:
+            try:
+                earlier = db.get(AgentTask, uuid.UUID(str(ref)))
+            except ValueError:
+                earlier = None
+            if earlier is None or earlier.id == task.id:
+                continue
+            result = earlier.result if isinstance(earlier.result, dict) else {}
+            summary = str(result.get("summary") or earlier.summary or "").strip()
+            changed = sorted({str(c.get("path")) for c in (result.get("file_changes") or []) if isinstance(c, dict) and c.get("path")})
+            left = [str(x) for x in (result.get("incomplete") or [])][:10]
+            text = f"Saker (run {earlier.status.value}): {summary[:3500] or '(no summary)'}"
+            if changed:
+                text += "\nFiles changed: " + ", ".join(changed[:60])
+            if left:
+                text += "\nLeft to do: " + "; ".join(left)
+            parts.append(text)
+        elif m.content.strip():
+            parts.append(f"Saker: {m.content.strip()[:3000]}")
+    # Keep the most recent turns when the chat is long.
+    out: list[str] = []
+    total = 0
+    for part in reversed(parts):
+        if total + len(part) > limit_chars:
+            break
+        out.append(part)
+        total += len(part)
+    return "\n\n".join(reversed(out))

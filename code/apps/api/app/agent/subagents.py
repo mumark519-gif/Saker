@@ -21,7 +21,7 @@ REPORT_MAX_CHARS = 8000
 MAX_PARALLEL = 4
 
 # Long tasks: how many model turns one task may take (the time and usage limits still apply).
-MAX_STEPS = max(10, int(os.getenv("SAKER_AGENT_MAX_STEPS", "80")))
+MAX_STEPS = max(10, int(os.getenv("SAKER_AGENT_MAX_STEPS", "160")))
 COMPACT_AT_CHARS = int(os.getenv("SAKER_AGENT_COMPACT_AT_CHARS", "240000"))
 KEEP_RECENT = 8
 

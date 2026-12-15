@@ -145,6 +145,11 @@ def _snapshot_before(project_id: uuid.UUID, task_id: uuid.UUID | None, path: str
     return before
 
 
+def _internal_path(path: str) -> bool:
+    parts = [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
+    return bool(parts) and parts[0] == ".saker"
+
+
 def _browser_ready() -> bool:
     from app.services import cloud_box, page_look
 
@@ -159,6 +164,9 @@ def execute_tool(
     approve_dangerous: bool = False,
     task_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
+    if name in {"read_file", "write_file", "edit_file"} and _internal_path(str(args.get("path", ""))):
+        return {"ok": False, "error": "That's Saker's own undo data, not part of the project. Work with the project's files."}
+
     if name == "list_files":
         return {"ok": True, "entries": file_service.list_tree(project_id)}
 
@@ -337,7 +345,9 @@ def _git_read(project_id: uuid.UUID, name: str, args: dict[str, Any]) -> dict[st
             return {"ok": False, "error": str(exc.detail)}
         return {"ok": int(out.get("exit_code", -1)) == 0, "output": str(out.get("stdout", ""))[:60_000], "error": str(out.get("stderr", ""))[:2000]}
     if not gitops.is_repo(project_id):
-        return {"ok": False, "error": "This project isn't a git repository."}
+        # Not an error: plenty of projects start without git. Changes are still tracked for undo.
+        return {"ok": True, "git": False, "note": "This project doesn't use git yet, so there's no git status or diff. "
+                "Use the files you changed this run (and the earlier runs listed in the chat) instead."}
     if name == "git_status":
         return {"ok": True, **gitops.status(project_id)}
     return {"ok": True, **gitops.diff(project_id, path=path or None)}

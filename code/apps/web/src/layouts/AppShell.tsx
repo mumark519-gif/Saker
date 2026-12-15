@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch } from "lucide-react";
+import { Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { isDesktopShell } from "../lib/desktop";
@@ -16,7 +16,12 @@ import ShortcutsDialog from "../components/ShortcutsDialog";
 import { useToast } from "../lib/toast";
 import { useIdeDialog } from "../ide/useIdeDialog";
 
-type Conv = { id: string; title: string; snippet: string; updated_at: string | null };
+type Conv = { id: string; title: string; snippet: string; updated_at: string | null; project_id?: string | null };
+
+function readProject(): string { try { return localStorage.getItem("saker_code_project") || ""; } catch { return ""; } }
+function readOpen(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem("saker_rail_open_projects") || "[]")); } catch { return new Set(); }
+}
 
 const NAV = [
   { to: "/app/agents", label: "Agents", hint: "Background agents that prove their changes", icon: Bot, match: (p: string) => p.startsWith("/app/agents") },
@@ -34,6 +39,9 @@ export default function AppShell() {
   const [credits, setCredits] = useState<import("../lib/usage").UsageStatus | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");
   const [chats, setChats] = useState<Conv[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProject, setActiveProject] = useState<string>(readProject);
+  const [openProjects, setOpenProjects] = useState<Set<string>>(readOpen);
   const [running, setRunning] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -56,10 +64,28 @@ export default function AppShell() {
     void api.agentTasks(undefined, undefined, "running").then((t) => setRunning(t.length)).catch(() => setRunning(0));
     // A chat started or finished elsewhere on the page: refresh Recents.
     window.addEventListener("saker:chats-changed", loadChats);
-    return () => window.removeEventListener("saker:chats-changed", loadChats);
+    // A project picked in the chat (or cloned, or opened) shows here, open, with its chats under it.
+    function onProject(e: Event) {
+      const id = String((e as CustomEvent).detail || "");
+      setActiveProject(id);
+      if (id) setOpenProjects((s) => (s.has(id) ? s : new Set(s).add(id)));
+      void api.projects().then(setProjects).catch(() => undefined);
+    }
+    window.addEventListener("saker:project-changed", onProject);
+    return () => {
+      window.removeEventListener("saker:chats-changed", loadChats);
+      window.removeEventListener("saker:project-changed", onProject);
+    };
   }, []);
+  useEffect(() => {
+    try { localStorage.setItem("saker_rail_open_projects", JSON.stringify([...openProjects].slice(-50))); } catch { /* storage unavailable */ }
+  }, [openProjects]);
+  function toggleProject(id: string) {
+    setOpenProjects((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
   function loadChats() {
     void api.conversations().then((r) => setChats(r.conversations)).catch(() => setChats([]));
+    void api.projects().then(setProjects).catch(() => setProjects([]));
     void api.getPreferences().then((p) => setStarred(new Set(Array.isArray(p.data.starred_chats) ? p.data.starred_chats.map(String) : []))).catch(() => undefined);
   }
   async function shareChat(id: string) {
@@ -112,6 +138,30 @@ export default function AppShell() {
 
   const width = collapsed ? 56 : rail.size;
 
+  // Projects: each folder or repo with its own chats under it (a parallel session counts as its parent).
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const home = (id: string | null | undefined) => {
+    const p = id ? byId.get(id) : undefined;
+    return p?.parent_project_id && byId.has(p.parent_project_id) ? p.parent_project_id : p?.id;
+  };
+  const grouped = new Map<string, Conv[]>();
+  const loose: Conv[] = [];
+  for (const c of chats) {
+    if (starred.has(c.id)) continue;
+    const pid = home(c.project_id);
+    if (pid) grouped.set(pid, [...(grouped.get(pid) || []), c]); else loose.push(c);
+  }
+  const activeHome = home(activeProject);
+  const projectRows = projects
+    .filter((p) => !p.parent_project_id && (grouped.has(p.id) || p.id === activeHome))
+    .sort((a, b) => (a.id === activeHome ? -1 : b.id === activeHome ? 1 : 0)
+      || String(grouped.get(b.id)?.[0]?.updated_at || b.created_at).localeCompare(String(grouped.get(a.id)?.[0]?.updated_at || a.created_at)));
+  const chatRow = (c: Conv, isStarred = false) => (
+    <ChatRow key={c.id} title={c.title || c.snippet || "Untitled chat"} active={location.search.includes(c.id)}
+             onOpen={() => nav(`/app/chat?c=${c.id}`)} starred={isStarred} onStar={(on) => starChat(c.id, on)} onShare={() => shareChat(c.id)}
+             onRename={(title) => renameChat(c.id, title)} onDelete={() => deleteChat(c)} />
+  );
+
   return (
     <div className={`app-shell premium-shell ${mobileOpen ? "is-nav-open" : ""}`} style={{ ["--rail-w" as string]: `${width}px` }}>
       <header className="app-mobile-bar">
@@ -163,23 +213,47 @@ export default function AppShell() {
               <section className="sk-rail-recent" aria-label="Starred chats">
                 <h2>Starred</h2>
                 <ul className="sk-chats">
-                  {chats.filter((c) => starred.has(c.id)).map((c) => (
-                    <ChatRow key={c.id} title={c.title || c.snippet || "Untitled chat"} active={location.search.includes(c.id)}
-                             onOpen={() => nav(`/app/chat?c=${c.id}`)} starred onStar={(on) => starChat(c.id, on)} onShare={() => shareChat(c.id)}
-                             onRename={(title) => renameChat(c.id, title)} onDelete={() => deleteChat(c)} />
-                  ))}
+                  {chats.filter((c) => starred.has(c.id)).map((c) => chatRow(c, true))}
+                </ul>
+              </section>
+            )}
+            {projectRows.length > 0 && (
+              <section className="sk-rail-recent sk-rail-projects" aria-label="Projects">
+                <h2>Projects</h2>
+                <ul className="sk-projects">
+                  {projectRows.map((p) => {
+                    const open = openProjects.has(p.id);
+                    const list = grouped.get(p.id) || [];
+                    const Icon = open ? FolderOpen : Folder;
+                    return (
+                      <li key={p.id} className={`sk-project ${p.id === activeHome ? "is-current" : ""}`}>
+                        <div className="sk-project-row">
+                          <button type="button" className="sk-project-toggle" aria-expanded={open} onClick={() => toggleProject(p.id)}
+                                  title={p.local_path || p.github_repo || p.name}>
+                            <ChevronRight size={13} className="sk-project-caret" aria-hidden />
+                            <Icon size={15} aria-hidden />
+                            <span className="sk-project-name">{p.name}</span>
+                            {list.length > 0 && <span className="sk-project-count">{list.length}</span>}
+                          </button>
+                          <button type="button" className="sk-project-new" aria-label={`New chat in ${p.name}`} title={`New chat in ${p.name}`}
+                                  onClick={() => { setOpenProjects((s) => new Set(s).add(p.id)); nav(`/app/chat?project=${p.id}`); }}>
+                            <Plus size={14} aria-hidden />
+                          </button>
+                        </div>
+                        {open && (list.length === 0
+                          ? <p className="rail-empty sk-project-empty">No chats in this project yet.</p>
+                          : <ul className="sk-chats sk-project-chats">{list.slice(0, 30).map((c) => chatRow(c))}</ul>)}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             )}
             <section className="sk-rail-recent" aria-label="Recent chats">
               <h2>Recents</h2>
-              {chats.length === 0 ? <p className="rail-empty">Your chats appear here.</p> : (
+              {loose.length === 0 ? <p className="rail-empty">{projectRows.length ? "Chats outside a project appear here." : "Your chats appear here."}</p> : (
                 <ul className="sk-chats">
-                  {chats.filter((c) => !starred.has(c.id)).slice(0, 20).map((c) => (
-                    <ChatRow key={c.id} title={c.title || c.snippet || "Untitled chat"} active={location.search.includes(c.id)}
-                             onOpen={() => nav(`/app/chat?c=${c.id}`)} onStar={(on) => starChat(c.id, on)} onShare={() => shareChat(c.id)}
-                             onRename={(title) => renameChat(c.id, title)} onDelete={() => deleteChat(c)} />
-                  ))}
+                  {loose.slice(0, 20).map((c) => chatRow(c))}
                 </ul>
               )}
             </section>

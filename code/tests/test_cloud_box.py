@@ -181,3 +181,38 @@ def test_without_a_key_nothing_changes(monkeypatch):
     monkeypatch.setattr(get_settings(), "e2b_api_key", "")
     assert cloud_box.enabled() is False
     assert sandbox.sandbox_status().get("cloud") is None
+
+
+def test_preview_links_open_in_a_browser_without_e2b_access_header(cloud, monkeypatch):
+    """New E2B sandboxes lock their URLs ("Missing traffic access token"); Saker asks for open previews."""
+    seen: dict = {}
+
+    def create(**kwargs):
+        seen.update(kwargs)
+        return FakeBox()
+
+    monkeypatch.setattr(FakeSandbox, "create", staticmethod(create))
+    pid = _project_with_files()
+    sandbox.run_command(pid, "ls")
+    assert seen["network"] == {"allow_public_traffic": True}
+
+
+def test_a_locked_preview_is_opened_with_its_token_and_error_pages_dont_count(cloud, monkeypatch):
+    from app.services import page_look
+
+    pid = _project_with_files()
+    sandbox.run_command(pid, "ls")
+    box = next(iter(FakeBox.instances.values()))
+    box.traffic_access_token = "tok_123"
+    calls: list = []
+
+    def look(url, **kwargs):
+        calls.append((url, kwargs))
+        return {"status": 403, "title": "", "text": "MISSING TRAFFIC ACCESS TOKEN", "console": [], "failed": []}
+
+    monkeypatch.setattr(page_look, "available", lambda: True)
+    monkeypatch.setattr(page_look, "look", look)
+    out = cloud_box.look_at_page(pid, port=3000)
+    assert calls[0][0] == f"https://3000-{box.sandbox_id}.e2b.app/"
+    assert calls[0][1]["headers"] == {"e2b-traffic-access-token": "tok_123"}
+    assert out["ok"] is False and "403" in out["error"]

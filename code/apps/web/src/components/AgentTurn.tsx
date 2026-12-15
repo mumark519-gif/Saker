@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Check, ChevronRight, ExternalLink, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -282,6 +282,9 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
           )}
         </div>
       )}
+      {!running && files.length > 0 && project && (status === "completed" || status === "failed" || status === "cancelled") && (
+        <RunActions taskId={taskId} projectId={project.id} files={files} />
+      )}
       {openDiff && diffs[openDiff] && <DiffBlock path={openDiff} diff={diffs[openDiff]} onClose={() => setOpenDiff(null)} />}
       {error && !running && <p className="sk-turn-error" title={error}>{friendlyError(error)}</p>}
       {status === "cancelled" && !error && <p className="sk-turn-note">Stopped.</p>}
@@ -358,6 +361,64 @@ function terminalOut(result: unknown): string {
 
 
 /** Turn a finished run into a GitHub pull request: new branch, one commit, push, open the PR. */
+// Under a finished run: undo everything it changed (back to how the files were before it started), or have Saker review it.
+function RunActions({ taskId, projectId, files }: { taskId: string; projectId: string; files: string[] }) {
+  const key = `saker_undone:${taskId}`;
+  const [undone, setUndone] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function undo() {
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await api.restoreCheckpoint(projectId, taskId);
+      setUndone(true);
+      setAsking(false);
+      try { localStorage.setItem(key, "1"); } catch { /* storage unavailable */ }
+      window.dispatchEvent(new CustomEvent("saker:files-changed", { detail: { projectId, restored: r.restored } }));
+    } catch (e) {
+      setErr(friendlyError(e).includes("not found") || friendlyError(e).includes("Checkpoint")
+        ? "There's nothing saved to undo for this run." : friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function review() {
+    const list = files.slice(0, 40).map((f) => `- ${f}`).join("\n");
+    window.dispatchEvent(new CustomEvent("saker:send", { detail: {
+      text: `/review Review the changes from the last run for bugs, security problems, broken flows and missing tests. `
+        + `Read each file, say what's wrong with file and line, and how to fix it. Files changed:\n${list}`,
+    } }));
+  }
+  if (undone) {
+    return <div className="sk-run-actions"><span className="sk-run-note"><RotateCcw size={13} aria-hidden /> Changes undone. The files are back to how they were before this run.</span></div>;
+  }
+  return (
+    <div className="sk-run-actions">
+      {asking ? (
+        <>
+          <span className="sk-run-note">Put {files.length === 1 ? "this file" : `these ${files.length} files`} back to how they were before this run?</span>
+          <button type="button" className="sk-btn-quiet" disabled={busy} onClick={() => setAsking(false)}>Keep</button>
+          <button type="button" className="sk-btn-go sk-btn-danger" disabled={busy} onClick={() => void undo()}>
+            {busy ? <Loader2 size={13} className="sk-spin" /> : <RotateCcw size={13} />} Undo
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="sk-run-btn" onClick={() => setAsking(true)} title="Put the files back to how they were before this run">
+            <RotateCcw size={13} aria-hidden /> Undo changes
+          </button>
+          <button type="button" className="sk-run-btn" onClick={review} title="Saker reads the changes and points out problems">
+            <ScanSearch size={13} aria-hidden /> Review changes
+          </button>
+        </>
+      )}
+      {err && <span className="sk-form-error" role="alert">{err}</span>}
+    </div>
+  );
+}
+
 function PublishButton({ taskId, projectId, goal, summary, files, opened }: {
   taskId: string; projectId: string; goal: string; summary: string; files: string[]; opened?: string | null;
 }) {
