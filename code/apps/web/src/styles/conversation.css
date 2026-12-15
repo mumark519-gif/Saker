@@ -309,3 +309,9 @@
 .sk-search-images a { display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, currentColor 6%, transparent); }
 .sk-search-images img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s ease; }
 .sk-search-images a:hover img { transform: scale(1.04); }
+/* Reading preferences (Settings > Appearance): chat font and text size, on this device */
+:root[data-chat-font="system"] .sk-md, :root[data-chat-font="system"] .sk-turn-you { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-chat-font="serif"] .sk-md, :root[data-chat-font="serif"] .sk-turn-you { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif; }
+:root[data-chat-font="mono"] .sk-md, :root[data-chat-font="mono"] .sk-turn-you { font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .94em; }
+:root[data-text-size="small"] .sk-md, :root[data-text-size="small"] .sk-turn-you { font-size: .92em; }
+:root[data-text-size="large"] .sk-md, :root[data-text-size="large"] .sk-turn-you { font-size: 1.1em; line-height: 1.7; }
