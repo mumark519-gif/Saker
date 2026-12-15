@@ -2,8 +2,8 @@ import { useOnReturn } from "../lib/onReturn";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getUsernameFromToken, logout } from "../lib/api";
 import { BRAND } from "./brand";
-import { tone, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
-import { Blocks, CalendarClock, FolderClosed, HeartPulse, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Zap } from "lucide-react";
+import { tone, WAITING_ON_YOU, workApi, type Account, type Job, type Project, type WorkMode } from "./api";
+import { Blocks, CalendarClock, FolderClosed, HeartPulse, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, Zap } from "lucide-react";
 import AppSwitch from "./AppSwitch";
 import ChatRow from "./ChatRow";
 import { ArtifactHost, openArtifact } from "./ArtifactViewer";
@@ -18,6 +18,7 @@ import RunsView from "./RunsView";
 import TaskPage from "./TaskPage";
 import ProofLibrary from "./ProofLibrary";
 import Routines from "./Routines";
+import Today from "./Today";
 import FilesView from "./FilesView";
 import PlanView from "./PlanView";
 import Projects from "./Projects";
@@ -27,7 +28,7 @@ import Customize, { CUSTOMIZE_TABS, type CustomizeTab } from "./Customize";
 
 type Route =
   | { name: "home" } | { name: "runs" } | { name: "run"; id: string } | { name: "proof" }
-  | { name: "projects" } | { name: "care" } | { name: "automations" } | { name: "artifacts" } | { name: "scheduled" }
+  | { name: "today" } | { name: "projects" } | { name: "care" } | { name: "automations" } | { name: "artifacts" } | { name: "scheduled" }
   | { name: "customize"; tab: CustomizeTab } | { name: "files" } | { name: "plan" }
   | { name: "settings"; section: SectionId };
 
@@ -63,6 +64,7 @@ function parse(hash: string): Route {
   // Older links keep working.
   if (first === "connections") return { name: "customize", tab: "connectors" };
   if (first === "routines") return { name: "scheduled" };
+  if (first === "today") return { name: "today" };
   if (["runs", "proof", "projects", "care", "automations", "artifacts", "scheduled", "files", "plan"].includes(first)) {
     return { name: first } as Route;
   }
@@ -73,6 +75,7 @@ function parse(hash: string): Route {
 export function go(path: string) { window.location.hash = path; }
 
 const NAV: { route: Route["name"]; path: string; label: string; icon: typeof Search }[] = [
+  { route: "today", path: "#/today", label: "Today", icon: Sun },
   { route: "projects", path: "#/projects", label: "Projects", icon: FolderClosed },
   { route: "care", path: "#/care", label: "Care", icon: HeartPulse },
   { route: "automations", path: "#/automations", label: "Automations", icon: Zap },
@@ -82,7 +85,7 @@ const NAV: { route: Route["name"]; path: string; label: string; icon: typeof Sea
 ];
 
 const TITLES: Record<Route["name"], string> = {
-  home: "", runs: "Tasks", run: "Task", proof: "Proof", projects: "Projects", care: "Saker Care", automations: "Automations",
+  home: "", today: "Today", runs: "Tasks", run: "Task", proof: "Proof", projects: "Projects", care: "Saker Care", automations: "Automations",
   artifacts: "Your library", scheduled: "Scheduled", customize: "Customize", files: "Files", plan: "Plan", settings: "Settings",
 };
 
@@ -115,6 +118,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => { loadAccount(); }, [loadAccount]);
   const signOut = () => { logout(); onSignOut(); };
   const [recents, setRecents] = useState<Job[] | null>(null);
+  const waitingCount = (recents ?? []).filter(j => WAITING_ON_YOU.has(j.status)).length;
   const [keysOpen, setKeysOpen] = useState(false);
   const [needsYou, setNeedsYou] = useState<Set<string>>(new Set());
   const [navOpen, setNavOpen] = useState(false);
@@ -268,6 +272,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
               <a key={item.route} href={item.path} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined} title={item.label}>
                 <Icon size={16} aria-hidden />
                 <span className="fw-nav-label">{item.label}</span>
+                {item.route === "today" && waitingCount > 0 && <span className="sk-nav-badge" aria-label={`${waitingCount} need you`}>{waitingCount}</span>}
               </a>
             );
           })}
@@ -344,6 +349,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
             <TaskPage key={route.id} jobId={route.id} onChange={refreshPulse} plan={plan} />
           )}
           {project && route.name === "proof" && <ProofLibrary metrics={null} />}
+          {project && route.name === "today" && <Today project={project} />}
           {project && route.name === "projects" && <Projects active={project} onActive={chooseProject} />}
           {project && route.name === "automations" && <Routines project={project} kind="automations" />}
           {project && route.name === "scheduled" && <Routines project={project} kind="scheduled" />}
