@@ -38,3 +38,12 @@ def test_looking_and_running_project_code_starts_right_away(command):
 ])
 def test_changes_wait_for_a_yes(command):
     assert needs_approval(command)
+
+
+def test_everyday_read_only_commands_never_ask():
+    from app.services.sandbox import needs_approval
+
+    assert not needs_approval("nl -ba src/static/style.css | cut -c1-450; ls -lh src/static/img; tail -n 12 src/main.py")
+    assert not needs_approval("cd src && git ls-files | tr a-z A-Z")
+    assert needs_approval("cd src && rm -rf build")
+    assert needs_approval("cut -c1-5 a.txt > b.txt")
