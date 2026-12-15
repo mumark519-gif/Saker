@@ -20,3 +20,22 @@ def test_late_subscriber_receives_earlier_output():
         assert b"saker-ready" in b"".join(received)
     finally:
         pty_sessions.close_session(session.id)
+
+
+def test_closing_the_panel_detaches_and_the_shell_keeps_running():
+    import time
+
+    session = pty_sessions.create_session(user_id=uuid.uuid4(), project_id=uuid.uuid4(), shell="/bin/sh")
+    try:
+        seen: list[bytes] = []
+        pty_sessions.subscribe(session.id, seen.append)
+        pty_sessions.unsubscribe(session.id, seen.append)
+        assert pty_sessions.get_session(session.id).alive and session.detached_at is not None
+        assert pty_sessions.reap_detached(now=time.time() + 60) == 0  # reopened within the hour: still there
+        pty_sessions.subscribe(session.id, seen.append)  # reopening clears the clock
+        assert session.detached_at is None
+        pty_sessions.unsubscribe(session.id, seen.append)
+        assert pty_sessions.reap_detached(now=time.time() + pty_sessions.DETACHED_TTL + 5) >= 1
+        assert pty_sessions.get_session(session.id) is None
+    finally:
+        pty_sessions.close_session(session.id)

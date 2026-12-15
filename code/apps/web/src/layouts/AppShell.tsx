@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
+import { ArrowLeft, Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { isDesktopShell } from "../lib/desktop";
@@ -138,6 +138,13 @@ export default function AppShell() {
 
   const width = collapsed ? 56 : rail.size;
 
+  // Pages other than a new chat get a Back button in the phone header (back where you came from, or to a new chat).
+  const subPage = !(location.pathname === "/app" || (location.pathname.startsWith("/app/chat") && !location.search));
+  function goBack() {
+    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof idx === "number" && idx > 0) nav(-1); else nav("/app/chat");
+  }
+
   // Projects: each folder or repo with its own chats under it (a parallel session counts as its parent).
   const byId = new Map(projects.map((p) => [p.id, p]));
   const home = (id: string | null | undefined) => {
@@ -165,9 +172,14 @@ export default function AppShell() {
   return (
     <div className={`app-shell premium-shell ${mobileOpen ? "is-nav-open" : ""}`} style={{ ["--rail-w" as string]: `${width}px` }}>
       <header className="app-mobile-bar">
-        <button type="button" className="app-mobile-menu" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}>
-          {mobileOpen ? <X size={18} /> : <Menu size={18} />}
-        </button>
+        <span className="app-mobile-left">
+          {subPage && (
+            <button type="button" className="app-mobile-menu" aria-label="Back" title="Back" onClick={goBack}><ArrowLeft size={18} /></button>
+          )}
+          <button type="button" className="app-mobile-menu" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}>
+            {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </span>
         <strong>Saker <span>Code</span></strong>
         <button type="button" className="app-mobile-menu" aria-label="Search" onClick={() => setPaletteOpen(true)}><Search size={17} /></button>
       </header>

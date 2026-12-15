@@ -637,7 +637,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   deletePtySession: (id: string) => request<{ ok: boolean }>(`/api/pty/sessions/${id}`, { method: "DELETE" }),
-  listPtySessions: () => request<{ sessions: { id: string; mode: string; alive: boolean }[] }>("/api/pty/sessions"),
+  listPtySessions: () => request<{ sessions: { id: string; mode: string; alive: boolean; project_id: string }[] }>("/api/pty/sessions"),
   lspServers: () => request<{ available: Record<string, boolean> }>("/api/lsp/servers"),
   startLspSession: (body: { project_id: string; language_id: string; path?: string }) =>
     request<{ id: string; language_id: string; ws_path: string }>("/api/lsp/sessions", {

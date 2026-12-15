@@ -40,9 +40,13 @@ class PtySession:
     # Recent output, replayed to a client that connects (or reconnects) later,
     # so the first prompt isn't lost.
     _scrollback: bytearray = field(default_factory=bytearray, repr=False)
+    # When the last viewer left (closing the panel or the page). The shell keeps running; it's closed after
+    # DETACHED_TTL with nobody watching, or when the person closes its tab.
+    detached_at: float | None = None
 
 
 SCROLLBACK_BYTES = 64 * 1024
+DETACHED_TTL = 30 * 60
 
 _sessions: dict[str, PtySession] = {}
 _sessions_lock = threading.Lock()
@@ -53,7 +57,21 @@ def get_session(session_id: str) -> PtySession | None:
         return _sessions.get(session_id)
 
 
+def reap_detached(now: float | None = None) -> int:
+    """Close shells nobody has watched for DETACHED_TTL, and drop dead ones."""
+    import time
+
+    now = time.time() if now is None else now
+    with _sessions_lock:
+        stale = [s.id for s in _sessions.values()
+                 if not s.alive or (s.detached_at is not None and now - s.detached_at > DETACHED_TTL)]
+    for sid in stale:
+        close_session(sid)
+    return len(stale)
+
+
 def list_sessions(user_id: str) -> list[dict[str, Any]]:
+    reap_detached()
     with _sessions_lock:
         return [
             {
@@ -388,8 +406,23 @@ def subscribe(session_id: str, cb: OutputCb) -> None:
     with session._lock:
         backlog = bytes(session._scrollback)
         session._readers.append(cb)
+        session.detached_at = None
     if backlog:
         cb(backlog)
+
+
+def unsubscribe(session_id: str, cb: OutputCb) -> None:
+    """A viewer left. The shell keeps running so it can be opened again with its output."""
+    import time
+
+    session = get_session(session_id)
+    if not session:
+        return
+    with session._lock:
+        if cb in session._readers:
+            session._readers.remove(cb)
+        if not session._readers:
+            session.detached_at = time.time()
 
 
 def close_session(session_id: str) -> None:

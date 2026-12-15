@@ -100,9 +100,10 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     if (!active) return;
     fitRef.current?.fit();
     // Like other editors, showing the terminal opens one if none is running.
+    // Terminals keep running while the panel is closed: open the ones already running here first.
     if (tabs.length === 0 && !autoOpened.current) {
       autoOpened.current = true;
-      void openTab();
+      void reopenOrOpen();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -190,6 +191,29 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         rows,
         sandbox_id: sandboxId || undefined,
       });
+      attach(session, cols, rows);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't open a terminal.");
+    }
+  }
+
+  async function reopenOrOpen() {
+    try {
+      const running = (await api.listPtySessions()).sessions
+        .filter((x) => x.alive && x.project_id === projectId && x.mode !== "local");
+      if (running.length) {
+        const cols = termRef.current?.cols || 80;
+        const rows = termRef.current?.rows || 24;
+        running.forEach((x) => attach({ id: x.id, mode: x.mode, ws_path: `/api/pty/sessions/${x.id}/ws` }, cols, rows));
+        return;
+      }
+    } catch { /* fall back to a new one */ }
+    await openTab();
+  }
+
+  function attach(session: { id: string; mode: string; ws_path: string }, cols: number, rows: number) {
+    if (sockets.current.has(session.id)) return;
+    {
       const ws = apiWebSocket(`${session.ws_path}`);
       ws.binaryType = "arraybuffer";
       ws.onmessage = (ev) => {
@@ -213,13 +237,17 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       ws.onerror = () => setError("Couldn't connect to the terminal. Check that the Saker Code server is running.");
       sockets.current.set(session.id, ws);
       buffers.current.set(session.id, "");
-      setTabs((t) => [...t, { id: session.id, mode: session.mode }]);
+      setTabs((t) => (t.some((x) => x.id === session.id) ? t : [...t, { id: session.id, mode: session.mode }]));
       setActiveId(session.id);
       ws.onopen = () => ws.send(JSON.stringify({ type: "resize", cols, rows }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't open a terminal.");
     }
   }
+
+  // Leaving (closing the panel) only disconnects: the shells keep running on the server.
+  useEffect(() => () => {
+    sockets.current.forEach((ws) => { if (!(ws instanceof WebSocket)) return; try { ws.onclose = null; ws.close(); } catch { /* already closed */ } });
+    sockets.current.clear();
+  }, []);
 
   function closeTab(id: string) {
     sockets.current.get(id)?.close();

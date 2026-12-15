@@ -1406,6 +1406,9 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 
 /* Phones: the app sidebar becomes a drawer behind a small top bar. */
 .app-mobile-bar, .app-mobile-scrim { display: none; }
+.app-mobile-left { display: inline-flex; align-items: center; gap: 2px; min-width: 76px; }
+.cp-back { display: none !important; }
+@media (max-width: 860px) { .cp-back { display: grid !important; } }
 @media (max-width: 820px) {
   .app-shell.premium-shell { display: block; }
   .app-mobile-bar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); }
