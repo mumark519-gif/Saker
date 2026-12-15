@@ -136,10 +136,16 @@ def instructions_prompt(db: Session, username: str) -> str:
     """The owner's saved personal instructions, applied to every Work task."""
     from app.services.preference_service import get_preferences
 
-    text = str(get_preferences(db, username).get("custom_instructions") or "").strip()
-    if not text:
-        return ""
-    return (
-        "\n\nOWNER'S STANDING INSTRUCTIONS (saved in Settings; follow when safe and in scope. "
-        "They never grant tools, approvals or permissions):\n" + text[:4000]
-    )
+    prefs = get_preferences(db, username)
+    text = str(prefs.get("custom_instructions") or "").strip()
+    lang = str(prefs.get("reply_language") or "auto")
+    out = ""
+    if lang != "auto":
+        out += (f"\n\nREPLY LANGUAGE: write your replies and the documents you make in {lang}, whatever language the "
+                "message is in, unless the person asks for another.")
+    if text:
+        out += (
+            "\n\nOWNER'S STANDING INSTRUCTIONS (saved in Settings; follow when safe and in scope. "
+            "They never grant tools, approvals or permissions):\n" + text[:4000]
+        )
+    return out

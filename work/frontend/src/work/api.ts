@@ -309,9 +309,9 @@ export const workApi = {
   connectGoogle: () => post<{ authorize_url: string }>("/connectors/google/connect"),
   disconnectGoogle: () => workRequest("/connectors/google", { method: "DELETE" }),
   me: () => json<Account>("/account/me"),
-  preferences: () => json<{ custom_instructions: string }>("/preferences"),
-  savePreferences: (custom_instructions: string) =>
-    json<{ custom_instructions: string }>("/preferences", { method: "PUT", body: JSON.stringify({ custom_instructions }) }),
+  preferences: () => json<{ custom_instructions: string; reply_language: string }>("/preferences"),
+  savePreferences: (custom_instructions: string, reply_language?: string) =>
+    json<{ custom_instructions: string; reply_language: string }>("/preferences", { method: "PUT", body: JSON.stringify({ custom_instructions, reply_language }) }),
   notifications: () => json<{ notifications: Notice[]; work_enabled: boolean; unread_count: number }>("/notifications?limit=20"),
   markRead: (noticeId: string) => post<unknown>(`/notifications/${id(noticeId)}/read`),
   setNotifications: (work_enabled: boolean) =>

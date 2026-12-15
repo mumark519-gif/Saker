@@ -54,3 +54,21 @@ def test_preferences_reject_oversized_and_unauthenticated():
     assert response.status_code == 422
 
     assert client.get("/preferences").status_code in {401, 403}
+
+
+
+def test_reply_language_is_saved_and_reaches_the_prompt():
+    from app.database import SessionLocal
+    from app.services.work_modes import instructions_prompt
+
+    headers = _register("prefs_language")
+    bad = client.put("/preferences", json={"custom_instructions": "", "reply_language": "Klingon"}, headers=headers)
+    assert bad.status_code == 422
+    r = client.put("/preferences", json={"custom_instructions": "Be brief.", "reply_language": "Urdu"}, headers=headers)
+    assert r.status_code == 200 and r.json()["reply_language"] == "Urdu"
+    assert client.get("/preferences", headers=headers).json()["reply_language"] == "Urdu"
+    # Saving instructions alone keeps the language.
+    client.put("/preferences", json={"custom_instructions": "Be brief."}, headers=headers)
+    with SessionLocal() as db:
+        text = instructions_prompt(db, "prefs_language")
+    assert "in Urdu" in text and "Be brief." in text

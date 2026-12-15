@@ -73,6 +73,7 @@ class UserPreference(Base):
     __tablename__ = "user_preferences"
     username = Column(String, ForeignKey("users.username"), primary_key=True)
     custom_instructions = Column(Text, nullable=False, default="")
+    reply_language = Column(String(40), nullable=False, default="auto", server_default="auto")
     updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 

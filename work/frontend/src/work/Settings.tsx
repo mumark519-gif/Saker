@@ -178,13 +178,25 @@ function General({ account, defaultMode, onDefaultMode }: Props) {
   );
 }
 
+const REPLY_LANGUAGES = ["English", "Urdu", "Arabic", "Hindi", "Bengali", "Punjabi", "Pashto", "Persian", "Turkish", "Spanish",
+  "Portuguese", "French", "German", "Italian", "Dutch", "Russian", "Ukrainian", "Polish", "Chinese (Simplified)",
+  "Chinese (Traditional)", "Japanese", "Korean", "Indonesian", "Malay", "Vietnamese", "Thai", "Filipino", "Swahili"];
+
 function Personalization() {
   const [text, setText] = useState("");
   const [saved, setSaved] = useState("");
+  const [lang, setLang] = useState("auto");
+  const [savedLang, setSavedLang] = useState("auto");
   const [state, setState] = useState<{ tone: "ok" | "error"; msg: string } | null>(null);
-  useEffect(() => { workApi.preferences().then(p => { setText(p.custom_instructions); setSaved(p.custom_instructions); }).catch(() => undefined); }, []);
+  useEffect(() => { workApi.preferences().then(p => {
+    setText(p.custom_instructions); setSaved(p.custom_instructions); setLang(p.reply_language || "auto"); setSavedLang(p.reply_language || "auto");
+  }).catch(() => undefined); }, []);
   async function save() {
-    try { const r = await workApi.savePreferences(text); setSaved(r.custom_instructions); setState({ tone: "ok", msg: "Saved. Saker applies this to every new step." }); }
+    try {
+      const r = await workApi.savePreferences(text, lang);
+      setSaved(r.custom_instructions); setSavedLang(r.reply_language || "auto");
+      setState({ tone: "ok", msg: "Saved. Saker applies this to every new step." });
+    }
     catch (e) { setState({ tone: "error", msg: errorText(e, "Could not save.") }); }
   }
   return (
@@ -196,9 +208,17 @@ function Personalization() {
         </div>
         <textarea className="fw-input fw-textarea" rows={7} maxLength={4000} value={text} onChange={e => setText(e.target.value)}
                   placeholder="I run operations at a 20-person logistics company. Keep reports to one page, lead with the recommendation, and cite official sources." />
+        <div className="fw-row-text">
+          <span className="fw-row-label">Language</span>
+          <span className="fw-row-hint">The language {BRAND.ai} replies and writes documents in.</span>
+        </div>
+        <select className="fw-input" value={lang} onChange={e => setLang(e.target.value)} aria-label="Reply language" style={{ maxWidth: 260 }}>
+          <option value="auto">Same as my message</option>
+          {REPLY_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
+        </select>
         <div className="fw-row-actions">
           <span className="fw-row-hint">{text.length} / 4000</span>
-          <button className="fw-btn fw-btn-primary" disabled={text === saved} onClick={() => void save()}>Save instructions</button>
+          <button className="fw-btn fw-btn-primary" disabled={text === saved && lang === savedLang} onClick={() => void save()}>Save</button>
         </div>
         {state && <Notice tone={state.tone}>{state.msg}</Notice>}
       </div>

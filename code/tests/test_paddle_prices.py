@@ -137,7 +137,7 @@ def test_extra_usage_is_bought_and_granted_once(monkeypatch):
     with SessionLocal() as db:
         assert credit_service.wallet_summary(db, db.get(User, user_id))["extra_credits"] == 212_500
     try:
-        payments.buy_extra_usage(None, None, 7)  # type: ignore[arg-type]
+        payments.buy_extra_usage(None, None, 4)  # type: ignore[arg-type]
     except payments.BillingError:
         pass
     else:
