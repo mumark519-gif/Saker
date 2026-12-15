@@ -54,12 +54,19 @@
 .sk-step-todos [data-done] svg { color: var(--saker-accent, #20b486); }
 
 /* A command waiting for your OK */
-.sk-approval { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; padding: 12px 14px; border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--saker-accent, #20b486) 40%, var(--line)); background: color-mix(in srgb, var(--saker-accent, #20b486) 7%, transparent); }
-.sk-approval > svg { color: var(--saker-accent, #20b486); flex: none; }
-.sk-approval > div:first-of-type { flex: 1; min-width: 200px; display: grid; gap: 4px; }
-.sk-approval code { font-size: .82rem; overflow-wrap: anywhere; }
-.sk-approval-actions { display: flex; gap: 8px; margin-left: auto; }
+.sk-approval { margin: 10px 0; padding: 12px; border-radius: 12px; display: grid; gap: 10px;
+  background: color-mix(in srgb, currentColor 4%, transparent); border: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.sk-approval-title { margin: 0; display: flex; align-items: center; gap: 7px; font-size: .84rem; font-weight: 500; color: var(--muted); }
+.sk-approval-cmd { margin: 0; padding: 10px 12px; border-radius: 8px; background: #1a1918; color: #e8e6e1; font-size: .8rem; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.sk-approval-cmd span { color: #8a877f; user-select: none; }
+.sk-approval-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sk-approval-btn { height: 30px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: .82rem; font-weight: 500; cursor: pointer;
+  color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.sk-approval-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
+.sk-approval-btn.is-primary { background: var(--ink, #f4f2ed); color: var(--bg, #262624); border-color: transparent; }
+.sk-approval-btn.is-primary:hover:not(:disabled) { opacity: .88; background: var(--ink, #f4f2ed); }
+.sk-approval-btn:disabled { opacity: .5; cursor: default; }
 .sk-btn-quiet, .sk-btn-go { height: 32px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
 .sk-btn-quiet { border: 1px solid var(--line); background: transparent; color: var(--ink); }
 .sk-btn-go { border: 0; background: var(--saker-accent, #20b486); color: #fff; }

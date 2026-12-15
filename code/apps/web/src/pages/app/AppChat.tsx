@@ -45,8 +45,21 @@ export default function AppChat() {
   const [models, setModels] = useState<Model[]>([]);
   const [modelId, setModelIdRaw] = useState(savedModel);
   const setModelId = (id: string) => { setModelIdRaw(id); saveModel(id); };
-  const [mode, setMode] = useState<AgentMode>("agent");
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
+  // Your choices in the message bar stay as you left them (this device), like Claude Code.
+  const [mode, setModeRaw] = useState<AgentMode>(() => {
+    try { const m = localStorage.getItem("saker_code_mode"); return (["ask", "plan", "agent", "debug", "review"].includes(m || "") ? m : "agent") as AgentMode; }
+    catch { return "agent"; }
+  });
+  const setMode = (m: AgentMode) => { setModeRaw(m); try { localStorage.setItem("saker_code_mode", m); } catch { /* not kept */ } };
+  const [permissionMode, setPermissionModeRaw] = useState<PermissionMode>(() => {
+    try { return localStorage.getItem("saker_code_permission") === "yolo" ? "yolo" : "default"; } catch { return "default"; }
+  });
+  const setPermissionMode = (m: PermissionMode) => {
+    setPermissionModeRaw(m);
+    try { localStorage.setItem("saker_code_permission", m); } catch { /* not kept */ }
+    // Turning on Auto-run also answers a question that's waiting right now.
+    if (m === "yolo") window.dispatchEvent(new Event("saker:auto-run"));
+  };
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<Entry[]>([]);
   const [agentRunning, setAgentRunning] = useState(false);
@@ -74,6 +87,12 @@ export default function AppChat() {
     };
     window.addEventListener("saker:computer-open", open);
     return () => window.removeEventListener("saker:computer-open", open);
+  }, []);
+  // "Always run" on a command question turns on Auto-run in the bar too.
+  useEffect(() => {
+    const on = () => setPermissionModeRaw("yolo");
+    window.addEventListener("saker:auto-run-set", on);
+    return () => window.removeEventListener("saker:auto-run-set", on);
   }, []);
   // "Review changes" under a finished run sends a review request from here.
   const sendRef = useRef<(text: string) => void>(() => undefined);

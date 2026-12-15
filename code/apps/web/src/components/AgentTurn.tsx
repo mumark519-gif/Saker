@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, ShieldAlert, Terminal, X } from "lucide-react";
+import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -178,6 +178,17 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   const current = running ? [...steps].reverse().find((s) => s.ok === undefined) : undefined;
   const answer = summary || (!running ? "" : visibleText(draft));
 
+  // Auto-run turned on (now or before this run started): answer the waiting question with yes.
+  useEffect(() => {
+    if (approval === null) return;
+    const autoRun = () => { try { return localStorage.getItem("saker_code_permission") === "yolo"; } catch { return false; } };
+    if (autoRun()) { void decide(true); return; }
+    const onAuto = () => void decide(true);
+    window.addEventListener("saker:auto-run", onAuto);
+    return () => window.removeEventListener("saker:auto-run", onAuto);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approval]);
+
   async function decide(approved: boolean) {
     if (deciding) return;
     setDeciding(true);
@@ -233,15 +244,16 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
       )}
 
       {approval !== null && (
-        <div className="sk-approval">
-          <ShieldAlert size={16} />
-          <div>
-            <strong>Run this command?</strong>
-            <code>{approval}</code>
-          </div>
+        <div className="sk-approval" role="group" aria-label="Saker wants to run a command">
+          <p className="sk-approval-title"><Terminal size={14} aria-hidden />Saker wants to run a command</p>
+          <pre className="sk-approval-cmd"><span aria-hidden>$ </span>{approval}</pre>
           <div className="sk-approval-actions">
-            <button type="button" className="sk-btn-quiet" disabled={deciding} onClick={() => void decide(false)}>Don't run</button>
-            <button type="button" className="sk-btn-go" disabled={deciding} onClick={() => void decide(true)}>Run it</button>
+            <button type="button" className="sk-approval-btn" disabled={deciding} onClick={() => void decide(false)}>Don't run</button>
+            <button type="button" className="sk-approval-btn" disabled={deciding} title="Run this and every command from now on without asking (Auto-run)"
+                    onClick={() => { try { localStorage.setItem("saker_code_permission", "yolo"); } catch { /* not kept */ } window.dispatchEvent(new Event("saker:auto-run-set")); void decide(true); }}>
+              Always run
+            </button>
+            <button type="button" className="sk-approval-btn is-primary" disabled={deciding} onClick={() => void decide(true)}>Run</button>
           </div>
         </div>
       )}
