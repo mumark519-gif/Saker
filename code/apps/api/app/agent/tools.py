@@ -41,7 +41,16 @@ def tool_specs() -> list[dict[str, Any]]:
         {"name": "read_file", "description": "Read a project file", "parameters": _obj({"path": _STR}, ["path"])},
         {
             "name": "search_code",
-            "description": "Search project files for a query",
+            "description": "Search project files for exact text (a name, a string, an error message)",
+            "parameters": _obj({"query": _STR}, ["query"]),
+        },
+        {
+            "name": "find_relevant_code",
+            "description": (
+                "Find the code that's about something, by meaning, across the whole project (like Cursor's @codebase): "
+                "describe it in words, e.g. 'where payments are confirmed' or 'login rate limiting'. Returns the most "
+                "relevant pieces with file paths and line ranges. Use it first in a codebase you don't know yet, then "
+                "read_file the best hits; use search_code when you know the exact text."),
             "parameters": _obj({"query": _STR}, ["query"]),
         },
         {
@@ -183,6 +192,12 @@ def execute_tool(
     if name == "search_code":
         hits = file_service.search_files(project_id, str(args.get("query", "")))
         return {"ok": True, "hits": hits}
+
+    if name == "find_relevant_code":
+        from app.services import code_index
+
+        found = code_index.search(project_id, str(args.get("query", "")))
+        return {"ok": True, "results": found} if found else {"ok": True, "results": [], "note": "Nothing matched. Try other words or search_code."}
 
     if name == "write_file":
         path = str(args.get("path", ""))

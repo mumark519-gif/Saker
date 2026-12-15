@@ -576,8 +576,11 @@ export default function IdeWorkspace() {
           environment,
           mentions: mentions.length ? mentions : parseAtMentions(userText),
           skills: parseSlashInvokes(userText),
+          // The editor's earlier runs here, so "continue" or "fix that" means the work above.
+          previous_task_ids: ideRuns(projectId),
         },
       });
+      rememberIdeRun(projectId, task.id);
       setAgentStats((s) => ({ ...s, queued: s.queued + 1 }));
       let usedSse = false;
       try {
@@ -1379,3 +1382,13 @@ type SpeechRec = {
   start: () => void;
   stop: () => void;
 };
+
+// The editor's recent agent runs per project (this device), sent with each run as its memory.
+function ideRuns(projectId: string): string[] {
+  try { const v = JSON.parse(localStorage.getItem(`saker_ide_runs:${projectId}`) || "[]"); return Array.isArray(v) ? v.slice(-12) : []; }
+  catch { return []; }
+}
+function rememberIdeRun(projectId: string, taskId: string) {
+  try { localStorage.setItem(`saker_ide_runs:${projectId}`, JSON.stringify([...ideRuns(projectId), taskId].slice(-12))); }
+  catch { /* not kept */ }
+}

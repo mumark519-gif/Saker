@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
 PLAN_BLOCK_RE = re.compile(r"```plan\s*(\{.*?\})\s*```", re.S)
 
-READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "fetch_url", "web_search", "look_at_page", "git_status", "git_diff", "update_todos")
+READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "find_relevant_code", "fetch_url", "web_search", "look_at_page", "git_status", "git_diff", "update_todos")
 WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
 
 
@@ -377,7 +377,8 @@ async def run_agent_task(
         "Use the tools you're given to read, search, edit and run things. You can call several in one turn when they "
         "don't depend on each other. Don't write tool calls as text.\n"
         "Never claim a file was modified, tests passed, or commands ran unless a tool result confirms success.\n"
-        "You can read every file in this project yourself with list_files, glob, search_code and read_file, in every "
+        "You can read every file in this project yourself with list_files, glob, find_relevant_code, search_code and "
+        "read_file, in every "
         "mode. Never ask the person to attach, paste or upload files that are in the project, and never say you can't "
         "access the workspace: look first. If a file they name doesn't exist, search for it and say what you found.\n"
         "When you need facts you don't have (docs, an error's cause, current versions), use web_search if you have it, then fetch_url to read a page.\n"        "When the person asks you to open, show or check a website or the app you're building, use look_at_page: they see "
@@ -438,7 +439,8 @@ async def run_agent_task(
     from app.services import personal
     system += personal.prompt(db, task.user_id)
 
-    history = _chat_history(db, task, ide_context.get("conversation_id"))
+    history = (_chat_history(db, task, ide_context.get("conversation_id"))
+               or _runs_history(db, task, ide_context.get("previous_task_ids")))
     if history:
         system += (
             "\n\nThis message continues an ongoing chat. What was asked and done earlier is under 'Earlier in this chat'. "
@@ -891,6 +893,43 @@ async def run_agent_task(
         return task
 
 
+def _run_summary(earlier: AgentTask) -> str:
+    result = earlier.result if isinstance(earlier.result, dict) else {}
+    summary = str(result.get("summary") or earlier.summary or "").strip()
+    changed = sorted({str(c.get("path")) for c in (result.get("file_changes") or []) if isinstance(c, dict) and c.get("path")})
+    left = [str(x) for x in (result.get("incomplete") or [])][:10]
+    text = f"Saker (run {earlier.status.value}): {summary[:3500] or '(no summary)'}"
+    if changed:
+        text += "\nFiles changed: " + ", ".join(changed[:60])
+    if left:
+        text += "\nLeft to do: " + "; ".join(left)
+    return text
+
+
+def _runs_history(db: Session, task: AgentTask, ids: Any, *, limit_chars: int = 18_000) -> str:
+    """The desktop IDE's earlier runs in this session (it has no chat thread): what was asked and what each did."""
+    if not isinstance(ids, list):
+        return ""
+    parts: list[str] = []
+    for raw in ids[-12:]:
+        try:
+            earlier = db.get(AgentTask, uuid.UUID(str(raw)))
+        except ValueError:
+            continue
+        if earlier is None or earlier.id == task.id or earlier.user_id != task.user_id or earlier.project_id != task.project_id:
+            continue
+        parts.append(f"Person: {str(earlier.goal or '').strip()[:3000]}")
+        parts.append(_run_summary(earlier))
+    out: list[str] = []
+    total = 0
+    for part in reversed(parts):
+        if total + len(part) > limit_chars:
+            break
+        out.append(part)
+        total += len(part)
+    return "\n\n".join(reversed(out))
+
+
 def _chat_history(db: Session, task: AgentTask, conversation_id: Any, *, limit_chars: int = 18_000) -> str:
     """The chat this run belongs to, oldest first: what was asked, and what earlier runs did and left undone."""
     if not conversation_id:
@@ -916,16 +955,7 @@ def _chat_history(db: Session, task: AgentTask, conversation_id: Any, *, limit_c
                 earlier = None
             if earlier is None or earlier.id == task.id:
                 continue
-            result = earlier.result if isinstance(earlier.result, dict) else {}
-            summary = str(result.get("summary") or earlier.summary or "").strip()
-            changed = sorted({str(c.get("path")) for c in (result.get("file_changes") or []) if isinstance(c, dict) and c.get("path")})
-            left = [str(x) for x in (result.get("incomplete") or [])][:10]
-            text = f"Saker (run {earlier.status.value}): {summary[:3500] or '(no summary)'}"
-            if changed:
-                text += "\nFiles changed: " + ", ".join(changed[:60])
-            if left:
-                text += "\nLeft to do: " + "; ".join(left)
-            parts.append(text)
+            parts.append(_run_summary(earlier))
         elif m.content.strip():
             parts.append(f"Saker: {m.content.strip()[:3000]}")
     # Keep the most recent turns when the chat is long.
