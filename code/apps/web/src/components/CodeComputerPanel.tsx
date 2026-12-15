@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, FileCode2, Globe, Maximize2, Minimize2, Monitor, SquareTerminal, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, FileCode2, Globe, Maximize2, Minimize2, Monitor, SquareTerminal, X } from "lucide-react";
 import TerminalPanel from "../ide/TerminalPanel";
 import { useComputer, type ComputerTab } from "../lib/computer";
 
@@ -31,6 +31,22 @@ export default function CodeComputerPanel({ projectId, working, tab, onTab, focu
     return () => window.removeEventListener("keydown", onKey);
   }, [maximized, onMaximize, onClose]);
 
+  // On phones the panel covers the chat, so the phone's Back button (and the arrow in its header) closes it,
+  // instead of leaving the page.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!window.matchMedia?.("(max-width: 860px)").matches) return;
+    let byBack = false;
+    try { window.history.pushState({ ...(window.history.state || {}), skPanel: true }, ""); } catch { return; }
+    const onPop = () => { byBack = true; closeRef.current(); };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (!byBack && window.history.state?.skPanel) window.history.back();
+    };
+  }, []);
+
   function drag(e: React.PointerEvent) {
     e.preventDefault();
     const start = e.clientX; const from = width;
@@ -56,6 +72,7 @@ export default function CodeComputerPanel({ projectId, working, tab, onTab, focu
       {!maximized && <div className="cp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the panel" tabIndex={0} onPointerDown={drag}
                           onKeyDown={(e) => { if (e.key === "ArrowLeft") setWidth((w) => Math.min(window.innerWidth - 420, w + 40)); if (e.key === "ArrowRight") setWidth((w) => Math.max(360, w - 40)); }} />}
       <header className="cp-head">
+        <button type="button" className="cp-icon cp-back" onClick={onClose} aria-label="Back to the chat" title="Back to the chat"><ArrowLeft size={17} /></button>
         <span className="cp-title"><Monitor size={15} aria-hidden />Saker's computer{working && <span className="cp-live"><i />Live</span>}</span>
         <button type="button" className="cp-icon" onClick={() => { onMaximize(!maximized); setTimeout(() => window.dispatchEvent(new Event("resize")), 50); }}
                 aria-label={maximized ? "Exit full screen" : "Full screen"} title={maximized ? "Exit full screen" : "Full screen"}>

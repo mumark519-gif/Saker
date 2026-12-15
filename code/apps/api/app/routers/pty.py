@@ -140,6 +140,7 @@ async def pty_ws(websocket: WebSocket, session_id: str) -> None:
             pass
         finally:
             out_task.cancel()
-            pty.close_session(session_id)
+            # Closing the panel or the page only detaches: the shell and its output stay for when it's opened again.
+            pty.unsubscribe(session_id, on_out)
     finally:
         db.close()

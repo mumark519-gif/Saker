@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shlex
 import threading
 import uuid
@@ -274,6 +275,28 @@ def stop(project_id: uuid.UUID | str) -> bool:
     return True
 
 
+def prompt_script(name: str) -> str:
+    """The shell prompt: 'saker:~/<project>/src$' instead of 'user@e2b:~/project$'."""
+    safe = re.sub(r"[^\w .-]", "", name or "")[:40].strip() or "project"
+    return (f"SAKER_PROJECT='{safe}'\n"
+            "PS1='\\[\\e[1;32m\\]saker\\[\\e[0m\\]:\\[\\e[1;34m\\]${PWD/#\\/home\\/user\\/project/\\~\\/$SAKER_PROJECT}"
+            "\\[\\e[0m\\]\\$ '\n")
+
+
+def _set_prompt(project_id, box) -> None:
+    try:
+        from app.models import Project
+
+        with SessionLocal() as db:
+            row = db.get(Project, uuid.UUID(str(project_id)))
+            name = row.name if row else ""
+        box.files.write("/home/user/.saker_prompt", prompt_script(name))
+        box.commands.run("grep -q saker_prompt ~/.bashrc 2>/dev/null || "
+                         "echo '[ -f ~/.saker_prompt ] && . ~/.saker_prompt' >> ~/.bashrc", timeout=20)
+    except Exception:  # noqa: BLE001 - the default prompt still works
+        pass
+
+
 class Terminal:
     """An interactive shell on the project's cloud computer."""
 
@@ -282,6 +305,7 @@ class Terminal:
         self.box, entry = _open(project_id)
         sync(project_id, self.box, entry)
         setup_once(project_id, self.box, entry)
+        _set_prompt(project_id, self.box)
         self.handle = self.box.pty.create(e2b.PtySize(rows=rows, cols=cols), cwd=PROJECT_DIR, timeout=0)
         self.pid = self.handle.pid
         self.alive = True
