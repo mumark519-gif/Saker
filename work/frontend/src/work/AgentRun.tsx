@@ -2,7 +2,7 @@ import TaskTitleMenu from "./TaskTitleMenu";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
-  CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
+  AtSign, CalendarPlus, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
   Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin,
 } from "lucide-react";
 import { inStoreApp } from "../lib/storeApp";
@@ -28,7 +28,7 @@ import { connectorApp } from "../lib/connectors";
 import { handoffToCode } from "../lib/api";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
-  run_helpers: Users, web_search: Search, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
+  run_helpers: Users, web_search: Search, search_x: AtSign, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
   create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
   run_python: Code2, browser: MousePointerClick, ask_person_to_type: KeyRound,
@@ -395,6 +395,8 @@ function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
   const browsed = n(["browser"]);
   if (browsed) parts.push(browsed === 1 ? "used the browser" : `took ${browsed} steps in the browser`);
   if (searches) parts.push(searches === 1 ? "searched the web" : `searched the web ${searches} times`);
+  const onX = n(["search_x"]);
+  if (onX) parts.push(onX === 1 ? "searched X" : `searched X ${onX} times`);
   if (pages) parts.push(`read ${pages === 1 ? "1 page" : `${pages} pages`}`);
   if (files) parts.push(`looked at ${files === 1 ? "1 file" : `${files} files`}`);
   if (code) parts.push(code === 1 ? "ran code" : `ran code ${code} times`);

@@ -123,6 +123,35 @@
 .sk-chat-menu button:hover { background: rgba(127,127,127,.14); }
 .sk-chat-menu .is-danger { color: #e5675f; }
 
+/* Projects in the sidebar: each folder with its chats under it */
+.sk-projects { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.sk-project-row { display: flex; align-items: center; min-width: 0; border-radius: 8px; }
+.sk-project-row:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sk-project-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 6px; border: 0; background: none;
+  color: inherit; font: inherit; font-size: .86rem; font-weight: 500; text-align: left; cursor: pointer; }
+.sk-project-caret { flex: none; opacity: .55; transition: transform .15s ease; }
+.sk-project-toggle[aria-expanded="true"] .sk-project-caret { transform: rotate(90deg); }
+.sk-project-toggle > svg:not(.sk-project-caret) { flex: none; opacity: .8; }
+.sk-project.is-current .sk-project-toggle > svg:not(.sk-project-caret) { color: var(--saker-accent, #20b486); opacity: 1; }
+.sk-project-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-project-count { flex: none; font-size: .72rem; opacity: .5; font-variant-numeric: tabular-nums; padding-right: 2px; }
+.sk-project-new { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-right: 3px; border: 0; border-radius: 7px;
+  background: none; color: inherit; opacity: 0; cursor: pointer; }
+.sk-project-row:hover .sk-project-new, .sk-project-new:focus-visible { opacity: .75; }
+.sk-project-new:hover { opacity: 1 !important; background: color-mix(in srgb, currentColor 10%, transparent); }
+@media (hover: none) { .sk-project-new { opacity: .6; } }
+.sk-project-chats { padding-left: 17px !important; margin: 1px 0 4px !important; border-left: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  margin-left: 13px !important; width: auto; }
+.sk-project-empty { margin: 2px 0 6px 30px; font-size: .8rem; }
+
+/* Under a finished run: undo its changes, or review them */
+.sk-run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; }
+.sk-run-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; font: inherit; font-size: .8rem;
+  color: inherit; background: none; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); cursor: pointer; opacity: .85; }
+.sk-run-btn:hover { opacity: 1; background: color-mix(in srgb, currentColor 7%, transparent); }
+.sk-run-note { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
+.sk-btn-danger { display: inline-flex; align-items: center; gap: 6px; background: #c9584f !important; border-color: #c9584f !important; color: #fff !important; }
+
 /* Answer text (markdown) */
 .sk-md { line-height: 1.68; overflow-wrap: anywhere; color: var(--ink); }
 .sk-md > :first-child { margin-top: 0; }
