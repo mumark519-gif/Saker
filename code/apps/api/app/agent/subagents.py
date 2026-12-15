@@ -15,7 +15,7 @@ from typing import Any, Awaitable, Callable
 
 from app.agent.tools import execute_tool, tool_specs
 
-SUBAGENT_TOOLS = ("list_files", "glob", "read_file", "search_code", "fetch_url", "web_search", "git_status", "git_diff")
+SUBAGENT_TOOLS = ("list_files", "glob", "read_file", "search_code", "find_relevant_code", "fetch_url", "web_search", "git_status", "git_diff")
 SUBAGENT_MAX_STEPS = 12
 REPORT_MAX_CHARS = 8000
 MAX_PARALLEL = 4

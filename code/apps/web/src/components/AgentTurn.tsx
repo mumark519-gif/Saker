@@ -306,7 +306,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 }
 
 const ICON: Record<string, typeof Search> = {
-  read_file: FileCode2, list_files: FolderSearch, glob: FolderSearch, search_code: Search,
+  read_file: FileCode2, list_files: FolderSearch, glob: FolderSearch, search_code: Search, find_relevant_code: Search,
   write_file: FilePen, edit_file: FilePen, run_terminal: Terminal, fetch_url: Globe, look_at_page: MonitorSmartphone,
   run_subagent: Bot, web_search: Search,
 };
@@ -323,6 +323,7 @@ function stepLabel(s: Step, live: boolean): string {
     }
     case "list_files": return live ? "Looking through the project" : "Looked through the project";
     case "glob": case "search_code": return `${live ? "Searching for" : "Searched for"} ${short(path)}`;
+    case "find_relevant_code": return `${live ? "Finding the code for" : "Found the code for"} ${short(path)}`;
     case "write_file": return `${live ? "Writing" : "Wrote"} ${short(path)}`;
     case "edit_file": return `${live ? "Editing" : "Edited"} ${short(path)}`;
     case "run_terminal": return `${live ? "Running" : "Ran"} ${short(cmd)}`;
@@ -341,7 +342,7 @@ function describe(steps: Step[]): string {
   const count = (tools: string[]) => steps.filter((s) => tools.includes(s.tool)).length;
   const parts: string[] = [];
   const read = count(["read_file"]);
-  const searched = count(["glob", "search_code", "list_files"]);
+  const searched = count(["glob", "search_code", "find_relevant_code", "list_files"]);
   const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool)).map((s) => String(s.args.path))).size;
   const ran = count(["run_terminal"]);
   const pages = count(["fetch_url"]);
