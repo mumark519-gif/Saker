@@ -206,7 +206,8 @@ export default function AppChat() {
       return;
     }
     const m = modeFromSlash(text) || mode;
-    if (m === "agent" || m === "debug") {
+    // Every mode works on the project's files (Review, Plan and Ask read them; only Agent and Debug change them).
+    if (m !== "ask" || current) {
       const target = targetFromMessage(text, projects, current);
       if (target?.kind === "clone") { setPending({ kind: "clone", repo: target.repo, text }); return; }
       const proj = target?.kind === "project" ? target.project : current;
@@ -258,9 +259,10 @@ export default function AppChat() {
     setAttachments([]);
     try {
       const slashMode = modeFromSlash(userMsg);
+      // A /review or /plan applies to this message only; the mode picked in the bar stays.
       const effectiveMode = slashMode || mode;
-      if (effectiveMode !== mode) setMode(effectiveMode);
-      if (effectiveMode === "agent" || effectiveMode === "debug") {
+      // Runs in the project (with its files, read-only outside Agent and Debug). Only Ask with no project is plain chat.
+      if (effectiveMode !== "ask" || current || target) {
         // Saker is thinking the moment you send; the task replaces this as soon as it exists.
         setLog((l) => [...l, { role: "assistant", content: "" }]);
         // Work starts right here in the chat. A first project is made for you if you don't have one yet.
@@ -310,7 +312,7 @@ export default function AppChat() {
           surface: "agent",
           mode: effectiveMode,
           attachments: attachPaths,
-          project_id: current?.id,
+          project_id: undefined,
           mentions: parseAtMentions(userMsg),
         },
         {
