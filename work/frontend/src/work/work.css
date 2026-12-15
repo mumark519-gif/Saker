@@ -1368,3 +1368,39 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-product-points .is-con::before { content: "−"; color: #d4675e; }
 .sk-product-buy { margin-top: auto; justify-content: center; gap: 5px; display: inline-flex; align-items: center; text-decoration: none; }
 .sk-product-note { margin: 4px 0 0; font-size: 11.5px; opacity: .6; }
+
+/* Today: what needs you, what Saker is doing, what it finished, and the morning brief */
+.sk-today { max-width: 720px; margin: 0 auto; padding: 36px 20px 60px; display: grid; gap: 22px; }
+.sk-today-head h1 { margin: 2px 0 6px; font-size: 1.9rem; font-weight: 600; letter-spacing: -0.02em; }
+.sk-today-date { margin: 0; font-size: 13px; color: var(--muted, #9a9893); }
+.sk-today-sub { margin: 0; color: var(--muted, #9a9893); }
+.sk-today-brief { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 16px; border-radius: 16px;
+  background: color-mix(in srgb, currentColor 4%, transparent); border: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.sk-today-brief-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #e0a43a;
+  background: color-mix(in srgb, #e0a43a 14%, transparent); }
+.sk-today-brief-text { display: grid; gap: 2px; min-width: 0; }
+.sk-today-brief-text span { font-size: 13px; color: var(--muted, #9a9893); }
+.sk-today-brief-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sk-today-brief-actions .fw-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.sk-today-brief .sk-form-error { grid-column: 1 / -1; margin: 0; }
+.sk-today-time input { height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  background: transparent; color: inherit; font: inherit; font-size: 13px; color-scheme: light dark; }
+@media (max-width: 560px) { .sk-today-brief { grid-template-columns: auto 1fr; } .sk-today-brief-actions { grid-column: 1 / -1; justify-content: flex-start; } }
+.sk-today-list h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; text-transform: none; }
+.sk-today-count { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); }
+.sk-today-list.is-accent .sk-today-count { background: var(--saker-accent, #20b486); color: #fff; }
+.sk-today-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sk-today-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; text-decoration: none; color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 8%, transparent); }
+.sk-today-row:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+.sk-today-list.is-accent .sk-today-row-icon { color: var(--saker-accent, #20b486); }
+.sk-today-row-icon { flex: none; display: grid; place-items: center; opacity: .85; }
+.sk-today-row-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.sk-today-row-text strong { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-today-row-text span { font-size: 12.5px; color: var(--muted, #9a9893); }
+.sk-today-row-go { flex: none; opacity: .4; }
+.sk-today-row:hover .sk-today-row-go { opacity: .9; }
+.sk-today-empty { margin: 0; padding: 12px; font-size: 13px; color: var(--muted, #9a9893); border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, currentColor 12%, transparent); }
+.sk-nav-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center;
+  font-size: 11px; font-weight: 600; background: var(--saker-accent, #20b486); color: #fff; }

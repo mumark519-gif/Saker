@@ -10,7 +10,7 @@ const SCHEDULES = [
 
 // Ready-made, like Claude Duet: one tap and Saker does it on its own every time. They read Gmail and Calendar when
 // those are connected, draft but never send, and finish with a short brief (which reaches the phone as a notification).
-const READY = [
+export const READY = [
   { title: "Morning brief", cron: "0 8 * * *", when: "Every day at 8:00",
     about: "Today's meetings, emails that need you, with replies drafted.",
     objective: "Write my morning brief. Use gmail_search for emails from the last 24 hours that are unread or look important, "
