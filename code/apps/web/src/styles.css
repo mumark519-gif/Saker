@@ -2037,3 +2037,17 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
 
 /* Menus never run off the window: long ones scroll inside. */
 .sk-menu { max-height: min(72vh, 600px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* The editor in a browser: open it in Saker for desktop */
+.ide-gate { position: relative; min-height: 100%; display: grid; place-items: center; padding: 56px 18px 24px; }
+.ide-gate-back { position: absolute; top: 14px; left: 14px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: .88rem; cursor: pointer; }
+.ide-gate-back:hover { background: color-mix(in srgb, currentColor 8%, transparent); color: var(--ink); }
+.ide-gate-card { max-width: 460px; text-align: center; display: grid; justify-items: center; gap: 12px; }
+.ide-gate-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
+  background: color-mix(in srgb, var(--saker-accent, #20b486) 16%, transparent); color: var(--saker-accent, #20b486); }
+.ide-gate-card h1 { margin: 4px 0 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.01em; }
+.ide-gate-card p { margin: 0; color: var(--muted); line-height: 1.6; }
+.ide-gate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.ide-gate-btn { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; height: 38px; }
+.ide-gate-chat { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); font-size: .86rem; }
