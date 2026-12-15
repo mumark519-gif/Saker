@@ -279,3 +279,33 @@
 .sk-keys dt { font-size: .9rem; }
 .sk-keys dd { margin: 0; display: flex; gap: 4px; }
 .sk-keys kbd { min-width: 24px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; font: 600 .74rem var(--font-mono, monospace); text-align: center; color: var(--ink-2); }
+
+/* Answers like Perplexity: citation chips, sources row, related questions, image row */
+.sk-md a.sk-cite { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; margin: 0 1px; border-radius: 5px;
+  font-size: 10.5px; font-weight: 600; line-height: 1; vertical-align: 2px; text-decoration: none !important;
+  color: var(--muted, #9a9893) !important; background: color-mix(in srgb, currentColor 9%, transparent); }
+.sk-md a.sk-cite:hover { color: var(--saker-accent, #20b486) !important; background: color-mix(in srgb, var(--saker-accent, #20b486) 14%, transparent); }
+.sk-answer-sources { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; scrollbar-width: none; }
+.sk-answer-sources::-webkit-scrollbar { display: none; }
+.sk-answer-source { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 200px; padding: 5px 9px; border-radius: 9px;
+  font-size: 12px; text-decoration: none; color: inherit; background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.sk-answer-source:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.sk-answer-source img { border-radius: 3px; flex: none; }
+.sk-answer-source-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-answer-source-n { flex: none; font-size: 10.5px; font-weight: 600; opacity: .55; }
+.sk-answer-more { flex: none; align-self: center; font-size: 12px; opacity: .6; padding: 0 4px; }
+.sk-related { margin-top: 16px; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.sk-related-title { display: flex; align-items: center; gap: 7px; margin: 12px 0 4px; font-size: 13px; font-weight: 600; }
+.sk-related-q { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border: 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); background: none; color: inherit; font: inherit;
+  font-size: 14px; text-align: left; cursor: pointer; }
+.sk-related-q:last-child { border-bottom: 0; }
+.sk-related-q svg { flex: none; opacity: .45; }
+.sk-related-q:hover:not(:disabled) { color: var(--saker-accent, #20b486); }
+.sk-related-q:hover:not(:disabled) svg { opacity: 1; }
+.sk-related-q:disabled { cursor: default; opacity: .7; }
+.sk-search-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin: 8px 0 4px; max-width: 640px; }
+.sk-search-images a { display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, currentColor 6%, transparent); }
+.sk-search-images img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s ease; }
+.sk-search-images a:hover img { transform: scale(1.04); }

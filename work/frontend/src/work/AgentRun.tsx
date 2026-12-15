@@ -2,7 +2,7 @@ import TaskTitleMenu from "./TaskTitleMenu";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
-  AtSign, CalendarPlus, ShoppingBag, Star, ExternalLink, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
+  ArrowUpRight, AtSign, CalendarPlus, ShoppingBag, Star, ExternalLink, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
   Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin,
 } from "lucide-react";
 import { inStoreApp } from "../lib/storeApp";
@@ -15,7 +15,7 @@ function miniPreferred() { try { return localStorage.getItem(MINI_KEY) === "1"; 
 function rememberMini(on: boolean) { try { localStorage.setItem(MINI_KEY, on ? "1" : "0"); } catch { /* not kept */ } }
 import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type FoundApp, type Product, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
-import Markdown from "./Markdown";
+import Markdown, { splitAnswer } from "./Markdown";
 import AnswerActions from "./AnswerActions";
 import Composer from "./Composer";
 import FollowLatest from "./FollowLatest";
@@ -235,7 +235,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
           return (
             <Fragment key={block.key}>
               {block.kind === "steps"
-                ? <><Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} /><FoundApps entries={block.entries} /><ProductCards entries={block.entries} /></>
+                ? <><Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} /><FoundApps entries={block.entries} /><ProductCards entries={block.entries} /><SearchImages entries={block.entries} /></>
                 : block.entries[0].type === "user"
                 ? <YouMessage text={block.entries[0].text}
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
@@ -246,9 +246,13 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                 : <Entry entry={block.entries[0]} first={block.indexes[0] === 0} waiting={agent.waiting?.entry === block.entries[0].id} busy={busy}
                          jobId={job.id} shotStamp={browserStamp} shotSite={browserSite}
                          onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))}
-                         onSecure={(values, note) => void act(() => workApi.agentSecureInput(job.id, values, note))} />}
+                         onSecure={(values, note) => void act(() => workApi.agentSecureInput(job.id, values, note))}
+                         onAsk={canReply || working ? q => {
+                           if (working) { setQueued({ text: q, model: undefined }); return; }
+                           void act(() => workApi.agentReply(job.id, q, { mode: mode ?? undefined }));
+                         } : undefined} />}
               {end && !(end.last && working) && (
-                <AnswerActions text={end.text} rating={ratings[end.entry]} busy={busy || working}
+                <AnswerActions text={splitAnswer(end.text).body} rating={ratings[end.entry]} busy={busy || working}
                                onRate={rating => void rate(end.entry, rating)}
                                onRetry={end.last && !WAITING_ON_YOU.has(job.status) ? () => void act(() => workApi.agentRetry(job.id)) : undefined}
                                onShare={end.last ? share : undefined} />
@@ -263,7 +267,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
           </button>
         )}
         {working && (agent.draft
-          ? <div className="sk-turn sk-turn-saker"><Markdown text={settleDraft(agent.draft)} className="sk-streaming" /></div>
+          ? <div className="sk-turn sk-turn-saker"><Markdown text={splitAnswer(settleDraft(agent.draft)).body} className="sk-streaming" /></div>
           : <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
 
         <div ref={end} />
@@ -463,7 +467,61 @@ function thinkingLabel(transcript: AgentEntry[]): string {
   return "Thinking…";
 }
 
-function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotStamp, shotSite }: {
+/** An answer like Perplexity's: numbered sources above it, the text with citation chips, related questions below. */
+function SakerAnswer({ text, onAsk }: { text: string; onAsk?: (q: string) => void }) {
+  const { body, citations, followups } = splitAnswer(text);
+  return (
+    <div className="sk-turn sk-turn-saker">
+      {citations.length > 0 && (
+        <div className="sk-answer-sources" aria-label="Sources">
+          {citations.slice(0, 8).map(c => (
+            <a key={c.n} href={c.url} target="_blank" rel="noopener noreferrer" className="sk-answer-source" title={c.url}>
+              <img src={favicon(c.url)} alt="" width={14} height={14} />
+              <span className="sk-answer-source-host">{c.host}</span>
+              <span className="sk-answer-source-n">{c.n}</span>
+            </a>
+          ))}
+          {citations.length > 8 && <span className="sk-answer-more">+{citations.length - 8} more</span>}
+        </div>
+      )}
+      <Markdown text={body} />
+      {followups.length > 0 && (
+        <div className="sk-related">
+          <p className="sk-related-title"><MessageCircleQuestion size={14} aria-hidden />Related</p>
+          {followups.map(q => (
+            <button key={q} type="button" className="sk-related-q" disabled={!onAsk} onClick={() => onAsk?.(q)}>
+              <span>{q}</span><ArrowUpRight size={14} aria-hidden />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Pictures from the web searches in a run of steps, like Perplexity's image row. */
+function SearchImages({ entries }: { entries: AgentEntry[] }) {
+  const images: { url: string; alt: string }[] = [];
+  for (const e of entries) {
+    if (e.type === "tool" && e.tool === "web_search") for (const im of e.images ?? []) if (!images.some(x => x.url === im.url)) images.push(im);
+  }
+  const [broken, setBroken] = useState<Set<string>>(new Set());
+  const shown = images.filter(i => !broken.has(i.url)).slice(0, 5);
+  if (shown.length < 2) return null;
+  return (
+    <div className="sk-search-images" aria-label="Images from the search">
+      {shown.map(im => (
+        <a key={im.url} href={im.url} target="_blank" rel="noopener noreferrer" title={im.alt || undefined}>
+          <img src={im.url} alt={im.alt} loading="lazy" referrerPolicy="no-referrer"
+               onError={() => setBroken(b => new Set(b).add(im.url))} />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotStamp, shotSite, onAsk }: {
+  onAsk?: (q: string) => void;
   entry: AgentEntry; first: boolean; waiting: boolean; busy: boolean; onDecide: (approve: boolean, note?: string) => void;
   onSecure?: (values: Record<string, string> | null, note?: string) => void; jobId?: string; shotStamp?: string; shotSite?: string;
 }) {
@@ -471,7 +529,7 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
     case "user":
       return <div className={`sk-turn sk-turn-you ${first ? "is-first" : ""}`}><p>{entry.text}</p></div>;
     case "text":
-      return <div className="sk-turn sk-turn-saker"><Markdown text={entry.text} /></div>;
+      return <SakerAnswer text={entry.text} onAsk={onAsk} />;
     case "tool":
       return <ToolRow entry={entry} />;
     case "artifact":

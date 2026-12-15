@@ -44,6 +44,7 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null; url?: string; browser?: boolean; shot?: boolean; code?: string; output?: string;
       /** Apps find_app found, shown as cards with a Connect button. */ apps?: FoundApp[];
       /** Products show_products compared, shown as shopping cards. */ products?: Product[]; products_title?: string;
+      /** Pictures a web search found (image row in the answer). */ images?: { url: string; alt: string }[];
       helpers?: { title: string; status: "done" | "error"; answer: string }[] }
   | { type: "approval"; tool: string; label: string; status: "waiting" | "approved" | "declined" | "failed" | "cancelled"; params: Record<string, unknown>; app?: string | null; browser?: boolean }
   | { type: "secure_input"; text: string; site: string; status: "waiting" | "done" | "skipped" | "failed"; fields: { ref: string; label: string; secret: boolean }[] }

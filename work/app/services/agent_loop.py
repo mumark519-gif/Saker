@@ -48,7 +48,7 @@ RESEARCH_PLAYBOOK = """Research mode is on for this message. Work like a careful
    (official sites, filings, papers, government data) over aggregators, and note dates.
 3. Check the important claims against a second source; say where sources disagree.
 4. Write the report: a short summary with the answer first, then sections with findings, numbers in tables where they
-   help, and what's uncertain. Cite sources inline as markdown links. End with a Sources list.
+   help, and what's uncertain. Cite sources inline as numbered links [1](url) on the claims they support.
 5. Save the report with create_document (kind report) and give the answer and key findings in the chat too."""
 RESEARCH_COST_USD = 8.0  # Research mode gets a bigger safety cap per message
 
@@ -733,14 +733,19 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         return f"Remembered: {saved['text']}", {"summary": saved["text"]}
     if name == "web_search":
         query = str(args.get("query") or "").strip()[:400]
-        items = search_web(query)
+        found = search_web(query)
+        items = found.get("results", []) if isinstance(found, dict) else found
+        images = _image_urls(found.get("images") if isinstance(found, dict) else None)
         sources = [{"title": str(i.get("title") or i.get("url") or "")[:160], "url": str(i.get("url") or "")}
                    for i in items if i.get("url")][:8]
         results = [{k: i.get(k) for k in ("title", "url", "content")} for i in items]
         for result in results:
             if warning := injection_warning(f"{result.get('title') or ''} {result.get('content') or ''}"):
                 result["warning"] = warning
-        return _clip(results), {"summary": query, "sources": sources}
+        shown = {"summary": query, "sources": sources}
+        if images:
+            shown["images"] = images
+        return _clip(results), shown
     if name == "search_x":
         from app.services import x_search
         query = str(args.get("query") or "").strip()
@@ -1015,8 +1020,8 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
 MAX_PAGE_TEXT = 9_000
 
 
-def search_web(query: str) -> list[dict]:
-    """Web results with titles, links and text (Tavily); tests replace this."""
+def search_web(query: str) -> dict | list[dict]:
+    """Web results with titles, links and text, plus related pictures (Tavily); tests replace this with a list."""
     from app.tools.tavily_provider import TavilyProvider
 
     if not query:
@@ -1024,7 +1029,21 @@ def search_web(query: str) -> list[dict]:
     provider = TavilyProvider()
     if not provider.available():
         raise RuntimeError("Web search isn't set up on this server.")
-    return list(provider.search(query, max_results=8, include_answer=False).get("results") or [])
+    data = provider.search(query, max_results=8, include_answer=False, include_images=True)
+    return {"results": list(data.get("results") or []), "images": list(data.get("images") or [])}
+
+
+def _image_urls(raw) -> list[dict]:
+    """Pictures from a search, for the image row in the answer (https only, at most 6)."""
+    out: list[dict] = []
+    for item in raw or []:
+        url = item.get("url") if isinstance(item, dict) else item
+        if isinstance(url, str) and url.startswith("https://") and len(url) < 1000 and url not in [o["url"] for o in out]:
+            desc = item.get("description") if isinstance(item, dict) else ""
+            out.append({"url": url, "alt": str(desc or "")[:160]})
+        if len(out) >= 6:
+            break
+    return out
 
 
 def read_page(url: str) -> tuple[str, str, str]:
@@ -1193,7 +1212,13 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- Lead with the answer or the result, in a sentence or two. Then the supporting detail.",
         "- Match length to the request: short for quick questions, thorough for research and plans.",
         "- Use headings, short lists and tables when they make things easier to scan; plain prose otherwise.",
-        "- Cite web sources inline as markdown links on the claims they support.",
+        "- Cite like Perplexity: right after each claim from the web, a numbered link to its source, e.g. "
+        "\"...grew 12% [1](https://example.com/report)\". Number sources 1, 2, 3 in the order you first use them and "
+        "reuse a source's number when you cite it again. Only cite pages you actually got from a tool; never make up "
+        "a link. No separate Sources list at the end (the app shows one).",
+        "- After an answer to a question (not after a finished task or a question you're asking them), end with three "
+        "short follow-up questions the person would likely ask next, in this exact block, in their language:\n"
+        "```followups\n- First question?\n- Second question?\n- Third question?\n```",
         "- When a picture explains it better (a process, a structure, a timeline, a comparison of numbers), draw it in the "
         "answer: a ```mermaid code block for diagrams (flowchart, sequence, timeline, mindmap, gantt), or a ```chart "
         "block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\": \"…\", \"labels\": [...], "
