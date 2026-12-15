@@ -287,7 +287,8 @@ def create_checkout(db: Session, user: User, plan: str, interval: str = "month")
 # --------------------------------------------------------------------------------------------
 # Extra usage, like Claude's: buy more when you reach a limit. Credits are spent only after a limit.
 # --------------------------------------------------------------------------------------------
-EXTRA_PACKS_USD = (10, 25, 50, 100)
+EXTRA_PACKS_USD = (10, 25, 50, 100)  # quick picks; any whole amount between EXTRA_MIN_USD and EXTRA_MAX_USD works
+EXTRA_MIN_USD, EXTRA_MAX_USD = 5, 500
 # What a dollar buys: model use at list price, less Paddle's fees and tax handling, so a pack never loses money.
 EXTRA_VALUE_PER_DOLLAR = 0.85
 
@@ -299,8 +300,8 @@ def extra_credits_for(amount_usd: int) -> int:
 
 
 def buy_extra_usage(db: Session, user: User, amount_usd: int) -> dict[str, Any]:
-    if amount_usd not in EXTRA_PACKS_USD:
-        raise BillingError("Choose $10, $25, $50 or $100 of extra usage.")
+    if not isinstance(amount_usd, int) or not EXTRA_MIN_USD <= amount_usd <= EXTRA_MAX_USD:
+        raise BillingError(f"Choose a whole amount from ${EXTRA_MIN_USD} to ${EXTRA_MAX_USD} of extra usage.")
     credits = extra_credits_for(amount_usd)
     body: dict[str, Any] = {
         "items": [{"quantity": 1, "price": {

@@ -198,9 +198,12 @@ def _prepare_chat_context(
     custom_instructions = ""
     if not is_incognito:
         try:
-            custom_instructions = str(
-                get_preferences(db, current_user).get("custom_instructions") or ""
-            ).strip()
+            prefs = get_preferences(db, current_user)
+            custom_instructions = str(prefs.get("custom_instructions") or "").strip()
+            lang = str(prefs.get("reply_language") or "auto")
+            if lang != "auto":
+                custom_instructions = (f"Reply in {lang}, whatever language the message is in, unless asked otherwise.\n"
+                                       + custom_instructions).strip()
         except Exception:
             logger.exception(
                 "Failed to load custom instructions for '%s'; continuing without them.",

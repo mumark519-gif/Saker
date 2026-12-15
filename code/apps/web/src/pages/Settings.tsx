@@ -350,6 +350,7 @@ export default function Settings() {
                 ))}
               </div>
             </Group>
+            <Personalization onError={setError} />
             <Group title="Where you work">
               <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
               <Row label="Background agents" hint="Agents that work on a branch and hand back a diff for you to review."><Link className="set-btn" to="/app/agents">Open</Link></Row>
@@ -769,6 +770,73 @@ function YourData({ onError }: { onError: (m: string) => void }) {
   );
 }
 
+const LANGUAGES = ["English", "Urdu", "Arabic", "Hindi", "Bengali", "Punjabi", "Pashto", "Persian", "Turkish", "Spanish",
+  "Portuguese", "French", "German", "Italian", "Dutch", "Russian", "Ukrainian", "Polish", "Chinese (Simplified)",
+  "Chinese (Traditional)", "Japanese", "Korean", "Indonesian", "Malay", "Vietnamese", "Thai", "Filipino", "Swahili"];
+
+function timeZones(): string[] {
+  try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone"); }
+  catch { return ["UTC"]; }
+}
+
+/** How Saker works for you: your instructions, the language it replies in, and your time zone. */
+function Personalization({ onError }: { onError: (m: string) => void }) {
+  const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const [loaded, setLoaded] = useState(false);
+  const [text, setText] = useState("");
+  const [lang, setLang] = useState("auto");
+  const [tz, setTz] = useState("");
+  const [saved, setSaved] = useState({ text: "", lang: "auto", tz: "" });
+  const [state, setState] = useState<"" | "saving" | "saved">("");
+  const zones = useMemo(timeZones, []);
+  useEffect(() => {
+    void api.getPreferences().then((p) => {
+      const t = String(p.data.custom_instructions || ""), l = String(p.data.reply_language || "auto"), z = String(p.data.time_zone || "");
+      setText(t); setLang(l); setTz(z); setSaved({ text: t, lang: l, tz: z }); setLoaded(true);
+      // First visit: use this device's time zone so dates come out right without asking.
+      if (!z && detected) void api.putPreferences({ time_zone: detected }).then(() => { setTz(detected); setSaved((s) => ({ ...s, tz: detected })); }).catch(() => undefined);
+    }).catch(() => setLoaded(true));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const dirty = text !== saved.text || lang !== saved.lang || tz !== saved.tz;
+  async function save() {
+    setState("saving");
+    try {
+      await api.putPreferences({ custom_instructions: text.slice(0, 4000), reply_language: lang, time_zone: tz });
+      setSaved({ text, lang, tz }); setState("saved"); window.setTimeout(() => setState(""), 1800);
+    } catch (e) { onError(friendlyError(e)); setState(""); }
+  }
+  if (!loaded) return null;
+  return (
+    <Group title="Personalization" note="Used in every chat and agent run, in Saker Code and on desktop.">
+      <div className="set-personal">
+        <label className="set-personal-label" htmlFor="pers-instructions">Instructions for Saker</label>
+        <p className="set-hint">Your role, your stack, how you like answers and code written, what to always or never do. They never give Saker extra permissions.</p>
+        <textarea id="pers-instructions" className="set-textarea" rows={6} maxLength={4000} value={text}
+                  placeholder={"e.g. I'm a solo founder. Use TypeScript and Tailwind. Explain changes in two or three plain sentences. Always add tests."}
+                  onChange={(e) => setText(e.target.value)} />
+        <span className="set-count">{text.length.toLocaleString()} / 4,000</span>
+      </div>
+      <Row label="Language" hint="The language Saker replies in. Code and file names stay as they are.">
+        <select className="set-select" value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Reply language">
+          <option value="auto">Same as my message</option>
+          {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
+        </select>
+      </Row>
+      <Row label="Time zone" hint={tz === detected ? "Matches this device." : `This device is on ${detected}.`}>
+        <select className="set-select" value={tz || detected} onChange={(e) => setTz(e.target.value)} aria-label="Time zone">
+          {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+        </select>
+      </Row>
+      <div className="set-personal-save">
+        <button type="button" className="set-btn set-btn-primary" disabled={!dirty || state === "saving"} onClick={() => void save()}>
+          {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Save"}
+        </button>
+      </div>
+    </Group>
+  );
+}
+
 /** Extra usage, like Claude's: more usage when you reach a limit, paid once, spent only after a limit. */
 function ExtraUsage(props: { balance: number; plan: string }) {
   return inStoreApp() ? null : <ExtraUsageInner {...props} />; // no buying inside the Google Play app
@@ -779,6 +847,8 @@ function ExtraUsageInner({ balance, plan }: { balance: number; plan: string }) {
   useOnReturn(() => setBusy(null));
   const [error, setError] = useState<string | null>(null);
   const dollars = balance / 10_000;
+  const [custom, setCustom] = useState("");
+  const customOk = /^\d+$/.test(custom) && Number(custom) >= 5 && Number(custom) <= 500;
   async function buy(usd: number) {
     setBusy(usd); setError(null);
     try { window.location.assign((await api.buyExtraUsage(usd)).checkout_url); }
@@ -800,6 +870,16 @@ function ExtraUsageInner({ balance, plan }: { balance: number; plan: string }) {
               {busy === usd ? "Opening…" : `Add $${usd}`}
             </button>
           ))}
+          <span className="set-extra-custom">
+            <label htmlFor="extra-amount">Other amount</label>
+            <span className="set-extra-input"><i aria-hidden>$</i>
+              <input id="extra-amount" type="number" inputMode="numeric" min={5} max={500} step={1} placeholder="5–500"
+                     value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} />
+            </span>
+            <button type="button" className="set-btn" disabled={busy !== null || !customOk} onClick={() => void buy(Number(custom))}>
+              {busy === Number(custom) && customOk ? "Opening…" : "Add"}
+            </button>
+          </span>
         </div>
         <p className="set-hint">Heavier models use it faster, just like your plan's limits. Paid once through Paddle; tax added where it applies.</p>
         {error && <p className="set-error" role="alert">{error}</p>}

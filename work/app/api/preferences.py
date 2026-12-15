@@ -14,6 +14,7 @@ router = APIRouter(prefix="/preferences", tags=["preferences"])
 class PreferenceBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     custom_instructions: str = Field(default="", max_length=preference_service.MAX_CUSTOM_INSTRUCTIONS)
+    reply_language: str | None = Field(default=None, max_length=40)
 
 
 @router.get("")
@@ -28,7 +29,7 @@ def write_preferences(
     db: Session = Depends(get_db),
 ):
     try:
-        return preference_service.set_custom_instructions(db, username, body.custom_instructions)
+        return preference_service.set_custom_instructions(db, username, body.custom_instructions, body.reply_language)
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, "Account not found") from exc

@@ -435,6 +435,8 @@ async def run_agent_task(
         system += f"\n\nActive skill instructions:\n{skill_bodies}"
     system += _connections_note(db, task.user_id, project_row)
     system += shared_memory.prompt(owner_email)
+    from app.services import personal
+    system += personal.prompt(db, task.user_id)
 
     history = _chat_history(db, task, ide_context.get("conversation_id"))
     if history:

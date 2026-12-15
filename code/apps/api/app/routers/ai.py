@@ -346,6 +346,8 @@ async def chat(
             system += f"\n\nActive skill instructions:\n{skill_bodies}"
     from app.services import shared_memory
     system += shared_memory.prompt(user.email)
+    from app.services import personal
+    system += personal.prompt(db, user.id)
     messages = [{"role": "system", "content": system}]
     if body.mentions and body.project_id:
         for path in body.mentions[:8]:
@@ -481,6 +483,8 @@ async def chat_stream(
             system += f"\n\nActive skill instructions:\n{skill_bodies}"
     from app.services import shared_memory
     system += shared_memory.prompt(user.email)
+    from app.services import personal
+    system += personal.prompt(db, user.id)
     messages = [{"role": "system", "content": system}]
     context_bits = []
     if body.selection:

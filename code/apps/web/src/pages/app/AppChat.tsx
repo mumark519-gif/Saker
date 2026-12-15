@@ -468,7 +468,7 @@ export default function AppChat() {
           <h1 className="sk-greeting"><SakerMark size={34} className="sk-greeting-mark" /><span>{hello}</span></h1>
           <div className="agents-composer-inner agents-composer-center">{composer}</div>
 {pending && <TrustCard pending={pending} busy={pendingBusy} onContinue={() => void continuePending()} onCancel={() => setPending(null)} />}
-          {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
+          {error ? <ChatError text={friendlyError(error)} /> : null}
           <div className="sk-starters" aria-label="Ideas to start with">
             {CHAT_SUGGESTIONS.map(({ title, prompt, mode: m }) => (
               <button key={title} type="button" title={prompt} onClick={() => { setMode(m); setMessage(prompt); }}>{title}</button>
@@ -503,7 +503,7 @@ export default function AppChat() {
           </div>
           <FollowLatest scroller={scrollEl} content={contentEl} pin={pin} />
 {pending && <TrustCard pending={pending} busy={pendingBusy} onContinue={() => void continuePending()} onCancel={() => setPending(null)} />}
-          {error ? <div className="error agents-error" role="alert">{friendlyError(error)}</div> : null}
+          {error ? <ChatError text={friendlyError(error)} /> : null}
           <div className="agents-composer-dock">
             <div className="agents-composer-inner">{composer}</div>
           </div>
@@ -511,6 +511,23 @@ export default function AppChat() {
       )}
     </div>
     {panelEl}
+    </div>
+  );
+}
+
+/** An error under the chat. When it's a usage limit, offer the ways to keep going right there. */
+function ChatError({ text }: { text: string }) {
+  const nav = useNavigate();
+  const limit = /reached your .*limit|usage limit/i.test(text);
+  return (
+    <div className="error agents-error" role="alert">
+      {text}
+      {limit && (
+        <span className="chat-limit-actions">
+          <button type="button" className="sk-btn-go" onClick={() => nav("/app/settings/usage")}>Add extra usage</button>
+          <button type="button" className="sk-btn-quiet" onClick={() => nav("/app/settings/plans")}>See plans</button>
+        </span>
+      )}
     </div>
   );
 }
