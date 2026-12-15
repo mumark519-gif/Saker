@@ -8,7 +8,7 @@ import { FinalCta } from "./parts";
 // VITE_SAKER_DESKTOP_RELEASES_URL is the releases page, e.g. https://github.com/owner/repo/releases/latest.
 // The buttons download the installer straight from the newest release; the page is the fallback.
 const env = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {});
-const RELEASES_URL = env.VITE_SAKER_DESKTOP_RELEASES_URL || "";
+const RELEASES_URL = env.VITE_SAKER_DESKTOP_RELEASES_URL || "https://github.com/mumark519-gif/Saker/releases/latest";
 const REPO = RELEASES_URL.match(/github\.com\/([^/]+\/[^/]+)/)?.[1] ?? "";
 
 type Asset = { name: string; browser_download_url: string; size: number };
