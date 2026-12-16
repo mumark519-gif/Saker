@@ -95,6 +95,9 @@ class ExecResult:
     blocked: bool = False
     reason: str | None = None
     audited: dict[str, Any] | None = None
+    timed_out: bool = False
+    truncated: bool = False
+    job: dict[str, Any] | None = None
 
 
 def docker_available() -> bool:
@@ -183,9 +186,17 @@ def run_command(
     command: str,
     *,
     approved: bool = False,
+    background: bool = False,
 ) -> ExecResult:
+    """Run one command for a project.
+
+    Long output keeps its end and says how much was cut. A command that runs past its time limit is
+    stopped, and what it printed until then still comes back. With ``background=True`` (cloud
+    computer only) the command keeps running and its output goes to a log under ``.saker/jobs``.
+    """
     settings = get_settings()
     from app.services import bridge, cloud_box
+    from app.services.command_output import clip, timeout_note
 
     if bridge.is_local(project_id):
         # A folder on the person's computer: the same approval rule, then it runs there.
@@ -193,13 +204,18 @@ def run_command(
             return ExecResult(ok=False, exit_code=-1, stdout="", stderr="", blocked=True,
                               reason="Command requires explicit approval",
                               audited={"command": command, "needs_approval": True, "local": True})
+        if background:
+            return _no_background("this project runs on your own computer through Saker Connect")
         try:
             out = bridge.call(project_id, "exec", {"command": command, "timeout": 240}, timeout=bridge.EXEC_TIMEOUT)
         except HTTPException as exc:
             return ExecResult(ok=False, exit_code=-1, stdout="", stderr=str(exc.detail), blocked=True, reason=str(exc.detail))
         out = out or {}
         code = int(out.get("exit_code", -1))
-        return ExecResult(ok=code == 0, exit_code=code, stdout=str(out.get("stdout", "")), stderr=str(out.get("stderr", "")),
+        stdout, cut_out = clip(out.get("stdout"))
+        stderr, cut_err = clip(out.get("stderr"))
+        return ExecResult(ok=code == 0, exit_code=code, stdout=stdout, stderr=stderr, truncated=cut_out or cut_err,
+                          timed_out=bool(out.get("timed_out")),
                           audited={"command": command, "local": True, "exit": code})
 
     if cloud_box.enabled():
@@ -208,11 +224,18 @@ def run_command(
                               reason="Command requires explicit approval",
                               audited={"command": command, "needs_approval": True})
         try:
+            if background:
+                job = cloud_box.start_background(project_id, command)
+                return ExecResult(ok=True, exit_code=0, stdout=job["message"], stderr="", job=job,
+                                  audited={"command": command, "cloud": True, "background": True,
+                                           "job": job["job_id"], "sandbox": job.get("sandbox_id")})
             out = cloud_box.run(project_id, command)
         except cloud_box.CloudBoxError as exc:
             return ExecResult(ok=False, exit_code=-1, stdout="", stderr=str(exc), blocked=True, reason=str(exc))
         return ExecResult(ok=out["ok"], exit_code=out["exit_code"], stdout=out["stdout"], stderr=out["stderr"],
-                          audited={"command": command, "cloud": True, "exit": out["exit_code"], "sandbox": out.get("sandbox_id")})
+                          timed_out=bool(out.get("timed_out")), truncated=bool(out.get("truncated")),
+                          audited={"command": command, "cloud": True, "exit": out["exit_code"], "sandbox": out.get("sandbox_id"),
+                                   "timeout": bool(out.get("timed_out"))})
     if not settings.sandbox_enabled:
         return ExecResult(
             ok=False,
@@ -233,6 +256,9 @@ def run_command(
             reason="Command requires explicit approval",
             audited={"command": command, "needs_approval": True},
         )
+
+    if background:
+        return _no_background("this server runs each command in a one-off container")
 
     if not docker_available():
         return ExecResult(
@@ -288,25 +314,34 @@ def run_command(
             timeout=settings.sandbox_timeout_seconds,
             check=False,
         )
+        stdout, cut_out = clip(proc.stdout)
+        stderr, cut_err = clip(proc.stderr)
         return ExecResult(
             ok=proc.returncode == 0,
             exit_code=proc.returncode,
-            stdout=proc.stdout[-20_000:],
-            stderr=proc.stderr[-20_000:],
+            stdout=stdout,
+            stderr=stderr,
+            truncated=cut_out or cut_err,
             audited={"command": command, "docker": True, "exit": proc.returncode, "container": name},
         )
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
         # Kill timed-out container so it cannot continue on the host Docker daemon.
         try:
             subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=15, check=False)
         except Exception:  # noqa: BLE001
             logger.exception("failed to kill timed-out sandbox %s", name)
+        # Keep what the command printed before it was stopped: that's usually where the problem shows.
+        stdout, cut_out = clip(exc.stdout)
+        stderr, cut_err = clip(exc.stderr)
+        note = timeout_note(settings.sandbox_timeout_seconds)
         return ExecResult(
             ok=False,
             exit_code=-1,
-            stdout="",
-            stderr="Sandbox timeout",
+            stdout=stdout,
+            stderr=f"{stderr}\n{note}" if stderr else note,
             blocked=False,
+            timed_out=True,
+            truncated=cut_out or cut_err,
             audited={"command": command, "timeout": True, "container": name, "killed": True},
         )
     except OSError as exc:
@@ -319,6 +354,12 @@ def run_command(
             blocked=True,
             reason="Sandbox execution failed",
         )
+
+
+def _no_background(why: str) -> ExecResult:
+    reason = (f"Background commands need the cloud computer, and {why}. Run it normally, "
+              "or start it yourself in the terminal panel.")
+    return ExecResult(ok=False, exit_code=-1, stdout="", stderr=reason, blocked=True, reason=reason)
 
 
 def sandbox_status() -> dict[str, Any]:

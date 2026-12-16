@@ -37,6 +37,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "bu
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_FILES = 3000
 OUTPUT_LIMIT = 20_000
+JOBS_DIR = ".saker/jobs"  # background command logs, relative to the project folder (never synced back)
 
 _lock = threading.Lock()
 
@@ -221,7 +222,13 @@ def sync(project_id: uuid.UUID | str, box, entry: dict) -> int:
 
 
 def run(project_id: uuid.UUID | str, command: str, *, timeout: int | None = None) -> dict[str, Any]:
-    """Run one shell command in the project's cloud computer."""
+    """Run one shell command in the project's cloud computer.
+
+    Output is collected as it streams, so a command stopped for taking too long still returns
+    what it printed. Long output keeps its end and says how much was cut.
+    """
+    from app.services.command_output import clip, timeout_note
+
     settings = get_settings()
     box, entry = _open(project_id)
     sync(project_id, box, entry)
@@ -229,16 +236,51 @@ def run(project_id: uuid.UUID | str, command: str, *, timeout: int | None = None
     e2b = _sdk()
     if setup_error:
         return {"ok": False, "exit_code": -1, "stdout": "", "stderr": setup_error, "sandbox_id": box.sandbox_id}
+    limit = timeout or settings.cloud_command_timeout
+    seen_out: list[str] = []
+    seen_err: list[str] = []
+    timed_out = False
     try:
-        result = box.commands.run(command, cwd=PROJECT_DIR, timeout=timeout or settings.cloud_command_timeout)
+        result = box.commands.run(command, cwd=PROJECT_DIR, timeout=limit,
+                                  on_stdout=seen_out.append, on_stderr=seen_err.append)
         stdout, stderr, code = result.stdout, result.stderr, result.exit_code
     except e2b.CommandExitException as exc:
         stdout, stderr, code = exc.stdout, exc.stderr, exc.exit_code
     except e2b.TimeoutException:
-        return {"ok": False, "exit_code": -1, "stdout": "", "stderr": "The command took too long and was stopped.",
-                "timed_out": True, "sandbox_id": box.sandbox_id}
-    return {"ok": code == 0, "exit_code": code, "stdout": (stdout or "")[-OUTPUT_LIMIT:],
-            "stderr": (stderr or "")[-OUTPUT_LIMIT:], "sandbox_id": box.sandbox_id}
+        stdout, stderr, code, timed_out = "".join(map(str, seen_out)), "".join(map(str, seen_err)), -1, True
+    stdout, cut_out = clip(stdout, OUTPUT_LIMIT)
+    stderr, cut_err = clip(stderr, OUTPUT_LIMIT)
+    if timed_out:
+        note = timeout_note(limit)
+        stderr = f"{stderr}\n{note}" if stderr else note
+    return {"ok": code == 0, "exit_code": code, "stdout": stdout, "stderr": stderr, "timed_out": timed_out,
+            "truncated": cut_out or cut_err, "sandbox_id": box.sandbox_id}
+
+
+def start_background(project_id: uuid.UUID | str, command: str) -> dict[str, Any]:
+    """Start a long-running command (dev server, watcher) that keeps going after this call returns.
+
+    Its output goes to ``.saker/jobs/<job>.log`` in the project folder; read it with ``tail``.
+    """
+    box, entry = _open(project_id)
+    sync(project_id, box, entry)
+    setup_error = setup_once(project_id, box, entry)
+    if setup_error:
+        raise CloudBoxError(setup_error)
+    job_id = uuid.uuid4().hex[:8]
+    log = f"{JOBS_DIR}/{job_id}.log"
+    pid_file = f"{JOBS_DIR}/{job_id}.pid"
+    script = (f"mkdir -p {JOBS_DIR} && echo $$ > {pid_file} && "
+              f"exec sh -c {shlex.quote(command)} > {log} 2>&1 < /dev/null")
+    try:
+        handle = box.commands.run(f"sh -c {shlex.quote(script)}", cwd=PROJECT_DIR, background=True, timeout=0)
+    except Exception as exc:  # noqa: BLE001 - show a plain message, keep the detail in the log
+        logger.exception("background start failed for %s", project_id)
+        raise CloudBoxError("The command couldn't be started in the background.") from exc
+    return {"job_id": job_id, "log": log, "pid_file": pid_file, "pid": getattr(handle, "pid", None),
+            "sandbox_id": box.sandbox_id,
+            "message": (f"Started in the background as job {job_id}. Its output goes to {log}. "
+                        f"Read it with: tail -n 50 {log}. Stop it with: kill $(cat {pid_file})")}
 
 
 def access_headers(box) -> dict[str, str]:
