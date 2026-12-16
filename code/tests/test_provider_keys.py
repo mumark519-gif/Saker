@@ -26,7 +26,7 @@ def test_rejects_unknown_providers_and_malformed_keys(auth_client):
     assert auth_client.put("/api/provider-keys/openai", json={"key": "short"}).status_code == 422
     assert auth_client.put("/api/provider-keys/openai", json={"key": "sk-" + "a" * 30 + " b"}).status_code == 422
     # A saved key makes that provider's models available to this user.
-    assert auth_client.put("/api/provider-keys/xai", json={"key": "xai-" + "q" * 40}).status_code == 422  # Grok was removed
+    assert auth_client.put("/api/provider-keys/grok", json={"key": "xai-" + "q" * 40}).status_code == 422  # only real providers
     auth_client.put("/api/provider-keys/google", json={"key": "AIza" + "q" * 35})
     models = auth_client.get("/api/ai/models").json()["models"]
     google = [m for m in models if m["provider"] == "google"]

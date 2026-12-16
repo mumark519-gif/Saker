@@ -18,12 +18,13 @@ PROVIDERS = {
     "anthropic": "Anthropic",
     "openai": "OpenAI",
     "google": "Google Gemini",
+    "xai": "xAI (Grok)",
 }
 
 
 def _validate(provider: str, key: str) -> str:
     if provider not in PROVIDERS:
-        raise ValueError("Choose Anthropic, OpenAI or Google Gemini.")
+        raise ValueError("Choose Anthropic, OpenAI, Google Gemini or xAI.")
     key = key.strip()
     if len(key) < 20 or len(key) > 400 or any(c.isspace() for c in key):
         raise ValueError(f"That doesn't look like a {PROVIDERS[provider]} API key. Paste the whole key without spaces.")

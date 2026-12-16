@@ -370,6 +370,7 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "google:gemini-4-neon": {"in_per_1k": 30, "out_per_1k": 150},  # $3 / $15 per million
     "google:gemini-4-hydrogen": {"in_per_1k": 15, "out_per_1k": 75},  # $1.50 / $7.50 per million
     "google:gemini-2.5-pro": {"in_per_1k": 13, "out_per_1k": 100},
+    "xai:grok-4.7": {"in_per_1k": 44, "out_per_1k": 132},  # xAI list $2.20 / $6.60, billed at its long-context $4.40 / $13.20
 }
 
 

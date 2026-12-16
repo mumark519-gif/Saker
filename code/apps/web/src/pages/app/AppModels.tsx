@@ -15,7 +15,7 @@ type Model = {
   tier?: string;
 };
 
-const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" };
+const PROVIDERS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
 const providerName = (p: string) => PROVIDERS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
 const ROLE: Record<string, string> = { agent: "agents", reasoning: "reasoning", coding: "coding", chat: "chat", fast: "quick tasks" };
 

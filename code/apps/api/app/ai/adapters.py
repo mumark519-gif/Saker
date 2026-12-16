@@ -286,8 +286,8 @@ async def complete(
     messages = clean_messages(messages)
     tools, original_names = clean_tools(tools)
     try:
-        if provider == "openai":
-            result = await _openai_chat(model_id, name, messages, temperature, tools=tools)
+        if provider in OPENAI_STYLE:
+            result = await _openai_chat(model_id, name, messages, temperature, tools=tools, provider=provider)
         elif provider == "anthropic":
             result = await _anthropic_chat(model_id, name, messages, temperature, tools=tools)
         elif provider == "google":
@@ -441,7 +441,7 @@ async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> Asyn
             continue
         provider, name = _split_model(mid)
         try:
-            if provider == "openai":
+            if provider in OPENAI_STYLE:
                 async for chunk in _openai_compatible_stream(mid, name, messages, provider=provider):
                     yield chunk
                 return
@@ -466,6 +466,10 @@ async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> Asyn
     raise ProviderError("All configured providers failed streaming: " + "; ".join(errors or ["none configured"]))
 
 
+# Providers that speak OpenAI's API, and where.
+OPENAI_STYLE = {"openai": "https://api.openai.com/v1", "xai": "https://api.x.ai/v1"}
+
+
 async def _openai_compatible_stream(
     model_id: str,
     name: str,
@@ -474,8 +478,8 @@ async def _openai_compatible_stream(
     provider: str,
 ) -> AsyncIterator[str]:
     settings = get_settings()
-    url = "https://api.openai.com/v1/chat/completions"
-    key = provider_key("openai")
+    url = f"{OPENAI_STYLE[provider]}/chat/completions"
+    key = provider_key(provider)
     body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages), "stream": True}
     if provider == "openai" and OUTPUT_TOKENS.get():
         body["max_completion_tokens"] = OUTPUT_TOKENS.get()
@@ -631,8 +635,10 @@ async def _openai_chat(
     temperature: float,
     *,
     tools: list[dict[str, Any]] | None = None,
+    provider: str = "openai",
 ) -> CompletionResult:
-    """OpenAI through the Responses API: GPT-6 models refuse function tools on Chat Completions while they reason."""
+    """OpenAI (and xAI, which speaks the same API) through the Responses API: GPT-6 models refuse function tools on
+    Chat Completions while they reason."""
     reverse = _build_name_map(tools)
     body: dict[str, Any] = {"model": name, "input": _responses_input(messages), "store": False}
     if OUTPUT_TOKENS.get():
@@ -643,16 +649,17 @@ async def _openai_chat(
         body["tool_choice"] = "auto"
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(
-            "https://api.openai.com/v1/responses",
-            headers={"Authorization": f"Bearer {provider_key("openai")}"},
+            f"{OPENAI_STYLE[provider]}/responses",
+            headers={"Authorization": f"Bearer {provider_key(provider)}"},
             json=body,
         )
+    who = "xAI" if provider == "xai" else "OpenAI"
     if resp.status_code >= 400:
-        raise ProviderError(f"OpenAI error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
+        raise ProviderError(f"{who} error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
     if data.get("status") == "failed":
         message = (data.get("error") or {}).get("message") or "the model call failed"
-        raise ProviderError(f"OpenAI error: {message}", retryable=True)
+        raise ProviderError(f"{who} error: {message}", retryable=True)
     text, calls = _parse_responses_output(data.get("output") or [], reverse)
     usage = data.get("usage") or {}
     return CompletionResult(
@@ -660,7 +667,7 @@ async def _openai_chat(
         model_id=model_id,
         tokens_in=int(usage.get("input_tokens") or 0),
         tokens_out=int(usage.get("output_tokens") or 0),
-        provider="openai",
+        provider=provider,
         raw=data,
         tool_calls=calls,
     )
