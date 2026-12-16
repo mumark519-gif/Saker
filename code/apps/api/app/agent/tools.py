@@ -69,8 +69,20 @@ def tool_specs() -> list[dict[str, Any]]:
         {"name": "delete_file", "description": "Delete a file", "parameters": _obj({"path": _STR}, ["path"])},
         {
             "name": "run_terminal",
-            "description": "Run an approved/sandboxed terminal command",
-            "parameters": _obj({"command": _STR, "approved": _BOOL}, ["command"]),
+            "description": (
+                "Run an approved/sandboxed terminal command. Very long output keeps its end and says how much was "
+                "cut. A command that runs past the time limit is stopped and returns what it printed so far "
+                "(timed_out=true). For a dev server, watcher or anything that keeps running, set background=true: "
+                "it keeps going and returns a job with a log file you can read later with tail."
+            ),
+            "parameters": _obj(
+                {
+                    "command": _STR,
+                    "approved": _BOOL,
+                    "background": {**_BOOL, "description": "Keep it running and write its output to a log"},
+                },
+                ["command"],
+            ),
         },
         {
             "name": "fetch_url",
@@ -255,8 +267,9 @@ def execute_tool(
     if name == "run_terminal":
         command = str(args.get("command", ""))
         approved = bool(args.get("approved")) or approve_dangerous
-        result: ExecResult = run_command(project_id, command, approved=approved)
-        return {
+        background = bool(args.get("background"))
+        result: ExecResult = run_command(project_id, command, approved=approved, background=background)
+        out = {
             "ok": result.ok,
             "blocked": result.blocked,
             "reason": result.reason,
@@ -264,7 +277,12 @@ def execute_tool(
             "stdout": result.stdout,
             "stderr": result.stderr,
             "executed": not result.blocked,
+            "timed_out": result.timed_out,
+            "truncated": result.truncated,
         }
+        if result.job:
+            out["job"] = {k: result.job[k] for k in ("job_id", "log", "pid_file") if k in result.job}
+        return out
 
     if name in {"git_status", "git_diff"}:
         return _git_read(project_id, name, args)

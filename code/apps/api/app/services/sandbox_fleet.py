@@ -304,15 +304,27 @@ def exec_in_sandbox(sandbox_id: str, command: str, *, user_id: uuid.UUID, timeou
         raise RuntimeError("sandbox not running")
     if not docker_available():
         raise RuntimeError("Docker unavailable")
-    proc = _docker(
-        ["exec", inst.container_id, "sh", "-lc", command],
-        timeout=timeout or settings.sandbox_timeout_seconds,
-    )
+    from app.services.command_output import clip, timeout_note
+
+    limit = timeout or settings.sandbox_timeout_seconds
+    try:
+        proc = _docker(["exec", inst.container_id, "sh", "-lc", command], timeout=limit)
+    except subprocess.TimeoutExpired as exc:
+        # Keep what it printed before it was stopped.
+        stdout, cut_out = clip(exc.stdout)
+        stderr, cut_err = clip(exc.stderr)
+        note = timeout_note(limit)
+        return {"ok": False, "exit_code": -1, "stdout": stdout, "stderr": f"{stderr}\n{note}" if stderr else note,
+                "timed_out": True, "truncated": cut_out or cut_err, "sandbox_id": sandbox_id}
+    stdout, cut_out = clip(proc.stdout)
+    stderr, cut_err = clip(proc.stderr)
     return {
         "ok": proc.returncode == 0,
         "exit_code": proc.returncode,
-        "stdout": (proc.stdout or "")[-20_000:],
-        "stderr": (proc.stderr or "")[-20_000:],
+        "stdout": stdout,
+        "stderr": stderr,
+        "timed_out": False,
+        "truncated": cut_out or cut_err,
         "sandbox_id": sandbox_id,
     }
 

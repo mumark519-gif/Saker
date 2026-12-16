@@ -41,10 +41,20 @@ class FakeBox:
                 box.written.pop(path, None)
 
         class Commands:
-            def run(self, cmd, cwd=None, timeout=None):
+            def run(self, cmd, cwd=None, timeout=None, on_stdout=None, on_stderr=None, background=False):
                 box.commands_run.append((cmd, cwd))
+                box.last_run = {"timeout": timeout, "background": background}
+                if background:
+                    return types.SimpleNamespace(pid=4242)
                 if cmd == "false":
                     raise FakeExit("", "boom", 1)
+                if cmd == "slow":  # prints a little, then runs past its time limit
+                    on_stdout("building...\n")
+                    on_stdout("step 1 of 3 done\n")
+                    on_stderr("warning: cache miss\n")
+                    raise TimeoutError("timed out")
+                if cmd == "loud":
+                    return types.SimpleNamespace(stdout="x" * 25_000 + "THE END", stderr="", exit_code=0)
                 return types.SimpleNamespace(stdout=f"ran {cmd}", stderr="", exit_code=0)
 
         class Pty:
@@ -216,3 +226,37 @@ def test_a_locked_preview_is_opened_with_its_token_and_error_pages_dont_count(cl
     assert calls[0][0] == f"https://3000-{box.sandbox_id}.e2b.app/"
     assert calls[0][1]["headers"] == {"e2b-traffic-access-token": "tok_123"}
     assert out["ok"] is False and "403" in out["error"]
+
+
+def test_a_command_that_runs_too_long_keeps_what_it_printed(cloud):
+    pid = _project_with_files()
+    result = sandbox.run_command(pid, "slow", approved=True)
+    assert not result.ok and result.timed_out and not result.blocked
+    assert result.stdout == "building...\nstep 1 of 3 done\n"  # used to be thrown away
+    assert result.stderr.startswith("warning: cache miss\n") and "took too long" in result.stderr
+    assert "background=true" in result.stderr
+
+
+def test_long_output_keeps_the_end_and_says_it_was_cut(cloud):
+    pid = _project_with_files()
+    result = sandbox.run_command(pid, "loud", approved=True)
+    assert result.ok and result.truncated
+    assert result.stdout.startswith("[5,007 earlier characters cut; showing the last 20,000]\n")
+    assert result.stdout.endswith("THE END")
+
+
+def test_a_dev_server_can_run_in_the_background_with_a_log(cloud):
+    pid = _project_with_files()
+    result = sandbox.run_command(pid, "npm run dev", approved=True, background=True)
+    assert result.ok and result.job and result.job["log"].startswith(".saker/jobs/")
+    box = next(iter(FakeBox.instances.values()))
+    started, cwd = box.commands_run[-1]
+    assert cwd == cloud_box.PROJECT_DIR and box.last_run == {"timeout": 0, "background": True}
+    assert "'npm run dev'" in started and result.job["log"] in started and result.job["pid_file"] in started
+    assert f"tail -n 50 {result.job['log']}" in result.stdout
+
+
+def test_background_commands_still_need_approval_when_risky(cloud):
+    pid = _project_with_files()
+    result = sandbox.run_command(pid, "rm -rf build && npm start", background=True)
+    assert result.blocked and result.reason == "Command requires explicit approval"
