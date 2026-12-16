@@ -14,10 +14,16 @@ from app.services import chrome_link
 router = APIRouter(prefix="/chrome", tags=["chrome"])
 
 
+class CodeFor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["chrome", "pc"] = "chrome"
+
+
 @router.post("/code")
-def link_code(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    """A one-time code to type into the Saker for Chrome extension."""
-    return {"code": chrome_link.new_code(db, current_user), "minutes": chrome_link.CODE_MINUTES}
+def link_code(body: CodeFor | None = None, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """A one-time code to link the Saker for Chrome extension, or this computer in Saker for desktop (kind "pc")."""
+    kind = body.kind if body else "chrome"
+    return {"code": chrome_link.new_code(db, current_user, kind), "minutes": chrome_link.CODE_MINUTES, "kind": kind}
 
 
 @router.get("/devices")

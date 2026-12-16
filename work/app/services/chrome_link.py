@@ -29,6 +29,7 @@ ONLINE_SECONDS = 90
 STEP_TIMEOUT = 60.0
 ACTIONS = {"tabs", "open", "read", "click", "type", "scroll", "screenshot", "back", "close", "console"}
 TYPE_LIMIT = 4000
+KINDS = {"chrome", "pc"}
 
 SPEC = {
     "name": "my_chrome",
@@ -72,12 +73,14 @@ def _aware(value: datetime | None) -> datetime | None:
 
 # ----------------------------------------------------------------------------- pairing
 
-def new_code(db: Session, username: str) -> str:
-    """A one-time code to type into the extension. Expires in 10 minutes."""
+def new_code(db: Session, username: str, kind: str = "chrome") -> str:
+    """A one-time code to link a device (the extension, or Saker for desktop). Expires in 10 minutes."""
+    kind = kind if kind in KINDS else "chrome"
     code = "-".join(secrets.token_hex(2).upper() for _ in range(3))  # e.g. 4F2A-91C0-7B3E
-    db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.is_(None)).delete()
-    db.add(ChromeDevice(id=uuid4().hex, username=username, name="Chrome", code_hash=_hash(code),
-                        code_expires_at=_now() + timedelta(minutes=CODE_MINUTES), created_at=_now()))
+    db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.is_(None),
+                                  ChromeDevice.kind == kind).delete()
+    db.add(ChromeDevice(id=uuid4().hex, username=username, name="Chrome" if kind == "chrome" else "Computer", kind=kind,
+                        code_hash=_hash(code), code_expires_at=_now() + timedelta(minutes=CODE_MINUTES), created_at=_now()))
     db.commit()
     return code
 
@@ -106,8 +109,8 @@ def device_for(db: Session, token: str) -> ChromeDevice:
 def devices(db: Session, username: str) -> list[dict[str, Any]]:
     rows = (db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None))
             .order_by(ChromeDevice.created_at.desc()).all())
-    return [{"id": r.id, "name": r.name, "online": _online(r), "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None}
-            for r in rows]
+    return [{"id": r.id, "name": r.name, "kind": r.kind or "chrome", "online": _online(r),
+             "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None} for r in rows]
 
 
 def unlink(db: Session, username: str, device_id: str) -> None:
@@ -121,8 +124,9 @@ def _online(row: ChromeDevice) -> bool:
     return bool(seen and (_now() - seen).total_seconds() < ONLINE_SECONDS)
 
 
-def enabled(db: Session, username: str) -> bool:
-    return db.query(ChromeDevice.id).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None)).first() is not None
+def enabled(db: Session, username: str, kind: str = "chrome") -> bool:
+    return db.query(ChromeDevice.id).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None),
+                                            ChromeDevice.kind == kind).first() is not None
 
 
 # ----------------------------------------------------------------------------- the extension's side
@@ -170,8 +174,9 @@ def _trim(result: dict[str, Any]) -> dict[str, Any]:
 
 # ----------------------------------------------------------------------------- Saker's side
 
-def _device(db: Session, username: str) -> ChromeDevice:
-    rows = (db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None))
+def _device(db: Session, username: str, kind: str = "chrome") -> ChromeDevice:
+    rows = (db.query(ChromeDevice).filter(ChromeDevice.username == username, ChromeDevice.token_hash.isnot(None),
+                                          ChromeDevice.kind == kind)
             .order_by(ChromeDevice.last_seen_at.desc()).all())
     if not rows:
         raise ChromeError("Saker for Chrome isn't set up. The person installs the extension and links it in Saker → "
@@ -210,7 +215,12 @@ def run(db: Session, username: str, args: dict[str, Any], wait: float = STEP_TIM
         clean["submit"] = bool(args.get("submit"))
     if action == "scroll":
         clean["direction"] = "up" if args.get("direction") == "up" else "down"
-    device = _device(db, username)
+    return queue_and_wait(db, _device(db, username), username, action, clean, wait)
+
+
+def queue_and_wait(db: Session, device: ChromeDevice, username: str, action: str, clean: dict[str, Any],
+                   wait: float = STEP_TIMEOUT, *, who: str = "Chrome") -> dict[str, Any]:
+    """Queue one step for a linked device and wait for its answer."""
     row = ChromeCommand(id=uuid4().hex, device_id=device.id, username=username, action=action, args_json=clean,
                         status="queued", created_at=_now())
     db.add(row)
@@ -225,13 +235,13 @@ def run(db: Session, username: str, args: dict[str, Any], wait: float = STEP_TIM
             db.delete(fresh)
             db.commit()
             if fresh.status == "error":
-                raise ChromeError(str(result.get("error") or "That didn't work in Chrome."))
+                raise ChromeError(str(result.get("error") or f"That didn't work in {who}."))
             return result
     fresh = db.get(ChromeCommand, row.id)
     if fresh is not None:
         db.delete(fresh)
         db.commit()
-    raise ChromeError("Chrome didn't answer in time. It may be busy or asleep; try again.")
+    raise ChromeError(f"{who} didn't answer in time. It may be busy or asleep; try again.")
 
 
 def describe(result: dict[str, Any]) -> str:
