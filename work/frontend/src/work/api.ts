@@ -236,8 +236,8 @@ export const workApi = {
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   },
   // Saves a document Saker wrote as a Word, Markdown or web page file.
-  chromeCode: () => post<{ code: string; minutes: number }>("/chrome/code"),
-  chromeDevices: () => json<{ devices: { id: string; name: string; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),
+  chromeCode: (kind: "chrome" | "pc" = "chrome") => post<{ code: string; minutes: number }>("/chrome/code", { kind }),
+  chromeDevices: () => json<{ devices: { id: string; name: string; kind?: "chrome" | "pc"; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),
   chromeUnlink: (deviceId: string) => workRequest(`/chrome/devices/${id(deviceId)}`, { method: "DELETE" }).then(() => undefined),
   artifactVersions: (artifactId: string) => json<{ versions: ArtifactVersion[] }>(`/artifacts/editable/${id(artifactId)}/versions`).then(r => r.versions),
   restoreArtifact: (artifactId: string, version: number, expected_version: number) =>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { workRequest } from "../lib/api";
 import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
-import { Bell, Brain, Check, AppWindow, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
+import { Bell, Brain, Check, AppWindow, Monitor, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
 import { applyReadingPrefs, readingPrefs, type ChatFont, type TextSize } from "./readingPrefs";
 import { BRAND } from "./brand";
@@ -20,6 +20,7 @@ export const SECTIONS = [
   { id: "security", label: "Security", icon: Shield },
   { id: "connections", label: "Connections", icon: Plug },
   { id: "chrome", label: "Saker for Chrome", icon: AppWindow },
+  { id: "computer", label: "Your computer", icon: Monitor },
   { id: "billing", label: "Plan and billing", icon: CreditCard },
   { id: "usage", label: "Usage", icon: Gauge },
   { id: "privacy", label: "Privacy and data", icon: KeyRound },
@@ -57,6 +58,7 @@ export default function Settings(props: Props) {
         {current.id === "security" && <Security account={props.account} onAccount={props.onAccount} onSignOut={props.onSignOut} />}
         {current.id === "connections" && <ConnectionsLink />}
         {current.id === "chrome" && <ChromeLink />}
+        {current.id === "computer" && <ComputerLink />}
         {current.id === "billing" && <Billing />}
         {current.id === "usage" && <UsageSection />}
         {current.id === "privacy" && <Privacy account={props.account} onSignOut={props.onSignOut} />}
@@ -98,7 +100,7 @@ function ChromeLink() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, element: confirmDialog } = useConfirm();
-  const load = () => workApi.chromeDevices().then(r => setDevices(r.devices)).catch(() => setDevices([]));
+  const load = () => workApi.chromeDevices().then(r => setDevices(r.devices.filter(d => d.kind !== "pc"))).catch(() => setDevices([]));
   useEffect(() => { void load(); }, []);
   // While a code is showing, check every few seconds whether the extension used it.
   useEffect(() => {
@@ -106,8 +108,9 @@ function ChromeLink() {
     const t = window.setInterval(() => {
       if (Date.now() > code.until) { setCode(null); return; }
       void workApi.chromeDevices().then(r => {
-        if (devices && r.devices.length > devices.length) { setCode(null); }
-        setDevices(r.devices);
+        const mine = r.devices.filter(d => d.kind !== "pc");
+        if (devices && mine.length > devices.length) { setCode(null); }
+        setDevices(mine);
       }).catch(() => undefined);
     }, 3000);
     return () => window.clearInterval(t);
@@ -143,6 +146,74 @@ function ChromeLink() {
             <Row key={d.id} label={d.name} hint={d.online ? "Online now" : d.last_seen_at ? `Last seen ${when(d.last_seen_at)}` : "Not seen yet"}>
               <button type="button" className="fw-btn fw-btn-quiet" onClick={async () => {
                 if (!(await confirm(`Unlink ${d.name}?`, { body: "Tasks won't be able to use this Chrome until you link it again.", confirmLabel: "Unlink", danger: true }))) return;
+                try { await workApi.chromeUnlink(d.id); await load(); } catch (e) { setError(errorText(e, "Couldn't unlink it.")); }
+              }}>Unlink</button>
+            </Row>
+          ))}
+      </Group>
+      {confirmDialog}
+    </>
+  );
+}
+
+/** Computer use on your own computer through Saker for desktop, like Claude's: screen, mouse and keyboard in any app. */
+function ComputerLink() {
+  const desktop = typeof window !== "undefined" && !!(window as unknown as { __SAKER_DESKTOP__?: unknown }).__SAKER_DESKTOP__;
+  const [devices, setDevices] = useState<{ id: string; name: string; online: boolean; last_seen_at: string | null }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { confirm, element: confirmDialog } = useConfirm();
+  const load = () => workApi.chromeDevices().then(r => { const pcs = r.devices.filter(d => d.kind === "pc"); setDevices(pcs); return pcs; })
+    .catch(() => { setDevices([]); return []; });
+  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (!waiting) return;
+    const before = devices?.length ?? 0;
+    const t = window.setInterval(() => { void load().then(pcs => { if (pcs.length > before) setWaiting(false); }); }, 2500);
+    const stop = window.setTimeout(() => setWaiting(false), 120_000);
+    return () => { window.clearInterval(t); window.clearTimeout(stop); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+  async function linkThis() {
+    setBusy(true); setError(null);
+    try {
+      const r = await workApi.chromeCode("pc");
+      setWaiting(true);
+      // Saker for desktop catches this link, trades the code for its own key and starts listening for steps.
+      window.location.href = `saker://computer-link?code=${encodeURIComponent(r.code)}`;
+    } catch (e) { setError(errorText(e, "Couldn't link this computer.")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <>
+      <Group title="Let Saker use your computer">
+        <p className="fw-group-note fw-group-intro">
+          With Saker for desktop, {BRAND.ai} can work in any app on your computer the way you do: it sees the screen and uses
+          the mouse and keyboard. You approve it once in each task, a bar shows while it works, and you can stop it any time
+          with Ctrl+Alt+Esc or from the tray. It never types passwords or card numbers, and asks before it sends, buys,
+          deletes or changes settings.
+        </p>
+        {desktop ? (
+          <Row label="This computer" hint={waiting ? "Linking… allow it if your computer asks." : "Links Saker for desktop on this computer to your account."}>
+            <button type="button" className="fw-btn fw-btn-primary" disabled={busy || waiting} onClick={() => void linkThis()}>
+              {busy || waiting ? <Loader2 size={14} className="sk-spin" /> : null}Link this computer
+            </button>
+          </Row>
+        ) : (
+          <Row label="Get Saker for desktop" hint="For Windows, macOS and Linux. Open these settings in the app to link the computer.">
+            <a className="fw-btn fw-btn-primary" href={`${BRAND.codeUrl.replace(/\/$/, "")}/download`} target="_blank" rel="noopener noreferrer">Download</a>
+          </Row>
+        )}
+      </Group>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Group title="Linked computers">
+        {devices === null ? <Row label="Loading…"><span /></Row>
+          : devices.length === 0 ? <Row label="None yet" hint="Link a computer above to let tasks use it."><span /></Row>
+          : devices.map(d => (
+            <Row key={d.id} label={d.name} hint={d.online ? "Ready now" : d.last_seen_at ? `Last seen ${when(d.last_seen_at)}` : "Not seen yet"}>
+              <button type="button" className="fw-btn fw-btn-quiet" onClick={async () => {
+                if (!(await confirm(`Unlink ${d.name}?`, { body: "Tasks won't be able to use this computer until you link it again.", confirmLabel: "Unlink", danger: true }))) return;
                 try { await workApi.chromeUnlink(d.id); await load(); } catch (e) { setError(errorText(e, "Couldn't unlink it.")); }
               }}>Unlink</button>
             </Row>

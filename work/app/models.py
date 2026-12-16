@@ -1272,6 +1272,8 @@ class ChromeDevice(Base):
     id = Column(String(32), primary_key=True)
     username = Column(String, ForeignKey("users.username"), nullable=False, index=True)
     name = Column(String(120), nullable=False, default="Chrome")
+    # "chrome" (the extension) or "pc" (Saker for desktop letting Saker use the computer's screen, mouse and keyboard)
+    kind = Column(String(16), nullable=False, default="chrome", server_default="chrome")
     code_hash = Column(String(64), nullable=True, index=True)
     code_expires_at = Column(DateTime(timezone=True), nullable=True)
     token_hash = Column(String(64), nullable=True, unique=True)

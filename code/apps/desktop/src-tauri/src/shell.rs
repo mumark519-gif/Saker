@@ -13,7 +13,7 @@ use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::NewWindowResponse,
-    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
 
 pub const WORK_HOME: &str = "https://work.saker.llc/#/";
@@ -159,6 +159,13 @@ pub fn build_main_window(app: &AppHandle, start_hidden: bool) -> tauri::Result<W
             std::env::consts::OS
         ))
         .on_navigation(move |url| {
+            // saker:// links from Saker Work's pages (e.g. Settings → Your computer → Link this computer).
+            if url.scheme() == "saker" {
+                let app = nav_app.clone();
+                let link = url.to_string();
+                tauri::async_runtime::spawn(async move { handle_link(&app, &link) });
+                return false;
+            }
             // Saker Work's "Code" links go to the IDE in this app, not the website.
             if url.host_str() == Some(CODE_SITE_HOST) {
                 let mut rest = url.path().to_string();
@@ -326,6 +333,15 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         autostart_enabled(app),
         None::<&str>,
     )?;
+    let computer = CheckMenuItem::with_id(
+        app,
+        "computer",
+        "Let Saker use this computer",
+        cfg!(not(target_os = "linux")),
+        crate::pc(app).is_on(),
+        None::<&str>,
+    )?;
+    let computer_stop = MenuItem::with_id(app, "computer-stop", "Stop Saker now (Ctrl+Alt+Esc)", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Saker", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -336,6 +352,9 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &screenshot,
             &code,
             &PredefinedMenuItem::separator(app)?,
+            &computer,
+            &computer_stop,
+            &PredefinedMenuItem::separator(app)?,
             &autostart,
             &PredefinedMenuItem::separator(app)?,
             &quit,
@@ -343,6 +362,12 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
 
     let autostart_item = autostart.clone();
+    let computer_item = computer.clone();
+    {
+        // Keep the check mark right when computer use is stopped or linked from elsewhere.
+        let item = computer.clone();
+        app.manage(ComputerMenuItem(item));
+    }
     let mut tray = TrayIconBuilder::<Wry>::with_id("saker")
         .tooltip("Saker")
         .menu(&menu)
@@ -364,6 +389,17 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let on = toggle_autostart(app);
                 let _ = autostart_item.set_checked(on);
             }
+            "computer" => {
+                let pc = crate::pc(app);
+                if pc.is_linked() {
+                    pc.set_on(!pc.is_on());
+                } else {
+                    // Not linked yet: Settings → Your computer links it in one click.
+                    open_page(app, Page::Work("settings/computer".into()));
+                }
+                let _ = computer_item.set_checked(pc.is_on());
+            }
+            "computer-stop" => crate::pc(app).stop(),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -424,6 +460,11 @@ pub fn handle_link(app: &AppHandle, link: &str) {
             );
         }
         "quick" => toggle_quick(app),
+        "computer-link" => {
+            if let Some(code) = url.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()) {
+                crate::pc(app).link(&code);
+            }
+        }
         _ => show_main(app),
     }
 }
@@ -450,4 +491,50 @@ pub fn quick_hide(app: AppHandle) {
 #[tauri::command]
 pub async fn quick_screenshot(app: AppHandle) -> Result<(), String> {
     crate::capture::screenshot_to_task(&app).await
+}
+
+/// The tray's "Let Saker use this computer" check mark, so computer use can keep it up to date.
+pub struct ComputerMenuItem(pub CheckMenuItem<Wry>);
+
+/// The small always-on-top bar shown while Saker uses the computer, with a Stop button.
+pub fn build_computer_bar(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    WebviewWindowBuilder::new(app, "pcbar", WebviewUrl::App("pc-bar.html".into()))
+        .title("Saker is using your computer")
+        .inner_size(440.0, 44.0)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .shadow(false)
+        .visible(false)
+        .build()
+}
+
+/// Shows the bar at the top centre of the main screen, without taking focus from the app Saker is using.
+pub fn show_computer_bar(app: &AppHandle, text: &str) {
+    if let Some(bar) = app.get_webview_window("pcbar") {
+        if !bar.is_visible().unwrap_or(false) {
+            if let Ok(Some(m)) = bar.primary_monitor() {
+                let scale = m.scale_factor();
+                let width = (m.size().width as f64 / scale) as i32;
+                let x = m.position().x as f64 / scale + ((width - 440) / 2) as f64;
+                let _ = bar.set_position(tauri::LogicalPosition::new(x, m.position().y as f64 / scale + 12.0));
+            }
+            let _ = bar.show();
+        }
+        let _ = bar.emit("pc-status", text.to_string());
+    }
+}
+
+pub fn hide_computer_bar(app: &AppHandle) {
+    if let Some(bar) = app.get_webview_window("pcbar") {
+        let _ = bar.hide();
+    }
+}
+
+#[tauri::command]
+pub fn pc_stop(app: AppHandle) {
+    crate::pc(&app).stop();
 }

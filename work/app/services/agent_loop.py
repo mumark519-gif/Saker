@@ -124,6 +124,7 @@ LABELS = {
     "my_computer": "Used your computer",
     "find_app": "Looked for an app",
     "my_chrome": "Used your Chrome",
+    "control_computer": "Used your computer",
     "remember": "Updated memory",
     "schedule_task": "Scheduled a task",
     "forget": "Updated memory",
@@ -342,6 +343,9 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     from app.services import chrome_link
     if chrome_link.enabled(db, job.username):
         specs.append(chrome_link.SPEC)
+    from app.services import pc_link
+    if pc_link.enabled(db, job.username):
+        specs.append(pc_link.SPEC)
     specs.append(EDIT_DOCUMENT_SPEC)
     if not (job.plan_json or {}).get("incognito"):
         specs.append(PAST_CHATS_SPEC)
@@ -953,6 +957,21 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         if args.get("action") == "open" and result.get("url"):
             _allow_chrome_site(db, job, chrome_link.site_of(str(result["url"])))
         return _clip(chrome_link.describe(result)), shown
+    if name == "control_computer":
+        from app.services import pc_link
+
+        try:
+            result = pc_link.run(db, job.username, dict(args))
+        except pc_link.ChromeError as exc:
+            raise ValueError(str(exc)) from exc
+        _allow_pc(db, job)
+        action = str(args.get("action") or "")
+        shown: dict = {"summary": pc_link.describe(action, result)[:120]}
+        shot = str(result.get("image") or "")
+        if shot.startswith("data:image/") and ";base64," in shot:  # Saker looks at the screen
+            head, data = shot.split(";base64,", 1)
+            shown["image"] = {"media_type": head[5:], "data": data}
+        return _clip(pc_link.describe(action, result)), shown
     if name == "find_app":
         from app.services import app_directory
 
@@ -2033,7 +2052,8 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             app_write = bool(target and not target["read_only"])
             on_their_computer = name == "my_computer" and str(args.get("action") or "") in {"write", "mkdir", "run"}
             new_site = _chrome_needs_ok(job, args) if name == "my_chrome" else None
-            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or new_site or (together and name in TOGETHER_ACTIONS):
+            pc_first = name == "control_computer" and not (job.plan_json or {}).get("pc_ok")
+            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or new_site or pc_first or (together and name in TOGETHER_ACTIONS):
                 try:
                     params = _validated(name, args)
                 except ValueError as exc:
@@ -2041,7 +2061,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                     continue
                 label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
                          else _computer_label(args) if on_their_computer
-                         else f"Let Saker use {new_site} in your Chrome" if new_site else LABELS.get(name, name))
+                         else f"Let Saker use {new_site} in your Chrome" if new_site
+                         else "Let Saker use your computer's screen, mouse and keyboard for this task" if pc_first
+                         else LABELS.get(name, name))
                 entry = _add(agent, {"type": "approval", "tool": name, "label": label,
                                      "app": target["server"] if target else None,
                                      "params": params, "status": "waiting", "tool_use_id": use["id"]})
@@ -2133,6 +2155,16 @@ def _allow_chrome_site(db: Session, job: WorkJob, site: str) -> None:
         return
     plan = dict(job.plan_json or {})
     plan["chrome_sites"] = sorted(set(plan.get("chrome_sites") or []) | {site})
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
+
+
+def _allow_pc(db: Session, job: WorkJob) -> None:
+    """The person let Saker use their computer for this task: later steps don't ask again."""
+    if (job.plan_json or {}).get("pc_ok"):
+        return
+    plan = dict(job.plan_json or {})
+    plan["pc_ok"] = True
     job.plan_json = plan
     flag_modified(job, "plan_json")
 

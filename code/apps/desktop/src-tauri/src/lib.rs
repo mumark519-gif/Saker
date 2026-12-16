@@ -1,4 +1,5 @@
 mod capture;
+mod computer;
 mod pty;
 mod shell;
 
@@ -101,6 +102,39 @@ fn write_workspace_file(
     fs::write(full, content).map_err(|e| e.to_string())
 }
 
+/// Computer use (see computer.rs): the app's side, so the worker can show the stop bar, notify and save its key.
+struct PcHost(tauri::AppHandle);
+
+impl computer::Host for PcHost {
+    fn show_bar(&self, text: &str) {
+        shell::show_computer_bar(&self.0, text);
+    }
+    fn hide_bar(&self) {
+        shell::hide_computer_bar(&self.0);
+    }
+    fn notify(&self, title: &str, body: &str) {
+        shell::notify(&self.0, title, body);
+    }
+    fn data_dir(&self) -> std::path::PathBuf {
+        use tauri::Manager;
+        self.0.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("saker"))
+    }
+    fn changed(&self, on: bool) {
+        use tauri::Manager;
+        if let Some(item) = self.0.try_state::<shell::ComputerMenuItem>() {
+            let _ = item.0.set_checked(on);
+        }
+    }
+}
+
+struct Pc(std::sync::Arc<computer::Computer>);
+
+/// Saker's computer use on this machine.
+pub(crate) fn pc(app: &tauri::AppHandle) -> std::sync::Arc<computer::Computer> {
+    use tauri::Manager;
+    app.state::<Pc>().0.clone()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let start_hidden = std::env::args().any(|a| a == "--hidden");
@@ -132,7 +166,16 @@ pub fn run() {
         .manage(pty::PtyRegistry::default())
         .setup(move |app| {
             let handle = app.handle().clone();
+            {
+                use tauri::Manager;
+                let pc = computer::Computer::new(std::sync::Arc::new(PcHost(handle.clone())));
+                handle.manage(Pc(pc.clone()));
+                if pc.is_linked() {
+                    pc.start();
+                }
+            }
             shell::build_main_window(&handle, start_hidden)?;
+            shell::build_computer_bar(&handle)?;
             shell::build_quick_window(&handle)?;
             shell::build_tray(&handle)?;
 
@@ -145,6 +188,16 @@ pub fn run() {
                     move |_app, _shortcut, event| {
                         if event.state() == ShortcutState::Pressed {
                             shell::toggle_quick(&quick_app);
+                        }
+                    },
+                );
+                // Stop computer use at once, from any app.
+                let stop_app = handle.clone();
+                let _ = handle.global_shortcut().on_shortcut(
+                    "CommandOrControl+Alt+Escape",
+                    move |_app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            pc(&stop_app).stop();
                         }
                     },
                 );
@@ -179,7 +232,8 @@ pub fn run() {
             pty::pty_close,
             shell::quick_submit,
             shell::quick_hide,
-            shell::quick_screenshot
+            shell::quick_screenshot,
+            shell::pc_stop
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Saker")
