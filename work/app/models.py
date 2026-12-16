@@ -74,6 +74,8 @@ class UserPreference(Base):
     username = Column(String, ForeignKey("users.username"), primary_key=True)
     custom_instructions = Column(Text, nullable=False, default="")
     reply_language = Column(String(40), nullable=False, default="auto", server_default="auto")
+    # Delete chats and tasks not used for this many days (None: keep them until the person deletes them).
+    retention_days = Column(Integer, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 

@@ -36,3 +36,25 @@ def write_preferences(
     except preference_service.PreferenceError as exc:
         db.rollback()
         raise HTTPException(422, str(exc)) from exc
+
+
+class Retention(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    days: int | None = None
+
+
+@router.get("/retention")
+def get_retention(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    from app.services import retention
+
+    return {"days": retention.get_days(db, current_user), "choices": list(retention.CHOICES)}
+
+
+@router.put("/retention")
+def set_retention(body: Retention, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    from app.services import retention
+
+    try:
+        return {"days": retention.set_days(db, current_user, body.days)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

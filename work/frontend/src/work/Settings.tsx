@@ -717,6 +717,7 @@ function Privacy({ account, onSignOut }: { account: Account | null; onSignOut: (
         </Row>
         <Row label="Model training" hint={`${BRAND.company} does not use your tasks or files to train models.`}><span className="fw-tag">Off</span></Row>
       </Group>
+      <RetentionGroup />
       <Group title="Delete account" danger>
         <Row label="Delete your account" hint="Permanently deletes your account, tasks, files and connections. This can't be undone.">
           {!deleting && <button className="fw-btn fw-btn-small fw-btn-danger" onClick={() => setDeleting(true)}><Trash2 size={14} />Delete</button>}
@@ -769,6 +770,39 @@ function UsageSection() {
         </Row>
       </Group>
       <p className="fw-row-hint">Saker Work and Saker Code share these limits. Need more? <a href="#/settings/billing">See plans</a>.</p>
+    </>
+  );
+}
+
+/** Delete old chats and tasks automatically, like Claude's data controls. */
+function RetentionGroup() {
+  const [days, setDays] = useState<number | null | undefined>(undefined);
+  const [state, setState] = useState<{ tone: "ok" | "error"; msg: string } | null>(null);
+  useEffect(() => { workApi.retention().then(r => setDays(r.days)).catch(() => setDays(null)); }, []);
+  async function choose(value: string) {
+    const next = value === "keep" ? null : Number(value);
+    const before = days;
+    setDays(next);
+    try {
+      await workApi.setRetention(next);
+      setState({ tone: "ok", msg: next ? `Chats and tasks you haven't used for ${next} days will be deleted automatically.` : "Chats and tasks stay until you delete them." });
+    } catch (e) { setDays(before); setState({ tone: "error", msg: errorText(e, "Couldn't save that.") }); }
+  }
+  return (
+    <>
+      <Group title="Keep chats and tasks">
+        <Row label="Delete old chats and tasks" hint="Counted from when each was last used. Starred tasks, running tasks, projects, routines, memory and files in Artifacts are kept.">
+          <select className="fw-input" style={{ maxWidth: 220 }} aria-label="Keep chats and tasks" disabled={days === undefined}
+                  value={days === undefined ? "keep" : days === null ? "keep" : String(days)} onChange={e => void choose(e.target.value)}>
+            <option value="keep">Until I delete them</option>
+            <option value="30">After 30 days</option>
+            <option value="90">After 90 days</option>
+            <option value="180">After 6 months</option>
+            <option value="365">After a year</option>
+          </select>
+        </Row>
+      </Group>
+      {state && <Notice tone={state.tone}>{state.msg}</Notice>}
     </>
   );
 }
