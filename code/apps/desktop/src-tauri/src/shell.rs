@@ -465,8 +465,53 @@ pub fn handle_link(app: &AppHandle, link: &str) {
                 crate::pc(app).link(&code);
             }
         }
+        "app" => {
+            let get = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
+            if let Some(page) = get("url") {
+                open_app_window(app, &page, &get("title").unwrap_or_default());
+            }
+        }
         _ => show_main(app),
     }
+}
+
+/// The address of a shared Saker page's app shell, if `link` is one (https://work.saker.llc/api/v1/public/pages/<token>/app).
+pub fn app_page_token(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok()?;
+    if url.scheme() != "https" || url.host_str() != Url::parse(WORK_HOME).ok()?.host_str() {
+        return None;
+    }
+    let token = url.path().strip_prefix("/api/v1/public/pages/")?.strip_suffix("/app")?;
+    let ok = !token.is_empty()
+        && token.len() <= 128
+        && token.chars().all(|c| c.is_ascii_alphanumeric() || "._~-".contains(c));
+    ok.then(|| token.to_string())
+}
+
+/// Opens a shared page as its own app window (Saker Work → a page → Install as app). One window per page.
+pub fn open_app_window(app: &AppHandle, link: &str, title: &str) {
+    let Some(token) = app_page_token(link) else { return };
+    let label = format!("app-{}", token.chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect::<String>());
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let Ok(url) = Url::parse(link) else { return };
+    let popup_app = app.clone();
+    let _ = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title(match title.trim() {
+            "" => "Saker page".to_string(),
+            t => t.chars().take(80).collect(),
+        })
+        .inner_size(1180.0, 800.0)
+        .min_inner_size(420.0, 360.0)
+        .on_new_window(move |url, _features| {
+            open_in_browser(&popup_app, url.as_str());
+            NewWindowResponse::Deny
+        })
+        .build();
 }
 
 #[tauri::command]
@@ -537,4 +582,18 @@ pub fn hide_computer_bar(app: &AppHandle) {
 #[tauri::command]
 pub fn pc_stop(app: AppHandle) {
     crate::pc(&app).stop();
+}
+
+#[cfg(test)]
+mod app_window_tests {
+    use super::app_page_token;
+
+    #[test]
+    fn only_shared_page_shells_open_as_apps() {
+        assert_eq!(app_page_token("https://work.saker.llc/api/v1/public/pages/abcDEF123_-xyz456/app").as_deref(), Some("abcDEF123_-xyz456"));
+        assert_eq!(app_page_token("https://evil.example/api/v1/public/pages/abc/app"), None);
+        assert_eq!(app_page_token("http://work.saker.llc/api/v1/public/pages/abc/app"), None);
+        assert_eq!(app_page_token("https://work.saker.llc/api/v1/runs/abc"), None);
+        assert_eq!(app_page_token("https://work.saker.llc/api/v1/public/pages/a%2Fb/app"), None);
+    }
 }

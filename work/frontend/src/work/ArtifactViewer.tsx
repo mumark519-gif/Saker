@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PenLine, X } from "lucide-react";
+import { AppWindow, Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PenLine, X } from "lucide-react";
 import { workApi, type EditableArtifact } from "./api";
 import Markdown from "./Markdown";
 import SheetEditor from "./SheetEditor";
@@ -55,6 +55,7 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
   const live = item ? LIVE[item.kind] : undefined;
   const website = item && !live ? item.kind === "website" || /^\s*(<!doctype|<html)/i.test(item.content) : false;
   const shareUrl = item?.share_path ? `${window.location.origin}${item.share_path}` : null;
+  const appUrl = item?.shared && item.share_path ? appShellUrl(item.share_path) : null;
 
   async function toggleShare() {
     if (!item) return;
@@ -124,6 +125,11 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
           <input readOnly value={shareUrl} onFocus={e => e.currentTarget.select()} aria-label="Share link" />
           <button type="button" className="fw-btn fw-btn-quiet" onClick={async () => { await navigator.clipboard?.writeText(shareUrl).catch(() => undefined); setCopied("link"); }}>
             {copied === "link" ? "Copied" : "Copy link"}</button>
+          {appUrl && website && (
+            <button type="button" className="fw-btn fw-btn-quiet" onClick={() => openAsApp(appUrl, item?.title || "Saker page")}
+                    title={inDesktop() ? "Open this page in its own window" : "Open it on its own page, then choose Install to add it to your computer like any app"}>
+              <AppWindow size={14} />{inDesktop() ? "Open as app" : "Install as app"}</button>
+          )}
         </div>
       )}
       {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
@@ -165,4 +171,24 @@ export function ArtifactHost() {
     return () => window.removeEventListener("saker:open-artifact", show);
   }, []);
   return open ? <ArtifactViewer artifactId={open} onClose={() => setOpen(null)} /> : null;
+}
+
+/** The installable app page for a shared link (/p/<token> → /api/v1/public/pages/<token>/app). */
+export function appShellUrl(sharePath: string): string | null {
+  const token = sharePath.replace(/^\/p\//, "");
+  if (!/^[A-Za-z0-9._~-]{16,128}$/.test(token)) return null;
+  return `${window.location.origin}/api/v1/public/pages/${token}/app`;
+}
+
+function inDesktop(): boolean {
+  return typeof window !== "undefined" && "__SAKER_DESKTOP__" in window;
+}
+
+/** In Saker for desktop the page opens in its own window; in a browser it opens where Install is offered. */
+export function openAsApp(url: string, title: string) {
+  if (inDesktop()) {
+    window.location.href = `saker://app?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`;
+    return;
+  }
+  window.open(url, "_blank", "noopener");
 }
