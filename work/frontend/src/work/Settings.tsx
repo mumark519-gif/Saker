@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { workRequest } from "../lib/api";
 import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
-import { Bell, Brain, Check, AppWindow, Monitor, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
+import { Bell, Brain, Check, AppWindow, MessagesSquare, Monitor, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
 import { applyReadingPrefs, readingPrefs, type ChatFont, type TextSize } from "./readingPrefs";
 import { BRAND } from "./brand";
-import { when, workApi, type Account, type AuthSessionRow, type Identity, type WorkMode } from "./api";
+import { when, workApi, type Account, type AuthSessionRow, type Identity, type Project, type SlackWorkspace, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
 import PlanView from "./PlanView";
 import UsageMeter, { useUsage } from "./UsageMeter";
@@ -21,6 +21,7 @@ export const SECTIONS = [
   { id: "connections", label: "Connections", icon: Plug },
   { id: "chrome", label: "Saker for Chrome", icon: AppWindow },
   { id: "computer", label: "Your computer", icon: Monitor },
+  { id: "slack", label: "Slack", icon: MessagesSquare },
   { id: "billing", label: "Plan and billing", icon: CreditCard },
   { id: "usage", label: "Usage", icon: Gauge },
   { id: "privacy", label: "Privacy and data", icon: KeyRound },
@@ -59,6 +60,7 @@ export default function Settings(props: Props) {
         {current.id === "connections" && <ConnectionsLink />}
         {current.id === "chrome" && <ChromeLink />}
         {current.id === "computer" && <ComputerLink />}
+        {current.id === "slack" && <SlackSettings />}
         {current.id === "billing" && <Billing />}
         {current.id === "usage" && <UsageSection />}
         {current.id === "privacy" && <Privacy account={props.account} onSignOut={props.onSignOut} />}
@@ -219,6 +221,97 @@ function ComputerLink() {
             </Row>
           ))}
       </Group>
+      {confirmDialog}
+    </>
+  );
+}
+
+function hashParam(name: string): string | null {
+  const query = window.location.hash.split("?")[1];
+  return query ? new URLSearchParams(query).get(name) : null;
+}
+
+function SlackSettings() {
+  const [state, setState] = useState<{ available: boolean; workspaces: SlackWorkspace[] } | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(() => ({
+    added: "Saker is in your Slack workspace. Mention @Saker in a channel, or send it a direct message.",
+    cancelled: "Adding Saker to Slack was cancelled.",
+  } as Record<string, string>)[hashParam("slack") ?? ""] ?? null);
+  const [linkToken, setLinkToken] = useState<string | null>(() => hashParam("link"));
+  const { confirm, element: confirmDialog } = useConfirm();
+  const load = () => workApi.slack().then(setState).catch(() => setState({ available: false, workspaces: [] }));
+  useEffect(() => {
+    void load();
+    workApi.projects().then(setProjects).catch(() => undefined);
+    if (hashParam("slack") === "failed") setError("Slack didn't finish adding Saker. Try again.");
+  }, []);
+  async function add() {
+    setBusy(true); setError(null);
+    try { window.location.href = (await workApi.slackInstall()).url; }
+    catch (e) { setError(errorText(e, "Couldn't open Slack.")); setBusy(false); }
+  }
+  async function connect() {
+    if (!linkToken) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await workApi.slackLink(linkToken);
+      setLinkToken(null);
+      setNotice(`Your Slack account in ${r.team} is connected. Go back to Slack and mention @Saker again.`);
+      window.history.replaceState(null, "", "#/settings/slack");
+      await load();
+    } catch (e) { setError(errorText(e, "Couldn't connect your Slack account.")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <>
+      {linkToken && (
+        <Group title="Connect your Slack account">
+          <Row label="Use Saker from Slack" hint="Your mentions of @Saker in that workspace will run as tasks in your Saker account, on your plan.">
+            <button type="button" className="fw-btn fw-btn-primary" disabled={busy} onClick={() => void connect()}>
+              {busy ? <Loader2 size={14} className="sk-spin" /> : null}Connect</button>
+          </Row>
+        </Group>
+      )}
+      {notice && <Notice>{notice}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <Group title="Saker in Slack">
+        <p className="fw-group-note fw-group-intro">
+          Add {BRAND.ai} to your Slack workspace and mention @Saker in any channel or thread, or message it directly. It reads
+          the thread, does the work as a normal task, and replies in the thread with the answer and a link to open it here.
+          Reply in the thread to keep going. Teammates connect their own Saker accounts the first time they mention it.
+        </p>
+        {state === null ? <Row label="Loading…"><span /></Row>
+          : !state.available ? <Row label="Not available yet" hint="Slack isn't set up on this server yet."><span /></Row>
+          : <Row label="Add to a workspace" hint="You'll pick the workspace and allow Saker in Slack.">
+              <button type="button" className="fw-btn fw-btn-primary" disabled={busy} onClick={() => void add()}>
+                {busy && !linkToken ? <Loader2 size={14} className="sk-spin" /> : null}Add to Slack</button>
+            </Row>}
+      </Group>
+      {state && state.workspaces.length > 0 && (
+        <Group title="Workspaces">
+          {state.workspaces.map(w => (
+            <div key={w.id}>
+              <Row label={w.team} hint={`${w.people} ${w.people === 1 ? "person" : "people"} connected`}>
+                <button type="button" className="fw-btn fw-btn-quiet" onClick={async () => {
+                  if (!(await confirm(`Remove Saker from ${w.team}?`, { body: "Saker leaves the workspace and stops answering there. Tasks it already did stay in Saker.", confirmLabel: "Remove", danger: true }))) return;
+                  try { await workApi.slackRemove(w.id); await load(); } catch (e) { setError(errorText(e, "Couldn't remove it.")); }
+                }}>Remove</button>
+              </Row>
+              <Row label="Your tasks go to" hint="The project your Slack tasks are saved in.">
+                <select className="fw-input" style={{ maxWidth: 240 }} value={w.project_id ?? ""} aria-label={`Project for ${w.team}`} onChange={async e => {
+                  try { await workApi.slackProject(w.id, e.target.value || null); await load(); } catch (err) { setError(errorText(err, "Couldn't change it.")); }
+                }}>
+                  <option value="">Your latest project</option>
+                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Row>
+            </div>
+          ))}
+        </Group>
+      )}
       {confirmDialog}
     </>
   );

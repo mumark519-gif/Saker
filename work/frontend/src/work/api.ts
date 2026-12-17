@@ -141,6 +141,8 @@ export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measur
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
+export type SlackWorkspace = { id: string; team: string; project_id: string | null; people: number };
+
 const post = <T>(path: string, body?: unknown) =>
   json<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 const id = encodeURIComponent;
@@ -238,6 +240,12 @@ export const workApi = {
   // Saves a document Saker wrote as a Word, Markdown or web page file.
   chromeCode: (kind: "chrome" | "pc" = "chrome") => post<{ code: string; minutes: number }>("/chrome/code", { kind }),
   chromeDevices: () => json<{ devices: { id: string; name: string; kind?: "chrome" | "pc"; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),
+  slack: () => json<{ available: boolean; workspaces: SlackWorkspace[] }>("/slack"),
+  slackInstall: () => post<{ url: string }>("/slack/install"),
+  slackProject: (installId: string, projectId: string | null) =>
+    json<{ ok: boolean }>(`/slack/${id(installId)}/project`, { method: "PUT", body: JSON.stringify({ project_id: projectId }) }),
+  slackRemove: (installId: string) => workRequest(`/slack/${id(installId)}`, { method: "DELETE" }).then(() => undefined),
+  slackLink: (token: string) => post<{ team: string }>("/slack/link", { token }),
   chromeUnlink: (deviceId: string) => workRequest(`/chrome/devices/${id(deviceId)}`, { method: "DELETE" }).then(() => undefined),
   artifactVersions: (artifactId: string) => json<{ versions: ArtifactVersion[] }>(`/artifacts/editable/${id(artifactId)}/versions`).then(r => r.versions),
   restoreArtifact: (artifactId: string, version: number, expected_version: number) =>

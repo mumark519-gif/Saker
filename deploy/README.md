@@ -66,6 +66,16 @@ Until then, checkout and Manage billing show a clear "not available yet" message
 
 Saker makes images with `OPENAI_API_KEY` (GPT Image, `gpt-image-2.5-sunburst` unless `SAKER_IMAGE_MODEL` says otherwise) and videos with `GOOGLE_API_KEY` (Gemini Omni Flash, `gemini-omni-1.1-flash` unless `SAKER_VIDEO_MODEL` says otherwise). Without a key, that tool simply isn't offered. Each result counts toward the person's plan at `SAKER_IMAGE_COST_USD` (default 0.08) and `SAKER_VIDEO_COST_720P_USD` / `_1080P_` / `_4K_` (defaults 2, 3 and 5); set them to your real prices.
 
+## Slack
+
+People can add Saker to their Slack workspace (Settings → Slack → Add to Slack) and mention @Saker in channels, threads and direct messages; it answers in the thread. You create the Slack app once:
+
+1. At https://api.slack.com/apps choose Create New App → From a manifest, pick any workspace, and paste `deploy/slack-app-manifest.yml` (replace `work.saker.llc` if your Work domain is different).
+2. Under Manage Distribution, turn on public distribution so other workspaces can add it.
+3. From Basic Information, copy the Client ID, Client Secret and Signing Secret into `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` on the Work service, and redeploy.
+
+The events URL (`/api/v1/slack/events`) answers Slack's check on its own once the signing secret is set. Without these three, Settings → Slack says Slack isn't set up yet.
+
 ## Push notifications
 
 Saker sends every notification (a task needs you, a task finished, Saker Care's brief and alerts) to the phones and computers where people turned it on in Settings → Notifications. It works in the Android app and in Chrome, Edge and Firefox. Make a key pair once and keep it: changing it turns notifications off on every device.

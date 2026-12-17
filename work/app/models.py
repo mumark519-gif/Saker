@@ -1295,3 +1295,42 @@ class ChromeCommand(Base):
     result_json = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     done_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class SlackInstall(Base):
+    """Saker added to a Slack workspace ("Add to Slack" in Settings). The bot token is stored encrypted."""
+    __tablename__ = "slack_installs"
+    id = Column(String(32), primary_key=True)
+    team_id = Column(String(32), nullable=False, unique=True)
+    team_name = Column(String(200), nullable=False, default="Slack")
+    bot_user_id = Column(String(32), nullable=False)
+    bot_token = Column(Text, nullable=False)
+    username = Column(String, ForeignKey("users.username"), nullable=False, index=True)  # who added it
+    project_id = Column(String, nullable=True)  # where Slack tasks go; the installer's latest project when empty
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class SlackLink(Base):
+    """A Slack person linked to their Saker account: their mentions run as Saker tasks on their own plan."""
+    __tablename__ = "slack_links"
+    __table_args__ = (UniqueConstraint("team_id", "slack_user_id", name="uq_slack_link_user"),)
+    id = Column(String(32), primary_key=True)
+    team_id = Column(String(32), nullable=False, index=True)
+    slack_user_id = Column(String(32), nullable=False)
+    username = Column(String, ForeignKey("users.username"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class SlackThread(Base):
+    """A Slack thread Saker is working in: one Saker task, replies posted back in the thread."""
+    __tablename__ = "slack_threads"
+    __table_args__ = (UniqueConstraint("team_id", "channel", "thread_ts", name="uq_slack_thread"),)
+    id = Column(String(32), primary_key=True)
+    team_id = Column(String(32), nullable=False, index=True)
+    channel = Column(String(32), nullable=False)
+    thread_ts = Column(String(32), nullable=False)
+    job_id = Column(String, nullable=False, index=True)
+    username = Column(String, nullable=False, index=True)
+    asked_ts = Column(String(32), nullable=True)  # the message Saker is answering now; empty once answered
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
