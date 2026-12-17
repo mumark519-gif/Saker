@@ -73,10 +73,11 @@ def test_a_mistake_in_the_request_is_not_hidden_by_switching(monkeypatch):
 
 
 def test_outage_kinds():
-    assert agent_loop._outage(CreditError()) == 15 * 60
+    # Out of credit doesn't fix itself, so that provider rests for 6 hours (not retried on every task).
+    assert agent_loop._outage(CreditError()) == 6 * 60 * 60
     assert agent_loop._outage(type("AuthenticationError", (Exception,), {})()) == 30 * 60
     assert agent_loop._outage(type("X", (Exception,), {"status_code": 529})()) == 120
-    assert agent_loop._outage(Exception("Your quota is used up: insufficient_quota")) == 15 * 60
+    assert agent_loop._outage(Exception("Your quota is used up: insufficient_quota")) == 6 * 60 * 60
 
 
 def test_a_rate_limit_moves_the_turn_on_and_rests_that_provider_briefly():
