@@ -255,6 +255,19 @@
     else if (e.key === "ArrowLeft") { position = Math.max(0, position - 2); show(); }
   });
 
+  // Fit the whole frame in the window (a tall 9:16 film included), never cropped.
+  var stage = canvas.parentElement;
+  function fit() {
+    var pad = document.body.classList.contains("export") ? 0 : 32;
+    var box = stage.getBoundingClientRect();
+    var scale = Math.min((box.width - pad) / W, (box.height - pad) / H);
+    if (!(scale > 0)) return;
+    canvas.style.width = Math.floor(W * scale) + "px";
+    canvas.style.height = Math.floor(H * scale) + "px";
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(stage); else window.addEventListener("resize", fit);
+  fit();
+
   var ready = Promise.all(waiting);
   window.sakerMotion = {
     duration: total,
