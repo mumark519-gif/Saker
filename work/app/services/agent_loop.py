@@ -1778,6 +1778,7 @@ def _responses_reply(final, streamed_text: str) -> dict:
 
 
 KEEP_FULL_TOOL_RESULTS = 4
+SHRINK_BATCH = 8  # results shortened together, so the cached start of the conversation changes rarely
 SHRUNK_TOOL_RESULT = 1_200
 
 
@@ -1804,24 +1805,29 @@ def estimate_prompt_tokens(messages: list[dict]) -> int:
     return chars // 4 + images * IMAGE_TOKENS
 
 
+def _shrink_before(count: int, keep: int, batch: int) -> int:
+    """How many of the oldest items to shorten. It moves in batches, so the start of the conversation stays the
+    same for several steps and the model's prompt cache keeps hitting (cached input costs a tenth)."""
+    return max(0, ((count - keep) // batch) * batch)
+
+
 def prepare_messages(messages: list[dict]) -> list[dict]:
     """Shrink old tool results (pages already read and summarized) and mark the cache point."""
     out = [dict(m) for m in messages]
-    seen = 0
-    for i in range(len(out) - 1, -1, -1):
-        content = out[i].get("content")
-        if out[i].get("role") != "user" or not isinstance(content, list):
-            continue
+    results = [(i, n) for i, m in enumerate(out) if m.get("role") == "user" and isinstance(m.get("content"), list)
+               for n, b in enumerate(m["content"]) if isinstance(b, dict) and b.get("type") == "tool_result"]
+    pictures = [(i, n) for i, n in results if isinstance(out[i]["content"][n].get("content"), list)]
+    old_text = set(results[:_shrink_before(len(results), KEEP_FULL_TOOL_RESULTS, SHRINK_BATCH)])
+    old_pictures = set(pictures[:_shrink_before(len(pictures), 2, 4)])
+    for i in {i for i, _ in old_text | old_pictures}:
         blocks = []
-        for block in content:
-            if isinstance(block, dict) and block.get("type") == "tool_result":
-                seen += 1
-                text = block.get("content")
-                if seen > KEEP_FULL_TOOL_RESULTS and isinstance(text, str) and len(text) > SHRUNK_TOOL_RESULT:
-                    block = {**block, "content": text[:SHRUNK_TOOL_RESULT] + "\n[older result shortened]"}
-                elif seen > 2 and isinstance(text, list):  # only the latest images stay; older ones cost tokens for nothing
-                    block = {**block, "content": [b if b.get("type") != "image" else {"type": "text", "text": "[image you looked at earlier]"}
-                                                  for b in text if isinstance(b, dict)]}
+        for n, block in enumerate(out[i]["content"]):
+            text = block.get("content") if isinstance(block, dict) else None
+            if (i, n) in old_text and isinstance(text, str) and len(text) > SHRUNK_TOOL_RESULT:
+                block = {**block, "content": text[:SHRUNK_TOOL_RESULT] + "\n[older result shortened]"}
+            elif (i, n) in old_pictures and isinstance(text, list):  # only the latest images stay
+                block = {**block, "content": [b if b.get("type") != "image" else {"type": "text", "text": "[image you looked at earlier]"}
+                                              for b in text if isinstance(b, dict)]}
             blocks.append(block)
         out[i] = {**out[i], "content": blocks}
     last = out[-1] if out else None

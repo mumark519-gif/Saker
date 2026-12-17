@@ -133,7 +133,7 @@ def test_look_at_stays_on_the_computer_and_old_images_drop_out():
         agent_code.look_at({}, "/home/user/../../etc/passwd")
     img = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "x"}}
     msgs = [{"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": [{"type": "text", "text": "f"}, img]}]}
-            for i in range(4)]
+            for i in range(6)]
     out = agent_loop.prepare_messages(msgs)
     kinds = [[b["type"] for b in m["content"][0]["content"]] for m in out]
     assert kinds[-1] == ["text", "image"] and kinds[-2] == ["text", "image"] and kinds[0] == ["text", "text"]

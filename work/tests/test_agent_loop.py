@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 from auth_support import _auth
 
@@ -512,7 +514,7 @@ def test_blocked_pages_fall_back_to_the_reader(monkeypatch):
 def test_old_tool_results_shrink_and_the_last_message_is_the_cache_point():
     big = "x" * 5000
     messages = [{"role": "user", "content": "go"}]
-    for i in range(6):
+    for i in range(12):
         messages.append({"role": "assistant", "content": [_tool("web_fetch", {"url": f"u{i}"}, f"t{i}")]})
         messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": big}]})
     out = agent_loop.prepare_messages(messages)
@@ -520,6 +522,21 @@ def test_old_tool_results_shrink_and_the_last_message_is_the_cache_point():
     assert sizes[-4:] == [5000] * 4 and all(size < 1300 for size in sizes[:-4])
     assert out[-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
     assert messages[-1]["content"][0]["content"] == big  # the stored conversation is untouched
+
+
+def test_shortening_moves_in_batches_so_the_cache_keeps_hitting():
+    big = "x" * 5000
+    messages = [{"role": "user", "content": "go"}]
+    starts = []
+    for i in range(20):
+        messages.append({"role": "assistant", "content": [_tool("web_fetch", {"url": f"u{i}"}, f"t{i}")]})
+        messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": big}]})
+        out = agent_loop.prepare_messages(messages)
+        starts.append(json.dumps(out[:-1]))
+    # Step to step, the conversation before the newest message is unchanged (a cache hit), except when a batch of
+    # old results is shortened: at most twice in 20 steps instead of at every step.
+    changed = sum(1 for a, b in zip(starts, starts[1:]) if not b.startswith(a[:-1]))
+    assert changed <= 2
 
 
 def test_near_the_budget_saker_answers_instead_of_stopping(client, monkeypatch, web):
