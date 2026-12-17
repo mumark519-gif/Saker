@@ -20,9 +20,12 @@ const LINEUP: { brand: string; maker: string; models: Row[] }[] = [
     { name: "Gemini 4 Neon", line: "Google's model for deeper analysis" },
     { name: "Gemini 4 Hydrogen", line: "Google's fastest, for quick tasks" },
   ] },
+  { brand: "xai", maker: "Grok by xAI", models: [
+    { name: "Grok 4.7", line: "xAI's model for code and agents" },
+  ] },
 ];
 
-/** The best models from Anthropic, OpenAI and Google, in Saker and Saker Code alike. */
+/** The best models from Anthropic, OpenAI, Google and xAI, in Saker and Saker Code alike. */
 export function ModelLineup() {
   return (
     <section className="hx-section" id="models">

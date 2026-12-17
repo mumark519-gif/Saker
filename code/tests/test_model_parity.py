@@ -25,9 +25,8 @@ def test_work_and_code_offer_the_same_models():
     from app.services.plans import MAX_ONLY_MODELS, TOP_MODEL_PLANS
 
     work = _work()
-    # Grok runs in Work only for now (Code has no xAI connection), so it's left out of the comparison.
     work_rows = [(f"{PROVIDER.get(m['provider'], m['provider'])}:{m['id']}", m["label"], m["description"])
-                 for m in work.MODELS if m["id"] != "auto" and m["provider"] != "xai"]
+                 for m in work.MODELS if m["id"] != "auto"]
     code_rows = [(m.id, m.name, DESCRIPTIONS[m.id]) for m in MODELS]
     assert work_rows == code_rows
     assert {f"{PROVIDER.get(work.BY_ID[m]['provider'], work.BY_ID[m]['provider'])}:{m}" for m in work.MAX_ONLY} == MAX_ONLY_MODELS

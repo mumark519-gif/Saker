@@ -31,6 +31,7 @@ MODELS: tuple[ModelSpec, ...] = (
     ModelSpec("google:gemini-4-carbon", "google", "Gemini 4 Carbon", ("agent", "reasoning", "coding"), ("stream", "tools"), False, "frontier"),
     ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), False, "standard"),
     ModelSpec("google:gemini-4-hydrogen", "google", "Gemini 4 Hydrogen", ("agent", "coding"), ("stream", "tools"), False, "fast"),
+    ModelSpec("xai:grok-4.7", "xai", "Grok 4.7", ("agent", "coding", "reasoning"), ("stream", "tools"), False, "standard"),
 )
 # One line on what each model is for, shown in the picker (the same words as Saker Work).
 DESCRIPTIONS = {
@@ -43,6 +44,7 @@ DESCRIPTIONS = {
     "google:gemini-4-carbon": "Google's model for complex work",
     "google:gemini-4-neon": "Google's model for deeper analysis",
     "google:gemini-4-hydrogen": "Google's fastest, for quick tasks",
+    "xai:grok-4.7": "xAI's model for code and agents",
 }
 # Earlier ids, so saved choices and old automations keep working.
 RENAMED = {"openai:gpt-6.2-astra": "openai:gpt-6.3-astra", "google:gemini-4-argon": "google:gemini-4-carbon"}
@@ -70,6 +72,7 @@ def provider_key(provider: str) -> str:
         "openai": s.openai_api_key,
         "anthropic": s.anthropic_api_key,
         "google": s.google_api_key,
+        "xai": s.xai_api_key,
     }
     return (mapping.get(provider) or "").strip()
 
@@ -132,6 +135,7 @@ COUNTERPART = {
     "anthropic:claude-opus-5-5": "openai:gpt-6.2-sol",
     "anthropic:claude-sonnet-5-5": "openai:gpt-6.2-sol", "anthropic:claude-haiku-5-5": "openai:gpt-6.2-sol",
     "openai:gpt-6.2-sol": "anthropic:claude-sonnet-5-5",
+    "xai:grok-4.7": "openai:gpt-6.2-sol",
 }
 # When Claude and GPT both can't answer, Gemini of the same tier takes the turn.
 GEMINI_FOR_TIER = {"frontier": "google:gemini-4-carbon", "standard": "google:gemini-4-neon", "fast": "google:gemini-4-hydrogen"}
