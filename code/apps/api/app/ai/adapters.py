@@ -148,6 +148,39 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+# What a cached input token costs, as a share of the normal input price (each provider's published discount).
+CACHED_PRICE = {"openai": 0.1, "xai": 0.25, "google": 0.25}
+
+
+def cached_billed_input(total: int, cached: int, share: float) -> int:
+    """Input tokens counted toward the person's plan: cached ones at their (much lower) real price."""
+    cached = max(0, min(cached, total))
+    return int(round(total - cached + cached * share))
+
+
+def anthropic_billed_input(usage: dict[str, Any]) -> int:
+    """Anthropic reports fresh, cache-read and cache-written input apart: reads cost a tenth, writes a quarter more."""
+    fresh = int(usage.get("input_tokens") or 0)
+    read = int(usage.get("cache_read_input_tokens") or 0)
+    written = int(usage.get("cache_creation_input_tokens") or 0)
+    return int(round(fresh + read * 0.1 + written * 1.25))
+
+
+def _cache_last(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mark the end of the conversation so far as a cache point."""
+    if not messages:
+        return messages
+    last = dict(messages[-1])
+    content = last.get("content")
+    if isinstance(content, str):
+        if not content:
+            return messages
+        content = [{"type": "text", "text": content}]
+    if isinstance(content, list) and content and isinstance(content[-1], dict):
+        last["content"] = [*content[:-1], {**content[-1], "cache_control": {"type": "ephemeral"}}]
+    return [*messages[:-1], last]
+
+
 def _anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for m in messages:
@@ -665,7 +698,9 @@ async def _openai_chat(
     return CompletionResult(
         text=text or str(data.get("output_text") or ""),
         model_id=model_id,
-        tokens_in=int(usage.get("input_tokens") or 0),
+        tokens_in=cached_billed_input(int(usage.get("input_tokens") or 0),
+                                      int((usage.get("input_tokens_details") or {}).get("cached_tokens") or 0),
+                                      CACHED_PRICE[provider]),
         tokens_out=int(usage.get("output_tokens") or 0),
         provider=provider,
         raw=data,
@@ -688,12 +723,15 @@ async def _anthropic_chat(
     body: dict[str, Any] = {
         "model": name,
         "max_tokens": OUTPUT_TOKENS.get() or 4096,
-        "system": system or "You are Saker Code, a coding assistant.",
-        "messages": converted or [{"role": "user", "content": "Hello"}],
+        # Cache points (like Claude Code): the system prompt, the tools and the conversation so far. Each step of an
+        # agent run then re-reads the earlier steps at a tenth of the price instead of paying for them again.
+        "system": [{"type": "text", "text": system or "You are Saker Code, a coding assistant.",
+                    "cache_control": {"type": "ephemeral"}}],
+        "messages": _cache_last(converted) or [{"role": "user", "content": "Hello"}],
     }
     payload_tools = _anthropic_tools_payload(tools)
     if payload_tools:
-        body["tools"] = payload_tools
+        body["tools"] = [*payload_tools[:-1], {**payload_tools[-1], "cache_control": {"type": "ephemeral"}}]
     async with httpx.AsyncClient(timeout=90) as client:
         resp = await client.post(
             "https://api.anthropic.com/v1/messages",
@@ -713,7 +751,7 @@ async def _anthropic_chat(
     return CompletionResult(
         text=text,
         model_id=model_id,
-        tokens_in=int(usage.get("input_tokens") or 0),
+        tokens_in=anthropic_billed_input(usage),
         tokens_out=int(usage.get("output_tokens") or 0),
         provider="anthropic",
         raw=data,
@@ -846,7 +884,8 @@ async def _google_chat(
     return CompletionResult(
         text=text,
         model_id=model_id,
-        tokens_in=int(usage.get("promptTokenCount") or 0),
+        tokens_in=cached_billed_input(int(usage.get("promptTokenCount") or 0),
+                                      int(usage.get("cachedContentTokenCount") or 0), CACHED_PRICE["google"]),
         tokens_out=int(usage.get("candidatesTokenCount") or 0),
         provider="google",
         raw=data,
