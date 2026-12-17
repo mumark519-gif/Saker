@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 ALLOW_PREFIXES = (
     "python ",
     "python3 ",
+    ".venv/bin/python ",  # the project's own Python environment
+    "venv/bin/python ",
+    "go test",
+    "cargo test",
     "pytest",
     "npm test",
     "npm run test",

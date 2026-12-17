@@ -120,3 +120,33 @@ def test_engine_repairs_after_a_failed_check_and_marks_task_proven(auth_client, 
         assert done.result["proven"] is True
         assert done.result["proof"]["status"] == "passed" and done.result["proof"]["repair_cycles"] == 1
     assert any("independent final check and it did not prove the work" in prompt for prompt in seen_prompts)
+
+
+def test_final_check_runs_only_the_changed_apps_tests(tmp_path, monkeypatch):
+    pid = _workspace(tmp_path, monkeypatch)
+    root = project_root(pid)
+    (root / "tests").mkdir()
+    (root / "tests" / "test_market.py").write_text("def test_other_app():\n    assert True\n")
+    app = root / "expense-tracker"
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "test_app.py").write_text("import unittest\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n")
+    (app / ".venv" / "bin").mkdir(parents=True)
+    (app / ".venv" / "bin" / "python").write_text("")
+    changed = ["expense-tracker/app.py", "expense-tracker/templates/base.html"]
+    assert proof.detect_verification_command(pid, None, changed) == \
+        "cd expense-tracker && .venv/bin/python -m unittest discover -s tests -q"
+    # A change across apps (or at the top) checks the whole project, as before.
+    assert proof.detect_verification_command(pid, None, ["expense-tracker/app.py", "src/main.py"]) == "python -m pytest -q"
+    # An app folder with no tests of its own falls back to the project's.
+    assert proof.detect_verification_command(pid, None, ["docs/notes.md"]) == "python -m pytest -q"
+    # pytest-style tests stay with pytest, which also runs them.
+    (app / "tests" / "test_more.py").write_text("def test_plain():\n    assert True\n")
+    assert proof.detect_verification_command(pid, None, changed) == "cd expense-tracker && .venv/bin/python -m pytest -q"
+
+
+def test_check_commands_run_without_asking_on_your_computer_too():
+    from app.services.sandbox import needs_approval
+
+    for command in ("cd expense-tracker && .venv/bin/python -m unittest discover -s tests -q",
+                    "cd expense-tracker && .venv/bin/python -m pytest -q", "cd api && go test ./...", "cargo test"):
+        assert not needs_approval(command), command

@@ -61,6 +61,11 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
       if (data.type === "done") { es.close(); void settle(); }
       if (data.type !== "event" || !data.kind) return;
       const p = data.payload || {};
+      // Anything that happens after a request for OK means it was answered (replayed history included).
+      if (["tool_call", "tool_result", "assistant_delta", "verifying", "proof", "completed", "failed"].includes(data.kind)) {
+        answered.current = Math.max(answered.current, seenApprovals.current);
+        setApproval(null);
+      }
       switch (data.kind) {
         case "tool_call": {
           const stepId = n++;

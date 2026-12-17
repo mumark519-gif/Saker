@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
 import time
 import uuid
 from datetime import datetime, timezone
@@ -102,12 +103,8 @@ def test_integrity(file_changes: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def detect_verification_command(project_id: uuid.UUID, context: dict[str, Any] | None = None) -> str | None:
-    """Return the command that proves this project works, or None if unknown."""
-    explicit = str((context or {}).get("verify_command") or "").strip()
-    if explicit:
-        return explicit
-    root = project_root(project_id)
+def _command_for(root: Path) -> str | None:
+    """The test command for one app folder, or None when it has no tests set up."""
     package = root / "package.json"
     if package.is_file():
         try:
@@ -117,13 +114,71 @@ def detect_verification_command(project_id: uuid.UUID, context: dict[str, Any] |
         test = str(scripts.get("test") or "")
         if test and "no test specified" not in test:
             return "npm test"
-    if (root / "pytest.ini").is_file() or (root / "conftest.py").is_file() or _pyproject_has_pytest(root) or _has_python_tests(root):
-        return "python -m pytest -q"
+    python = ".venv/bin/python" if (root / ".venv" / "bin" / "python").exists() else "python"
+    if (root / "pytest.ini").is_file() or (root / "conftest.py").is_file() or _pyproject_has_pytest(root) or _wants_pytest(root):
+        return f"{python} -m pytest -q"
+    if _has_python_tests(root):
+        if _unittest_style(root):
+            # Tests written for Python's own runner: no install needed (pytest may not be there).
+            return f"{python} -m unittest discover -s tests -q"
+        return f"{python} -m pytest -q"
     if (root / "go.mod").is_file():
         return "go test ./..."
     if (root / "Cargo.toml").is_file():
         return "cargo test"
     return None
+
+
+def _app_folder(root: Path, changed: list[str]) -> Path | None:
+    """The one app folder all the changed files live in, if it has its own tests (a project can hold several apps)."""
+    if not changed:
+        return None
+    parts = [Path(p).parts[:-1] for p in changed]
+    common: list[str] = []
+    for level in zip(*parts):
+        if len(set(level)) != 1:
+            break
+        common.append(level[0])
+    for depth in range(len(common), 0, -1):
+        folder = root.joinpath(*common[:depth])
+        if folder.is_dir() and _command_for(folder):
+            return folder
+    return None
+
+
+def detect_verification_command(project_id: uuid.UUID, context: dict[str, Any] | None = None,
+                                changed: list[str] | None = None) -> str | None:
+    """Return the command that proves this change works, or None if unknown. When every change is inside one app
+    folder with its own tests, only that app's tests run, so another app in the same project can't fail the work."""
+    explicit = str((context or {}).get("verify_command") or "").strip()
+    if explicit:
+        return explicit
+    root = project_root(project_id)
+    folder = _app_folder(root, changed or [])
+    if folder is not None and folder != root:
+        relative = folder.relative_to(root).as_posix()
+        return f"cd {shlex.quote(relative)} && {_command_for(folder)}"
+    return _command_for(root)
+
+
+def _unittest_style(root: Path) -> bool:
+    """Every test file is a unittest.TestCase suite (plain pytest functions would be skipped by unittest)."""
+    files = list((root / "tests").glob("test_*.py"))[:50]
+    try:
+        return bool(files) and all("unittest" in f.read_text(encoding="utf-8", errors="ignore") and "TestCase" in
+                                   f.read_text(encoding="utf-8", errors="ignore") for f in files)
+    except OSError:
+        return False
+
+
+def _wants_pytest(root: Path) -> bool:
+    for name in ("requirements.txt", "requirements-dev.txt"):
+        try:
+            if "pytest" in (root / name).read_text(encoding="utf-8").lower():
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _pyproject_has_pytest(root: Path) -> bool:
@@ -167,7 +222,7 @@ def verify_completion(project_id: uuid.UUID, context: dict[str, Any] | None,
     if not changed:
         return {"status": "skipped", "reason": "The task changed no files, so there was nothing to verify.",
                 "changed_files": [], "checked_at": now}
-    command = detect_verification_command(project_id, context)
+    command = detect_verification_command(project_id, context, changed)
     if not command:
         return {"status": "unavailable", "changed_files": changed, "checked_at": now,
                 "reason": "No test command was found. Add a test script or set verify_command to prove changes."}
@@ -222,5 +277,9 @@ def repair_prompt(proof: dict[str, Any], cycle: int) -> str:
         "Fix the underlying problem. Do not weaken, skip or delete tests to make the check pass; "
         "restore any test you removed. If the reason says no test covers the change, add or update a "
         "focused test that fails without your change and passes with it. "
-        "When the code is fixed, finish with a summary."
+        "Stay inside what you were asked to do: if the failures are in a part of the project you didn't touch and "
+        "weren't asked about, don't change it; say so in your summary instead. "
+        "Then finish with your full answer for the person, written as if it were your first: what you built or "
+        "changed, how to open it (the live preview link if it runs), and what you checked. Don't make it about "
+        "this check."
     )
