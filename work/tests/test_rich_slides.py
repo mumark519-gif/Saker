@@ -80,3 +80,14 @@ def test_saker_can_put_a_picture_it_made_on_a_slide(tmp_path, monkeypatch):
     assert src.startswith("data:image/jpeg;base64,") and len(src) < slide_parts.MAX_IMAGE_CHARS
     with Image.open(io.BytesIO(base64.b64decode(src.split(",", 1)[1]))) as img:
         assert max(img.size) <= 1600
+
+
+def test_long_text_shrinks_to_fit():
+    short = {"body": "- one\n- two"}
+    long = {"body": "word " * 90}
+    beside_chart = {"body": "word " * 50, "chart": {"type": "bar", "data": "a,b\nx,1"}}
+    assert slide_parts.density(short) == 1.0
+    assert slide_parts.density(long) == 0.8
+    assert slide_parts.density(beside_chart) == 0.8
+    deck = live_files.normalize("slides", json.dumps({"slides": [{"layout": "content", "title": "T", "body": "word " * 200}]}))
+    assert "--shrink:0.64" in live_files.page_html("slides", deck, "D")

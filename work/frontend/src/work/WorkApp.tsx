@@ -7,6 +7,7 @@ import { Blocks, CalendarClock, FolderClosed, HeartPulse, Layers, PanelLeftClose
 import AppSwitch from "./AppSwitch";
 import ChatRow from "./ChatRow";
 import { ArtifactHost, openArtifact } from "./ArtifactViewer";
+import UpdateNotice from "./UpdateNotice";
 import ShortcutsDialog from "./ShortcutsDialog";
 import { useConfirm } from "./useConfirm";
 import AccountMenu, { type ThemePref } from "./AccountMenu";
@@ -321,6 +322,7 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
       {navOpen && <button type="button" className="sk-scrim" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
 
       <ArtifactHost />
+      <UpdateNotice />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onMode={setDefaultMode} onTheme={setTheme} />
       {confirmDialog}
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} items={[
