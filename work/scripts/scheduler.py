@@ -391,6 +391,12 @@ def run_scheduler_cycle(db, now: datetime | None = None) -> list[dict]:
         db.rollback()
         logger.error("Private chat cleanup failed (%s).", type(exc).__name__)
     try:
+        from app.services import retention
+        retention.purge(db, _utc(observed_at))
+    except Exception as exc:
+        db.rollback()
+        logger.error("Data retention cleanup failed (%s).", type(exc).__name__)
+    try:
         from app.services import care
         care.run_due(db, _utc(observed_at))
     except Exception as exc:

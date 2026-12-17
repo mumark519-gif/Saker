@@ -310,6 +310,8 @@ export const workApi = {
   connectGoogle: () => post<{ authorize_url: string }>("/connectors/google/connect"),
   disconnectGoogle: () => workRequest("/connectors/google", { method: "DELETE" }),
   me: () => json<Account>("/account/me"),
+  retention: () => json<{ days: number | null; choices: number[] }>("/preferences/retention"),
+  setRetention: (days: number | null) => json<{ days: number | null }>("/preferences/retention", { method: "PUT", body: JSON.stringify({ days }) }),
   preferences: () => json<{ custom_instructions: string; reply_language: string }>("/preferences"),
   savePreferences: (custom_instructions: string, reply_language?: string) =>
     json<{ custom_instructions: string; reply_language: string }>("/preferences", { method: "PUT", body: JSON.stringify({ custom_instructions, reply_language }) }),
