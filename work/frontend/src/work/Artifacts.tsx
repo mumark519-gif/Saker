@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Download, FileCode2, FileText, Globe, Image as ImageIcon, LayoutGrid, List, Loader2, PenTool, Presentation, Search, Sheet,
-  FileSpreadsheet, FileArchive, FileVideo, Music, X,
-} from "lucide-react";
+import { Clapperboard, Download, FileArchive, FileCode2, FileSpreadsheet, FileText, FileVideo, Globe, Image as ImageIcon, LayoutGrid, List, Loader2, Music, PenTool, Presentation, Search, Sheet, X } from "lucide-react";
 import { when, workApi, type EditableArtifact, type Job } from "./api";
 import ArtifactViewer from "./ArtifactViewer";
 import { queueTask } from "../lib/arrival";
@@ -24,6 +21,7 @@ export const LOOK: Record<string, { icon: typeof FileText; label: string; tone: 
   spreadsheet: { icon: Sheet, label: "Sheet", tone: "sheet" }, slides: { icon: Presentation, label: "Slides", tone: "slides" },
   presentation: { icon: Presentation, label: "Slides", tone: "slides" }, board: { icon: PenTool, label: "Whiteboard", tone: "board" },
   image: { icon: ImageIcon, label: "Image", tone: "image" },
+  motion: { icon: Clapperboard, label: "Video", tone: "slides" }, video: { icon: Clapperboard, label: "Video", tone: "slides" },
 };
 // Like Claude's Inspiration: ideas that put a ready-to-edit task in the message box. Nothing runs until you send it.
 const IDEAS: { title: string; hint: string; task: string }[] = [
@@ -35,6 +33,8 @@ const IDEAS: { title: string; hint: string; task: string }[] = [
   { title: "Landing page", hint: "A one-page site you can share", task: "Make a clean one-page landing page for " },
   { title: "Weekly planner", hint: "A tracker for habits and tasks", task: "Make a weekly planner sheet for habits and tasks, with a checkbox for each day" },
   { title: "Quiz", hint: "Test yourself, with scores", task: "Make an interactive 10-question quiz about " },
+  { title: "Explainer video", hint: "A short animated video, saved as MP4", task: "Make a 30-second animated explainer video about " },
+  { title: "Social clip", hint: "A vertical clip for Reels or TikTok", task: "Make a 15-second vertical (9:16) animated promo clip for " },
 ];
 
 const NEW: { kind: "document" | "sheet" | "slides" | "board"; label: string; title: string; content?: string }[] = [

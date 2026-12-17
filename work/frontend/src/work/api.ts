@@ -253,7 +253,7 @@ export const workApi = {
     json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`, { method: "PUT", body: JSON.stringify(body) }),
   createArtifact: (body: { title: string; kind: string; content?: string; project_id?: string | null }) =>
     post<EditableArtifact>("/artifacts/editable", body),
-  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html" | "xlsx" | "csv" | "pptx" | "svg", title: string) => {
+  downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html" | "xlsx" | "csv" | "pptx" | "svg" | "mp4", title: string) => {
     const response = await workRequest(`/artifacts/editable/${id(artifactId)}/export/${format}`);
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");

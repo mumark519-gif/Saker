@@ -25,7 +25,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-KINDS = {"sheet", "slides", "board"}
+KINDS = {"sheet", "slides", "board", "motion"}  # motion lives in motion.py
 MAX_ROWS, MAX_COLS, MAX_SHEETS = 2000, 60, 12
 MAX_SLIDES, MAX_ITEMS = 80, 400
 COLORS = {"yellow": "#f4d35e", "green": "#7bd389", "blue": "#7cb4f2", "pink": "#f2a7c3", "purple": "#b9a3f2",
@@ -40,6 +40,10 @@ def _bad(message: str) -> HTTPException:
 
 def normalize(kind: str, content: str) -> str:
     """Check and tidy a sheet / slides / board. Returns compact JSON. Raises 422 with a plain reason."""
+    if kind == "motion":
+        from app.services import motion
+
+        return motion.normalize(content)
     try:
         data = json.loads(content) if content.strip() else {}
     except json.JSONDecodeError as exc:
@@ -114,6 +118,10 @@ def _num(value: Any, default: float) -> float:
 
 
 def starter(kind: str) -> str:
+    if kind == "motion":
+        from app.services import motion
+
+        return motion.starter()
     if kind == "sheet":
         return json.dumps({"sheets": [{"name": "Sheet1", "cells": [["", "", ""], ["", "", ""], ["", "", ""]]}]})
     if kind == "slides":
@@ -514,6 +522,10 @@ def computed(content: str) -> dict[str, list[list[str]]]:
 
 def as_text(kind: str, content: str, limit: int = 30_000) -> str:
     """What Saker reads when it opens the file: formulas and their values for sheets, the outline for decks."""
+    if kind == "motion":
+        from app.services import motion
+
+        return motion.as_text(content, limit)
     data = json.loads(content)
     if kind == "sheet":
         values = computed(content)
@@ -702,6 +714,10 @@ def wrap(text: str, width: int) -> list[str]:
 
 def page_html(kind: str, content: str, title: str) -> str:
     """A read-only page for a shared sheet, deck or board (served in the sandboxed page host)."""
+    if kind == "motion":
+        from app.services import motion
+
+        return motion.page_html(content, title)
     import markdown as md
 
     head = (f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"

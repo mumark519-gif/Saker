@@ -217,6 +217,17 @@ def export_editable_artifact(
     row = owned_editable(db, current_user, artifact_id)
     safe_name = "".join(character for character in row.title if character.isalnum() or character in "-_ ").strip()
     safe_name = safe_name[:80] or "falcon-artifact"
+    if row.kind == "motion":
+        from app.services import motion
+
+        if export_format != "mp4":
+            raise HTTPException(422, "Download a video as mp4.")
+        try:
+            film = motion.export_mp4(row.content, row.title)
+        except motion.ExportError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return Response(film, media_type="video/mp4",
+                        headers={"Content-Disposition": f'attachment; filename="{safe_name}.mp4"'})
     if row.kind in {"sheet", "slides", "board"}:
         from app.services import live_files
 

@@ -7,10 +7,11 @@ import SlidesEditor from "./SlidesEditor";
 import BoardEditor from "./BoardEditor";
 import { CommentsPanel, DocEditor, HistoryPanel } from "./ArtifactPanels";
 
-const LIVE: Record<string, { label: string; downloads: { format: "xlsx" | "csv" | "pptx" | "svg"; label: string }[] }> = {
+const LIVE: Record<string, { label: string; downloads: { format: "xlsx" | "csv" | "pptx" | "svg" | "mp4"; label: string }[] }> = {
   sheet: { label: "Spreadsheet", downloads: [{ format: "xlsx", label: "Excel" }, { format: "csv", label: "CSV" }] },
   slides: { label: "Slides", downloads: [{ format: "pptx", label: "PowerPoint" }] },
   board: { label: "Whiteboard", downloads: [{ format: "svg", label: "Image" }] },
+  motion: { label: "Video", downloads: [{ format: "mp4", label: "Video (MP4)" }] },
 };
 
 // An artifact opened like Claude's: a live preview (websites run for real, documents read like a page), the source,
@@ -26,6 +27,7 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
   const [editing, setEditing] = useState(false);
   const [selection, setSelection] = useState("");
   const [quote, setQuote] = useState("");
+  const [saving, setSaving] = useState<string | null>(null); // a download being made (videos take a little while)
   const [revision, setRevision] = useState(0); // bumps when a change comes from elsewhere (restore, Saker), so editors reload
   const reload = useCallback(() => {
     workApi.editableArtifact(artifactId).then(a => { setItem(a); setEditing(false); setRevision(r => r + 1); }).catch(() => undefined);
@@ -93,7 +95,12 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
       </header>
       <div className="sk-av-actions">
         {live && item ? live.downloads.map(d => (
-          <button key={d.format} type="button" className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(item.id, d.format, item.title)}><Download size={14} />{d.label}</button>
+          <button key={d.format} type="button" className="fw-btn fw-btn-quiet" disabled={saving === d.format} onClick={async () => {
+            setSaving(d.format); setError(null);
+            try { await workApi.downloadArtifact(item.id, d.format, item.title); }
+            catch (e) { setError(e instanceof Error ? e.message : "Couldn't download it. Try again."); }
+            finally { setSaving(null); }
+          }}>{saving === d.format ? <Loader2 size={14} className="sk-spin" /> : <Download size={14} />}{saving === d.format && d.format === "mp4" ? "Making video…" : d.label}</button>
         )) : <>
         <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} onClick={async () => {
           if (!item) return;
@@ -139,7 +146,7 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
           : item.kind === "slides" ? <SlidesEditor key={`${item.id}-${revision}`} item={item} onSaved={saved} />
           : item.kind === "board" ? <BoardEditor key={`${item.id}-${revision}`} item={item} onSaved={saved} />
           : view === "code" ? <pre className="sk-av-code"><code>{item.content}</code></pre>
-          : website ? (preview
+          : website || item.kind === "motion" ? (preview
               ? <iframe className="sk-av-frame" src={preview} title={`${item.title} preview`} sandbox="allow-scripts allow-forms allow-popups allow-modals" />
               : <div className="sk-av-loading"><Loader2 size={20} className="sk-spin" /></div>)
           : editing ? <DocEditor key={item.id} item={item} onSaved={saved} />
