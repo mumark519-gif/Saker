@@ -31,6 +31,7 @@ from app.api.push import router as push_router
 from app.api.research import router as research_router
 from app.api.security import router as security_router
 from app.api.skills import router as skills_router
+from app.api.slack import router as slack_router
 from app.api.system import router as system_router
 from app.api.tasks import router as tasks_router
 from app.api.work import router as work_router
@@ -41,6 +42,7 @@ router.include_router(push_router)  # before notifications, whose /{identity} ro
 router.include_router(notifications_router)
 router.include_router(pages_router)
 router.include_router(chrome_router)
+router.include_router(slack_router)
 for r in [
     admin_router,
     auth_router,

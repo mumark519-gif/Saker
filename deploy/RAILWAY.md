@@ -73,6 +73,7 @@ Railway's Hobby plan blocks outgoing SMTP, so send email through Resend's API: a
 `RESEND_API_KEY` and set `SMTP_FROM=Saker <hello@your-domain>` on `work` and `code`.
 
 Add Google/GitHub sign-in, Tavily and `SENTRY_DSN` the same way as in `.env.example`.
+For Saker in Slack, add `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` to `work` (see README.md → Slack).
 
 ### `work-web`
 
