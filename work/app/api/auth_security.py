@@ -40,7 +40,6 @@ from app.services.security_service import (
     encrypt_secret,
     new_totp_secret,
     replace_recovery_codes,
-    send_email,
     token_record,
     totp,
     valid_recovery_code,
@@ -347,11 +346,10 @@ def resend_verification(
         raw = token_record(db, user.username, "email_verification", 48)
         link = f"{settings.public_base_url}/verify-email?token={raw}"
         if user.email:
-            send_email(
-                user.email,
-                "Verify your Saker account",
-                f"Verify your Saker account:\n\n{link}\n\nThis link expires in 48 hours.",
-            )
+            from app.services import saker_email
+            from app.services.security_service import send_designed
+
+            send_designed(user.email, saker_email.verify_email(link, user.email))
     response = {"message": "If the account exists and is unverified, verification instructions have been issued."}
     if raw and settings.env != "production":
         response["verification_token"] = raw
@@ -370,11 +368,10 @@ def request_reset(username: str, db: Session = Depends(get_db)):
         link = f"{settings.public_base_url.rstrip('/')}/?reset_token={raw}"
         sent = False
         if user.email:
-            sent = send_email(
-                user.email,
-                "Reset your Saker password",
-                f"Use this link to reset your password:\n\n{link}\n\nThis link expires in 2 hours.",
-            )
+            from app.services import saker_email
+            from app.services.security_service import send_designed
+
+            sent = send_designed(user.email, saker_email.reset_password(link))
     return {
         "message": "If the account exists, reset instructions have been issued.",
         "delivery": "email" if user and sent else "token_delivery_requires_smtp",

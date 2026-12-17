@@ -691,15 +691,18 @@ def _weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> None:
 
 def _email(db: Session, username: str, subject: str, body: str) -> None:
     """Also send it by email, when the person has a verified address and notifications on. Never fails the check."""
+    from app.core.settings import settings
     from app.models import User
-    from app.services.security_service import send_email
+    from app.services import saker_email
+    from app.services.security_service import send_designed
 
     user = db.query(User).filter(User.username == username).first()
     if not user or not getattr(user, "email", None) or not getattr(user, "email_verified", 0):
         return
     try:
-        send_email(user.email, subject, body + "\n\nSee everything in Saker → Care.\n"
-                   "You get these because Care is on. Turn emails off in Settings → Notifications.")
+        send_designed(user.email, saker_email.update(
+            subject, body, link=f"{settings.public_base_url.rstrip('/')}/#/care", label="Open Saker Care",
+            footer_reason="You get these because Care is on. Turn emails off in Settings → Notifications."))
     except Exception as exc:  # noqa: BLE001 - mail trouble never stops Care
         log.warning("Care email failed (%s)", type(exc).__name__)
 

@@ -19,6 +19,17 @@ from app.models import User as UserModel
 from app.services.password_policy import validate_password
 
 
+def _device_name(user_agent: str | None) -> str:
+    """'Chrome on Windows' from a browser's user agent, for the new sign-in email."""
+    agent = user_agent or ""
+    browser = next((name for key, name in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"),
+                                           ("Chrome/", "Chrome"), ("Safari/", "Safari")) if key in agent), "")
+    system = next((name for key, name in (("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"),
+                                          ("iPad", "iPad"), ("Mac OS X", "Mac"), ("Linux", "Linux")) if key in agent), "")
+    if "Saker" in agent:
+        browser = "Saker app"
+    return " on ".join(part for part in (browser, system) if part) or ("Unknown device" if agent else "")
+
 def issue_session(
     db: Session,
     username: str,
@@ -54,16 +65,13 @@ def issue_session(
         notified = False
         if user and user.email:
             try:
-                from app.services.security_service import send_email
+                from app.services import saker_email
+                from app.services.security_service import send_designed
 
-                notified = bool(
-                    send_email(
-                        str(user.email),
-                        "New Saker sign-in",
-                        "Saker detected a sign-in from a new browser or network. "
-                        "Review and revoke sessions you do not recognize in Settings > Security.",
-                    )
-                )
+                notified = bool(send_designed(str(user.email), saker_email.new_sign_in(
+                    f"{settings.public_base_url.rstrip('/')}/#/settings/security",
+                    when=datetime.now(timezone.utc).strftime("%d %b %Y, %H:%M UTC"),
+                    device=_device_name(user_agent), place=ip_address or "")))
             except Exception:
                 notified = False
         db.add(
@@ -153,15 +161,13 @@ def register(
     )
 
     ensure_personal_organization(db, username)
-    from app.services.security_service import send_email, token_record
+    from app.services import saker_email
+    from app.services.security_service import send_designed, token_record
 
     verification_token = token_record(db, username, "email_verification", 48)
     verification_link = f"{settings.public_base_url}/verify-email?token={verification_token}"
     try:
-        delivered = bool(
-            email
-            and send_email(email, "Verify your Saker account", f"Verify your Saker account:\n\n{verification_link}\n")
-        )
+        delivered = bool(email and send_designed(email, saker_email.verify_email(verification_link, email)))
     except Exception:  # noqa: BLE001 - the account exists; the person can ask for the email again
         logger.exception("Verification email failed to send")
         delivered = False

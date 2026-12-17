@@ -94,17 +94,19 @@ def valid_token(db, raw, purpose):
     return row
 
 
-def send_email(to, subject, body):
+def send_email(to, subject, body, html=None):
     if not settings.smtp_from or not (settings.resend_api_key or settings.smtp_host):
         return False
     if settings.resend_api_key:
-        _send_with_resend(settings.resend_api_key, settings.smtp_from, to, subject, body)
+        _send_with_resend(settings.resend_api_key, settings.smtp_from, to, subject, body, html)
         return True
     msg = EmailMessage()
     msg["From"] = settings.smtp_from
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
         smtp.starttls()
         if settings.smtp_user:
@@ -113,8 +115,19 @@ def send_email(to, subject, body):
     return True
 
 
-def _send_with_resend(api_key, sender, to, subject, body):
-    payload = json.dumps({"from": sender, "to": [to], "subject": subject, "text": body}).encode("utf-8")
+def send_designed(to, email):
+    """Send one of Saker's designed emails (saker_email.Email): the logo, a button and a plain-text copy."""
+    from app.services import saker_email
+
+    page, text = saker_email.render(email, site=settings.public_base_url)
+    return send_email(to, email.subject, text, html=page)
+
+
+def _send_with_resend(api_key, sender, to, subject, body, html=None):
+    message = {"from": sender, "to": [to], "subject": subject, "text": body}
+    if html:
+        message["html"] = html
+    payload = json.dumps(message).encode("utf-8")
     request = urllib.request.Request(
         "https://api.resend.com/emails",
         data=payload,
