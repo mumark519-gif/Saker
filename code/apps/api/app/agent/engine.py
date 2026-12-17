@@ -740,7 +740,7 @@ async def run_agent_task(
                     continue
 
                 if name == "run_terminal":
-                    from app.services.sandbox import needs_approval
+                    from app.services.sandbox import needs_approval_here
 
                     cmd = str(args.get("command") or "")
                     if approved_command and cmd.strip() == approved_command.strip():
@@ -751,7 +751,7 @@ async def run_agent_task(
                         ctx.pop("approved_command", None)
                         task.context = ctx
                         db.commit()
-                    elif needs_approval(cmd) and not approve_dangerous and not args.get("approved"):
+                    elif needs_approval_here(task.project_id, cmd) and not approve_dangerous and not args.get("approved"):
                         task.status = AgentTaskStatus.awaiting_approval
                         task.result = {
                             "pending_command": cmd,

@@ -258,5 +258,5 @@ def test_a_dev_server_can_run_in_the_background_with_a_log(cloud):
 
 def test_background_commands_still_need_approval_when_risky(cloud):
     pid = _project_with_files()
-    result = sandbox.run_command(pid, "rm -rf build && npm start", background=True)
+    result = sandbox.run_command(pid, "git push origin main && npm start", background=True)
     assert result.blocked and result.reason == "Command requires explicit approval"

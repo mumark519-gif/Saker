@@ -181,6 +181,27 @@ def needs_approval(command: str) -> bool:
     return not all(_segment_is_safe(seg) for seg in segments)
 
 
+# Things that reach past Saker's own cloud computer: publishing, deploying, pushing, other servers.
+OUTSIDE = re.compile(
+    r"(^|[\s;&|(])(git\s+push|npm\s+publish|yarn\s+(npm\s+)?publish|pnpm\s+publish|twine\s+upload|cargo\s+publish|"
+    r"gem\s+push|vercel|netlify\s+deploy|flyctl|fly\s+deploy|railway\s+(up|deploy)|heroku|firebase\s+deploy|"
+    r"gcloud|aws\s|az\s|kubectl|helm\s|terraform\s+(apply|destroy)|pulumi\s+up|docker\s+push|"
+    r"gh\s+(pr|release|repo|issue)\s+(create|merge|delete|close)|ssh\s|scp\s|rsync\s.*:|sftp\s)")
+WIPE = re.compile(r"(^|[\s;&|])rm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z]*\s+)*"
+                  r"(/|~|\$HOME|\.|\.\.|\*|\./\*|/\*)(\s|;|&|$)")
+
+
+def needs_approval_here(project_id, command: str) -> bool:
+    """Like Claude Code on the web and Codex cloud: on Saker's own cloud computer (an isolated machine) commands just
+    run, except ones that reach outside it (publish, deploy, push, other servers) or wipe the whole project. On the
+    person's own computer (Saker Connect), and anywhere else, the careful rule applies."""
+    from app.services import bridge, cloud_box
+
+    if bridge.is_local(project_id) or not cloud_box.enabled():
+        return needs_approval(command)
+    return bool(OUTSIDE.search(command) or WIPE.search(command))
+
+
 def run_command(
     project_id: uuid.UUID,
     command: str,
@@ -219,7 +240,7 @@ def run_command(
                           audited={"command": command, "local": True, "exit": code})
 
     if cloud_box.enabled():
-        if needs_approval(command) and not approved:
+        if needs_approval_here(project_id, command) and not approved:
             return ExecResult(ok=False, exit_code=-1, stdout="", stderr="", blocked=True,
                               reason="Command requires explicit approval",
                               audited={"command": command, "needs_approval": True})

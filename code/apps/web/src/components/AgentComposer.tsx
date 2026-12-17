@@ -448,7 +448,7 @@ export default function AgentComposer({
               className="sk-mode"
               aria-haspopup="menu"
               aria-expanded={modeOpen}
-              title={`${MODE_HINT[mode]}${onPermissionModeChange ? (permissionMode === "yolo" ? " · runs commands without asking" : " · asks before running commands") : ""} · Shift+Tab`}
+              title={`${MODE_HINT[mode]}${onPermissionModeChange ? (permissionMode === "yolo" ? " · runs commands without asking" : " · on its cloud computer it just runs; asks before pushing, deploying or commands on your own computer") : ""} · Shift+Tab`}
               onClick={() => { setModeOpen((v) => !v); setPlusOpen(false); setModelOpen(false); setEnvOpen(false); }}
             >
               <span>{MODE_LABEL[mode]}</span>
