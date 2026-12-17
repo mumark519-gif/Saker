@@ -97,6 +97,11 @@ def task_providers() -> list[str]:
 
     keys = {"openai": bool(settings.openai_api_key), "anthropic": bool(settings.anthropic_api_key),
             "gemini": bool(settings.google_api_key), "xai": bool(settings.xai_api_key)}
+    # SAKER_MODEL_PROVIDERS=openai,anthropic limits tasks to the providers you pay for. A key can stay set for
+    # other uses (Google's key also makes videos) without its chat models being tried and failing on every task.
+    allowed = {p.strip().lower() for p in (os.getenv("SAKER_MODEL_PROVIDERS") or "").split(",") if p.strip()}
+    if allowed:
+        keys = {p: ok and p in allowed for p, ok in keys.items()}
     first = (os.getenv("SAKER_AUTO_PROVIDER") or "openai").strip().lower()
     order = [first] + [p for p in PROVIDER_ORDER if p != first]
     ready = [p for p in order if keys.get(p)]
@@ -135,19 +140,29 @@ AUTO_PICKS = {
     "analysis": ["gemini-4-neon", "claude-sonnet-5-5", "gpt-6.2-sol", "grok-4.7"],
     "writing": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
     "quick": ["claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6.2-sol", "grok-4.7"],
+    # Hands-on work in a browser, an app or the person's accounts: many steps with tools and screenshots, so a model
+    # that's strong and quick with tools, never the lightest one (however short the message is).
+    "action": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
 }
+ACTION_WORDS = re.compile(
+    r"https?://|\bwww\.|\b[a-z0-9-]+\.(com|pk|net|org|io|co|ai|app|dev|uk|in|ae)\b|"
+    r"\b(go to|open|visit|browse|log ?in|sign ?(in|up)|fill (in|out)|book|order|buy|purchase|checkout|add to cart|"
+    r"apply for|submit|upload|download|click|navigate|my (gmail|inbox|email|calendar|drive|account)|"
+    r"on (the )?(site|website|page|app)|in my (browser|chrome|computer))\b", re.I)
 LONG_INPUT_CHARS = 6000
 QUICK_CHARS = 160
 
 
 def task_kind(text: str, effort: str = "medium", *,
               research: bool = False) -> str:
-    """The kind of task a message is, for Auto: hardest, code, analysis, writing, quick or everyday."""
+    """The kind of task a message is, for Auto: hardest, code, action, analysis, writing, quick or everyday."""
     text = text or ""
     if research or effort in {"high", "max"}:
         return "hardest"
     if CODE_WORDS.search(text):
         return "code"
+    if ACTION_WORDS.search(text):
+        return "action"
     if len(text) > LONG_INPUT_CHARS or ANALYSIS_WORDS.search(text):
         return "analysis"
     if WRITING_WORDS.search(text):

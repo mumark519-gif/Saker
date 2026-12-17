@@ -1460,7 +1460,7 @@ def _outage(exc: Exception) -> float | None:
     text = str(exc).lower()
     name = type(exc).__name__
     if "credit balance" in text or "insufficient_quota" in text or "billing" in text or "quota" in text:
-        return 15 * 60
+        return 6 * 60 * 60  # out of credit: it won't come back by itself soon, so stop trying it on every task
     if name in {"AuthenticationError", "PermissionDeniedError"} or "isn't connected" in text or "no model is connected" in text:
         return 30 * 60
     if name == "RateLimitError" or getattr(exc, "status_code", None) == 429 or "rate limit" in text or "rate_limit" in text:
@@ -1494,7 +1494,8 @@ def call_model(*, system: str, messages: list[dict], tools: list[dict], model: s
         work_models.mark_down(provider, wait)
         last: Exception = exc
         for other in others:
-            log.warning("model %s failed (%s); continuing on %s", model, type(last).__name__, other)
+            log.warning("model %s failed (%s: %s); continuing on %s", model, type(last).__name__,
+                        " ".join(str(last).split())[:200], other)
             try:
                 reply = _call_one(system=system, messages=messages, tools=tools, model=other, max_tokens=max_tokens,
                                   on_text=on_text, tool_choice=tool_choice)
