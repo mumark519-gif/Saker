@@ -177,8 +177,8 @@ def page_html(content: str, title: str) -> str:
 <style>
 html, body {{ margin: 0; height: 100%; background: #141413; color: #f2f0ea; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }}
 .mv {{ height: 100%; display: flex; flex-direction: column; }}
-.mv-stage {{ flex: 1; min-height: 0; display: grid; place-items: center; padding: 16px; box-sizing: border-box; }}
-.mv-stage canvas {{ max-width: 100%; max-height: 100%; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.35); cursor: pointer; }}
+.mv-stage {{ flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }}
+.mv-stage canvas {{ display: block; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.35); cursor: pointer; }}
 .mv-bar {{ display: flex; align-items: center; gap: 12px; padding: 10px 18px 14px; }}
 .mv-bar button {{ all: unset; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; color: #f2f0ea; }}
 .mv-bar button:hover, .mv-bar button:focus-visible {{ background: rgba(255,255,255,.08); }}
