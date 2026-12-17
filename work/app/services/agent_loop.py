@@ -266,9 +266,15 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "[\"Total\", \"=SUM(B2:B2)\"]]}]}: cells are text; formulas start with = and use A1 refs, ranges, Sheet!A1, "
             "+ - * / ^ & % comparisons and SUM AVERAGE MIN MAX COUNT COUNTA ROUND ABS IF AND OR NOT CONCAT LEN UPPER LOWER. "
             "Put headers in row 1; use formulas for anything calculated, never typed-in results.\n"
-            "slides: {\"theme\": \"dark\"|\"light\", \"slides\": [{\"layout\": \"title\"|\"content\"|\"two\"|\"quote\", "
-            "\"title\": \"...\", \"body\": \"markdown bullets\", \"right\": \"second column (two)\", \"notes\": \"speaker notes\"}]}: "
-            "one idea per slide, 3 to 6 short bullets, a title slide first.\n"
+            "slides: {\"theme\": \"dark\"|\"light\", \"slides\": [{\"layout\": \"title\"|\"section\"|\"content\"|\"two\"|"
+            "\"quote\"|\"image\"|\"chart\"|\"stats\", \"title\": \"...\", \"body\": \"markdown\", \"right\": \"second column (two)\", "
+            "\"notes\": \"speaker notes\", \"image\": \"https://... or the name of an image you made with create_image or the "
+            "person attached\", \"chart\": {\"type\": \"bar|line|pie\", \"data\": \"Year,Revenue,Costs\\n2026,12,9\\n2027,30,18\"}}]}: "
+            "a title slide first; one idea per slide, 3 to 6 short bullets. Make decks look designed, not like a text "
+            "document: put real numbers in a chart (layout chart) or big numbers (layout stats, body lines \"PKR 12B | "
+            "market size\"), comparisons in a Markdown table, and give the title and key slides a picture (image on "
+            "title/content slides shows beside the text; layout image fills the slide). A picture can be one you made "
+            "with create_image in this task (give its file name). Speaker notes on every content slide.\n"
             "board: {\"items\": [{\"id\": \"a\", \"type\": \"note\"|\"box\"|\"text\", \"x\": 0, \"y\": 0, \"w\": 180, "
             "\"h\": 110, \"text\": \"...\", \"color\": \"yellow|green|blue|pink|purple|orange|gray|white\"}, "
             "{\"id\": \"e1\", \"type\": \"arrow\", \"from\": \"a\", \"to\": \"b\", \"text\": \"label\"}]}: lay items out on "
@@ -605,6 +611,40 @@ def _media_inputs(db: Session, job: WorkJob, names: list[str]) -> list[tuple[str
     return found
 
 
+def _embed_pictures(db: Session, job: WorkJob, kind: str, content: str) -> str:
+    """Slides and videos may name a picture made in this task (or attached) instead of a link: embed it, so the deck
+    shows it everywhere (editor, share link, PowerPoint)."""
+    if kind not in {"slides", "motion"}:
+        return content
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        return content  # the normal checks explain what's wrong
+    from app.services import slide_parts
+
+    targets = []
+    if kind == "slides":
+        targets = [(s, "image") for s in data.get("slides") or [] if isinstance(s, dict)]
+    else:
+        targets = [(e, "src") for scene in data.get("scenes") or [] if isinstance(scene, dict)
+                   for e in scene.get("elements") or [] if isinstance(e, dict) and e.get("type") == "image"]
+    cache: dict[str, str] = {}
+    changed = False
+    for holder, key in targets:
+        ref = str(holder.get(key) or "").strip()
+        if not ref or ref.startswith(("https://", "data:", "http://")):
+            continue
+        if ref not in cache:
+            try:
+                (_, path), = _media_inputs(db, job, [ref.removeprefix("file:")])
+                cache[ref] = slide_parts.embed(path)
+            except (ValueError, OSError) as exc:
+                raise ValueError(f"Couldn't put the picture {ref} in: {exc}") from exc
+        holder[key] = cache[ref]
+        changed = True
+    return json.dumps(data, ensure_ascii=False) if changed else content
+
+
 def _count_media_cost(db: Session, job: WorkJob, cost: float) -> None:
     from app.services import work_usage
 
@@ -812,9 +852,10 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
     if name == "create_document":
         from app.services import editable_artifact_service
 
+        kind = str(args.get("kind") or "document")
         row = editable_artifact_service.create(
-            db, job.username, title=str(args.get("title") or "Untitled")[:200], kind=str(args.get("kind") or "document"),
-            content=str(args.get("content") or ""), project_id=job.project_id)
+            db, job.username, title=str(args.get("title") or "Untitled")[:200], kind=kind,
+            content=_embed_pictures(db, job, kind, str(args.get("content") or "")), project_id=job.project_id)
         return _saved_document(row, "Saved")
     if name == "read_document":
         from app.services import editable_artifact_service, live_files
@@ -835,6 +876,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             if find not in current.content:
                 raise ValueError("That text isn't in the document. Read it again, or send the whole new content.")
             content = current.content.replace(find, str(args.get("replace") or ""), 1)
+        content = _embed_pictures(db, job, current.kind, content)
         row = editable_artifact_service.save(
             db, job.username, current.id, title=str(args.get("title") or current.title)[:200], content=content,
             project_id=current.project_id, expected_version=current.current_version)
@@ -1211,8 +1253,13 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         "- If a page can't be read, don't retry the same site. Use the search results or another source.",
         "- For big jobs whose parts don't depend on each other (research 5 companies, compare 4 products, check 6 "
         "cities), send helpers with run_helpers so the parts are done at the same time, then combine what they found.",
-        "- When the person asks for a file (spreadsheet, document, deck, PDF, chart), make a real one with run_python and "
-        "save it in /home/user/output/. For written pieces they'll keep, use create_document. Then tell them it's ready.",
+        "- Make things the way Claude does, with create_document: a deck or presentation is kind slides, a budget, "
+        "tracker, list or model with formulas is kind sheet, a diagram, flowchart or brainstorm is kind board, a report, "
+        "doc, letter or plan they'll keep is a document, a web page or tool is a website, and an animated video is kind "
+        "motion. These open in Saker's own editors, can be shared, and download as PowerPoint, Excel, Word, PDF or MP4, "
+        "so never build those yourself in code. Build a file with run_python only when the person names a format "
+        "(\"a PowerPoint file\", \"an .xlsx\", \"a Word doc\", \"a PDF\"), sends a file to change, or needs something "
+        "the editors can't hold (data analysis output, a CSV export, a chart image), saved in /home/user/output/.",
         "- Check your own work: numbers add up, links match claims, the file opens. For anything visual you made (a PDF, "
         "a chart, an image, a slide rendered to PDF) look at it with look_at_image before handing it over, and fix what looks off.",
         "- Only ask a question when you truly can't make a reasonable assumption; otherwise state your assumption and go.",

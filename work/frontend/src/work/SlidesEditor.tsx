@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Copy, Moon, Play, Plus, Sun, Trash2, X } from "lucide-react";
+import { ChartView, stats, type Chart } from "./slideParts";
 import type { EditableArtifact } from "./api";
 import Markdown from "./Markdown";
 import { saveLabel, useLiveSave } from "./liveSave";
 
-type Layout = "title" | "content" | "two" | "quote";
-type Slide = { layout: Layout; title: string; body: string; right: string; notes: string };
+type Layout = "title" | "content" | "two" | "quote" | "image" | "chart" | "stats" | "section";
+type Slide = { layout: Layout; title: string; body: string; right: string; notes: string; image?: string; chart?: Chart };
 type Deck = { theme: "dark" | "light"; slides: Slide[] };
 const blank = (layout: Layout = "content"): Slide => ({ layout, title: "", body: "", right: "", notes: "" });
 const parse = (text: string): Deck => {
@@ -13,21 +14,49 @@ const parse = (text: string): Deck => {
   return { theme: "dark", slides: [blank("title")] };
 };
 const LAYOUTS: { id: Layout; label: string }[] = [
-  { id: "title", label: "Title" }, { id: "content", label: "Bullets" }, { id: "two", label: "Two columns" }, { id: "quote", label: "Big statement" },
+  { id: "title", label: "Title" }, { id: "section", label: "Section" }, { id: "content", label: "Bullets" }, { id: "two", label: "Two columns" },
+  { id: "image", label: "Picture" }, { id: "chart", label: "Chart" }, { id: "stats", label: "Big numbers" }, { id: "quote", label: "Big statement" },
 ];
+const STARTER_CHART: Chart = { type: "bar", data: "Year,Revenue\n2025,10\n2026,25\n2027,60" };
 
 /** A slide on screen: the same look in the thumbnails, the editor preview and present mode (and the pptx export). */
 export function SlideView({ slide, theme, big = false }: { slide: Slide; theme: Deck["theme"]; big?: boolean }) {
+  const dark = theme === "dark";
+  const picture = slide.image ? <img src={slide.image} alt="" referrerPolicy="no-referrer" draggable={false} /> : null;
+  const cls = `sk-slide sk-slide-${theme} sk-slide-${slide.layout}${big ? " sk-slide-big" : ""}`;
+  if (slide.layout === "image" && picture) {
+    return <div className={cls}>{picture}<div className="sk-slide-cap"><h2>{slide.title || " "}</h2>{slide.body && <Markdown text={slide.body} />}</div></div>;
+  }
+  if (slide.layout === "quote") {
+    return <div className={cls}><div className="sk-slide-quote">{slide.body || slide.title || " "}</div>{slide.body && slide.title && <div className="sk-slide-accent">{slide.title}</div>}</div>;
+  }
+  if (slide.layout === "stats") {
+    return (
+      <div className={cls}>
+        <h2>{slide.title || " "}</h2>
+        <div className="sk-slide-stats">{stats(slide.body).map((s, n) => <div key={n}><b>{s.value}</b><span>{s.label}</span></div>)}</div>
+      </div>
+    );
+  }
+  if (slide.layout === "chart" && slide.chart) {
+    return (
+      <div className={cls}>
+        <h2>{slide.title || " "}</h2>
+        <div className={slide.body.trim() ? "sk-slide-cols sk-slide-chartrow" : "sk-slide-chartrow"}>
+          {slide.body.trim() && <Markdown text={slide.body} />}
+          <div className="sk-slide-chart"><ChartView chart={slide.chart} dark={dark} /></div>
+        </div>
+      </div>
+    );
+  }
+  const text = slide.layout === "two"
+    ? <div className="sk-slide-cols"><Markdown text={slide.body} /><Markdown text={slide.right} /></div>
+    : slide.layout === "title" || slide.layout === "section" ? <div className="sk-slide-accent">{slide.body}</div> : <Markdown text={slide.body} />;
   return (
-    <div className={`sk-slide sk-slide-${theme} sk-slide-${slide.layout}${big ? " sk-slide-big" : ""}`}>
-      {slide.layout === "quote"
-        ? <><div className="sk-slide-quote">{slide.body || slide.title || " "}</div>{slide.body && slide.title && <div className="sk-slide-accent">{slide.title}</div>}</>
-        : <>
-            <h2>{slide.title || (slide.layout === "title" ? "Title" : " ")}</h2>
-            {slide.layout === "two"
-              ? <div className="sk-slide-cols"><Markdown text={slide.body} /><Markdown text={slide.right} /></div>
-              : slide.layout === "title" ? <div className="sk-slide-accent">{slide.body}</div> : <Markdown text={slide.body} />}
-          </>}
+    <div className={cls}>
+      {picture && slide.layout !== "two"
+        ? <div className="sk-slide-cols sk-slide-withpic"><div className="sk-slide-text"><h2>{slide.title || " "}</h2>{text}</div><div className="sk-slide-pic">{picture}</div></div>
+        : <><h2>{slide.title || (slide.layout === "title" ? "Title" : " ")}</h2>{text}</>}
     </div>
   );
 }
@@ -100,12 +129,32 @@ export default function SlidesEditor({ item, onSaved }: { item: EditableArtifact
           <SlideView slide={slide} theme={doc.theme} />
           <div className="sk-deck-fields">
             <div className="sk-deck-layouts" role="radiogroup" aria-label="Layout">
-              {LAYOUTS.map(l => <button key={l.id} type="button" role="radio" aria-checked={slide.layout === l.id} onClick={() => edit({ layout: l.id })}>{l.label}</button>)}
+              {LAYOUTS.map(l => <button key={l.id} type="button" role="radio" aria-checked={slide.layout === l.id} onClick={() => edit(l.id === "chart" && !slide.chart ? { layout: l.id, chart: STARTER_CHART } : { layout: l.id })}>{l.label}</button>)}
             </div>
             <label><span>Title</span><input value={slide.title} onChange={e => edit({ title: e.target.value })} /></label>
-            <label><span>{slide.layout === "title" ? "Subtitle" : slide.layout === "quote" ? "Statement" : slide.layout === "two" ? "Left column" : "Content"} <small>Markdown: - for bullets</small></span>
+            <label><span>{slide.layout === "title" || slide.layout === "section" ? "Subtitle" : slide.layout === "quote" ? "Statement" : slide.layout === "two" ? "Left column" : slide.layout === "stats" ? "Numbers" : "Content"} <small>{slide.layout === "stats" ? "One per line: value | label" : "Markdown: - for bullets, | for tables"}</small></span>
               <textarea rows={slide.layout === "title" ? 2 : 6} value={slide.body} onChange={e => edit({ body: e.target.value })} /></label>
             {slide.layout === "two" && <label><span>Right column</span><textarea rows={6} value={slide.right} onChange={e => edit({ right: e.target.value })} /></label>}
+            {slide.layout === "chart" && (
+              <>
+                <div className="sk-deck-layouts" role="radiogroup" aria-label="Chart type">
+                  {(["bar", "line", "pie"] as const).map(t => (
+                    <button key={t} type="button" role="radio" aria-checked={(slide.chart ?? STARTER_CHART).type === t}
+                            onClick={() => edit({ chart: { ...(slide.chart ?? STARTER_CHART), type: t } })}>{t === "bar" ? "Bars" : t === "line" ? "Line" : "Pie"}</button>
+                  ))}
+                </div>
+                <label><span>Chart data <small>First row: names. Then one row per bar, values after commas.</small></span>
+                  <textarea rows={5} spellCheck={false} value={(slide.chart ?? STARTER_CHART).data}
+                            onChange={e => edit({ chart: { ...(slide.chart ?? STARTER_CHART), data: e.target.value } })} /></label>
+              </>
+            )}
+            {slide.layout !== "chart" && slide.layout !== "stats" && slide.layout !== "quote" && (
+              <label><span>Picture <small>A link to an image (https://…), or leave empty</small></span>
+                <input value={slide.image?.startsWith("data:") ? "Picture added by Saker" : slide.image ?? ""} readOnly={slide.image?.startsWith("data:")}
+                       placeholder="https://" onChange={e => edit({ image: e.target.value.trim() || undefined })} />
+                {slide.image && <button type="button" className="fw-btn fw-btn-quiet sk-deck-remove" onClick={() => edit({ image: undefined })}>Remove picture</button>}
+              </label>
+            )}
             <label><span>Speaker notes</span><textarea rows={2} value={slide.notes} onChange={e => edit({ notes: e.target.value })} /></label>
           </div>
         </div>
