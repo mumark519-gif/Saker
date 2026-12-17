@@ -217,7 +217,7 @@ def test_new_browser_sign_in_is_audited_and_notified(client, db_session, monkeyp
     monkeypatch.setattr(
         security_service,
         "send_email",
-        lambda to, subject, body: deliveries.append((to, subject, body)) or True,
+        lambda to, subject, body, html=None: deliveries.append((to, subject, body)) or True,
     )
 
     response = client.post(
@@ -229,7 +229,7 @@ def test_new_browser_sign_in_is_audited_and_notified(client, db_session, monkeyp
     assert response.status_code == 200
     assert "access_token" in response.json()
     assert len(deliveries) == 1
-    assert deliveries[0][1] == "New Saker sign-in"
+    assert deliveries[0][1] == "New sign-in to your Saker account"
     event = db_session.query(AuditLogRecord).filter_by(event="auth.new_environment_detected").one()
     assert event.details["notification_sent"] is True
     assert "ip" not in event.details
@@ -376,9 +376,9 @@ def test_resend_verification_is_generic_and_invalidates_prior_token(client, monk
         ),
     )
     monkeypatch.setattr(
-        auth_security,
+        security_service,
         "send_email",
-        lambda _to, _subject, body: sent.append(body) or True,
+        lambda _to, _subject, body, html=None: sent.append(body) or True,
     )
 
     missing = client.post("/account/resend-verification", json={"username": "unknown-user"})
@@ -387,7 +387,8 @@ def test_resend_verification_is_generic_and_invalidates_prior_token(client, monk
     assert missing.json() == existing.json()
     assert "verification_token" not in existing.json()
     assert len(sent) == 1
-    new_token = parse_qs(urlparse(sent[0].splitlines()[2]).query)["token"][0]
+    link = next(line.split(": ", 1)[1] for line in sent[0].splitlines() if line.startswith("Confirm email: "))
+    new_token = parse_qs(urlparse(link).query)["token"][0]
     assert (
         client.post(
             "/account/verify-email",
@@ -547,7 +548,9 @@ def test_resend_verification_accepts_the_account_email(client, monkeypatch):
         "settings",
         SimpleNamespace(env="production", public_base_url="https://falcon.example"),
     )
-    monkeypatch.setattr(auth_security, "send_email", lambda to, _subject, _body: sent.append(to) or True)
+    from app.services import security_service
+
+    monkeypatch.setattr(security_service, "send_email", lambda to, _subject, _body, html=None: sent.append(to) or True)
 
     response = client.post("/account/resend-verification", json={"username": "email-resend@example.test"})
 

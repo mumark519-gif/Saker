@@ -14,13 +14,24 @@ def smtp_configured() -> bool:
     return bool(settings.smtp_from and (settings.resend_api_key or settings.smtp_host))
 
 
-def send_email(*, to: str, subject: str, text: str) -> bool:
+def send_designed(*, to: str, email) -> bool:
+    """Send one of Saker's designed emails (saker_email.Email): the logo, a button and a plain-text copy."""
+    from app.services import saker_email
+
+    page, text = saker_email.render(email, site=get_settings().app_base_url)
+    return send_email(to=to, subject=email.subject, text=text, html=page)
+
+
+def send_email(*, to: str, subject: str, text: str, html: str | None = None) -> bool:
     settings = get_settings()
     if not smtp_configured():
         return False
 
     if settings.resend_api_key:
-        payload = json.dumps({"from": settings.smtp_from, "to": [to], "subject": subject, "text": text})
+        message = {"from": settings.smtp_from, "to": [to], "subject": subject, "text": text}
+        if html:
+            message["html"] = html
+        payload = json.dumps(message)
         request = urllib.request.Request(
             "https://api.resend.com/emails",
             data=payload.encode("utf-8"),
@@ -41,6 +52,8 @@ def send_email(*, to: str, subject: str, text: str) -> bool:
     message["To"] = to
     message["Subject"] = subject
     message.set_content(text)
+    if html:
+        message.add_alternative(html, subtype="html")
 
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
         smtp.ehlo()

@@ -124,11 +124,10 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Se
     else:
         try:
             verify_url = f"{get_settings().app_base_url}/verify-email?token={verify_raw}"
-            send_email(
-                to=email,
-                subject="Verify your Saker Code account",
-                text=f"Verify your Saker Code account:\n\n{verify_url}",
-            )
+            from app.services import saker_email
+            from app.services.email import send_designed
+
+            send_designed(to=email, email=saker_email.verify_email(verify_url, email))
         except Exception as exc:  # noqa: BLE001
             audit(db, action="email.verify_failed", user_id=user.id, meta={"error": str(exc)})
             db.commit()
@@ -295,11 +294,10 @@ def password_reset_request(body: PasswordResetRequest, response: Response, db: S
         if smtp_configured():
             try:
                 reset_url = f"{get_settings().app_base_url}/reset-password?token={raw}"
-                send_email(
-                    to=user.email,
-                    subject="Reset your Saker Code password",
-                    text=f"Reset your Saker Code password:\n\n{reset_url}",
-                )
+                from app.services import saker_email
+                from app.services.email import send_designed
+
+                send_designed(to=user.email, email=saker_email.reset_password(reset_url))
             except Exception as exc:  # noqa: BLE001
                 audit(db, action="email.reset_failed", user_id=user.id, meta={"error": str(exc)})
                 db.commit()

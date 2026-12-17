@@ -225,7 +225,7 @@ def test_competitors_are_watched_and_changes_reported_by_email(client, site, mon
     rival = f"http://127.0.0.1:{rival_server.server_address[1]}/"
     monkeypatch.setattr(guardian_checks, "_safe_url", lambda url: url)
     sent = []
-    monkeypatch.setattr(security_service, "send_email", lambda to, subject, body: sent.append((to, subject, body)) or True)
+    monkeypatch.setattr(security_service, "send_email", lambda to, subject, body, html=None: sent.append((to, subject, body)) or True)
     try:
         headers, project = _setup(client)
         with SessionLocal() as db:
