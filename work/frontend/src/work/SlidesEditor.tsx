@@ -20,10 +20,16 @@ const LAYOUTS: { id: Layout; label: string }[] = [
 const STARTER_CHART: Chart = { type: "bar", data: "Year,Revenue\n2025,10\n2026,25\n2027,60" };
 
 /** A slide on screen: the same look in the thumbnails, the editor preview and present mode (and the pptx export). */
+/** Long text shrinks to fit, like Claude's slides (the share page and the PowerPoint download do the same). */
+function densityClass(slide: Slide): string {
+  const length = slide.body.length + slide.right.length + (slide.image || slide.chart ? slide.body.length * 0.6 : 0);
+  return length > 620 ? " is-xdense" : length > 340 ? " is-dense" : "";
+}
+
 export function SlideView({ slide, theme, big = false }: { slide: Slide; theme: Deck["theme"]; big?: boolean }) {
   const dark = theme === "dark";
   const picture = slide.image ? <img src={slide.image} alt="" referrerPolicy="no-referrer" draggable={false} /> : null;
-  const cls = `sk-slide sk-slide-${theme} sk-slide-${slide.layout}${big ? " sk-slide-big" : ""}`;
+  const cls = `sk-slide sk-slide-${theme} sk-slide-${slide.layout}${big ? " sk-slide-big" : ""}${densityClass(slide)}`;
   if (slide.layout === "image" && picture) {
     return <div className={cls}>{picture}<div className="sk-slide-cap"><h2>{slide.title || " "}</h2>{slide.body && <Markdown text={slide.body} />}</div></div>;
   }

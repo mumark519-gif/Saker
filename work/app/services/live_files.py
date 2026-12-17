@@ -667,6 +667,7 @@ def export_pptx(content: str, title: str) -> bytes:
         return True
 
     def body(slide, text, x, y, w, h, size=22):
+        size = max(11, round(size * shrink))
         rows = slide_parts.table(text)
         rest = slide_parts.without_table(text) if rows else text
         if rest:
@@ -722,6 +723,7 @@ def export_pptx(content: str, title: str) -> bytes:
             graphic.value_axis.major_gridlines.format.line.color.rgb = RGBColor(0x3A, 0x39, 0x36) if dark else RGBColor(0xE3, 0xE1, 0xDA)
 
     for spec in data["slides"]:
+        shrink = slide_parts.density(spec)
         slide = deck.slides.add_slide(blank)
         slide.background.fill.solid()
         slide.background.fill.fore_color.rgb = bg
@@ -863,7 +865,7 @@ def page_html(kind: str, content: str, title: str) -> str:
             ".slide{aspect-ratio:16/9;border-radius:14px;padding:5% 6%;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;gap:12px}"
             ".slide.dark{background:#262624;color:#f2f0ea}.slide.light{background:#fff;color:#1f1e1d;border:1px solid #e3e1da}"
             ".slide h2{margin:0;font-size:clamp(18px,3.2vw,34px)}.slide.title{justify-content:center}.slide.title h2{font-size:clamp(24px,4.6vw,48px)}"
-            ".slide .cols{display:grid;grid-template-columns:1fr 1fr;gap:5%}.slide .b{font-size:clamp(12px,1.9vw,20px)}"
+            ".slide .cols{display:grid;grid-template-columns:1fr 1fr;gap:5%}.slide .b{font-size:calc(clamp(12px,1.9vw,20px) * var(--shrink,1))}"
             ".slide.title .b,.slide .acc{color:#20b486}.slide.quote{justify-content:center}.slide.quote .b{font-size:clamp(18px,3vw,32px);font-weight:600}"
             ".slide.section{justify-content:center}.slide.section h2{font-size:clamp(22px,4vw,44px);color:#20b486}"
             ".slide img{max-width:100%;max-height:100%;object-fit:cover;border-radius:10px;display:block}"
@@ -920,6 +922,8 @@ def page_html(kind: str, content: str, title: str) -> str:
                 inner += f"<div class='cols'><div class='b'>{render(s['body'])}</div><div class='pic'>{img}</div></div>"
             else:
                 inner += f"<div class='b'>{render(s['body'])}</div>"
-            out.append(f"<section class='slide {theme} {layout}'>{inner}</section>")
+            shrink = slide_parts.density(s)
+            dense = f" style='--shrink:{shrink}'" if shrink < 1 else ""
+            out.append(f"<section class='slide {theme} {layout}'{dense}>{inner}</section>")
         return head + "".join(out) + "</div></body></html>"
     return head + f"<div class='board'>{board_svg(content)}</div></body></html>"

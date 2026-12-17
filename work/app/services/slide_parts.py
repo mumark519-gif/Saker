@@ -223,3 +223,12 @@ def embed(path: str, longest: int = 1600) -> str:
     if len(uri) > MAX_IMAGE_CHARS and longest > 800:
         return embed(path, longest=longest * 2 // 3)
     return uri
+
+
+def density(slide: dict) -> float:
+    """How much to shrink a slide's text so long text fits (1 = normal). Mirrors densityClass in SlidesEditor.tsx."""
+    length = len(slide.get("body") or "") + len(slide.get("right") or "")
+    if slide.get("image") or slide.get("chart"):
+        length += len(slide.get("body") or "") * 0.6
+    return 0.64 if length > 620 else 0.8 if length > 340 else 1.0
+
