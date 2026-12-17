@@ -15,8 +15,8 @@ from app.models import (
     Project,
 )
 
-ALLOWED_KINDS = frozenset({"document", "report", "memo", "code", "website", "sheet", "slides", "board"})
-LIVE_KINDS = frozenset({"sheet", "slides", "board"})  # JSON content, edited in their own editors (live_files.py)
+ALLOWED_KINDS = frozenset({"document", "report", "memo", "code", "website", "sheet", "slides", "board", "motion"})
+LIVE_KINDS = frozenset({"sheet", "slides", "board", "motion"})  # JSON content, edited in their own editors (live_files.py)
 MAX_CONTENT_BYTES = 2 * 1024 * 1024
 
 

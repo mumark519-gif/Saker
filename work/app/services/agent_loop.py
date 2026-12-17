@@ -273,12 +273,22 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
             "\"h\": 110, \"text\": \"...\", \"color\": \"yellow|green|blue|pink|purple|orange|gray|white\"}, "
             "{\"id\": \"e1\", \"type\": \"arrow\", \"from\": \"a\", \"to\": \"b\", \"text\": \"label\"}]}: lay items out on "
             "a grid about 220 apart so nothing overlaps.\n"
+            "motion: a short animated video (explainer, promo, social clip, animated chart), played in the chat and "
+            "saved as MP4. {\"size\": \"16:9\"|\"9:16\"|\"1:1\", \"theme\": \"dark\"|\"light\", \"scenes\": [{\"duration\": 4, "
+            "\"background\": \"#262624\" or [\"#1f1e1d\", \"#20b486\"], \"transition\": \"fade|slide|zoom|none\", "
+            "\"elements\": [{\"type\": \"title|text|caption|emoji|shape|image|counter|bars\", \"text\": \"...\", \"x\": 0.5, "
+            "\"y\": 0.4, \"size\": 0.08, \"color\": \"#ffffff\", \"align\": \"center\", \"at\": 0.3, \"until\": 3.5, "
+            "\"enter\": \"fade|rise|pop|slide-left|slide-right|type|draw|none\", \"shape\": \"circle|rect|line\", \"w\": 0.3, "
+            "\"h\": 0.2, \"src\": \"https://image\", \"zoom\": true, \"value\": 120, \"prefix\": \"$\", \"suffix\": \"%\", "
+            "\"items\": [{\"label\": \"Q1\", \"value\": 40}]}]}]}: x, y, w, h and size are fractions of the frame (x, y "
+            "are the centre), at and until are seconds into the scene. One idea per scene, 3 to 6 seconds each, few words "
+            "on screen, stagger elements with at, up to 90 seconds in all. No sound.\n"
             "website: one complete HTML file. Pages can be small apps: `await saker.ask(prompt)` returns an AI answer "
             "as text (ask for JSON in the prompt when you need structure, and parse it), and `saker.storage.get/set/"
             "remove/keys` keep text between visits (store JSON with JSON.stringify). Use them for quizzes, planners, "
             "trackers, generators and tools that need AI or remember things; show a friendly message if a call fails."),
          "input_schema": _schema({"title": {"type": "string"}, "kind": {"type": "string", "enum": [
-             "document", "report", "memo", "code", "website", "sheet", "slides", "board"]},
+             "document", "report", "memo", "code", "website", "sheet", "slides", "board", "motion"]},
                                   "content": {"type": "string"}}, ["title", "kind", "content"])},
         {"name": "read_document", "description": (
             "Read a document, spreadsheet, deck or whiteboard as it is now (by id), including the person's own edits. "
@@ -491,7 +501,7 @@ def _saved_document(row, verb: str) -> tuple[str, dict]:
     from app.core.settings import settings
     from app.services import artifact_pages
 
-    noun = {"sheet": "spreadsheet", "slides": "deck", "board": "whiteboard"}.get(row.kind, "document")
+    noun = {"sheet": "spreadsheet", "slides": "deck", "board": "whiteboard", "motion": "video"}.get(row.kind, "document")
     text = f"{verb} the {noun} \"{row.title}\" (id {row.id}). The person can open, edit and share it from the chat."
     if row.kind == "website":
         url = f"{settings.public_base_url.rstrip('/')}/api/v1/public/pages/{artifact_pages.preview_token(row.id)}"

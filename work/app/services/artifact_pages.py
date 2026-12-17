@@ -57,7 +57,7 @@ def resolve(db: Session, token: str, *, now: float | None = None) -> EditableArt
 def render(row: EditableArtifact, token: str | None = None) -> str:
     """A website as it is (with window.saker added when a token is given); anything else as a clean, readable page."""
     content = row.content or ""
-    if row.kind in {"sheet", "slides", "board"}:
+    if row.kind in {"sheet", "slides", "board", "motion"}:
         from app.services import live_files
 
         return remix_footer(live_files.page_html(row.kind, content, row.title or "Saker"), token)
