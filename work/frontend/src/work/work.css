@@ -1410,3 +1410,40 @@ body.sk-resizing .sk-panel { transition: none; }
 .fw-seg button[data-font="serif"] { font-family: Georgia, serif; }
 .fw-seg button[data-font="mono"] { font-family: ui-monospace, Menlo, monospace; }
 .fw-seg button[data-font="system"] { font-family: system-ui, sans-serif; }
+
+/* Rich slides: pictures, charts, big numbers, tables (same look as the share page and the PowerPoint download) */
+.sk-slide.sk-slide img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: .8em; }
+.sk-slide .sk-slide-withpic { flex: 1; min-height: 0; align-items: stretch; }
+.sk-slide .sk-slide-text { display: flex; flex-direction: column; gap: .9em; min-width: 0; justify-content: center; }
+.sk-slide .sk-slide-pic { min-height: 0; }
+.sk-slide.sk-slide-image { position: relative; padding: 0; }
+.sk-slide.sk-slide-image > img { position: absolute; inset: 0; border-radius: 0; }
+.sk-slide .sk-slide-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 5% 7%; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .74)); }
+.sk-slide .sk-slide-cap :is(h2, p, li) { color: #fff; }
+.sk-slide.sk-slide-section { justify-content: center; }
+.sk-slide.sk-slide-section h2 { font-size: 4.2em; color: #20b486; }
+.sk-slide .sk-slide-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 5%; margin: auto 0; }
+.sk-slide .sk-slide-stats b { display: block; font-size: 5em; line-height: 1.05; color: #20b486; letter-spacing: -.02em; }
+.sk-slide.sk-slide-light .sk-slide-stats b { color: #16a074; }
+.sk-slide .sk-slide-stats span { font-size: 1.8em; opacity: .8; }
+.sk-slide .sk-slide-chartrow { flex: 1; min-height: 0; }
+.sk-slide .sk-slide-chart { min-height: 0; height: 100%; }
+.sk-slide .sk-chart { width: 100%; height: 100%; display: block; }
+.sk-slide.sk-slide table { border-collapse: collapse; font-size: 1.7em; margin: .2em 0; width: auto; }
+.sk-slide.sk-slide :is(td, th) { border: 1px solid rgba(128, 128, 128, .35); padding: .3em .7em; text-align: left; }
+.sk-slide.sk-slide-dark th { background: #30302e; }
+.sk-slide.sk-slide-light th { background: #f0eee8; }
+.sk-deck-remove { margin-top: 6px; align-self: flex-start; }
+.sk-slide .sk-slide-chartrow.sk-slide-cols { grid-template-columns: 1fr 2fr; align-items: center; }
+
+/* The side panel, like Claude's: on wide screens what Saker made opens docked beside the chat, which stays usable. */
+.sk-av-dock { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: clamp(420px, 46vw, 860px); display: flex;
+  background: var(--paper); border-left: 1px solid var(--line); box-shadow: -24px 0 60px -40px rgba(0, 0, 0, .5); animation: sk-dock-in .18s ease; }
+@keyframes sk-dock-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+body.sk-av-docked .fw-main { margin-right: clamp(420px, 46vw, 860px); transition: margin-right .18s ease; }
+.sk-av-media { flex: 1; display: grid; place-items: center; padding: 16px; overflow: auto; background: var(--line-soft); }
+.sk-av-media :is(img, video) { max-width: 100%; max-height: 100%; border-radius: 8px; }
+.sk-av-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--ink-2); }
+.sk-av-error { margin: 24px; color: var(--danger, #c4553f); }
+.sk-file-chip .sk-artifact-open { text-align: left; }
+@media (prefers-reduced-motion: reduce) { .sk-av-dock { animation: none; } body.sk-av-docked .fw-main { transition: none; } }

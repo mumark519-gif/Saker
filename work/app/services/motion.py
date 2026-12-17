@@ -89,8 +89,10 @@ def _element(raw: Any, theme: str) -> dict | None:
         out["h"] = _num(raw.get("h"), 0.2 if out["shape"] != "line" else 0.0, -2.0, 2.0)
         out["fill"] = bool(raw.get("fill", out["shape"] != "line"))
     if kind == "image":
-        src = _text(raw.get("src"), 2000)
-        if not src.startswith(("https://", "data:image/")):
+        from app.services.slide_parts import clean_image
+
+        src = clean_image(raw.get("src"))
+        if not src:
             return None
         out.update(src=src, w=_num(raw.get("w"), 0.5, 0.02, 1.5), h=_num(raw.get("h"), 0.5, 0.02, 1.5),
                    zoom=bool(raw.get("zoom", False)))

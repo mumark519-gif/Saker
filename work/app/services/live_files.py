@@ -8,8 +8,10 @@ They are editable artifacts (same versions, share links and Artifacts list as do
   Sheet2!A1, and SUM AVERAGE MIN MAX COUNT COUNTA ROUND ABS IF AND OR NOT CONCAT LEN UPPER LOWER.
   The editor computes live in the browser (src/work/sheetFormula.ts); this module computes the same values for
   exports, the share page and Saker itself. Both are tested against tests/fixtures/sheet_formulas.json.
-- slides: {"theme": "dark" | "light", "slides": [{"layout": "title" | "content" | "two" | "quote",
-           "title": "...", "body": "markdown", "right": "markdown (two)", "notes": "..."}]}
+- slides: {"theme": "dark" | "light", "slides": [{"layout": "title" | "content" | "two" | "quote" | "image" | "chart"
+           | "stats" | "section", "title": "...", "body": "markdown", "right": "markdown (two)", "notes": "...",
+           "image": "https://... or data:image/...", "chart": {"type": "bar|line|pie", "data": "CSV"}}]}
+           (pictures, charts, big numbers and tables: see slide_parts.py)
 - board:  {"items": [{"id": "n1", "type": "note" | "box" | "text" | "arrow", "x": 0, "y": 0, "w": 180, "h": 120,
            "text": "...", "color": "yellow", "from": "n1", "to": "n2"}]}
 """
@@ -79,8 +81,20 @@ def normalize(kind: str, content: str) -> str:
         clean = []
         for slide in slides[:MAX_SLIDES]:
             slide = slide if isinstance(slide, dict) else {"body": str(slide)}
-            layout = slide.get("layout") if slide.get("layout") in {"title", "content", "two", "quote"} else "content"
-            clean.append({"layout": layout, **{k: str(slide.get(k) or "")[:8000] for k in ("title", "body", "right", "notes")}})
+            from app.services import slide_parts
+
+            layout = slide.get("layout") if slide.get("layout") in slide_parts.LAYOUTS else "content"
+            tidy = {"layout": layout, **{k: str(slide.get(k) or "")[:8000] for k in ("title", "body", "right", "notes")}}
+            image, chart = slide_parts.clean_image(slide.get("image")), slide_parts.clean_chart(slide.get("chart"))
+            if image:
+                tidy["image"] = image
+            if chart:
+                tidy["chart"] = chart
+            if layout == "chart" and not chart:
+                tidy["layout"] = "content"
+            if layout == "image" and not image:
+                tidy["layout"] = "title"
+            clean.append(tidy)
         theme = data.get("theme") if data.get("theme") in {"dark", "light"} else "dark"
         return json.dumps({"theme": theme, "slides": clean}, ensure_ascii=False, separators=(",", ":"))
     if kind == "board":
@@ -541,8 +555,13 @@ def as_text(kind: str, content: str, limit: int = 30_000) -> str:
             parts.append("\n".join(lines))
         return "\n\n".join(parts)[:limit]
     if kind == "slides":
+        def picture(src: str) -> str:
+            return "a picture Saker embedded" if src.startswith("data:") else src
+
         return "\n\n".join(f"## Slide {n + 1} ({s['layout']}): {s['title']}\n{s['body']}"
                            + (f"\n[right column]\n{s['right']}" if s.get("right") else "")
+                           + (f"\n[image] {picture(s['image'])}" if s.get("image") else "")
+                           + (f"\n[chart: {s['chart']['type']}]\n{s['chart']['data']}" if s.get("chart") else "")
                            + (f"\n[notes] {s['notes']}" if s.get("notes") else "")
                            for n, s in enumerate(data["slides"]))[:limit]
     return json.dumps(data, ensure_ascii=False, indent=1)[:limit]
@@ -618,25 +637,140 @@ def export_pptx(content: str, title: str) -> bytes:
             para.font.size, para.font.bold, para.font.color.rgb = Pt(size), bold, color
             para.space_after = Pt(size * 0.5)
 
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+
+    from app.services import slide_parts
+
+    muted = RGBColor(0xB9, 0xB6, 0xAE) if dark else RGBColor(0x6B, 0x69, 0x63)
+
+    def picture(slide, src, x, y, w, h, cover=True):
+        data = slide_parts.image_bytes(src)
+        if not data:
+            return False
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(data)) as img:
+                iw, ih = img.size
+        except Exception:  # noqa: BLE001
+            return False
+        shape = slide.shapes.add_picture(io.BytesIO(data), Inches(x), Inches(y), Inches(w), Inches(h))
+        box_ratio, img_ratio = w / h, iw / ih
+        if cover and abs(box_ratio - img_ratio) > 0.01:  # crop to fill, like the slide on screen
+            if img_ratio > box_ratio:
+                cut = (1 - box_ratio / img_ratio) / 2
+                shape.crop_left = shape.crop_right = cut
+            else:
+                cut = (1 - img_ratio / box_ratio) / 2
+                shape.crop_top = shape.crop_bottom = cut
+        return True
+
+    def body(slide, text, x, y, w, h, size=22):
+        rows = slide_parts.table(text)
+        rest = slide_parts.without_table(text) if rows else text
+        if rest:
+            box(slide, x, y, w, h if not rows else min(h, 1.2), _plain(rest), size)
+        if rows:
+            top = y + (1.3 if rest else 0)
+            shape = slide.shapes.add_table(len(rows), len(rows[0]), Inches(x), Inches(top), Inches(w),
+                                           Inches(min(h - (top - y), 0.45 * len(rows))))
+            for r, row in enumerate(rows):
+                for c, value in enumerate(row):
+                    cell = shape.table.cell(r, c)
+                    cell.text = re.sub(r"\*\*(.+?)\*\*", r"\1", value)
+                    para = cell.text_frame.paragraphs[0]
+                    para.font.size, para.font.bold = Pt(14), r == 0
+                    para.font.color.rgb = fg
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = (RGBColor(0x30, 0x30, 0x2E) if dark else RGBColor(0xF0, 0xEE, 0xE8)) if r == 0 \
+                        else bg
+
+    def chart(slide, spec_chart, x, y, w, h):
+        labels, series = slide_parts.parse_chart(spec_chart)
+        if not labels:
+            return
+        data = CategoryChartData()
+        data.categories = labels
+        for name, values in (series[:1] if spec_chart["type"] == "pie" else series):
+            data.add_series(name, values)
+        kind = {"bar": XL_CHART_TYPE.COLUMN_CLUSTERED, "line": XL_CHART_TYPE.LINE_MARKERS, "pie": XL_CHART_TYPE.PIE}[spec_chart["type"]]
+        graphic = slide.shapes.add_chart(kind, Inches(x), Inches(y), Inches(w), Inches(h), data).chart
+        graphic.font.size, graphic.font.color.rgb = Pt(13), fg
+        graphic.has_legend = spec_chart["type"] == "pie" or len(series) > 1
+        if graphic.has_legend:
+            graphic.legend.position, graphic.legend.include_in_layout = XL_LEGEND_POSITION.BOTTOM, False
+            graphic.legend.font.color.rgb = fg
+        plot = graphic.plots[0]
+        if spec_chart["type"] == "pie":
+            for n, point in enumerate(plot.series[0].points):
+                point.format.fill.solid()
+                point.format.fill.fore_color.rgb = RGBColor.from_string(slide_parts.PALETTE[n % 6][1:])
+        else:
+            for n, line in enumerate(plot.series):
+                color = RGBColor.from_string(slide_parts.PALETTE[n % 6][1:])
+                if spec_chart["type"] == "bar":
+                    line.format.fill.solid()
+                    line.format.fill.fore_color.rgb = color
+                else:
+                    line.format.line.color.rgb = color
+                    line.format.line.width = Pt(3)
+            for axis in (graphic.category_axis, graphic.value_axis):
+                axis.tick_labels.font.color.rgb = muted
+                axis.format.line.color.rgb = muted
+            graphic.value_axis.has_major_gridlines = True
+            graphic.value_axis.major_gridlines.format.line.color.rgb = RGBColor(0x3A, 0x39, 0x36) if dark else RGBColor(0xE3, 0xE1, 0xDA)
+
     for spec in data["slides"]:
         slide = deck.slides.add_slide(blank)
         slide.background.fill.solid()
         slide.background.fill.fore_color.rgb = bg
         layout = spec["layout"]
-        if layout == "title":
-            box(slide, 0.9, 2.4, 11.5, 1.6, [spec["title"]], 48, True)
-            box(slide, 0.9, 4.1, 11.5, 2, _plain(spec["body"]), 22, color=accent)
+        image = spec.get("image") or ""
+        if layout == "image" and image:
+            picture(slide, image, 0, 0, 13.333, 7.5)
+            band = slide.shapes.add_shape(1, Inches(0), Inches(5.0), Inches(13.333), Inches(2.5))
+            band.fill.solid()
+            band.fill.fore_color.rgb = RGBColor(0, 0, 0)
+            band.fill.transparency = 0.35  # not every viewer honours this; the text stays readable either way
+            band.line.fill.background()
+            box(slide, 0.8, 5.25, 11.7, 1.0, [spec["title"]], 36, True, RGBColor(0xFF, 0xFF, 0xFF))
+            box(slide, 0.8, 6.25, 11.7, 1.0, _plain(spec["body"]), 18, color=RGBColor(0xEE, 0xEE, 0xEE))
+        elif layout in {"title", "section"}:
+            text_w = 6.4 if image else 11.5
+            box(slide, 0.9, 2.4, text_w, 1.6, [spec["title"]], 48 if layout == "title" else 44, True,
+                accent if layout == "section" else fg)
+            box(slide, 0.9, 4.1, text_w, 2, _plain(spec["body"]), 22, color=accent if layout == "title" else muted)
+            if image:
+                picture(slide, image, 7.6, 0.9, 5.0, 5.7)
         elif layout == "quote":
             box(slide, 1.4, 2.0, 10.5, 3, _plain(spec["body"]) or [spec["title"]], 34, True)
             if spec["title"] and spec["body"]:
                 box(slide, 1.4, 5.3, 10.5, 1, [spec["title"]], 18, color=accent)
+        elif layout == "stats":
+            box(slide, 0.8, 0.5, 11.7, 1.1, [spec["title"]], 34, True)
+            items = slide_parts.stats(spec["body"])
+            width = 11.7 / max(1, len(items))
+            for n, (value, label) in enumerate(items):
+                box(slide, 0.8 + n * width, 2.6, width - 0.3, 1.4, [value], 54, True, accent)
+                box(slide, 0.8 + n * width, 4.0, width - 0.3, 1.5, [label], 18, color=muted)
+        elif layout == "chart" and spec.get("chart"):
+            box(slide, 0.8, 0.5, 11.7, 1.1, [spec["title"]], 34, True)
+            if spec["body"].strip():
+                body(slide, spec["body"], 0.8, 1.8, 4.2, 5.2, 18)
+                chart(slide, spec["chart"], 5.3, 1.7, 7.4, 5.4)
+            else:
+                chart(slide, spec["chart"], 0.8, 1.7, 11.7, 5.4)
         else:
             box(slide, 0.8, 0.5, 11.7, 1.1, [spec["title"]], 34, True)
             if layout == "two":
-                box(slide, 0.8, 1.8, 5.6, 5, _plain(spec["body"]), 20)
-                box(slide, 6.9, 1.8, 5.6, 5, _plain(spec["right"]), 20)
+                body(slide, spec["body"], 0.8, 1.8, 5.6, 5, 20)
+                body(slide, spec["right"], 6.9, 1.8, 5.6, 5, 20)
+            elif image:
+                body(slide, spec["body"], 0.8, 1.8, 6.0, 5.2, 20)
+                picture(slide, image, 7.2, 1.8, 5.3, 5.0)
             else:
-                box(slide, 0.8, 1.8, 11.7, 5.2, _plain(spec["body"]), 22)
+                body(slide, spec["body"], 0.8, 1.8, 11.7, 5.2, 22)
         if spec.get("notes"):
             slide.notes_slide.notes_text_frame.text = spec["notes"]
     deck.core_properties.title = title[:200]
@@ -731,6 +865,16 @@ def page_html(kind: str, content: str, title: str) -> str:
             ".slide h2{margin:0;font-size:clamp(18px,3.2vw,34px)}.slide.title{justify-content:center}.slide.title h2{font-size:clamp(24px,4.6vw,48px)}"
             ".slide .cols{display:grid;grid-template-columns:1fr 1fr;gap:5%}.slide .b{font-size:clamp(12px,1.9vw,20px)}"
             ".slide.title .b,.slide .acc{color:#20b486}.slide.quote{justify-content:center}.slide.quote .b{font-size:clamp(18px,3vw,32px);font-weight:600}"
+            ".slide.section{justify-content:center}.slide.section h2{font-size:clamp(22px,4vw,44px);color:#20b486}"
+            ".slide img{max-width:100%;max-height:100%;object-fit:cover;border-radius:10px;display:block}"
+            ".slide .pic{display:flex;align-items:center;min-height:0}.slide .pic img{width:100%;height:100%;max-height:60vh}"
+            ".slide.image{position:relative;padding:0}.slide.image img{position:absolute;inset:0;width:100%;height:100%;border-radius:0}"
+            ".slide.image .cap{position:absolute;left:0;right:0;bottom:0;padding:5% 6%;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff}"
+            ".slide .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4%;margin:auto 0}"
+            ".slide .stats b{display:block;font-size:clamp(22px,4.4vw,52px);color:#20b486;line-height:1.1}.slide .stats span{font-size:clamp(11px,1.6vw,17px);opacity:.8}"
+            ".slide .chartrow.cols{grid-template-columns:1fr 2fr;align-items:center}.slide .chart{min-height:0;flex:1}.slide .chart svg{width:100%;height:100%}.slide .chartrow{flex:1;min-height:0}"
+            ".slide table{margin:4px 0;border-collapse:collapse;font-size:clamp(10px,1.5vw,16px)}.slide table td,.slide table th{border:1px solid rgba(128,128,128,.35);padding:4px 10px;white-space:normal}"
+            ".slide.dark table th{background:#30302e;color:#f2f0ea}"
             ".board{padding:16px 24px}.board svg{max-width:100%;height:auto;border-radius:12px;border:1px solid #e3e1da}</style></head><body>"
             f"<h1>{html.escape(title)}</h1>")
     data = json.loads(content)
@@ -752,13 +896,30 @@ def page_html(kind: str, content: str, title: str) -> str:
     if kind == "slides":
         theme = data.get("theme", "dark")
         out = ["<div class='deck'>"]
+        from app.services import slide_parts
+
         for s in data["slides"]:
-            render = lambda text: md.markdown(html.escape(text), extensions=["sane_lists"])  # noqa: E731
+            render = lambda text: md.markdown(html.escape(text), extensions=["sane_lists", "tables"])  # noqa: E731
+            img = (f"<img src='{html.escape(s['image'], quote=True)}' alt='' referrerpolicy='no-referrer'>"
+                   if s.get("image") else "")
             inner = f"<h2>{html.escape(s['title'])}</h2>"
-            if s["layout"] == "two":
+            layout = s["layout"]
+            if layout == "image":
+                inner = f"{img}<div class='cap'><h2>{html.escape(s['title'])}</h2><div class='b'>{render(s['body'])}</div></div>"
+            elif layout == "stats":
+                cells = "".join(f"<div><b>{html.escape(v)}</b><span>{html.escape(lbl)}</span></div>"
+                                for v, lbl in slide_parts.stats(s["body"]))
+                inner += f"<div class='stats'>{cells}</div>"
+            elif layout == "chart" and s.get("chart"):
+                chart = slide_parts.chart_svg(s["chart"], theme == "dark")
+                text = render(s["body"]) if s["body"].strip() else ""
+                inner += f"<div class='{'cols' if text else ''} chartrow'>{f'<div class=b>{text}</div>' if text else ''}<div class='chart'>{chart}</div></div>"
+            elif layout == "two":
                 inner += f"<div class='cols'><div class='b'>{render(s['body'])}</div><div class='b'>{render(s['right'])}</div></div>"
+            elif img and layout in {"content", "title", "section", "quote"}:
+                inner += f"<div class='cols'><div class='b'>{render(s['body'])}</div><div class='pic'>{img}</div></div>"
             else:
                 inner += f"<div class='b'>{render(s['body'])}</div>"
-            out.append(f"<section class='slide {theme} {s['layout']}'>{inner}</section>")
+            out.append(f"<section class='slide {theme} {layout}'>{inner}</section>")
         return head + "".join(out) + "</div></body></html>"
     return head + f"<div class='board'>{board_svg(content)}</div></body></html>"

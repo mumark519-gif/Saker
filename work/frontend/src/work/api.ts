@@ -237,6 +237,12 @@ export const workApi = {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   },
+  // A look inside a file Saker made, for the side panel: a small page, or how the browser shows it itself.
+  filePreview: async (url: string): Promise<{ kind: "page"; html: string } | { kind: "pdf" | "image" | "video" | "audio" | "none" }> => {
+    const response = await workRequest(`${url.replace(/^\/api\/v1/, "")}/preview`);
+    if ((response.headers.get("content-type") ?? "").includes("text/html")) return { kind: "page", html: await response.text() };
+    return response.json();
+  },
   // Saves a document Saker wrote as a Word, Markdown or web page file.
   chromeCode: (kind: "chrome" | "pc" = "chrome") => post<{ code: string; minutes: number }>("/chrome/code", { kind }),
   chromeDevices: () => json<{ devices: { id: string; name: string; kind?: "chrome" | "pc"; online: boolean; last_seen_at: string | null }[] }>("/chrome/devices"),

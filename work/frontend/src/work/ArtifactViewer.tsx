@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppWindow, Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PenLine, X } from "lucide-react";
+import { AppWindow, Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PanelRightClose, PenLine, X } from "lucide-react";
 import { workApi, type EditableArtifact } from "./api";
 import Markdown from "./Markdown";
 import SheetEditor from "./SheetEditor";
@@ -156,11 +156,82 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
       </div>
     </section>
   );
-  if (inline) return body;
+  return inline ? body : <ViewerFrame onClose={onClose}>{body}</ViewerFrame>;
+}
+
+/** Wide screens: docked beside the chat like Claude's side panel, so you can keep talking to Saker about it.
+ *  Narrow screens: slides over the page. */
+function useWide() {
+  const query = "(min-width: 1100px)";
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const change = () => setWide(list.matches);
+    list.addEventListener("change", change);
+    return () => list.removeEventListener("change", change);
+  }, []);
+  return wide;
+}
+
+function ViewerFrame({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
+  const wide = useWide();
+  useEffect(() => {
+    if (!wide) return;
+    document.body.classList.add("sk-av-docked");
+    return () => document.body.classList.remove("sk-av-docked");
+  }, [wide]);
+  if (wide) return <aside className="sk-av-dock" aria-label="Side panel">{children}</aside>;
   return (
     <div className="sk-av-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose?.(); }}>
-      <div className="sk-av-sheet" role="dialog" aria-modal="true">{body}</div>
+      <div className="sk-av-sheet" role="dialog" aria-modal="true">{children}</div>
     </div>
+  );
+}
+
+export type MadeFile = { url: string; title: string; kind?: string; size?: number };
+
+/** A file Saker made (Excel, Word, PowerPoint, PDF, picture, CSV, code…), opened in the side panel without downloading. */
+function FileViewer({ file, onClose }: { file: MadeFile; onClose: () => void }) {
+  const [view, setView] = useState<{ kind: string; html?: string; src?: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true, made: string | null = null;
+    setView(null); setError(null);
+    workApi.filePreview(file.url).then(async p => {
+      if (p.kind === "page") { if (live) setView(p); return; }
+      if (p.kind === "none") { if (live) setView({ kind: "none" }); return; }
+      made = await workApi.fileBlobUrl(file.url);
+      if (live) setView({ kind: p.kind, src: made });
+    }).catch(e => live && setError(e instanceof Error ? e.message : "Couldn't open it."));
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [file.url]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+  const type = file.title.split(".").pop()?.toUpperCase() ?? "File";
+  return (
+    <ViewerFrame onClose={onClose}>
+      <section className="sk-av" aria-label={file.title}>
+        <header className="sk-av-head">
+          <div className="sk-av-title"><strong>{file.title}</strong><small>{type}{file.size ? ` · ${Math.max(1, Math.round(file.size / 1024))} KB` : ""}</small></div>
+          <button type="button" className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadFile(file.url, file.title)}><Download size={14} />Download</button>
+          <button type="button" className="sk-icon-btn" aria-label="Close" onClick={onClose}><PanelRightClose size={17} /></button>
+        </header>
+        <div className="sk-av-body">
+          {error ? <p className="sk-av-error">{error}</p>
+            : !view ? <div className="sk-av-loading"><Loader2 size={20} className="sk-spin" /></div>
+            : view.kind === "page" ? <iframe className="sk-av-frame" sandbox="" srcDoc={view.html} title={`${file.title} preview`} />
+            : view.kind === "pdf" ? <iframe className="sk-av-frame" src={view.src} title={file.title} />
+            : view.kind === "image" ? <div className="sk-av-media"><img src={view.src} alt={file.title} /></div>
+            : view.kind === "video" ? <div className="sk-av-media"><video src={view.src} controls playsInline /></div>
+            : view.kind === "audio" ? <div className="sk-av-media"><audio src={view.src} controls /></div>
+            : <div className="sk-av-empty"><p>Saker can't show this kind of file here.</p>
+                <button type="button" className="fw-btn fw-btn-primary" onClick={() => void workApi.downloadFile(file.url, file.title)}><Download size={14} />Download it</button></div>}
+        </div>
+      </section>
+    </ViewerFrame>
   );
 }
 
@@ -169,15 +240,26 @@ export function openArtifact(artifactId: string) {
   window.dispatchEvent(new CustomEvent("saker:open-artifact", { detail: artifactId }));
 }
 
-/** Mounted once in the app: shows the viewer when something asks for it. */
+/** Open a file Saker made in the side panel. */
+export function openFile(file: MadeFile) {
+  window.dispatchEvent(new CustomEvent("saker:open-file", { detail: file }));
+}
+
+/** Mounted once in the app: shows the side panel when something asks for it. Leaving the page closes it. */
 export function ArtifactHost() {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ artifact: string } | { file: MadeFile } | null>(null);
   useEffect(() => {
-    const show = (e: Event) => setOpen(String((e as CustomEvent).detail || "") || null);
+    const show = (e: Event) => { const id = String((e as CustomEvent).detail || ""); setOpen(id ? { artifact: id } : null); };
+    const showFile = (e: Event) => { const file = (e as CustomEvent).detail as MadeFile | undefined; setOpen(file?.url ? { file } : null); };
+    const away = () => setOpen(null);
     window.addEventListener("saker:open-artifact", show);
-    return () => window.removeEventListener("saker:open-artifact", show);
+    window.addEventListener("saker:open-file", showFile);
+    window.addEventListener("hashchange", away);
+    return () => { window.removeEventListener("saker:open-artifact", show); window.removeEventListener("saker:open-file", showFile); window.removeEventListener("hashchange", away); };
   }, []);
-  return open ? <ArtifactViewer artifactId={open} onClose={() => setOpen(null)} /> : null;
+  if (!open) return null;
+  if ("file" in open) return <FileViewer key={open.file.url} file={open.file} onClose={() => setOpen(null)} />;
+  return <ArtifactViewer key={open.artifact} artifactId={open.artifact} onClose={() => setOpen(null)} />;
 }
 
 /** The installable app page for a shared link (/p/<token> → /api/v1/public/pages/<token>/app). */
