@@ -5,7 +5,7 @@ import { Bell, Brain, Check, AppWindow, MessagesSquare, Monitor, CreditCard, Gau
 import { useConfirm } from "./useConfirm";
 import { applyReadingPrefs, readingPrefs, type ChatFont, type TextSize } from "./readingPrefs";
 import { BRAND } from "./brand";
-import { when, workApi, type Account, type AuthSessionRow, type Identity, type Project, type SlackWorkspace, type WorkMode } from "./api";
+import { when, workApi, type Account, type AuthSessionRow, type Identity, type GoogleStatus, type Project, type SlackWorkspace, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
 import PlanView from "./PlanView";
 import UsageMeter, { useUsage } from "./UsageMeter";
@@ -767,10 +767,14 @@ function IdentitiesGroup() {
 }
 
 function ConnectionsLink() {
+  const [google, setGoogle] = useState<GoogleStatus | null>(null);
+  useEffect(() => { workApi.google().then(setGoogle).catch(() => undefined); }, []);
   return (
     <Group>
-      <Row label="Google Workspace" hint="Gmail, Google Calendar and Google Drive. Anything that sends or creates something waits for your approval.">
-        <a className="fw-btn fw-btn-small" href="#/connections">Manage</a>
+      <Row label="Google Workspace" hint={google?.connected
+          ? `Connected${google.account ? ` as ${google.account}` : ""}. Gmail, Calendar and Drive; sending or creating anything waits for your approval.`
+          : "Not connected. Gmail, Google Calendar and Google Drive; anything that sends or creates something waits for your approval."}>
+        <a className={`fw-btn fw-btn-small${google && !google.connected ? " fw-btn-primary" : ""}`} href="#/connections">{google?.connected ? "Manage" : "Connect"}</a>
       </Row>
       <Row label="More apps" hint="Slack, Notion, GitHub and other apps Saker can work in, plus your own tool servers.">
         <a className="fw-btn fw-btn-small" href="#/customize/connectors">Browse</a>

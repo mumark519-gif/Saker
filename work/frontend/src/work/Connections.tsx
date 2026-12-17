@@ -42,6 +42,12 @@ export default function Connections({ embedded = false }: { embedded?: boolean }
 
   const load = () => workApi.google().then(setGoogle).catch(e => setError(e instanceof Error ? e.message : "Could not load connections."));
   useEffect(() => { void load(); }, []);
+  useEffect(() => { // connected from a task's Connect card: go back to that task
+    if (outcome !== "connected") return;
+    let back: string | null = null;
+    try { back = sessionStorage.getItem("saker_after_connect"); sessionStorage.removeItem("saker_after_connect"); } catch { /* none */ }
+    if (back && back.startsWith("#/run/")) window.location.hash = back.slice(1);
+  }, [outcome]);
 
   async function connect() {
     setBusy(true); setError(null);

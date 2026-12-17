@@ -960,3 +960,32 @@ def test_auto_reads_the_whole_task_so_a_short_follow_up_keeps_its_model():
 
     text = agent_loop._task_text(job)
     assert text.endswith("yes, go on") and work_models.task_kind(text) == "code"
+
+
+def test_without_google_saker_offers_a_connect_card(client, monkeypatch):
+    from app.services import google_connector
+
+    monkeypatch.setattr(google_connector, "configured", lambda: True)
+    model = FakeModel([
+        [_tool("offer_connection", {"app": "google", "reason": "read your inbox and calendar"})],
+        [_text("Connect Google and I'll go through your inbox and calendar.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    job = _start(client, headers, "What needs my attention in Gmail?")
+    names = set(model.calls[0]["tools"])
+    assert "offer_connection" in names and "gmail_search" not in names
+    assert "Google (Gmail, Calendar, Drive) isn't connected" in model.calls[0]["system"]
+    cards = [e for e in job["agent"]["transcript"] if e["type"] == "connect"]
+    assert cards and cards[0]["app"] == "google" and cards[0]["reason"] == "read your inbox and calendar"
+
+
+def test_no_connect_card_when_google_is_not_set_up(client, monkeypatch):
+    from app.services import google_connector
+
+    monkeypatch.setattr(google_connector, "configured", lambda: False)
+    model = FakeModel([[_text("ok")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    _start(client, headers, "hi")
+    assert "offer_connection" not in model.calls[0]["tools"]

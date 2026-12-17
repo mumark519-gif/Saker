@@ -571,6 +571,8 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
       );
     case "phone_action":
       return <PhoneActionCard entry={entry} />;
+    case "connect":
+      return <ConnectCard entry={entry} />;
     case "note":
       return <p className="sk-note">{entry.text}</p>;
     case "error":
@@ -835,6 +837,35 @@ function MediaResult({ entry }: { entry: { id: string; title: string; kind?: str
 
 /** Something to do on the person's phone (alarm, timer, calendar event, call, map). In the Android app the button
  *  opens the phone's own app; elsewhere events download for any calendar, calls and maps open their web links. */
+/** Like Claude suggesting a connector: one click to connect Google, then back to this task. */
+function ConnectCard({ entry }: { entry: Extract<AgentEntry, { type: "connect" }> }) {
+  const [state, setState] = useState<"idle" | "busy" | "connected" | "error">("idle");
+  const [account, setAccount] = useState<string | null>(null);
+  useEffect(() => {
+    workApi.google().then(g => { if (g.connected) { setState("connected"); setAccount(g.account); } }).catch(() => undefined);
+  }, []);
+  async function connect() {
+    setState("busy");
+    try {
+      try { sessionStorage.setItem("saker_after_connect", window.location.hash); } catch { /* not kept */ }
+      window.location.assign((await workApi.connectGoogle()).authorize_url);
+    } catch { setState("error"); }
+  }
+  return (
+    <div className="sk-card sk-connect-card">
+      <BrandIcon brand="google" size={22} />
+      <div>
+        <strong>{state === "connected" ? "Google is connected" : "Connect Google"}</strong>
+        <small>{state === "connected" ? `${account ?? "Your account"} · ask Saker to continue` : `So Saker can ${entry.reason}. Sending or creating anything still waits for your OK.`}</small>
+      </div>
+      {state !== "connected" && (
+        <button type="button" className="fw-btn fw-btn-primary" disabled={state === "busy"} onClick={() => void connect()}>
+          {state === "busy" ? "Opening Google…" : state === "error" ? "Try again" : "Connect"}</button>
+      )}
+    </div>
+  );
+}
+
 function PhoneActionCard({ entry }: { entry: Extract<AgentEntry, { type: "phone_action" }> }) {
   const Icon = { alarm: AlarmClock, timer: Timer, calendar_event: CalendarPlus, call: Phone, map: MapPin }[entry.action] ?? CalendarPlus;
   const app = inStoreApp();
