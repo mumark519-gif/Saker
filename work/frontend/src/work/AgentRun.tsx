@@ -6,7 +6,7 @@ import {
   Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin,
 } from "lucide-react";
 import { inStoreApp } from "../lib/storeApp";
-import { openArtifact } from "./ArtifactViewer";
+import { openArtifact, openFile } from "./ArtifactViewer";
 import ComputerPanel, { PanelContext, panelContent, usePanel, type PanelTab } from "./ComputerPanel";
 import { MiniPanel } from "./PanelOverview";
 
@@ -535,12 +535,13 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
     case "artifact":
       return (
         <div className="sk-artifact-chip">
-          {entry.kind === "website" ? <Globe size={16} aria-hidden /> : <FileText size={16} aria-hidden />}
+          {entry.kind === "website" ? <Globe size={16} aria-hidden /> : entry.kind === "sheet" ? <Sheet size={16} aria-hidden />
+            : entry.kind === "slides" ? <Presentation size={16} aria-hidden /> : <FileText size={16} aria-hidden />}
           <button type="button" className="sk-artifact-open" onClick={() => openArtifact(entry.id)} title="Open it">
-            <strong>{entry.title}</strong><small>{entry.kind === "website" ? "Website · open to preview and share" : "Document · open to read and share"}</small>
+            <strong>{entry.title}</strong><small>{CHIP_LABEL[entry.kind ?? ""] ?? "Document · open to read, edit and share"}</small>
           </button>
-          {entry.kind !== "website" && <button type="button" className="sk-icon-btn" title="Download as Word" aria-label={`Download ${entry.title} as Word`}
-                  onClick={() => void workApi.downloadArtifact(entry.id, "docx", entry.title)}><Download size={15} /></button>}
+          {!entry.kind || entry.kind === "document" || entry.kind === "report" || entry.kind === "memo" ? <button type="button" className="sk-icon-btn" title="Download as Word" aria-label={`Download ${entry.title} as Word`}
+                  onClick={() => void workApi.downloadArtifact(entry.id, "docx", entry.title)}><Download size={15} /></button> : null}
           <button type="button" className="sk-icon-btn" aria-label={`Open ${entry.title}`} onClick={() => openArtifact(entry.id)}><ChevronRight size={15} /></button>
         </div>
       );
@@ -548,12 +549,14 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
       const Icon = entry.kind === "spreadsheet" ? Sheet : entry.kind === "image" ? ImageIcon : entry.kind === "presentation" ? Presentation : FileText;
       if (entry.kind === "video" || entry.kind === "image" || entry.kind === "audio") return <MediaResult entry={entry} />;
       return (
-        <button type="button" className="sk-artifact-chip sk-file-chip" onClick={() => void workApi.downloadFile(entry.url, entry.title)}
-                title={`Download ${entry.title}`}>
+        <div className="sk-artifact-chip sk-file-chip">
           <Icon size={16} aria-hidden />
-          <span><strong>{entry.title}</strong><small>{entry.size ? `${sizeLabel(entry.size)}, ready to download` : "Ready to download"}</small></span>
-          <Download size={15} aria-hidden />
-        </button>
+          <button type="button" className="sk-artifact-open" onClick={() => openFile(entry)} title={`Open ${entry.title}`}>
+            <strong>{entry.title}</strong><small>{entry.size ? `${sizeLabel(entry.size)} · open to look inside` : "Open to look inside"}</small>
+          </button>
+          <button type="button" className="sk-icon-btn" aria-label={`Download ${entry.title}`} title="Download"
+                  onClick={() => void workApi.downloadFile(entry.url, entry.title)}><Download size={15} /></button>
+        </div>
       );
     }
     case "approval":
@@ -786,6 +789,14 @@ function sizeLabel(bytes: number) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+
+const CHIP_LABEL: Record<string, string> = {
+  website: "Website · open to preview and share",
+  sheet: "Spreadsheet · open to edit and share",
+  slides: "Slides · open to edit, present and share",
+  board: "Whiteboard · open to edit and share",
+  motion: "Video · open to play, share and download",
+};
 
 /** A video, photo or audio Saker made: shown and playable right in the task, with a download button. */
 function MediaResult({ entry }: { entry: { id: string; title: string; kind?: string; url: string; size?: number } }) {

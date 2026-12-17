@@ -1435,3 +1435,15 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-slide.sk-slide-light th { background: #f0eee8; }
 .sk-deck-remove { margin-top: 6px; align-self: flex-start; }
 .sk-slide .sk-slide-chartrow.sk-slide-cols { grid-template-columns: 1fr 2fr; align-items: center; }
+
+/* The side panel, like Claude's: on wide screens what Saker made opens docked beside the chat, which stays usable. */
+.sk-av-dock { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: clamp(420px, 46vw, 860px); display: flex;
+  background: var(--paper); border-left: 1px solid var(--line); box-shadow: -24px 0 60px -40px rgba(0, 0, 0, .5); animation: sk-dock-in .18s ease; }
+@keyframes sk-dock-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+body.sk-av-docked .fw-main { margin-right: clamp(420px, 46vw, 860px); transition: margin-right .18s ease; }
+.sk-av-media { flex: 1; display: grid; place-items: center; padding: 16px; overflow: auto; background: var(--line-soft); }
+.sk-av-media :is(img, video) { max-width: 100%; max-height: 100%; border-radius: 8px; }
+.sk-av-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--ink-2); }
+.sk-av-error { margin: 24px; color: var(--danger, #c4553f); }
+.sk-file-chip .sk-artifact-open { text-align: left; }
+@media (prefers-reduced-motion: reduce) { .sk-av-dock { animation: none; } body.sk-av-docked .fw-main { transition: none; } }

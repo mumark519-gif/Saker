@@ -290,6 +290,27 @@ def delete_editable_artifact(
     return Response(status_code=204)
 
 
+@router.get("/{filename}/preview")
+def preview_artifact(filename: str, current_user: str = Depends(get_current_user)):
+    """A look inside a file Saker made, for the side panel: a small page (no scripts) or how to show it natively."""
+    from fastapi.responses import HTMLResponse
+
+    from app.services import file_preview
+
+    path = (user_root(current_user) / Path(filename).name).resolve()
+    if user_root(current_user) not in path.parents or not path.is_file():
+        raise HTTPException(404, "Artifact not found")
+    kind = file_preview.kind_of(path)
+    if kind != "page":
+        return {"kind": kind}
+    try:
+        page = file_preview.page(path)
+    except Exception as exc:  # noqa: BLE001 - a damaged file: say so, the download still works
+        raise HTTPException(422, "Saker couldn't show this file here. Download it to open it.") from exc
+    return HTMLResponse(page, headers={"Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+                                       "Cache-Control": "no-store"})
+
+
 @router.get("/{filename}")
 def download_artifact(filename: str, current_user: str = Depends(get_current_user)):
     path = (user_root(current_user) / Path(filename).name).resolve()
