@@ -135,6 +135,7 @@ LABELS = {
     "create_image": "Made an image",
     "create_video": "Made a video",
     "phone_action": "Prepared it for your phone",
+    "offer_connection": "Asked to connect an app",
 }
 # Actions that change something outside Saker always wait for the owner.
 EXTERNAL_ACTIONS = {"send_email": "gmail.send", "create_calendar_event": "calendar.create"}
@@ -406,6 +407,8 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
                                                       "description": {"type": "string"}}, ["summary", "start", "end"])}),
     ]
     specs.extend(spec for capability, spec in google if capability in granted)
+    if not granted and _google_configured():
+        specs.append(OFFER_CONNECTION_SPEC)
     specs.extend(_app_tool_specs(db, job))
     if not can_act(db, job):
         from app.enterprise.billing.service import FREE_TOOLS
@@ -713,6 +716,28 @@ def app_tool(job: WorkJob, name: str) -> dict | None:
     return (state(job).get("app_tools") or {}).get(name)
 
 
+OFFER_CONNECTION_SPEC = {
+    "name": "offer_connection",
+    "description": (
+        "Google (Gmail, Calendar, Drive) isn't connected. When a task needs the person's email, calendar or Drive, "
+        "show them a one-click Connect card, like Claude suggesting a connector, then stop and say in one line what "
+        "connecting lets you do. Their own Chrome (if linked) comes first: they're signed in there."),
+    "input_schema": {"type": "object", "properties": {
+        "app": {"type": "string", "enum": ["google"]},
+        "reason": {"type": "string", "description": "What it's for, in a few words, e.g. \"read your inbox and calendar\""},
+    }, "required": ["app", "reason"], "additionalProperties": False},
+}
+
+
+def _google_configured() -> bool:
+    try:
+        from app.services import google_connector
+
+        return bool(google_connector.configured())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _google_capabilities(db: Session, username: str) -> set[str]:
     try:
         from app.services import google_connector
@@ -972,6 +997,10 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         return (f"Made the {kind} {file['title']} and saved it for the person. Check it with look_at_image before "
                 "handing it over if details matter." if kind == "image" else f"Made the video {file['title']} and saved it for the person."), \
             {"summary": file["title"], "files": [file]}
+    if name == "offer_connection":
+        reason = str(args.get("reason") or "use your Gmail, Calendar and Drive")[:120]
+        return ("Showed the person a Connect Google card. Stop here: say in one line what connecting lets you do. "
+                "When they've connected, they'll ask you to continue."), {"summary": "Google", "connect": {"app": "google", "reason": reason}}
     if name == "phone_action":
         from app.services import phone_actions
 
@@ -1329,6 +1358,16 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
     acting = can_act(db, job)
     if not acting:
         parts.append(FREE_PLAN_NOTE)
+    if acting and not _google_capabilities(db, job.username):
+        from app.services import chrome_link
+
+        chrome = chrome_link.enabled(db, job.username)
+        parts.append(
+            "- Google (Gmail, Calendar, Drive) isn't connected. When a task needs their email, calendar or Drive: "
+            + ("use their own Chrome first (the chrome tools), where they're already signed in; " if chrome else "")
+            + ("otherwise call offer_connection and stop. " if _google_configured() else "")
+            + "Only sign in to Google in your own browser if the person chooses that, and never ask them to type a "
+              "password into a chat.")
     from app.services import agent_browser
     if acting and agent_browser.available():
         parts.append(agent_browser.BROWSER_GUIDE)
@@ -2343,11 +2382,13 @@ def _finish_step(job: WorkJob, agent: dict, use: dict, entry: dict, outcome: "tu
     if name == "run_command":
         shown["command"] = str(args.get("command") or "")[:8000]
         shown["output"] = text[:8000]
-    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files", "phone"}})
+    _update_entry(agent, entry["id"], status="done", **{k: v for k, v in shown.items() if k not in {"artifact", "files", "phone", "connect"}})
     if shown.get("artifact"):
         _add(agent, {"type": "artifact", **shown["artifact"]})
     if shown.get("phone"):
         _add(agent, {"type": "phone_action", **shown["phone"]})
+    if shown.get("connect"):
+        _add(agent, {"type": "connect", **shown["connect"]})
     for item in shown.get("files") or []:
         _add_file(agent, item)
     if image:
