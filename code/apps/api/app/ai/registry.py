@@ -78,6 +78,15 @@ def provider_key(provider: str) -> str:
 
 
 def provider_configured(provider: str) -> bool:
+    """A provider can run requests: there's a key, and (for Saker's own keys) SAKER_MODEL_PROVIDERS, when set,
+    includes it. That list is the providers you pay for; a person's own key always counts."""
+    if _user_keys.get().get(provider):
+        return True
+    import os
+
+    allowed = {p.strip().lower() for p in (os.getenv("SAKER_MODEL_PROVIDERS") or "").split(",") if p.strip()}
+    if allowed and provider not in allowed and not (provider == "google" and "gemini" in allowed):
+        return False
     return bool(provider_key(provider))
 
 
