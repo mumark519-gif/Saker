@@ -335,6 +335,9 @@ def handle_event(db: Session, payload: dict) -> None:
 def to_slack(markdown: str) -> str:
     """Saker's Markdown in Slack's own format (mrkdwn)."""
     text = markdown or ""
+    # Suggested follow-up questions are buttons in Saker; in Slack people just reply in the thread.
+    text = re.sub(r"```followups\s*\n[\s\S]*?(```|$)\s*$", "", text.rstrip()).rstrip()
+    text = re.sub(r"\[(\d{1,2})\]\((https?://[^\s)]+)\)", r"<\2|[\1]>", text)  # numbered sources
     text = re.sub(r"```[a-zA-Z0-9_-]*\n", "```\n", text)
     text = re.sub(r"^#{1,6}\s+(.+)$", r"*\1*", text, flags=re.M)
     text = re.sub(r"\*\*(.+?)\*\*", r"*\1*", text)

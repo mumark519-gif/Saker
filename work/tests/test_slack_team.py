@@ -141,3 +141,9 @@ def test_removing_slack_forgets_the_workspace(client, slack):
 
 def test_markdown_becomes_slack_format():
     assert slack_team.to_slack("## Plan\n- **one**\n* two") == "*Plan*\n• *one*\n• two"
+
+
+def test_follow_up_suggestions_and_sources_read_well_in_slack():
+    answer = ("Post Reels daily [1](https://example.com/a).\n\n"
+              "```followups\n- What should my first Reel show?\n- Can you write a caption?\n```")
+    assert slack_team.to_slack(answer) == "Post Reels daily <https://example.com/a|[1]>."
