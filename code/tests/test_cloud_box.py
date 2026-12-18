@@ -271,8 +271,10 @@ def test_look_can_wait_for_text_and_says_when_it_never_showed(cloud, monkeypatch
 
     def look(url, **kwargs):
         calls.append(kwargs)
-        return {"status": 200, "title": "Orders", "text": "Loading...", "console": [], "failed": [],
-                "waited_for": {"text": kwargs["wait_for"], "found": False, "seconds": 15}}
+        out = {"status": 200, "title": "Orders", "text": "Loading...", "console": [], "failed": []}
+        if kwargs.get("wait_for"):  # like the real look, it only reports a wait it was asked for
+            out["waited_for"] = {"text": kwargs["wait_for"], "found": False, "seconds": 15}
+        return out
 
     monkeypatch.setattr(page_look, "available", lambda: True)
     monkeypatch.setattr(page_look, "look", look)
