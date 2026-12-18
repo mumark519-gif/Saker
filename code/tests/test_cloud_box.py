@@ -260,3 +260,52 @@ def test_background_commands_still_need_approval_when_risky(cloud):
     pid = _project_with_files()
     result = sandbox.run_command(pid, "git push origin main && npm start", background=True)
     assert result.blocked and result.reason == "Command requires explicit approval"
+
+
+def test_look_can_wait_for_text_and_says_when_it_never_showed(cloud, monkeypatch):
+    from app.services import page_look
+
+    pid = _project_with_files()
+    sandbox.run_command(pid, "ls")
+    calls: list = []
+
+    def look(url, **kwargs):
+        calls.append(kwargs)
+        out = {"status": 200, "title": "Orders", "text": "Loading...", "console": [], "failed": []}
+        if kwargs.get("wait_for"):  # like the real look, it only reports a wait it was asked for
+            out["waited_for"] = {"text": kwargs["wait_for"], "found": False, "seconds": 15}
+        return out
+
+    monkeypatch.setattr(page_look, "available", lambda: True)
+    monkeypatch.setattr(page_look, "look", look)
+    out = cloud_box.look_at_page(pid, port=3000, wait_for="  Total: $42  ")
+    assert calls[0]["wait_for"] == "Total: $42"
+    assert out["ok"] and out["waited_for"]["found"] is False
+    assert 'Waited 15 seconds for "Total: $42"' in out["note"]
+
+    calls.clear()
+    out = cloud_box.look_at_page(pid, port=3000)
+    assert calls[0]["wait_for"] is None and "note" not in out and "waited_for" not in out
+
+
+def test_look_on_the_cloud_computer_passes_the_text_to_wait_for(cloud, monkeypatch):
+    import json
+
+    from app.services import page_look
+
+    pid = _project_with_files()
+    sandbox.run_command(pid, "ls")
+    box = next(iter(FakeBox.instances.values()))
+    ran: list = []
+    report = {"status": 200, "title": "Orders", "text": "Total: $42", "console": [], "failed": [],
+              "waited_for": {"text": "Total: $42", "found": True}}
+
+    def run(cmd, cwd=None, timeout=None, **kwargs):
+        ran.append(cmd)
+        return types.SimpleNamespace(stdout="SAKER_LOOK" + json.dumps(report) + "\n", stderr="", exit_code=0)
+
+    monkeypatch.setattr(page_look, "available", lambda: False)
+    monkeypatch.setattr(box.commands, "run", run)
+    out = cloud_box.look_at_page(pid, port=3000, wait_for="Total: $42")
+    assert ran[-1].endswith(" 0 0 'Total: $42'")
+    assert out["ok"] and out["waited_for"] == {"text": "Total: $42", "found": True} and "note" not in out

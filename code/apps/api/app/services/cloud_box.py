@@ -382,6 +382,7 @@ LOOK_SCRIPT = r'''
 import json, sys
 from playwright.sync_api import sync_playwright
 url, mobile, full = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1"
+wait_for = sys.argv[4] if len(sys.argv) > 4 else ""
 out = {"console": [], "failed": []}
 with sync_playwright() as p:
     b = p.chromium.launch(args=["--disable-dev-shm-usage"])
@@ -399,6 +400,12 @@ with sync_playwright() as p:
             page.wait_for_load_state("networkidle", timeout=5000)
         except Exception:
             pass
+        if wait_for:
+            try:
+                page.get_by_text(wait_for).first.wait_for(state="visible", timeout=15000)
+                out["waited_for"] = {"text": wait_for, "found": True}
+            except Exception:
+                out["waited_for"] = {"text": wait_for, "found": False, "seconds": 15}
         page.wait_for_timeout(500)
         out["title"] = page.title()
         out["text"] = page.locator("body").inner_text(timeout=5000)[:4000]
@@ -415,10 +422,24 @@ LOOK_SETUP = ("python3 -c 'import playwright' 2>/dev/null && [ -d ~/.cache/ms-pl
               "sudo -n python3 -m playwright install-deps chromium >/dev/null 2>&1; python3 -m playwright install chromium >/dev/null 2>&1)")
 
 
+def _waited(report: dict[str, Any]) -> dict[str, Any]:
+    """What happened with ``wait_for``, worded for the agent, so a missing text isn't read as a pass."""
+    waited = report.get("waited_for")
+    if not waited:
+        return {}
+    if waited.get("found"):
+        return {"waited_for": waited}
+    return {"waited_for": waited,
+            "note": f"Waited {waited.get('seconds', 15)} seconds for \"{waited.get('text')}\", but it never showed. "
+                    "The screenshot and text are the page as it was then."}
+
+
 def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: int | None = None, path: str = "/",
-                 mobile: bool = False, full_page: bool = False) -> dict[str, Any]:
+                 mobile: bool = False, full_page: bool = False, wait_for: str | None = None) -> dict[str, Any]:
     """Open a page in a real browser on the project's cloud computer: the app it's running (by port) or a public page.
-    Returns what's on it, console errors, failed requests and a screenshot (base64 JPEG)."""
+    Returns what's on it, console errors, failed requests and a screenshot (base64 JPEG).
+    ``wait_for`` is text to wait for (up to 15 seconds) before looking, for pages that load their data late."""
+    wait_for = (wait_for or "").strip()[:200] or None
     import base64
     import json as _json
 
@@ -447,11 +468,11 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
             target = f"https://{box.get_host(int(port))}/{str(path or '/').lstrip('/')}"
             headers = access_headers(box)
         try:
-            report = page_look.look(target, mobile=mobile, full_page=full_page, headers=headers or None)
+            report = page_look.look(target, mobile=mobile, full_page=full_page, headers=headers or None, wait_for=wait_for)
         except page_look.LookError as exc:
             raise CloudBoxError(str(exc)) from exc
         if report.get("error"):
-            hint = (" Is the app running? Start it in the background first, e.g. nohup npm run dev -- --host 0.0.0.0 > /tmp/dev.log 2>&1 &"
+            hint = (" Is the app running? Start it in the background first (run_terminal with background=true), e.g. npm run dev -- --host 0.0.0.0"
                     if port else "")
             return {"ok": False, "url": shown, "error": report["error"] + hint, "console": report.get("console", [])}
         if (report.get("status") or 0) >= 400:
@@ -463,7 +484,7 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
         return {"ok": True, "url": shown if port is not None else report.get("final_url") or target, "status": report.get("status"),
                 "title": report.get("title", ""), "text": report.get("text", ""), "console": report.get("console", []),
                 "failed_requests": report.get("failed", []), "viewport": "phone" if mobile else "desktop",
-                "_image": report.get("image")}
+                **_waited(report), "_image": report.get("image")}
 
     box, entry = _open(project_id)
     e2b = _sdk()
@@ -479,6 +500,8 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
                 _save(state)
     box.files.write("/tmp/saker_look.py", LOOK_SCRIPT)
     command = f"python3 /tmp/saker_look.py {shlex.quote(target)} {'1' if mobile else '0'} {'1' if full_page else '0'}"
+    if wait_for:
+        command += f" {shlex.quote(wait_for)}"
     try:
         result = box.commands.run(command, timeout=90)
         stdout = result.stdout
@@ -493,7 +516,7 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
         raise CloudBoxError("The browser didn't report back.")
     report = _json.loads(stdout[marker + len("SAKER_LOOK"):].strip().splitlines()[0])
     if report.get("error"):
-        hint = " Is the app running? Start it in the background first, e.g. nohup npm run dev > /tmp/dev.log 2>&1 &" if port else ""
+        hint = " Is the app running? Start it in the background first (run_terminal with background=true), e.g. npm run dev -- --host 0.0.0.0" if port else ""
         return {"ok": False, "url": target, "error": report["error"] + hint, "console": report.get("console", [])}
     image = None
     try:
@@ -503,4 +526,4 @@ def look_at_page(project_id: uuid.UUID | str, *, url: str | None = None, port: i
         pass
     return {"ok": True, "url": target, "status": report.get("status"), "title": report.get("title", ""),
             "text": report.get("text", ""), "console": report.get("console", []), "failed_requests": report.get("failed", []),
-            "viewport": "phone" if mobile else "desktop", "_image": image}
+            "viewport": "phone" if mobile else "desktop", **_waited(report), "_image": image}
