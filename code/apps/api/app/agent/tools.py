@@ -101,6 +101,8 @@ def tool_specs() -> list[dict[str, Any]]:
                 "url": {**_STR, "description": "Or a full public address"},
                 "mobile": {**_BOOL, "description": "Phone size (390 wide) instead of desktop"},
                 "full_page": {**_BOOL, "description": "Capture the whole page, not just the first screen"},
+                "wait_for": {**_STR, "description": "Text to wait for before looking (up to 15 s), for pages that "
+                                                    "load their data after the page opens, e.g. a heading or a total"},
             }),
         }] if _browser_ready() else []),
         *([{
@@ -325,7 +327,8 @@ def execute_tool(
         try:
             return cloud_box.look_at_page(project_id, url=args.get("url") if not port else None,
                                           port=int(port) if port else None, path=str(args.get("path") or "/"),
-                                          mobile=bool(args.get("mobile")), full_page=bool(args.get("full_page")))
+                                          mobile=bool(args.get("mobile")), full_page=bool(args.get("full_page")),
+                                          wait_for=str(args.get("wait_for") or "") or None)
         except (cloud_box.CloudBoxError, ValueError) as exc:
             return {"ok": False, "error": str(exc)}
 

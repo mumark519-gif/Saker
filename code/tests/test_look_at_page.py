@@ -32,6 +32,10 @@ PAGE = b"""<html><head><title>Shop checkout</title></head><body><h1>Checkout</h1
 <img src="/missing.png"><script>console.error("Cannot read properties of undefined (reading 'price')")</script></body></html>"""
 
 
+LATE_PAGE = b"""<html><head><title>Orders</title></head><body><p id="o">Loading...</p>
+<script>setTimeout(() => { document.getElementById("o").textContent = "3 orders, total $42"; }, 1500)</script></body></html>"""
+
+
 class App(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -44,7 +48,7 @@ class App(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(LATE_PAGE if self.path.startswith("/orders") else PAGE)
 
 
 class LocalBox:
@@ -176,3 +180,13 @@ def test_the_screenshot_reaches_the_model_and_the_task_view(auth_client, monkeyp
         assert "screenshot" in kinds
     last = sent[1][-1]
     assert last["images"][0]["data"] == jpeg and jpeg not in last["content"]
+
+
+@_needs_browser
+def test_it_waits_for_text_that_shows_after_the_page_loads(app_port):
+    before = execute_tool(uuid.uuid4(), "look_at_page", {"port": app_port, "path": "/orders"})
+    assert before["ok"] and "Loading..." in before["text"]  # without waiting, the data isn't there yet
+    after = execute_tool(uuid.uuid4(), "look_at_page", {"port": app_port, "path": "/orders", "wait_for": "total $42"})
+    assert after["ok"] and "3 orders, total $42" in after["text"] and after["waited_for"]["found"] is True
+    missing = execute_tool(uuid.uuid4(), "look_at_page", {"port": app_port, "path": "/orders", "wait_for": "Refunded"})
+    assert missing["ok"] and missing["waited_for"]["found"] is False and "never showed" in missing["note"]

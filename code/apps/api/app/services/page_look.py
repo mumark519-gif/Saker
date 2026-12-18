@@ -39,7 +39,11 @@ def _public(url: str) -> bool:
     return all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
 
 
-def _render(url: str, mobile: bool, full_page: bool, check, headers: dict[str, str] | None = None) -> dict[str, Any]:
+WAIT_FOR_SECONDS = 15
+
+
+def _render(url: str, mobile: bool, full_page: bool, check, headers: dict[str, str] | None = None,
+            wait_for: str | None = None) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
     out: dict[str, Any] = {"console": [], "failed": []}
@@ -73,6 +77,13 @@ def _render(url: str, mobile: bool, full_page: bool, check, headers: dict[str, s
                 page.wait_for_load_state("networkidle", timeout=5_000)
             except Exception:  # noqa: BLE001 - busy pages never go idle
                 pass
+            if wait_for:
+                # Pages that fetch their data after loading show it later: wait for the text the agent expects.
+                try:
+                    page.get_by_text(wait_for).first.wait_for(state="visible", timeout=WAIT_FOR_SECONDS * 1000)
+                    out["waited_for"] = {"text": wait_for, "found": True}
+                except Exception:  # noqa: BLE001 - not found in time; still report what the page shows
+                    out["waited_for"] = {"text": wait_for, "found": False, "seconds": WAIT_FOR_SECONDS}
             page.wait_for_timeout(400)
             out["title"] = page.title()
             out["final_url"] = page.url
@@ -88,12 +99,12 @@ def _render(url: str, mobile: bool, full_page: bool, check, headers: dict[str, s
 
 
 def look(url: str, *, mobile: bool = False, full_page: bool = False, check=None,
-         headers: dict[str, str] | None = None) -> dict[str, Any]:
+         headers: dict[str, str] | None = None, wait_for: str | None = None) -> dict[str, Any]:
     """Render ``url``. ``check(url) -> bool`` decides which requests may go out (default: public addresses only)."""
     check = check or _public
     if not check(url):
         raise LookError("Only public web addresses can be opened.")
     try:
-        return _pool.submit(_render, url, mobile, full_page, check, headers).result(timeout=75)
+        return _pool.submit(_render, url, mobile, full_page, check, headers, wait_for or None).result(timeout=75)
     except concurrent.futures.TimeoutError as exc:
         raise LookError("The page took too long to open.") from exc
