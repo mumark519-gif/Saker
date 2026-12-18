@@ -99,7 +99,7 @@ def build(args: dict[str, Any], time_zone: str | None) -> dict[str, Any]:
 
 
 def _ics_text(value: str) -> str:
-    return value.replace("\\", "\\\\").replace(";", "\;").replace(",", "\\,").replace("\n", "\\n")
+    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
 
 def ics(title: str, start: datetime, end: datetime, location: str = "", notes: str = "") -> str:

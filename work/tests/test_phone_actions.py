@@ -48,3 +48,18 @@ def test_saker_shows_the_card_in_the_task_on_any_plan(client, monkeypatch):
     assert job["status"] == "completed", job.get("error")
     cards = [e for e in job["agent"]["transcript"] if e["type"] == "phone_action"]
     assert len(cards) == 1 and cards[0]["link"] == "saker-phone://alarm?hour=7&minute=0&label=Wake+up" and cards[0]["button"] == "Set alarm"
+
+
+def test_ics_text_escapes_semicolons_commas_and_new_lines():
+    assert phone_actions._ics_text("Lunch; then gym, maybe\nlater \\ ok") == "Lunch\\; then gym\\, maybe\\nlater \\\\ ok"
+
+
+def test_phone_actions_compiles_without_escape_warnings():
+    """An invalid escape like "\\;" is a SyntaxWarning now and will become an error in a later Python."""
+    import warnings
+    from pathlib import Path
+
+    source = Path(phone_actions.__file__).read_text()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        compile(source, phone_actions.__file__, "exec")
