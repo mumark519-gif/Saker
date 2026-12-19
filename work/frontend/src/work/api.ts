@@ -207,8 +207,8 @@ export const workApi = {
       text, time_zone: deviceTimeZone(), ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
       ...(opts.documentIds?.length ? { document_ids: opts.documentIds } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
       ...(opts.style ? { style: opts.style } : {}), ...(opts.research ? { research: true } : {}) }),
-  agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null) =>
-    post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating }),
+  agentFeedback: (jobId: string, entry: string, rating: "up" | "down" | null, details?: { reason: FeedbackReason; comment?: string }) =>
+    post<{ feedback: Record<string, "up" | "down"> }>(`/work/jobs/${id(jobId)}/agent/feedback`, { entry, rating, ...details }),
   agentVersion: (jobId: string, index: number) => post<Job>(`/work/jobs/${id(jobId)}/agent/version`, { index }),
   agentRetry: (jobId: string, text?: string) => post<Job>(`/work/jobs/${id(jobId)}/agent/retry`, text ? { text } : {}),
   agentShare: (jobId: string) => post<{ token: string }>(`/work/jobs/${id(jobId)}/agent/share`),
@@ -395,3 +395,5 @@ export function when(value?: string | null): string {
 }
 
 export const shareUrl = (token: string) => `${window.location.origin}${window.location.pathname}#/shared/${token}`;
+
+export type FeedbackReason = "harmful" | "untrue" | "instructions" | "other";

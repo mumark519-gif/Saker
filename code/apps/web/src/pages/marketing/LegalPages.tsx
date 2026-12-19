@@ -83,6 +83,26 @@ export function PrivacyPage() {
         You can disconnect Google at any time in Connections, which deletes the stored tokens.
       </p>
 
+      <h2>Saker for Chrome</h2>
+      <p>
+        The Saker for Chrome extension works only when you give it a task or run one of your shortcuts. While a task runs, it
+        reads the text and layout of the pages the task needs and takes screenshots of those tabs, and sends them to Saker so
+        it can decide the next step and show you the result. It asks for your approval before it submits a form, sends a
+        message or buys anything.
+      </p>
+      <p>
+        The extension doesn't read your browsing history, cookies or saved passwords, and it doesn't collect anything when no
+        task is running. Your shortcuts and preferences are stored in Chrome on your computer. Page content from a task is
+        kept with that task in your account, like any other task, and is never sold, used for advertising or used to train
+        AI models. You can sign the extension out or remove it at any time.
+      </p>
+
+      <h2>Saker for Android</h2>
+      <p>
+        The Android app opens Saker Work in a full-screen window and collects nothing beyond what this policy already
+        describes for Saker on the web.
+      </p>
+
       <h2>Shared receipts</h2>
       <p>
         If you share a proof receipt, anyone with the link can see the task title, the steps checked, evidence counts and the

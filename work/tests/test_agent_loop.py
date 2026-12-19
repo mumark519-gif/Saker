@@ -462,6 +462,30 @@ def test_like_retry_and_share(client, monkeypatch):
     assert client.get(f"/work/shared/{token}").status_code == 404
 
 
+def test_dislike_with_reason_is_kept_and_harmful_is_logged(client, monkeypatch, caplog):
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("An answer.")]]))
+    _, headers = _auth(client)
+    job = _start(client, headers, "Say something")
+    answer = next(e for e in job["agent"]["transcript"] if e["type"] == "text")
+    url = f"/work/jobs/{job['id']}/agent/feedback"
+
+    with caplog.at_level("WARNING", logger="app.services.agent_loop"):
+        sent = client.post(url, headers=headers, json={"entry": answer["id"], "rating": "down",
+                                                       "reason": "harmful", "comment": "  Rude.  "})
+    assert sent.json()["feedback"] == {answer["id"]: "down"}
+    assert any("reported as harmful" in r.getMessage() for r in caplog.records)
+    from app.database import SessionLocal
+    from app.models import WorkJob
+    with SessionLocal() as db:
+        note = agent_loop.state(db.get(WorkJob, job["id"]))["feedback_notes"][answer["id"]]
+    assert note["reason"] == "harmful" and note["comment"] == "Rude."
+
+    assert client.post(url, headers=headers, json={"entry": answer["id"], "rating": "down", "reason": "spam"}).status_code == 422
+    client.post(url, headers=headers, json={"entry": answer["id"], "rating": None})
+    with SessionLocal() as db:
+        assert agent_loop.state(db.get(WorkJob, job["id"]))["feedback_notes"] == {}
+
+
 def test_edit_and_retry_keep_earlier_answers(client, monkeypatch):
     model = FakeModel([[_text("Blue.")], [_text("Green.")], [_text("Seven.")]])
     monkeypatch.setattr(agent_loop, "call_model", model)

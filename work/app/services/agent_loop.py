@@ -2707,19 +2707,30 @@ def cancel(db: Session, job: WorkJob) -> WorkJob:
     return job
 
 
-def feedback(db: Session, job: WorkJob, entry_id: str, rating: str | None) -> dict:
-    """Like or dislike one answer (None clears it). Kept with the task for quality review."""
+def feedback(db: Session, job: WorkJob, entry_id: str, rating: str | None,
+             reason: str | None = None, comment: str | None = None) -> dict:
+    """Like or dislike one answer (None clears it). Kept with the task for quality review.
+    A dislike can carry a reason and a note; "harmful" is a report that gets logged for review."""
     if rating not in {"up", "down", None}:
         raise ValueError("Rate an answer up or down.")
     agent = state(job)
     if not any(e.get("id") == entry_id and e.get("type") == "text" for e in agent.get("transcript", [])):
         raise ValueError("That answer isn't part of this task.")
     ratings = dict(agent.get("feedback") or {})
+    notes = dict(agent.get("feedback_notes") or {})
     if rating:
         ratings[entry_id] = rating
     else:
         ratings.pop(entry_id, None)
+    note = (comment or "").strip()[:2000]
+    if rating == "down" and (reason or note):
+        notes[entry_id] = {"reason": reason or "other", "comment": note, "at": datetime.now(timezone.utc).isoformat()}
+        if reason == "harmful":
+            log.warning("Answer reported as harmful: task %s, answer %s", job.id, entry_id)
+    elif rating != "down":
+        notes.pop(entry_id, None)
     agent["feedback"] = ratings
+    agent["feedback_notes"] = notes
     _save(db, job, agent)
     return ratings
 
