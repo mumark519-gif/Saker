@@ -7,8 +7,55 @@ import { BRAND } from "../work/brand";
 import {
   login, register, completeMfaLogin, verifyEmail, resendVerification, ApiError,
   getSocialProviders, getSocialAuthorizationUrl, exchangeSocialTicket,
-  requestPasswordReset, resetPassword,
+  requestPasswordReset, resetPassword, requestEmailCode, verifyEmailCode,
 } from "../lib/api";
+
+const looksLikeEmail = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(value.trim());
+
+/** A rough password strength (0-4), for the meter when creating an account. */
+function strength(password: string): number {
+  if (!password) return 0;
+  let score = 0;
+  if (password.length >= 12) score += 1;
+  if (password.length >= 16) score += 1;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+  if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) score += 1;
+  if (/^(.)\1+$/.test(password) || /password|123456|qwerty|saker/i.test(password)) score = Math.min(score, 1);
+  return Math.min(4, score);
+}
+const STRENGTH = ["Too short", "Weak", "Okay", "Strong", "Very strong"];
+
+/** Six boxes for a code: type, paste or let the phone fill it from the email. */
+function CodeBoxes({ value, onChange, onDone, disabled }: { value: string; onChange: (v: string) => void; onDone: (v: string) => void; disabled?: boolean }) {
+  const boxes = useRef<(HTMLInputElement | null)[]>([]);
+  const digits = value.padEnd(6, " ").slice(0, 6).split("");
+  const set = (next: string) => {
+    const clean = next.replace(/\D/g, "").slice(0, 6);
+    onChange(clean);
+    if (clean.length === 6) onDone(clean);
+    boxes.current[Math.min(clean.length, 5)]?.focus();
+  };
+  return (
+    <div className="auth-code-boxes" role="group" aria-label="6-digit code">
+      {digits.map((d, i) => (
+        <input key={i} ref={(el) => { boxes.current[i] = el; }} inputMode="numeric" pattern="[0-9]*" maxLength={6}
+          autoComplete={i === 0 ? "one-time-code" : "off"} aria-label={`Digit ${i + 1}`} disabled={disabled}
+          value={d.trim()} autoFocus={i === 0}
+          onChange={(e) => {
+            const typed = e.target.value.replace(/\D/g, "");
+            if (typed.length > 1) { set(typed); return; } // pasted or filled by the phone
+            set(value.slice(0, i) + typed + value.slice(i + 1));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !d.trim() && i > 0) { boxes.current[i - 1]?.focus(); onChange(value.slice(0, i - 1)); }
+            if (e.key === "ArrowLeft" && i > 0) boxes.current[i - 1]?.focus();
+            if (e.key === "ArrowRight" && i < 5) boxes.current[i + 1]?.focus();
+          }}
+          onPaste={(e) => { e.preventDefault(); set(e.clipboardData.getData("text")); }} />
+      ))}
+    </div>
+  );
+}
 
 function GoogleMark() {
   return (
@@ -63,6 +110,52 @@ export default function AuthScreen({
   const [resetToken] = useState(() => new URLSearchParams(window.location.search).get("reset_token") || "");
   const [forgot, setForgot] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+  // Sign in with a code sent by email (no password), like Claude.
+  const [codeStep, setCodeStep] = useState<"off" | "email" | "code">("off");
+  const [codeEmail, setCodeEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [capsLock, setCapsLock] = useState(false);
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = window.setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendIn]);
+
+  const sendCode = async (address: string) => {
+    setError(null);
+    setNotice(null);
+    if (!looksLikeEmail(address)) { setCodeEmail(address); setCodeStep("email"); if (address) setError("Enter a valid email address."); return; }
+    setBusy(true);
+    try {
+      const sent = await requestEmailCode(address.trim());
+      setCodeEmail(address.trim());
+      setCode(sent.code && sent.delivery !== "email" ? sent.code : "");
+      setCodeStep("code");
+      setResendIn(30);
+      if (sent.delivery !== "email") setNotice("Email isn't set up on this server, so the code is filled in for you.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't send a code. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkCode = async (value: string) => {
+    if (value.length !== 6 || busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await verifyEmailCode(codeEmail, value);
+      if (result.mfa_required && result.mfa_challenge) { setCodeStep("off"); setMfaChallenge(result.mfa_challenge); return; }
+      onAuthed();
+    } catch (err) {
+      setCode("");
+      setError(err instanceof ApiError ? err.message : "That code didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     void getSocialProviders().then(setSocialProviders).catch(() => setSocialProviders({}));
@@ -265,7 +358,11 @@ export default function AuthScreen({
     );
   }
 
-  const heading = mfaChallenge
+  const heading = codeStep === "code"
+    ? "Check your email"
+    : codeStep === "email"
+      ? mode === "register" ? "Sign up with your email" : "Sign in with a code"
+    : mfaChallenge
     ? "Verify it’s you"
     : forgot
       ? "Reset your password"
@@ -275,7 +372,11 @@ export default function AuthScreen({
         ? "Welcome back"
         : "Create your account";
 
-  const supporting = mfaChallenge
+  const supporting = codeStep === "code"
+    ? `We sent a 6-digit code to ${codeEmail}. It expires in 10 minutes.`
+    : codeStep === "email"
+      ? "We'll email you a 6-digit code. No password needed."
+    : mfaChallenge
     ? "Enter a current authenticator code or one unused recovery code."
     : forgot
       ? "Enter your username or email and we'll send you a link."
@@ -300,7 +401,7 @@ export default function AuthScreen({
         </header>
 
         <section className="auth-premium-panel">
-          {!verificationPending && !mfaChallenge && !forgot && (
+          {!verificationPending && !mfaChallenge && !forgot && codeStep === "off" && (
             <div className="auth-premium-tabs" role="tablist" aria-label="Account mode">
               <button
                 type="button"
@@ -331,7 +432,7 @@ export default function AuthScreen({
           {error && <div className="auth-premium-alert error" role="alert">{error}</div>}
           {notice && <div className="auth-premium-alert success" role="status">{notice}</div>}
 
-          {!verificationPending && !mfaChallenge && !forgot && (
+          {!verificationPending && !mfaChallenge && !forgot && codeStep === "off" && (
             <div className="auth-premium-social">
               <button
                 type="button"
@@ -354,13 +455,39 @@ export default function AuthScreen({
             </div>
           )}
 
-          {!verificationPending && !mfaChallenge && !forgot && (
+          {!verificationPending && !mfaChallenge && !forgot && codeStep === "off" && (
             <div className="auth-premium-divider" role="separator" aria-label="Or continue with email">
               <span>or continue with email</span>
             </div>
           )}
 
-          {forgot ? (
+          {codeStep === "email" ? (
+            <form className="auth-premium-form" onSubmit={(e) => { e.preventDefault(); void sendCode(codeEmail); }}>
+              <label>
+                <span>Email</span>
+                <input type="email" placeholder="you@company.com" value={codeEmail} onChange={(e) => setCodeEmail(e.target.value)}
+                  autoComplete="email" autoFocus />
+              </label>
+              <button className="auth-premium-submit" type="submit" disabled={busy}>{busy ? "Sending…" : "Email me a code"}</button>
+              <button type="button" className="auth-premium-link" onClick={() => { setCodeStep("off"); setError(null); }}>
+                {mode === "register" ? "Use a password instead" : "Sign in with a password"}
+              </button>
+            </form>
+          ) : codeStep === "code" ? (
+            <form className="auth-premium-form" onSubmit={(e) => { e.preventDefault(); void checkCode(code); }}>
+              <CodeBoxes value={code} onChange={setCode} onDone={(v) => void checkCode(v)} disabled={busy} />
+              <button className="auth-premium-submit" type="submit" disabled={busy || code.length !== 6}>{busy ? "Checking…" : "Continue"}</button>
+              <div className="auth-code-row">
+                <button type="button" className="auth-premium-link" disabled={busy || resendIn > 0} onClick={() => void sendCode(codeEmail)}>
+                  {resendIn > 0 ? `Send a new code in ${resendIn}s` : "Send a new code"}
+                </button>
+                <button type="button" className="auth-premium-link" onClick={() => { setCodeStep("email"); setCode(""); setError(null); setNotice(null); }}>
+                  Use a different email
+                </button>
+              </div>
+              <p className="auth-code-hint">Can't find it? Check your spam or promotions folder.</p>
+            </form>
+          ) : forgot ? (
             <form className="auth-premium-form" onSubmit={sendReset}>
               <label>
                 <span>Username or email</span>
@@ -489,12 +616,21 @@ export default function AuthScreen({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete={mode === "register" ? "new-password" : "current-password"}
+                    onKeyUp={(e) => setCapsLock(e.getModifierState?.("CapsLock") ?? false)}
+                    onBlur={() => setCapsLock(false)}
                   />
                   <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((value) => !value)}>
                     {showPassword ? "Hide" : "Show"}
                   </button>
                 </div>
-                {mode === "register" && <small>12+ characters. Avoid common passwords and your username or email.</small>}
+                {capsLock && <small className="auth-caps" role="status">Caps Lock is on</small>}
+                {mode === "register" && password && (
+                  <div className="auth-strength" data-level={strength(password)} aria-live="polite">
+                    <div className="auth-strength-bar"><span /><span /><span /><span /></div>
+                    <small>{password.length < 12 ? `${12 - password.length} more character${12 - password.length === 1 ? "" : "s"}` : STRENGTH[strength(password)]}</small>
+                  </div>
+                )}
+                {mode === "register" && !password && <small>12+ characters. Avoid common passwords and your username or email.</small>}
                 {mode === "login" && (
                   <button type="button" className="auth-premium-link auth-forgot" onClick={() => { setForgot(true); setError(null); setNotice(null); }}>
                     Forgot password?
@@ -503,6 +639,10 @@ export default function AuthScreen({
               </label>
               <button className="auth-premium-submit" type="submit" disabled={busy || socialBusy !== null}>
                 {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+              </button>
+              <button type="button" className="auth-premium-ghost auth-code-button" disabled={busy || socialBusy !== null}
+                onClick={() => void sendCode(mode === "login" ? (looksLikeEmail(username) ? username : "") : email)}>
+                {mode === "login" ? "Email me a sign-in code" : "Sign up with just a code (no password)"}
               </button>
             </form>
           )}
