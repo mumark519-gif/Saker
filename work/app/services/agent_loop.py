@@ -1034,7 +1034,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         from app.services import chrome_link
 
         try:
-            result = chrome_link.run(db, job.username, dict(args))
+            result = chrome_link.run(db, job.username, dict(args), job_id=job.id)
         except chrome_link.ChromeError as exc:
             raise ValueError(str(exc)) from exc
         shown: dict = {"summary": (result.get("title") or result.get("url") or str(args.get("action") or ""))[:120]}
@@ -1044,8 +1044,8 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         if shot.startswith("data:image/") and ";base64," in shot:  # a screenshot: Saker looks at it
             head, data = shot.split(";base64,", 1)
             shown["image"] = {"media_type": head[5:], "data": data}
-        if args.get("action") == "open" and result.get("url"):
-            _allow_chrome_site(db, job, chrome_link.site_of(str(result["url"])))
+        for url in chrome_link.urls_in(dict(args)) + ([str(result["url"])] if args.get("action") in {"open", "navigate"} and result.get("url") else []):
+            _allow_chrome_site(db, job, chrome_link.site_of(url))
         return _clip(chrome_link.describe(result)), shown
     if name == "control_computer":
         from app.services import pc_link
@@ -2281,13 +2281,13 @@ def _allow_pc(db: Session, job: WorkJob) -> None:
 
 
 def _chrome_needs_ok(job: WorkJob, args: dict) -> str | None:
-    """A new website in the person's Chrome needs their OK (once per task). Returns the site, or None."""
+    """A new website in the person's Chrome needs their OK (once per task). Returns the site(s), or None."""
     from app.services import chrome_link
 
-    if str(args.get("action") or "") != "open":
-        return None
-    site = chrome_link.site_of(str(args.get("url") or ""))
-    return site if site and site not in _chrome_sites(job) else None
+    allowed = _chrome_sites(job)
+    new = [site for site in dict.fromkeys(chrome_link.site_of(u) for u in chrome_link.urls_in(dict(args)))
+           if site and site not in allowed]
+    return ", ".join(new) if new else None
 
 
 def _computer_label(args: dict) -> str:

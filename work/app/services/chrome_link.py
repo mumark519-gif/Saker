@@ -27,7 +27,10 @@ from app.models import ChromeCommand, ChromeDevice
 CODE_MINUTES = 10
 ONLINE_SECONDS = 90
 STEP_TIMEOUT = 60.0
-ACTIONS = {"tabs", "open", "read", "click", "type", "scroll", "screenshot", "back", "close", "console"}
+ACTIONS = {"tabs", "open", "navigate", "read", "find", "page_text", "click", "type", "key", "hover", "select", "scroll",
+           "wait", "screenshot", "back", "forward", "close", "console", "network", "batch"}
+STEP_ACTIONS = ACTIONS - {"batch", "tabs"}  # what a batch may contain
+BATCH_LIMIT = 12
 TYPE_LIMIT = 4000
 KINDS = {"chrome", "pc"}
 
@@ -35,20 +38,36 @@ SPEC = {
     "name": "my_chrome",
     "description": (
         "Work in the person's own Chrome, where they are already signed in (their email, social accounts, shop admin, "
-        "bank sites they choose). Use it when the task needs their logged-in accounts; use your own cloud browser for "
-        "public pages. Actions: tabs (your open tabs), open (url: opens a new tab in the Saker group), read (tab: the "
-        "page's text and its links, buttons and fields, each with a number), click (tab, ref: a number from read), "
-        "type (tab, ref, text, submit: true presses Enter), scroll (tab, direction up/down), screenshot (tab), back "
-        "(tab), close (tab), console (tab: errors, warnings and failed network requests the page logged since Saker "
-        "started using the tab; useful when testing a site). Read before you click or type, and read again after. The first time you use a website the "
-        "person approves it. Never type passwords or card numbers: ask the person to sign in or pay themselves. Before "
-        "anything that sends, posts, buys, books or deletes, stop and ask the person with ask_user."),
+        "bank sites they choose). Use it when the task needs their logged-in accounts or the tab they shared; use your "
+        "own cloud browser for public pages.\n"
+        "Reading: read (tab: the page's text, headings, and every link, button and field with a ref number and its state), "
+        "find (tab, query: only the parts and refs that match, e.g. \"search box\" or \"Add to cart\"; cheaper than read "
+        "on big pages), page_text (tab: just the main readable text, for articles and long documents), screenshot (tab: "
+        "look at it when the layout, images or charts matter), console (tab: errors and failed requests), network (tab: "
+        "recent requests with method, status and address).\n"
+        "Acting: click (tab, ref; or x and y in CSS pixels from a screenshot when there's no ref, e.g. a map or canvas), "
+        "type (tab, ref, text, submit: true presses Enter), key (tab, keys: e.g. \"Escape\", \"Tab\", \"ArrowDown\", "
+        "\"Enter\", \"ctrl+a\"; optional ref to focus first), hover (tab, ref: opens menus that show on hover), select "
+        "(tab, ref, option: picks a dropdown option by its text, or ticks/unticks a checkbox with option \"on\"/\"off\"), "
+        "scroll (tab, direction up/down; or ref to bring that element into view), wait (tab, seconds up to 10: for pages "
+        "that load slowly).\n"
+        "Tabs: tabs (your open tabs), open (url: a new tab in the Saker group), navigate (tab, url: go there in the same "
+        "tab), back (tab), forward (tab), close (tab).\n"
+        "batch (steps: a list of up to 12 steps like {\"action\":\"type\",\"tab\":5,\"ref\":3,\"text\":\"hello\"}) runs them "
+        "in order in one go and returns the page after the last one; use it for form filling and other steps whose refs "
+        "you already know. It stops at the first step that fails.\n"
+        "Steps that change the page return the page again, so you rarely need a separate read. The first time you use a "
+        "website the person approves it. Never type passwords or card numbers: ask the person to sign in or pay "
+        "themselves. Before anything that sends, posts, buys, books or deletes, stop and ask the person with ask_user."),
     "input_schema": {
         "type": "object",
         "properties": {
             "action": {"type": "string", "enum": sorted(ACTIONS)},
             "url": {"type": "string"}, "tab": {"type": "integer"}, "ref": {"type": "integer"},
             "text": {"type": "string"}, "submit": {"type": "boolean"}, "direction": {"type": "string", "enum": ["up", "down"]},
+            "query": {"type": "string"}, "keys": {"type": "string"}, "option": {"type": "string"},
+            "x": {"type": "number"}, "y": {"type": "number"}, "seconds": {"type": "number"},
+            "steps": {"type": "array", "items": {"type": "object"}},
         },
         "required": ["action"],
     },
@@ -192,29 +211,98 @@ def site_of(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
-def run(db: Session, username: str, args: dict[str, Any], wait: float = STEP_TIMEOUT) -> dict[str, Any]:
-    """Queue one step for the person's Chrome and wait for its result."""
+def _web_url(value: Any) -> str:
+    url = str(value or "").strip()
+    if not url:
+        raise ChromeError("Give a url.")
+    if url.startswith(("chrome://", "chrome-extension://", "file:", "javascript:", "data:", "about:", "view-source:")):
+        raise ChromeError("Saker can only open web pages.")
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    return url[:2000]
+
+
+def clean_step(args: dict[str, Any], *, inside_batch: bool = False) -> tuple[str, dict[str, Any]]:
+    """Check one step and keep only what the extension needs. Raises ChromeError."""
     action = str(args.get("action") or "")
-    if action not in ACTIONS:
-        raise ChromeError("Unknown action.")
+    if action not in (STEP_ACTIONS if inside_batch else ACTIONS):
+        raise ChromeError(f"Unknown action{f' in a batch: {action}' if inside_batch else ''}.")
     clean: dict[str, Any] = {}
-    if action == "open":
-        url = str(args.get("url") or "").strip()
-        if not url:
-            raise ChromeError("Give a url to open.")
-        if not url.startswith(("http://", "https://")):
-            url = "https://" + url
-        if url.startswith(("chrome://", "chrome-extension://", "file:", "javascript:", "data:")):
-            raise ChromeError("Saker can only open web pages.")
-        clean["url"] = url[:2000]
+    if action in {"open", "navigate"}:
+        clean["url"] = _web_url(args.get("url"))
     for key in ("tab", "ref"):
         if args.get(key) is not None:
-            clean[key] = int(args[key])
+            try:
+                clean[key] = int(args[key])
+            except (TypeError, ValueError) as exc:
+                raise ChromeError(f"{key} must be a number.") from exc
+    if action not in {"tabs", "open", "batch"} and "tab" not in clean:
+        raise ChromeError("Say which tab (a number from tabs, open or the tab the person shared).")
+    if action in {"click", "type", "hover", "select"} and "ref" not in clean and not (action == "click" and args.get("x") is not None):
+        raise ChromeError("Give the ref of the element (from read or find).")
+    if action == "click" and "ref" not in clean:
+        try:
+            clean["x"], clean["y"] = round(float(args["x"]), 1), round(float(args.get("y")), 1)
+        except (TypeError, ValueError, KeyError) as exc:
+            raise ChromeError("Give x and y in CSS pixels, or a ref.") from exc
     if action == "type":
         clean["text"] = str(args.get("text") or "")[:TYPE_LIMIT]
         clean["submit"] = bool(args.get("submit"))
+    if action == "find":
+        clean["query"] = str(args.get("query") or args.get("text") or "").strip()[:200]
+        if not clean["query"]:
+            raise ChromeError("Say what to find.")
+    if action == "key":
+        keys = str(args.get("keys") or args.get("text") or "").strip()[:60]
+        if not keys:
+            raise ChromeError("Say which key to press, e.g. Escape or ctrl+a.")
+        clean["keys"] = keys
+    if action == "select":
+        clean["option"] = str(args.get("option") or args.get("text") or "").strip()[:300]
+        if not clean["option"]:
+            raise ChromeError("Say which option to pick.")
     if action == "scroll":
         clean["direction"] = "up" if args.get("direction") == "up" else "down"
+    if action == "wait":
+        try:
+            clean["seconds"] = max(0.5, min(10.0, float(args.get("seconds") or 2)))
+        except (TypeError, ValueError):
+            clean["seconds"] = 2.0
+    if action == "batch":
+        steps = args.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ChromeError("Give steps: a list of steps to run in order.")
+        if len(steps) > BATCH_LIMIT:
+            raise ChromeError(f"A batch can hold up to {BATCH_LIMIT} steps.")
+        clean["steps"] = []
+        for number, step in enumerate(steps, 1):
+            try:
+                name, cleaned = clean_step(step if isinstance(step, dict) else {}, inside_batch=True)
+            except ChromeError as exc:
+                raise ChromeError(f"Step {number}: {exc}") from exc
+            clean["steps"].append({"action": name, **cleaned})
+    return action, clean
+
+
+def urls_in(args: dict[str, Any]) -> list[str]:
+    """Every web address a step (or a batch) would go to: each new site needs the person's OK."""
+    found = [str(args.get("url") or "")] if str(args.get("action") or "") in {"open", "navigate"} else []
+    for step in args.get("steps") or [] if str(args.get("action") or "") == "batch" else []:
+        if isinstance(step, dict) and str(step.get("action") or "") in {"open", "navigate"}:
+            found.append(str(step.get("url") or ""))
+    return [u for u in found if u]
+
+
+def run(db: Session, username: str, args: dict[str, Any], wait: float = STEP_TIMEOUT, *,
+        job_id: str | None = None) -> dict[str, Any]:
+    """Queue one step (or a batch) for the person's Chrome and wait for its result."""
+    action, clean = clean_step(args)
+    if job_id:
+        clean["job"] = job_id  # lets the page's Stop button stop this task
+    if action == "wait":
+        wait = max(wait, clean["seconds"] + 30)
+    if action == "batch":
+        wait = max(wait, 30.0 * len(clean["steps"]))
     return queue_and_wait(db, _device(db, username), username, action, clean, wait)
 
 
@@ -250,6 +338,10 @@ def describe(result: dict[str, Any]) -> str:
     if result.get("tabs") is not None:
         parts.append("Your tabs (Saker group):\n" + "\n".join(f"- tab {t['id']}: {t.get('title', '')} — {t.get('url', '')}"
                                                                for t in result["tabs"]) if result["tabs"] else "No Saker tabs open.")
+    if result.get("steps"):
+        parts.append("Steps:\n" + "\n".join(f"{i}. {st.get('action', '')}: {'done' if st.get('ok') else 'failed'}"
+                                             f"{' — ' + str(st['note'])[:300] if st.get('note') else ''}"
+                                             for i, st in enumerate(result["steps"], 1)))
     if result.get("tab") is not None:
         parts.append(f"tab {result['tab']}: {result.get('title', '')} — {result.get('url', '')}")
     if result.get("text"):
@@ -329,8 +421,48 @@ def _owned_job(db: Session, device: ChromeDevice, job_id: str):
     return job
 
 
+NOTES = ("\n\n(I started this from Chrome", "\n\n(Plan first:", "\n\n(I'm on the tab", "\n\n(I shared these tabs")
+
+
+def _shown(text: str) -> str:
+    """What the person typed, without the notes the panel adds for Saker."""
+    cut = min((i for i in (text.find(n) for n in NOTES) if i >= 0), default=len(text))
+    return text[:cut].strip()
+
+
+def _turns(transcript: list[dict[str, Any]], limit: int = 12) -> list[dict[str, Any]]:
+    """The chat as the side panel shows it: each message, what Saker did for it, and its answer."""
+    turns: list[dict[str, Any]] = []
+    for entry in transcript:
+        kind = entry.get("type")
+        if kind == "user":
+            turns.append({"user": _shown(str(entry.get("text") or ""))[:4000], "steps": [], "answer": ""})
+            continue
+        if not turns:
+            turns.append({"user": "", "steps": [], "answer": ""})
+        turn = turns[-1]
+        if kind in {"tool", "approval"} and entry.get("label"):
+            step = {"label": str(entry["label"])[:160], "status": str(entry.get("status") or "")}
+            sources = [{"title": str(x.get("title") or "")[:120], "url": str(x.get("url") or "")[:500]}
+                       for x in (entry.get("sources") or [])[:8] if isinstance(x, dict) and x.get("url")]
+            if sources:
+                step["sources"] = sources
+            turn["steps"].append(step)
+        elif kind == "text":
+            turn["answer"] = (turn["answer"] + "\n\n" + str(entry.get("text") or "")).strip()[:12000]
+        elif kind == "question":
+            turn["steps"].append({"label": "Asked you: " + str(entry.get("text") or "")[:300], "status": str(entry.get("status") or "")})
+        elif kind == "file" or entry.get("files"):
+            for f in entry.get("files") or [entry]:
+                if isinstance(f, dict) and f.get("title"):
+                    turn.setdefault("files", []).append(str(f["title"])[:120])
+    for turn in turns:
+        turn["steps"] = turn["steps"][-25:]
+    return turns[-limit:]
+
+
 def task_status(db: Session, device: ChromeDevice, job_id: str) -> dict[str, Any]:
-    """What the side panel shows: status, the last few things Saker did, what it's waiting for, and its answer."""
+    """What the side panel shows: status, the chat so far, what it's waiting for, and the latest answer."""
     from app.core.settings import settings
     from app.services import agent_loop
 
@@ -347,8 +479,44 @@ def task_status(db: Session, device: ChromeDevice, job_id: str) -> dict[str, Any
         entry = next((e for e in transcript if e.get("id") == pending.get("entry")), {})
         waiting = {"kind": pending.get("kind"), "text": str(entry.get("text") or entry.get("label") or "")[:500]}
     return {"id": job.id, "title": job.title or job.goal[:120], "status": job.status, "activity": activity[-6:],
-            "draft": str(agent.get("draft") or "")[-1500:], "answer": answer[:6000], "waiting": waiting,
-            "url": f"{settings.public_base_url.rstrip('/')}/#/run/{job.id}"}
+            "draft": str(agent.get("draft") or "")[-3000:], "answer": answer[:6000], "waiting": waiting,
+            "turns": _turns(transcript), "error": str(job.error or "")[:400] if job.status == "failed" else "", "url": f"{settings.public_base_url.rstrip('/')}/#/run/{job.id}"}
+
+
+def reply_task(db: Session, device: ChromeDevice, job_id: str, text: str, tab: dict[str, Any] | None = None,
+               time_zone: str | None = None, model: str | None = None) -> dict[str, Any]:
+    """A follow-up from the side panel (or the answer to Saker's question), in the same chat."""
+    from app.enterprise.billing.service import require_feature_http
+    from app.services import agent_loop, work_usage
+
+    job = _owned_job(db, device, job_id)
+    require_feature_http(db, device.username, "work")
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Write a message first.")
+    if job.status in {"completed", "failed", "cancelled"}:
+        work_usage.require_task_available(db, device.username)
+    if model and model != "auto":
+        from app.services.work_models import person_plan, require_plan
+
+        require_plan(model, person_plan(db, device.username))
+    full = text
+    if tab and tab.get("id") is not None:
+        title = str(tab.get("title") or "").strip()[:200]
+        url = str(tab.get("url") or "").strip()[:500]
+        full = (f"{text}\n\n(I'm on the tab \"{title or url}\" ({url}) now, shared with you as tab {int(tab['id'])}: "
+                "use my_chrome with that tab if this is about the page.)")
+    agent_loop.reply(db, job, full, model_choice=(model if model and model != "auto" else None), time_zone=time_zone)
+    return task_status(db, device, job_id)
+
+
+def decide_task(db: Session, device: ChromeDevice, job_id: str, approve: bool) -> dict[str, Any]:
+    """Approve or decline what Saker is waiting on, from the side panel."""
+    from app.services import agent_loop
+
+    job = _owned_job(db, device, job_id)
+    agent_loop.decide(db, job, approve=approve)
+    return task_status(db, device, job_id)
 
 
 def stop_task(db: Session, device: ChromeDevice, job_id: str) -> dict[str, Any]:
