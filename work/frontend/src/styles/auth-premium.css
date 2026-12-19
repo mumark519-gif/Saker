@@ -489,3 +489,46 @@
   line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
 .auth-showcase-card h2 em { font-style: italic; color: #20b486; }
 .auth-showcase-card li::before { background: #20b486 !important; }
+
+/* Saker's green, not a borrowed accent. */
+.auth-premium { --auth-accent: #16a074; }
+
+/* Sign in with a code: six boxes, like Claude. */
+.auth-code-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.auth-premium-form .auth-code-boxes input { min-height: 56px; padding: 0; text-align: center; font: 600 22px ui-monospace, SFMono-Regular, Menlo, monospace; border-radius: 12px; }
+.auth-premium-form .auth-code-boxes input:focus { border-color: var(--auth-accent); box-shadow: 0 0 0 4px rgba(22, 160, 116, 0.16); }
+.auth-code-row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.auth-code-row .auth-premium-link:disabled { opacity: .55; cursor: default; }
+.auth-code-hint { margin: 0; color: var(--auth-muted); font-size: 12px; }
+.auth-code-button { width: 100%; min-height: 46px; }
+
+/* Creating an account: how strong the password is, and a Caps Lock warning. */
+.auth-strength { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.auth-strength-bar { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.auth-strength-bar span { height: 4px; border-radius: 4px; background: var(--auth-line-strong); transition: background 200ms ease; }
+.auth-strength[data-level="1"] .auth-strength-bar span:nth-child(-n+1) { background: #c0532b; }
+.auth-strength[data-level="2"] .auth-strength-bar span:nth-child(-n+2) { background: #d69a2d; }
+.auth-strength[data-level="3"] .auth-strength-bar span:nth-child(-n+3) { background: #20b486; }
+.auth-strength[data-level="4"] .auth-strength-bar span { background: #16a074; }
+.auth-strength small { min-width: 96px; text-align: right; }
+.auth-caps { color: #b45309 !important; font-weight: 600; }
+
+/* Dark mode, following the phone or computer. */
+@media (prefers-color-scheme: dark) {
+  .auth-premium {
+    --auth-bg: #262624; --auth-bg-deep: #1f1e1d; --auth-panel: rgba(48, 48, 46, 0.96); --auth-ink: #f2f0ea; --auth-muted: #a9a7a0;
+    --auth-line: rgba(242, 240, 234, 0.09); --auth-line-strong: rgba(242, 240, 234, 0.16); --auth-accent: #20b486;
+    --auth-shadow: 0 28px 70px rgba(0, 0, 0, 0.35);
+    background: radial-gradient(880px 480px at 8% -8%, rgba(32, 180, 134, 0.08), transparent 58%), linear-gradient(180deg, var(--auth-bg), var(--auth-bg-deep));
+  }
+  .auth-premium-atmosphere { opacity: .15; filter: invert(1); }
+  .auth-premium-tabs { background: rgba(242, 240, 234, 0.06) !important; }
+  .auth-premium-tabs button.active { background: #4a4946 !important; color: var(--auth-ink) !important; box-shadow: 0 6px 16px rgba(0,0,0,.25) !important; }
+  .auth-social-primary, .auth-social-secondary { background: #3a3936 !important; color: var(--auth-ink) !important; box-shadow: none !important; }
+  .auth-premium-form input { background: rgba(31, 30, 29, 0.8) !important; color: var(--auth-ink) !important; }
+  .auth-premium-form input:focus { border-color: rgba(242, 240, 234, 0.4) !important; box-shadow: 0 0 0 4px rgba(242, 240, 234, 0.06) !important; }
+  .auth-premium-submit { background: #f2f0ea !important; color: #1f1e1d !important; }
+  .auth-premium-ghost { background: transparent !important; color: var(--auth-ink) !important; border-color: var(--auth-line-strong) !important; }
+  .auth-premium-mark { background: #1f1e1d !important; }
+  .auth-premium-brand strong { color: var(--auth-ink); }
+}

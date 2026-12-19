@@ -315,6 +315,18 @@ export async function requestPasswordReset(usernameOrEmail: string): Promise<{ m
   return (await request(`/account/request-password-reset?username=${encodeURIComponent(usernameOrEmail)}`, { method: "POST" })).json();
 }
 
+/** Email a 6-digit sign-in code (works for new and existing accounts). */
+export async function requestEmailCode(email: string): Promise<{ sent: boolean; delivery: string; code?: string }> {
+  return (await request("/account/email-code", { method: "POST", body: JSON.stringify({ email }) })).json();
+}
+
+/** Sign in with the emailed code. Creates the account the first time. */
+export async function verifyEmailCode(email: string, code: string): Promise<{ access_token?: string; mfa_required?: boolean; mfa_challenge?: string; new_account?: boolean }> {
+  const data = await (await request("/account/email-code/verify", { method: "POST", body: JSON.stringify({ email, code }) })).json();
+  if (data?.access_token) setToken(data.access_token);
+  return data;
+}
+
 export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
   return (await request("/account/reset-password", { method: "POST", body: JSON.stringify({ token, new_password: newPassword }) })).json();
 }
