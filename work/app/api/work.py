@@ -114,6 +114,8 @@ class AgentFeedback(BaseModel):
     model_config = ConfigDict(extra="forbid")
     entry: str = Field(min_length=1, max_length=64)
     rating: str | None = Field(default=None, pattern="^(up|down)$")
+    reason: str | None = Field(default=None, pattern="^(harmful|untrue|instructions|other)$")
+    comment: str | None = Field(default=None, max_length=2000)
 
 
 class AgentReply(BaseModel):
@@ -819,7 +821,7 @@ def rate_agent_answer(job_id: str, body: AgentFeedback, current_user: str = Depe
                       db: Session = Depends(get_db)):
     job = _job(db, current_user, job_id)
     try:
-        return {"feedback": agent_loop.feedback(db, job, body.entry, body.rating)}
+        return {"feedback": agent_loop.feedback(db, job, body.entry, body.rating, body.reason, body.comment)}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

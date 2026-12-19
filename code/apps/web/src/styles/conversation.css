@@ -85,6 +85,23 @@
 .sk-action[data-on] { color: var(--saker-accent, #20b486); background: color-mix(in srgb, var(--saker-accent, #20b486) 14%, transparent); }
 .sk-action:disabled { opacity: .4; cursor: default; }
 @media (hover: none) { .sk-actions { opacity: 1; } .sk-action { width: 36px; height: 36px; } }
+.sk-actions { flex-wrap: wrap; }
+/* After a thumbs down: what went wrong (a report when it's harmful) */
+.sk-feedback { flex-basis: 100%; max-width: 520px; margin: 6px 0 4px 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 14px; display: flex; flex-direction: column; gap: 10px; }
+.sk-feedback[role="status"] { flex-direction: row; align-items: center; gap: 8px; color: var(--ink-2); }
+.sk-feedback-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.sk-feedback-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.sk-feedback-close:hover { background: var(--line-soft); color: var(--ink); }
+.sk-feedback-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-feedback-chip { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.sk-feedback-chip:hover { color: var(--ink); border-color: var(--ink-3); }
+.sk-feedback-chip[data-on] { color: var(--saker-accent, #20b486); border-color: var(--saker-accent, #20b486); background: color-mix(in srgb, var(--saker-accent, #20b486) 12%, transparent); }
+.sk-feedback-note { width: 100%; box-sizing: border-box; resize: vertical; min-height: 56px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
+.sk-feedback-note:focus { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 0; border-color: transparent; }
+.sk-feedback-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.sk-feedback-error { color: var(--danger); font-size: 13px; }
+.sk-feedback-send { height: 34px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--saker-accent, #20b486); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.sk-feedback-send:disabled { opacity: .45; cursor: default; }
 
 /* Message bar: how it works (Auto / Ask first, or the coding mode) and Stop */
 .sk-mode { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; border: 0; border-radius: 10px; background: transparent;

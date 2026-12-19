@@ -13,7 +13,7 @@ import { MiniPanel } from "./PanelOverview";
 const MINI_KEY = "saker_panel_mini";
 function miniPreferred() { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } }
 function rememberMini(on: boolean) { try { localStorage.setItem(MINI_KEY, on ? "1" : "0"); } catch { /* not kept */ } }
-import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type FoundApp, type Product, type Job, type Project, type WorkMode } from "./api";
+import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workApi, type AgentEntry, type FeedbackReason, type FoundApp, type Product, type Job, type Project, type WorkMode } from "./api";
 import { BRAND } from "./brand";
 import Markdown, { splitAnswer } from "./Markdown";
 import AnswerActions from "./AnswerActions";
@@ -194,9 +194,9 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     });
     close(true);
   }
-  async function rate(entry: string, rating: "up" | "down" | null) {
+  async function rate(entry: string, rating: "up" | "down" | null, details?: { reason: FeedbackReason; comment?: string }) {
     setLocalRatings(r => ({ ...r, [entry]: rating ?? undefined }) as Record<string, "up" | "down">);
-    try { await workApi.agentFeedback(jobId, entry, rating); } catch { /* the rating just isn't kept */ }
+    try { await workApi.agentFeedback(jobId, entry, rating, details); return true; } catch { return false; }
   }
   async function share() {
     try { return shareUrl((await workApi.agentShare(jobId)).token); }
@@ -253,7 +253,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                          } : undefined} />}
               {end && !(end.last && working) && (
                 <AnswerActions text={splitAnswer(end.text).body} rating={ratings[end.entry]} busy={busy || working}
-                               onRate={rating => void rate(end.entry, rating)}
+                               onRate={(rating, details) => rate(end.entry, rating, details)}
                                onRetry={end.last && !WAITING_ON_YOU.has(job.status) ? () => void act(() => workApi.agentRetry(job.id)) : undefined}
                                onShare={end.last ? share : undefined} />
               )}
