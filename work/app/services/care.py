@@ -611,6 +611,7 @@ def run_checks(db: Session, plan: CarePlan) -> dict[str, Any]:
     and record results of applied ideas."""
     snapshot: dict[str, Any] = {"at": _now().isoformat(), "sites": [guardian_checks.check_site(a["url"]) for a in _own(plan)]}
     previous = (plan.checks_json or [])[-1] if plan.checks_json else None
+    _add_lighthouse(plan, snapshot)
     if rivals := _rivals(plan):
         before = {c.get("url"): c for c in (previous or {}).get("competitors") or []}
         watched = []
@@ -636,6 +637,26 @@ def run_checks(db: Session, plan: CarePlan) -> dict[str, Any]:
 REPORT_EVERY_DAYS = 7
 
 
+def _add_lighthouse(plan: CarePlan, snapshot: dict) -> None:
+    """Lighthouse scores once a week per site (it takes a while); in between, carry the last ones forward."""
+    last: dict[str, dict] = {}
+    for check in plan.checks_json or []:
+        for site in check.get("sites") or []:
+            if site.get("lighthouse"):
+                last[site.get("url")] = site["lighthouse"]
+    for site in snapshot["sites"]:
+        if not site.get("up"):
+            continue
+        old = last.get(site.get("url"))
+        fresh = old and (_now() - (_parse(old.get("at")) or _now())) < timedelta(days=guardian_checks.LIGHTHOUSE_EVERY_DAYS)
+        scores = old if fresh else (guardian_checks.lighthouse(site.get("final_url") or site["url"]) or old)
+        if scores:
+            site["lighthouse"] = scores
+            site["issues"] = [*(site.get("issues") or []), *guardian_checks.lighthouse_issues(scores)]
+            if old and not fresh and scores is not old and old.get("performance", 0) - scores.get("performance", 0) >= 10:
+                site["issues"].append(f"Its speed score dropped from {old['performance']} to {scores['performance']} this week.")
+
+
 def weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> str:
     """The week in a few lines: is everything up, what's still worth fixing, ideas waiting, and results measured."""
     sites = snapshot.get("sites") or []
@@ -649,6 +670,11 @@ def weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> str:
         lines.append(f"{up} of {len(sites)} site{'s' if len(sites) != 1 else ''} up now"
                      + (f", answering in {sum(speed) / len(speed) / 1000:.1f} s on average" if speed else "")
                      + (f"; it was down in {down_checks} check{'s' if down_checks != 1 else ''} this week" if down_checks else "") + ".")
+        scored = [(site.get("url"), site["lighthouse"]) for site in sites if site.get("lighthouse")]
+        if scored:
+            lines.append("Lighthouse on phones: " + "; ".join(
+                f"{(url or '').split('://')[-1].rstrip('/')} speed {s.get('performance', '?')}, accessibility "
+                f"{s.get('accessibility', '?')}, SEO {s.get('seo', '?')}" for url, s in scored[:3]) + ".")
         issues = [i for site in sites for i in site.get("issues") or []]
         if issues:
             lines.append(f"Still worth fixing: {'; '.join(issues[:3])}" + ("…" if len(issues) > 3 else "."))

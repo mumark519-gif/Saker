@@ -18,6 +18,11 @@ from fastapi import HTTPException
 
 from app.services.work_browser import USER_AGENT, _safe_url
 
+SECURITY_HEADERS = {"strict-transport-security": "HSTS", "content-security-policy": "Content-Security-Policy",
+                    "x-content-type-options": "X-Content-Type-Options", "x-frame-options": "X-Frame-Options",
+                    "referrer-policy": "Referrer-Policy"}
+LIGHTHOUSE = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
+LIGHTHOUSE_EVERY_DAYS = 7
 MAX_BYTES = 3_000_000
 LINKS_TO_CHECK = 15
 SLOW_MS = 3000
@@ -113,6 +118,20 @@ def check_site(url: str) -> dict[str, Any]:
             issues.append(f"{len(no_alt)} of {len(images)} images have no description (alt text).")
         if not soup.find("meta", attrs={"name": "viewport"}):
             issues.append("It may not fit phone screens (no viewport setting).")
+        # How it looks when shared on WhatsApp, LinkedIn, X or Facebook.
+        og = {m.get("property") or m.get("name"): (m.get("content") or "").strip()
+              for m in soup.find_all("meta") if (m.get("property") or m.get("name") or "").startswith(("og:", "twitter:"))}
+        result["social_preview"] = {"title": bool(og.get("og:title")), "image": bool(og.get("og:image") or og.get("twitter:image")),
+                                    "description": bool(og.get("og:description"))}
+        if not og.get("og:image") and not og.get("twitter:image"):
+            issues.append("Links to it show no picture when shared on social apps (no og:image).")
+        result["structured_data"] = bool(soup.find("script", attrs={"type": "application/ld+json"}))
+        if final.startswith("https://"):
+            insecure = [tag.get("src") or tag.get("href") for tag in soup.find_all(["img", "script", "link", "iframe"])
+                        if str(tag.get("src") or tag.get("href") or "").startswith("http://")]
+            if insecure:
+                issues.append(f"{len(insecure)} file{'s' if len(insecure) != 1 else ''} load over plain HTTP on a secure page "
+                              "(browsers may block them).")
         links = []
         for a in soup.find_all("a", href=True):
             href = urljoin(final, a["href"].strip())
@@ -135,6 +154,11 @@ def check_site(url: str) -> dict[str, Any]:
                 issues.append("It has no robots.txt, which tells search engines what to look at.")
     else:
         response.close()
+    headers = {k.lower(): v for k, v in response.headers.items()}
+    missing = [name for header, name in SECURITY_HEADERS.items() if header not in headers]
+    result["security_headers_missing"] = missing
+    if result["https"] and len(missing) >= 3:
+        issues.append(f"It's missing {len(missing)} standard security settings ({', '.join(missing[:3])}).")
     if result["https"]:
         days = certificate_days_left(final)
         if days is not None:
@@ -184,10 +208,74 @@ def certificate_days_left(url: str) -> int | None:
 SCORED = ("issues", "broken_links", "images_without_alt", "ms")
 
 
+def lighthouse(url: str, *, strategy: str = "mobile", get: Any = None) -> dict[str, Any] | None:
+    """Google's Lighthouse scores for a page (the same test as PageSpeed Insights): performance, accessibility, best
+    practices and SEO out of 100, and the Core Web Vitals. None when it can't be measured right now."""
+    import os
+
+    if get is None and os.getenv("APP_ENV") == "testing":
+        return None  # tests never call Google
+    try:
+        _safe_url(url)
+    except HTTPException:
+        return None
+    params: list[tuple[str, str]] = [("url", url), ("strategy", strategy)]
+    params += [("category", c) for c in ("performance", "accessibility", "best-practices", "seo")]
+    if key := os.getenv("GOOGLE_API_KEY"):
+        params.append(("key", key))
+    try:
+        response = (get or requests.get)(LIGHTHOUSE, params=params, timeout=90)
+        if response.status_code != 200:
+            return None
+        data = response.json().get("lighthouseResult") or {}
+    except Exception:  # noqa: BLE001 - never stops the other checks
+        return None
+    categories = data.get("categories") or {}
+    audits = data.get("audits") or {}
+
+    def num(audit: str) -> float | None:
+        value = (audits.get(audit) or {}).get("numericValue")
+        return round(float(value), 3) if isinstance(value, (int, float)) else None
+
+    scores = {name.replace("-", "_"): round(float((categories.get(name) or {}).get("score") or 0) * 100)
+              for name in ("performance", "accessibility", "best-practices", "seo") if name in categories}
+    if not scores:
+        return None
+    vitals = {"lcp_ms": num("largest-contentful-paint"), "cls": num("cumulative-layout-shift"),
+              "tbt_ms": num("total-blocking-time"), "fcp_ms": num("first-contentful-paint")}
+    fixes = sorted(((a.get("title") or "", (a.get("details") or {}).get("overallSavingsMs") or 0) for a in audits.values()
+                    if (a.get("details") or {}).get("type") == "opportunity" and (a.get("details") or {}).get("overallSavingsMs")),
+                   key=lambda x: -x[1])[:3]
+    return {"strategy": strategy, "at": datetime.now(timezone.utc).isoformat(), **scores,
+            **{k: v for k, v in vitals.items() if v is not None},
+            "top_fixes": [f"{title} (saves about {ms / 1000:.1f} s)" for title, ms in fixes if title]}
+
+
+def lighthouse_issues(scores: dict[str, Any] | None) -> list[str]:
+    """Plain-words problems from Lighthouse scores, against Google's own thresholds."""
+    if not scores:
+        return []
+    out = []
+    if scores.get("performance", 100) < 50:
+        out.append(f"It scores {scores['performance']}/100 for speed on phones (Lighthouse); under 50 is poor.")
+    if (scores.get("lcp_ms") or 0) > 4000:
+        out.append(f"The main content takes {scores['lcp_ms'] / 1000:.1f} s to show on phones (Google wants under 2.5 s).")
+    if (scores.get("cls") or 0) > 0.25:
+        out.append("The page jumps around while it loads (layout shift), which annoys visitors and hurts search ranking.")
+    if scores.get("accessibility", 100) < 80:
+        out.append(f"It scores {scores['accessibility']}/100 for accessibility: some people can't use it well.")
+    if scores.get("seo", 100) < 80:
+        out.append(f"It scores {scores['seo']}/100 for search basics (Lighthouse SEO).")
+    return out
+
+
 def score(snapshot: dict[str, Any]) -> dict[str, float]:
     """The comparable numbers of one check (summed over the sites it covers)."""
     totals = {"down": 0.0, "issues": 0.0, "broken_links": 0.0, "images_without_alt": 0.0, "ms": 0.0}
     sites = snapshot.get("sites") or []
+    measured = [s.get("lighthouse") for s in sites if s.get("lighthouse")]
+    if measured:  # lower is better everywhere in this table, so keep "points short of 100"
+        totals["speed_points_lost"] = float(sum(100 - m.get("performance", 100) for m in measured))
     for site in sites:
         totals["down"] += 0 if site.get("up") else 1
         totals["issues"] += len(site.get("issues") or [])
@@ -204,8 +292,11 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     b, a = score(before), score(after)
     changes = []
     labels = {"down": "sites down", "issues": "problems found", "broken_links": "broken links",
-              "images_without_alt": "images without a description", "ms": "milliseconds to answer"}
+              "images_without_alt": "images without a description", "ms": "milliseconds to answer",
+              "speed_points_lost": "Lighthouse speed points short of 100"}
     for key, label in labels.items():
+        if key not in a or key not in b:
+            continue
         if key == "ms" and abs(a[key] - b[key]) < max(200, 0.2 * max(a[key], b[key])):
             continue  # response times wobble from check to check: only a real change counts
         if b[key] != a[key]:
