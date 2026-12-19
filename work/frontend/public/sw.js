@@ -33,7 +33,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   // Offline: show Saker's offline page instead of the browser's.
-  if (request.mode === "navigate" && request.method === "GET") {
+  // Only when the phone says it's offline, so normal page loads never pass through here.
+  if (request.mode === "navigate" && request.method === "GET" && self.navigator && self.navigator.onLine === false) {
     event.respondWith(fetch(request).catch(async () => (await caches.match("/offline.html")) || Response.error()));
   }
 });
