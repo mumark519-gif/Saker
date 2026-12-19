@@ -76,7 +76,7 @@ def test_saker_asks_before_a_new_site_then_works_in_the_persons_chrome(client, m
         done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
         assert done["status"] == "completed", done.get("error")
         assert [a for a, _ in seen] == ["open", "click", "open"]  # the same site again didn't ask twice
-        assert seen[0][1] == {"url": "https://mail.example.com"}
+        assert seen[0][1] == {"url": "https://mail.example.com", "job": job["id"]}
         assert "Invoice total: $420" in model.calls[2]["messages"][-1]["content"][0]["content"]
 
 
@@ -156,3 +156,80 @@ def test_side_panel_modes_models_and_several_tabs(client, monkeypatch):
                  {"id": 9, "url": "https://shop-b.example/p", "title": "Shop B"}]}).json()
     goal = client.get(f"/work/jobs/{multi['id']}", headers=headers).json()["goal"]
     assert "tab 7" in goal and "tab 9" in goal and goal.count("tab 7") == 1 and goal.index("tab 7") < goal.index("tab 9")
+
+
+def test_steps_are_checked_before_they_reach_chrome():
+    import pytest
+
+    action, clean = chrome_link.clean_step({"action": "key", "tab": "3", "keys": "ctrl+a"})
+    assert action == "key" and clean == {"tab": 3, "keys": "ctrl+a"}
+    assert chrome_link.clean_step({"action": "click", "tab": 1, "x": 10.26, "y": 20})[1] == {"tab": 1, "x": 10.3, "y": 20.0}
+    assert chrome_link.clean_step({"action": "wait", "tab": 1, "seconds": 99})[1]["seconds"] == 10.0
+    for bad in ({"action": "click", "tab": 1}, {"action": "read"}, {"action": "navigate", "tab": 1, "url": "chrome://settings"},
+                {"action": "find", "tab": 1}, {"action": "select", "tab": 1, "ref": 2}, {"action": "nope"},
+                {"action": "batch", "steps": [{"action": "batch"}]}, {"action": "batch", "steps": [{"action": "tabs"}] * 2},
+                {"action": "batch", "steps": [{"action": "read", "tab": 1}] * 13}):
+        with pytest.raises(chrome_link.ChromeError):
+            chrome_link.clean_step(bad)
+    _, batch = chrome_link.clean_step({"action": "batch", "steps": [
+        {"action": "type", "tab": 4, "ref": 2, "text": "Umar"}, {"action": "navigate", "tab": 4, "url": "shop.example.com/cart"}]})
+    assert batch["steps"] == [{"action": "type", "tab": 4, "ref": 2, "text": "Umar", "submit": False},
+                              {"action": "navigate", "tab": 4, "url": "https://shop.example.com/cart"}]
+    assert chrome_link.urls_in({"action": "batch", "steps": batch["steps"]}) == ["https://shop.example.com/cart"]
+
+
+def test_a_batch_that_goes_to_a_new_site_asks_first_then_runs_in_one_go(client, monkeypatch):
+    monkeypatch.setattr(chrome_link, "STEP_TIMEOUT", 10.0)
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
+    seen = []
+
+    def script(step):
+        seen.append(step)
+        return {"tab": 4, "title": "Cart", "url": "https://shop.example.com/cart", "text": "Cart: 1 item",
+                "steps": [{"action": "navigate", "ok": True}, {"action": "click", "ok": True, "note": "Clicked Checkout"}]}
+
+    _online(token)
+    _play_extension(monkeypatch, token, script)
+    model = FakeModel([
+        [_tool("my_chrome", {"action": "batch", "steps": [
+            {"action": "navigate", "tab": 4, "url": "https://shop.example.com/cart"}, {"action": "click", "tab": 4, "ref": 9}]}, "b1")],
+        [_text("Your cart has 1 item.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job = _start(client, headers, "Check my cart")
+    assert job["status"] == "waiting_approval" and not seen
+    assert job["agent"]["transcript"][-1]["label"] == "Let Saker use shop.example.com in your Chrome"
+    done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
+    assert done["status"] == "completed", done.get("error")
+    assert seen[0]["action"] == "batch" and len(seen[0]["args"]["steps"]) == 2 and seen[0]["args"]["job"] == job["id"]
+    told = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert "1. navigate: done" in told and "2. click: done — Clicked Checkout" in told
+    with SessionLocal() as db:
+        from app.models import WorkJob
+        assert "shop.example.com" in (db.get(WorkJob, job["id"]).plan_json or {}).get("chrome_sites", [])
+
+
+def test_the_side_panel_is_a_chat_follow_ups_and_approvals(client, monkeypatch):
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    chrome = {"X-Saker-Chrome": client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]}
+    task = client.post("/api/v1/chrome/tasks", headers=chrome, json={
+        "goal": "Summarise this", "tab": {"id": 3, "url": "https://news.example.com/a", "title": "News"}}).json()
+    monkeypatch.setattr(agent_loop, "call_model", FakeModel([[_text("It's about **rain**.")], [_text("Two sources agree.")]]))
+    client.post(f"/work/jobs/{task['id']}/run", headers=headers)
+    first = client.get(f"/api/v1/chrome/tasks/{task['id']}", headers=chrome).json()
+    assert first["turns"] == [{"user": "Summarise this", "steps": [], "answer": "It's about **rain**."}]  # the note for Saker is hidden
+
+    asked = client.post(f"/api/v1/chrome/tasks/{task['id']}/reply", headers=chrome, json={
+        "text": "Is that right?", "tab": {"id": 5, "url": "https://other.example.com", "title": "Other"}})
+    assert asked.status_code == 200, asked.text
+    assert asked.json()["status"] == "pending"
+    client.post(f"/work/jobs/{task['id']}/run", headers=headers)
+    after = client.get(f"/api/v1/chrome/tasks/{task['id']}", headers=chrome).json()
+    assert [t["user"] for t in after["turns"]] == ["Summarise this", "Is that right?"]
+    assert after["turns"][-1]["answer"] == "Two sources agree." and after["answer"] == "Two sources agree."
+    assert client.post(f"/api/v1/chrome/tasks/{task['id']}/reply", headers=chrome, json={"text": ""}).status_code == 422
+    # Nothing is waiting for an OK, so a decision is refused.
+    assert client.post(f"/api/v1/chrome/tasks/{task['id']}/decision", headers=chrome, json={"approve": True}).status_code == 409

@@ -134,6 +134,47 @@ def task_status(job_id: str, x_saker_chrome: str | None = Header(default=None), 
         raise HTTPException(404, str(exc)) from exc
 
 
+class PanelReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=20_000)
+    tab: TabInfo | None = None
+    time_zone: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, max_length=80)
+
+
+class PanelDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approve: bool
+
+
+@router.post("/tasks/{job_id}/reply")
+def reply_task(job_id: str, body: PanelReply, x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
+    """Continue the chat from the side panel, or answer Saker's question."""
+    device = _device(db, x_saker_chrome)
+    try:
+        return chrome_link.reply_task(db, device, job_id, body.text, body.tab.model_dump() if body.tab else None,
+                                      body.time_zone, body.model)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/tasks/{job_id}/decision")
+def decide_task(job_id: str, body: PanelDecision, x_saker_chrome: str | None = Header(default=None),
+                db: Session = Depends(get_db)) -> dict:
+    """Approve or decline what Saker is waiting on, right in the side panel."""
+    device = _device(db, x_saker_chrome)
+    try:
+        return chrome_link.decide_task(db, device, job_id, body.approve)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/tasks/{job_id}/stop")
 def stop_task(job_id: str, x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
     device = _device(db, x_saker_chrome)
