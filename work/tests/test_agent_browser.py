@@ -44,6 +44,21 @@ COVERED = b"""<html><title>News</title><body><a href="/story" style="display:blo
 <button onclick="document.getElementById('cookie-banner').remove()">Reject all</button></div></body></html>"""
 
 
+TOOLS = b"""<html><title>Shop</title><body><main><h1>Wireless earbuds</h1><h2>Filters</h2>
+<label>Sort <select id=sort><option value=pop>Popular</option><option value=low>Price: low to high</option></select></label>
+<label><input type=checkbox id=stock> In stock only</label>
+<button id=more onmouseenter="document.getElementById('menu').hidden=false">More</button>
+<div id=menu hidden><a href="#help">Help centre</a></div>
+<my-card></my-card>
+<canvas id=map width=200 height=100 style="display:block" onclick="document.title='clicked map'"></canvas>
+<form onsubmit="event.preventDefault();document.getElementById('out').textContent='sent'"><input aria-label="Your name" id=name>
+<button type=submit>Send message</button></form><p id=out></p>
+<p>AirBeat Pro ANC costs PKR 4,799 and has 30 hours of battery.</p>
+<script>customElements.define('my-card', class extends HTMLElement { constructor() { super();
+  this.attachShadow({mode: 'open'}).innerHTML = '<button onclick="this.textContent=\\'Added\\'">Add to cart</button>'; } });
+console.error('price widget failed'); fetch('/nope').catch(() => {});</script></main></body></html>"""
+
+
 class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -60,6 +75,10 @@ class Site(http.server.BaseHTTPRequestHandler):
         signed = "session=ok" in (self.headers.get("Cookie") or "")
         if self.path.startswith("/covered"):
             return self._send(COVERED)
+        if self.path.startswith("/tools"):
+            return self._send(TOOLS)
+        if self.path.startswith("/nope"):
+            return self._send(b"gone", 404)
         if self.path.startswith("/admin"):
             return self._send(ADMIN) if signed else self._send(b"", 302, {"Location": "/login"})
         self._send(LOGIN)
@@ -327,5 +346,62 @@ def test_tabs_open_switch_and_close_for_saker_and_the_person(client, site):
             assert len(state["tabs"]) == 2 and state["tabs"][1]["active"] and state["url"] == ""
             with pytest.raises(agent_browser.BrowserError, match="isn't open"):
                 agent_browser.live_input(tab, {"kind": "tab_switch", "tab": "t999"})
+        finally:
+            agent_browser.close(job.id)
+
+
+def test_claude_level_steps_find_hover_select_keys_points_batches_and_logs(client, site):
+    from types import SimpleNamespace
+
+    from app.database import SessionLocal
+    from app.models import Project
+
+    _, headers = _auth(client)
+    project = client.post("/projects", headers=headers, json={"name": "shop", "description": ""}).json()
+
+    def ref(text, label):
+        return re.search(r"\[(e\d+)\][^\n]*\"" + re.escape(label), text).group(1)
+
+    with SessionLocal() as db:
+        job = SimpleNamespace(id="t-tools", username=db.get(Project, project["id"]).username, project_id=project["id"])
+        try:
+            text, _ = agent_browser.act(db, job, {"action": "open", "url": f"{site}/tools"})
+            assert "Outline: Wireless earbuds" in text and "Filters" in text
+            assert '"Add to cart"' in text  # inside a web component's shadow root
+            assert 'options: Popular | Price: low to high' in text and "(not checked)" in text
+
+            found, _ = agent_browser.act(db, job, {"action": "find", "query": "battery price"})
+            assert "PKR 4,799" in found and "Things you can use" not in found
+
+            readable, _ = agent_browser.act(db, job, {"action": "page_text"})
+            assert "30 hours of battery" in readable
+
+            text, _ = agent_browser.act(db, job, {"action": "select", "ref": ref(text, "Sort"), "value": "price: low"})
+            assert '= "Price: low to high"' in text
+            text, _ = agent_browser.act(db, job, {"action": "select", "ref": ref(text, "In stock only"), "value": "on"})
+            assert re.search(r'"In stock only" \(checked', text)
+            text, _ = agent_browser.act(db, job, {"action": "hover", "ref": ref(text, "More")})
+            assert '"Help centre"' in text
+            text, _ = agent_browser.act(db, job, {"action": "click", "ref": ref(text, "Add to cart")})
+            assert '"Added"' in text
+            text, _ = agent_browser.act(db, job, {"action": "click", "x": 5, "y": 5})  # by position: nothing to approve here
+            assert "Page:" in text
+
+            # A batch fills the form but stops before the step that sends something: that one needs the person's OK.
+            name = ref(text, "Your name")
+            send = ref(text, "Send message")
+            text, _ = agent_browser.act(db, job, {"action": "batch", "steps": [
+                {"action": "type", "ref": name, "text": "Umar"}, {"action": "press", "key": "Control+a", "ref": name},
+                {"action": "click", "ref": send}]})
+            assert "1. type: done" in text and "2. press: done" in text and "3. click: failed" in text and "needs the person's OK" in text
+            assert '= "Umar"' in text and "sent" not in text.split("Page text")[1]
+            assert agent_browser.needs_ok(db, job, {"action": "click", "ref": send}).startswith('Click "Send message"')
+
+            logs, _ = agent_browser.act(db, job, {"action": "console"})
+            assert "price widget failed" in logs
+            net, _ = agent_browser.act(db, job, {"action": "network"})
+            assert "404" in net and "/nope" in net
+            with pytest.raises(agent_browser.BrowserError, match="Control"):
+                agent_browser.act(db, job, {"action": "press", "key": "rm -rf"})
         finally:
             agent_browser.close(job.id)
