@@ -1,6 +1,8 @@
 // Saker for Chrome: runs the steps a Saker task asks for, in tabs Saker opened (the "Saker" tab group).
 // It holds no secrets but its own device token, and it only ever touches tabs it opened itself.
-import { snapshot, clickRef, typeRef, consoleHook, consoleRead, recorder } from "./page.js";
+import { snapshot, pageText, flash, clickRef, clickPoint, hoverRef, typeRef, selectRef, pressKeys, scrollPage, consoleHook, consoleRead,
+  networkRead, workingOverlay, hideOverlay, recorder } from "./page.js";
+import { findIn, describeFind, stepLabel } from "./tools.js";
 import { nextRun } from "./schedule.js";
 
 const DEFAULT_SERVER = "https://work.saker.llc";
@@ -57,11 +59,47 @@ async function run(tabId, func, args = []) {
   return result?.result;
 }
 
-const summary = tab => ({ tab: tab.id, title: tab.title || "", url: tab.url || "" });
+const summary = tab => { remember(tab.id, tab.url); return { tab: tab.id, title: tab.title || "", url: tab.url || "" }; };
 
 /** Start keeping the page's errors and failed requests, so the console step has something to show. */
 async function hookConsole(tabId) {
   try { await chrome.scripting.executeScript({ target: { tabId }, func: consoleHook, world: "MAIN" }); } catch { /* e.g. the Web Store */ }
+}
+
+const pause = (ms) => new Promise(r => setTimeout(r, ms));
+const visited = new Map(); // tab id → the pages Saker saw there, for "back"
+function remember(id, url) {
+  if (!url || !/^https?:/.test(url)) return;
+  const trail = visited.get(id) || [];
+  if (trail[trail.length - 1] !== url) trail.push(url);
+  visited.set(id, trail.slice(-30));
+}
+chrome.tabs.onUpdated.addListener((id, info, tab) => remember(id, info.url || (info.status === "complete" ? tab?.url : "")));
+const read = async (tabId) => (await run(tabId, snapshot)).text;
+
+/** After a step that may change the page: wait for it to settle, then read it again. */
+async function settle(t, ms = 500) {
+  await pause(ms);
+  const loaded = await waitForLoad(t.id);
+  await hookConsole(loaded.id); // a new page after a click or back starts listening again
+  return { ...summary(loaded), text: await read(loaded.id) };
+}
+
+/** Show the person where Saker acts: a ring on the element (best effort; never fails a step). */
+async function ring(tabId, ref) {
+  if (ref == null) return;
+  try { await run(tabId, flash, [ref]); await pause(220); } catch { /* the page can't be marked */ }
+}
+
+async function joinGroup(tabId) {
+  const { group } = await settings();
+  try {
+    let groupId = group;
+    try { if (groupId != null) await chrome.tabGroups.get(groupId); } catch { groupId = null; }
+    groupId = await chrome.tabs.group({ tabIds: [tabId], ...(groupId != null ? { groupId } : {}) });
+    await chrome.tabGroups.update(groupId, { title: "Saker", color: "green" });
+    await chrome.storage.local.set({ group: groupId });
+  } catch { /* tab groups unavailable */ }
 }
 
 const actions = {
@@ -70,60 +108,116 @@ const actions = {
   },
   async open({ url }) {
     const tab = await chrome.tabs.create({ url, active: false });
-    const { tabs, group } = await settings();
+    const { tabs } = await settings();
     await chrome.storage.local.set({ tabs: [...tabs, tab.id] });
-    try {
-      let groupId = group;
-      try { if (groupId != null) await chrome.tabGroups.get(groupId); } catch { groupId = null; }
-      groupId = await chrome.tabs.group({ tabIds: [tab.id], ...(groupId != null ? { groupId } : {}) });
-      await chrome.tabGroups.update(groupId, { title: "Saker", color: "green" });
-      await chrome.storage.local.set({ group: groupId });
-    } catch { /* tab groups unavailable */ }
+    await joinGroup(tab.id);
     const loaded = await waitForLoad(tab.id);
     await hookConsole(tab.id);
-    return { ...summary(loaded), text: (await run(tab.id, snapshot)).text };
+    return { ...summary(loaded), text: await read(loaded.id) };
+  },
+  async navigate({ tab, url }) {
+    const t = await ownTab(tab);
+    await chrome.tabs.update(t.id, { url });
+    await pause(400);
+    const loaded = await waitForLoad(t.id);
+    await hookConsole(t.id);
+    return { ...summary(loaded), text: await read(loaded.id) };
   },
   async read({ tab }) {
     const t = await ownTab(tab);
-    return { ...summary(t), text: (await run(t.id, snapshot)).text };
+    return { ...summary(t), text: await read(t.id) };
   },
-  async click({ tab, ref }) {
+  async find({ tab, query }) {
     const t = await ownTab(tab);
-    await run(t.id, clickRef, [ref]);
-    await new Promise(r => setTimeout(r, 600));
-    const loaded = await waitForLoad(t.id);
-    return { ...summary(loaded), text: (await run(t.id, snapshot)).text };
+    const page = await run(t.id, snapshot);
+    return { ...summary(t), text: describeFind(findIn({ items: page.items, text: page.text.split("\n--- Things you can use")[0] }, query), query) };
+  },
+  async page_text({ tab }) {
+    const t = await ownTab(tab);
+    return { ...summary(t), text: (await run(t.id, pageText)).text };
+  },
+  async click({ tab, ref, x, y }) {
+    const t = await ownTab(tab);
+    let note = "";
+    if (ref != null) { await ring(t.id, ref); await run(t.id, clickRef, [ref]); }
+    else note = (await run(t.id, clickPoint, [x, y]))?.note || "";
+    const after = await settle(t, 600);
+    return note ? { ...after, note } : after;
   },
   async type({ tab, ref, text, submit }) {
     const t = await ownTab(tab);
+    await ring(t.id, ref);
     await run(t.id, typeRef, [ref, text, !!submit]);
-    await new Promise(r => setTimeout(r, submit ? 800 : 150));
-    const loaded = await waitForLoad(t.id);
-    return { ...summary(loaded), text: (await run(t.id, snapshot)).text };
+    return settle(t, submit ? 900 : 150);
   },
-  async scroll({ tab, direction }) {
+  async key({ tab, keys, ref }) {
     const t = await ownTab(tab);
-    await run(t.id, d => { window.scrollBy({ top: (d === "up" ? -0.85 : 0.85) * window.innerHeight }); return {}; }, [direction]);
-    return { ...summary(t), text: (await run(t.id, snapshot)).text };
+    const note = (await run(t.id, pressKeys, [keys, ref ?? null]))?.note || "";
+    const after = await settle(t, /enter/i.test(keys) ? 800 : 250);
+    return note ? { ...after, note } : after;
+  },
+  async hover({ tab, ref }) {
+    const t = await ownTab(tab);
+    await ring(t.id, ref);
+    await run(t.id, hoverRef, [ref]);
+    return settle(t, 450);
+  },
+  async select({ tab, ref, option }) {
+    const t = await ownTab(tab);
+    await ring(t.id, ref);
+    const note = (await run(t.id, selectRef, [ref, option]))?.note || "";
+    const after = await settle(t, 300);
+    return note ? { ...after, note } : after;
+  },
+  async scroll({ tab, direction, ref }) {
+    const t = await ownTab(tab);
+    await run(t.id, scrollPage, [direction, ref ?? null]);
+    await pause(350);
+    return { ...summary(t), text: await read(t.id) };
+  },
+  async wait({ tab, seconds = 2 }) {
+    const t = await ownTab(tab);
+    await pause(Math.min(10, Math.max(0.5, seconds)) * 1000);
+    const loaded = await waitForLoad(t.id);
+    return { ...summary(loaded), text: await read(loaded.id) };
   },
   async screenshot({ tab }) {
     const t = await ownTab(tab);
     // A tab must be visible to be captured: bring Saker's tab forward for a moment.
     await chrome.tabs.update(t.id, { active: true });
     await chrome.windows.update(t.windowId, { focused: true });
-    await new Promise(r => setTimeout(r, 300));
+    try { await run(t.id, hideOverlay); } catch { /* fine */ }
+    await pause(300);
     const image = await chrome.tabs.captureVisibleTab(t.windowId, { format: "jpeg", quality: 70 });
-    return { ...summary(t), image };
+    const [{ result: size } = {}] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => ({ w: innerWidth, h: innerHeight }) }).catch(() => []);
+    return { ...summary(t), image, note: size ? `The visible page is ${size.w}×${size.h} CSS pixels; use those for click x and y.` : "" };
   },
   async back({ tab }) {
     const t = await ownTab(tab);
-    await chrome.tabs.goBack(t.id);
-    const loaded = await waitForLoad(t.id);
-    return { ...summary(loaded), text: (await run(t.id, snapshot)).text };
+    try { await chrome.tabs.goBack(t.id); }
+    catch (e) {
+      // Chrome skips pages Saker opened without a click when going back; go to the last page Saker saw instead.
+      const trail = visited.get(t.id) || [];
+      const here = trail.lastIndexOf(t.url);
+      const previous = here > 0 ? trail[here - 1] : trail.filter((u) => u !== t.url).pop();
+      if (!previous) throw e;
+      await chrome.tabs.update(t.id, { url: previous });
+    }
+    return settle(t, 400);
+  },
+  async forward({ tab }) {
+    const t = await ownTab(tab);
+    await chrome.tabs.goForward(t.id);
+    return settle(t, 400);
   },
   async console({ tab }) {
     const t = await ownTab(tab);
     const [result] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: consoleRead, world: "MAIN" });
+    return { ...summary(t), text: result?.result?.text || "" };
+  },
+  async network({ tab }) {
+    const t = await ownTab(tab);
+    const [result] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: networkRead, world: "MAIN" });
     return { ...summary(t), text: result?.result?.text || "" };
   },
   async close({ tab }) {
@@ -131,7 +225,36 @@ const actions = {
     await chrome.tabs.remove(t.id);
     return { note: `Closed tab ${t.id}.` };
   },
+  /** Several steps in one go (form filling and the like); stops at the first that fails. Returns the page after. */
+  async batch({ steps = [], job }) {
+    const done = [];
+    let last = {};
+    let tab = null;
+    for (const step of steps) {
+      const args = { ...step };
+      if (args.tab == null && tab != null && args.action !== "open") args.tab = tab;
+      try {
+        await showWorking(args.tab, job, args);
+        last = await actions[args.action](args);
+        if (last.tab != null) tab = last.tab;
+        else if (args.tab != null) tab = args.tab;
+        done.push({ action: args.action, ok: true, ...(last.note ? { note: last.note } : {}) });
+      } catch (e) {
+        done.push({ action: args.action, ok: false, note: String(e?.message || e).slice(0, 300) });
+        break;
+      }
+    }
+    // The page as it is now, once (not after every step).
+    if (tab != null && !last.text && !last.image) { try { const t = await ownTab(tab); last = { ...summary(t), text: await read(t.id) }; } catch { /* closed */ } }
+    return { ...last, steps: done, note: undefined };
+  },
 };
+
+/** The glow and the "Saker is working · Stop" bar on the tab Saker is using. */
+async function showWorking(tabId, job, step) {
+  if (tabId == null) return;
+  try { await run(tabId, workingOverlay, [job || null, stepLabel(step)]); } catch { /* e.g. the Web Store, or a closed tab */ }
+}
 
 // ---------------------------------------------------------------- the loop
 
@@ -152,8 +275,12 @@ async function loop() {
       let body;
       try {
         const handler = actions[step.action];
-        if (!handler) throw new Error("Unknown step.");
-        body = { id: step.id, ok: true, result: await handler(step.args || {}) };
+        if (!handler) throw new Error("Unknown step. Update Saker for Chrome.");
+        const args = step.args || {};
+        await showWorking(args.tab, args.job, { action: step.action, ...args });
+        const result = await handler(args);
+        if (result?.tab != null && args.tab == null) await showWorking(result.tab, args.job, { action: step.action, ...args });
+        body = { id: step.id, ok: true, result };
       } catch (e) {
         body = { id: step.id, ok: false, result: { error: String(e?.message || e).slice(0, 500) } };
       }
@@ -190,22 +317,17 @@ chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() =>
 
 /** The person shared this tab with Saker from the side panel: it joins Saker's tabs (and its green group). */
 async function shareTab(tabId) {
-  const { tabs, group } = await settings();
+  const { tabs } = await settings();
   if (!tabs.includes(tabId)) await chrome.storage.local.set({ tabs: [...tabs, tabId] });
-  try {
-    let groupId = group;
-    try { if (groupId != null) await chrome.tabGroups.get(groupId); } catch { groupId = null; }
-    groupId = await chrome.tabs.group({ tabIds: [tabId], ...(groupId != null ? { groupId } : {}) });
-    await chrome.tabGroups.update(groupId, { title: "Saker", color: "green" });
-    await chrome.storage.local.set({ group: groupId });
-  } catch { /* tab groups unavailable */ }
+  await joinGroup(tabId);
   await hookConsole(tabId);
 }
 
 // The side panel asks the worker to start, check and stop tasks (the device token never leaves the worker).
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
-  const kinds = { start: 1, status: 1, stop: 1, models: 1 };
+  const kinds = { start: 1, status: 1, stop: 1, models: 1, reply: 1, decide: 1, "page-stop": 1 };
   if (!kinds[message?.type]) return false;
+  const task = (id) => `/tasks/${encodeURIComponent(id)}`;
   (async () => {
     try {
       if (message.type === "start") {
@@ -213,14 +335,38 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
       } else if (message.type === "models") {
         reply({ ok: true, models: await api("/models") });
       } else if (message.type === "status") {
-        reply({ ok: true, task: await api(`/tasks/${encodeURIComponent(message.id)}`) });
+        reply({ ok: true, task: await api(task(message.id)) });
+      } else if (message.type === "reply") {
+        // A follow-up in the same chat (or the answer to Saker's question), on the tab you're on now.
+        if (message.tab) await shareTab(message.tab.id);
+        const body = { text: message.text, tab: message.tab || null, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          ...(message.model && message.model !== "auto" ? { model: message.model } : {}) };
+        const t = await api(`${task(message.id)}/reply`, { method: "POST", body: JSON.stringify(body) });
+        await rewatch(message.id, t);
+        reply({ ok: true, task: t });
+      } else if (message.type === "decide") {
+        reply({ ok: true, task: await api(`${task(message.id)}/decision`, { method: "POST", body: JSON.stringify({ approve: !!message.approve }) }) });
+      } else if (message.type === "page-stop") {
+        // Stop from the bar on the page: that task, or every running task this Chrome started.
+        const { watched = {} } = await chrome.storage.local.get("watched");
+        const ids = message.job ? [message.job] : Object.entries(watched).filter(([, w]) => w.state === "running" || w.state === "waiting").map(([id]) => id);
+        for (const id of ids) { try { await api(`${task(id)}/stop`, { method: "POST" }); } catch { /* already done */ } }
+        reply({ ok: true });
       } else {
-        reply({ ok: true, task: await api(`/tasks/${encodeURIComponent(message.id)}/stop`, { method: "POST" }) });
+        reply({ ok: true, task: await api(`${task(message.id)}/stop`, { method: "POST" }) });
       }
     } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
   })();
   return true;
 });
+
+/** A finished chat that got a follow-up is running again: watch it for notifications. */
+async function rewatch(id, t) {
+  const { watched = {} } = await chrome.storage.local.get("watched");
+  watched[id] = { ...(watched[id] || {}), state: "running", title: t.title, url: t.url, source: watched[id]?.source || "panel" };
+  await chrome.storage.local.set({ watched });
+  void loop();
+}
 
 /** Start a task: from the panel, a shortcut, a schedule or the right-click menu. Remembered for notifications. */
 async function startTask({ goal, tab = null, tabs = [], mode = "act", model = null, source = "panel" }) {
@@ -234,7 +380,9 @@ async function startTask({ goal, tab = null, tabs = [], mode = "act", model = nu
   goals[task.id] = goal;
   const keep = Object.keys(goals).slice(-40);
   await chrome.storage.local.set({
-    panelTasks: [task.id, ...panelTasks.filter((id) => id !== task.id)].slice(0, 8),
+    panelTasks: [task.id, ...panelTasks.filter((id) => id !== task.id)].slice(0, 30),
+    // What the person started opens in the side panel; a scheduled run waits in Recent chats.
+    ...(source === "schedule" ? {} : { current: task.id }),
     watched, goals: Object.fromEntries(keep.map((k) => [k, goals[k]])),
   });
   void loop();

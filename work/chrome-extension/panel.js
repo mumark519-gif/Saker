@@ -1,42 +1,64 @@
-// Saker's side panel: start tasks on the page you're on (or every tab in the window), watch them work, stop them,
-// save prompts as shortcuts, record a workflow, and run shortcuts on a schedule.
+// Saker's side panel, like Claude in Chrome: one chat at a time on the page you're on. Watch Saker work step by
+// step, approve what needs your OK right here, ask follow-ups, go back to recent chats, save shortcuts, record a
+// workflow and run shortcuts on a schedule.
+import { markdown } from "./md.js";
+
 const $ = (id) => document.getElementById(id);
 const DONE = new Set(["completed", "failed", "cancelled"]);
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const HISTORY = 30;
 let timer = null;
 let slashIndex = 0;
+let shown = "";        // the last chat drawn, so polling only redraws when something changed
+let chat = null;       // the open chat's latest status
+const openSteps = new Set(); // turns whose steps the person opened
 
 async function stored() {
-  return chrome.storage.local.get(["token", "paused", "server", "panelTasks", "shortcuts", "prefs", "goals", "notify"]);
+  return chrome.storage.local.get(["token", "paused", "server", "panelTasks", "shortcuts", "prefs", "goals", "notify", "current"]);
 }
-
-function send(message) {
-  return chrome.runtime.sendMessage(message);
-}
-
+const send = (message) => chrome.runtime.sendMessage(message);
 const uid = () => Math.random().toString(36).slice(2, 10);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const svg = (path, size = 14) => {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  n.setAttribute("width", size); n.setAttribute("height", size); n.setAttribute("viewBox", "0 0 24 24"); n.setAttribute("fill", "none");
+  n.setAttribute("stroke", "currentColor"); n.setAttribute("stroke-width", "2"); n.setAttribute("stroke-linecap", "round"); n.setAttribute("stroke-linejoin", "round");
+  n.setAttribute("aria-hidden", "true");
+  n.innerHTML = path; // fixed icon paths from this file, never page or answer text
+  return n;
+};
+const ICON = {
+  check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>', open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>', hand: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+};
 
-// ---------------------------------------------------------------- linking
+// ---------------------------------------------------------------- linking and views
 
 async function render() {
   const s = await stored();
   const linked = !!s.token;
   $("unlinked").hidden = linked;
-  $("linked").hidden = !linked;
-  $("composer").hidden = !linked;
-  $("menuBtn").hidden = !linked;
-  $("shortcutsBtn").hidden = !linked;
-  $("shortcutsView").hidden = true;
+  for (const id of ["menuBtn", "shortcutsBtn", "historyBtn", "newChat"]) $(id).hidden = !linked;
   $("server").value = s.server || "";
   $("state").textContent = !linked ? "Not linked yet" : s.paused ? "Paused" : "Ready in this Chrome";
   $("pause").textContent = s.paused ? "Resume" : "Pause Saker in this Chrome";
   $("notifyToggle").textContent = s.notify === false ? "Turn on notifications" : "Turn off notifications";
   $("openSaker").href = (s.server || "https://work.saker.llc").replace(/\/$/, "") + "/";
+  show(linked ? "chat" : "none");
   if (linked) {
     applyPrefs(s.prefs || {});
     await Promise.all([showTab(), loadModels(s.prefs || {}), showRecording(), takeDraft()]);
-    await refresh();
+    await refresh(true);
   }
+}
+
+function show(view) {
+  $("linked").hidden = view !== "chat";
+  $("composer").hidden = view !== "chat";
+  $("historyView").hidden = view !== "history";
+  $("shortcutsView").hidden = view !== "shortcuts";
 }
 
 $("pair").addEventListener("submit", async (e) => {
@@ -70,13 +92,22 @@ $("notifyToggle").addEventListener("click", async () => {
   closeMenu(); await render();
 });
 $("unlink").addEventListener("click", async () => {
-  await chrome.storage.local.remove(["token", "tabs", "group", "panelTasks", "watched"]);
+  await chrome.storage.local.remove(["token", "tabs", "group", "panelTasks", "watched", "current"]);
   closeMenu(); await render();
 });
 $("menuShortcuts").addEventListener("click", () => { closeMenu(); void openShortcuts(); });
-$("shortcutsBtn").addEventListener("click", () => {
-  if ($("shortcutsView").hidden) void openShortcuts(); else closeShortcuts();
-});
+$("shortcutsBtn").addEventListener("click", () => { if ($("shortcutsView").hidden) void openShortcuts(); else show("chat"); });
+$("historyBtn").addEventListener("click", () => { if ($("historyView").hidden) void openHistory(); else show("chat"); });
+$("historyBack").addEventListener("click", () => show("chat"));
+$("newChat").addEventListener("click", () => void newChat());
+
+async function newChat() {
+  await chrome.storage.local.set({ current: null });
+  openSteps.clear();
+  show("chat");
+  await refresh(true);
+  $("goal").focus();
+}
 
 // ---------------------------------------------------------------- choices (remembered)
 
@@ -120,13 +151,38 @@ async function windowTabs() {
 
 async function showTab() {
   const scope = $("scope").value;
-  if (scope === "none") { $("tabTitle").textContent = "Saker uses its own tabs"; return; }
-  if (scope === "window") { const n = (await windowTabs()).length; $("tabTitle").textContent = n ? `${n} tab${n === 1 ? "" : "s"}` : "no web pages open"; return; }
+  const icon = $("tabFavicon");
+  icon.replaceChildren();
+  if (scope === "none") { $("tabTitle").textContent = "Saker uses its own tabs"; void suggest(null); return; }
+  if (scope === "window") { const n = (await windowTabs()).length; $("tabTitle").textContent = n ? `${n} tab${n === 1 ? "" : "s"}` : "no web pages open"; void suggest(null); return; }
   const tab = await currentTab();
   $("tabTitle").textContent = tab ? (tab.title || new URL(tab.url).hostname) : "not available on this page";
+  if (tab?.favIconUrl && /^https?:|^data:image\//.test(tab.favIconUrl)) { const img = el("img"); img.src = tab.favIconUrl; img.alt = ""; icon.append(img); }
+  void suggest(tab);
 }
 chrome.tabs.onActivated.addListener(() => void showTab());
-chrome.tabs.onUpdated.addListener((_id, info) => { if (info.title || info.url) void showTab(); });
+chrome.tabs.onUpdated.addListener((_id, info) => { if (info.title || info.url || info.favIconUrl) void showTab(); });
+
+// What to try on this kind of page, when there's no chat yet.
+async function suggest(tab) {
+  const url = tab?.url || "";
+  const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  let ideas;
+  if (/mail\.google|outlook|mail\./.test(host)) ideas = ["Summarize my unread emails", "Draft replies to the emails that need one", "Find my latest invoice"];
+  else if (/amazon|daraz|ebay|aliexpress|shop|store|cart/.test(host + url)) ideas = ["Compare this with two other stores", "Summarize the reviews", "Is this a good price?"];
+  else if (/docs\.google|notion|confluence/.test(host)) ideas = ["Summarize this document", "List the action items", "Improve the writing"];
+  else if (/youtube/.test(host)) ideas = ["Summarize this video's page", "Find the key points in the comments", "Find similar videos"];
+  else if (/linkedin|indeed|careers|jobs/.test(host + url)) ideas = ["Summarize this job", "How well do I fit this role?", "Fill this application from my details"];
+  else if (tab) ideas = ["Summarize this page", "Explain this simply", "Find what I need on this site"];
+  else ideas = ["Research a topic and give me sources", "Plan a trip for next weekend", "Compare three laptops under $800"];
+  $("suggestions").replaceChildren(...ideas.map((text) => {
+    const b = el("button", "chip", text); b.type = "button";
+    b.addEventListener("click", () => { $("goal").value = text; grow(); $("goal").focus(); });
+    return b;
+  }));
+  const hour = new Date().getHours();
+  $("greeting").textContent = hour < 5 ? "Working late?" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
 
 // A right-click "Ask Saker" left a draft for the message box.
 async function takeDraft() {
@@ -137,9 +193,9 @@ async function takeDraft() {
 }
 chrome.storage.session.onChanged?.addListener((changes) => { if (changes.draft?.newValue) void takeDraft(); });
 
-// ---------------------------------------------------------------- tasks
+// ---------------------------------------------------------------- the message box
 
-function grow() { const t = $("goal"); t.style.height = "auto"; t.style.height = `${Math.min(160, t.scrollHeight)}px`; }
+function grow() { const t = $("goal"); t.style.height = "auto"; t.style.height = `${Math.min(180, t.scrollHeight)}px`; }
 
 $("goal").addEventListener("keydown", (e) => {
   if (!$("slash").hidden) {
@@ -151,7 +207,7 @@ $("goal").addEventListener("keydown", (e) => {
 });
 $("goal").addEventListener("input", () => { grow(); void updateSlash(); });
 
-async function startWith({ goal, mode, model, scope }) {
+async function sharedTabs(scope) {
   let tab = null; let tabs = [];
   if (scope === "tab") { const t = await currentTab(); if (t) tab = { id: t.id, url: t.url, title: t.title || "" }; }
   if (scope === "window") {
@@ -161,63 +217,237 @@ async function startWith({ goal, mode, model, scope }) {
     tabs = ordered.map((t) => ({ id: t.id, url: t.url, title: t.title || "" }));
     tab = tabs[0] || null;
   }
-  return send({ type: "start", goal, tab, tabs, mode, model });
+  return { tab, tabs };
+}
+
+function working(t) { return t && !DONE.has(t.status) && !t.waiting; }
+
+function sendButton() {
+  const busy = working(chat);
+  $("send").dataset.mode = busy ? "stop" : "send";
+  $("send").setAttribute("aria-label", busy ? "Stop" : "Send");
+  $("send").title = busy ? "Stop Saker" : "Send";
+  $("goal").placeholder = !chat ? "Tell Saker what to do…  (/ for shortcuts)"
+    : chat.waiting?.kind === "question" ? "Answer Saker…" : busy ? "Saker is working…" : "Reply to Saker…";
 }
 
 $("composer").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const goal = $("goal").value.trim();
-  if (!goal) return;
+  if ($("send").dataset.mode === "stop" && chat) {
+    $("send").disabled = true;
+    await send({ type: "stop", id: chat.id });
+    $("send").disabled = false;
+    await refresh(true);
+    return;
+  }
+  const text = $("goal").value.trim();
+  if (!text) return;
   $("sendError").hidden = true; $("send").disabled = true;
-  const reply = await startWith({ goal, mode: $("mode").value, model: $("model").value, scope: $("scope").value });
+  const scope = $("scope").value;
+  let reply;
+  if (chat && !working(chat)) {
+    const { tab } = await sharedTabs(scope === "none" ? "none" : "tab");
+    reply = await send({ type: "reply", id: chat.id, text, tab, model: $("model").value });
+  } else {
+    const { tab, tabs } = await sharedTabs(scope);
+    reply = await send({ type: "start", goal: text, tab, tabs, mode: $("mode").value, model: $("model").value });
+    if (reply?.ok) await chrome.storage.local.set({ current: reply.task.id });
+  }
   $("send").disabled = false;
-  if (!reply?.ok) { $("sendError").textContent = reply?.error || "Saker couldn't start that."; $("sendError").hidden = false; return; }
-  $("goal").value = ""; grow();
-  await refresh();
+  if (!reply?.ok) { $("sendError").textContent = reply?.error || "Saker couldn't do that."; $("sendError").hidden = false; return; }
+  $("goal").value = ""; grow(); hideSlash();
+  await refresh(true);
+  scrollDown(true);
 });
 
-function stateOf(t) {
-  if (t.waiting) return "waiting";
-  if (t.status === "completed") return "completed";
-  if (t.status === "failed") return "failed";
-  if (t.status === "cancelled") return "cancelled";
-  return "running";
+// ---------------------------------------------------------------- the chat
+
+function scrollDown(force) {
+  const box = $("linked");
+  if (force || box.scrollHeight - box.scrollTop - box.clientHeight < 120) box.scrollTop = box.scrollHeight;
 }
 
-function card(t, goals) {
-  const node = $("taskTpl").content.firstElementChild.cloneNode(true);
-  const state = stateOf(t);
-  node.dataset.state = state;
-  node.querySelector(".title").textContent = t.title;
-  const list = node.querySelector(".activity");
-  const lines = state === "running" && !t.activity.length ? ["Getting started…"] : t.activity;
-  for (const line of lines) { const li = document.createElement("li"); li.textContent = line; list.append(li); }
-  if (t.waiting) {
-    const w = node.querySelector(".waiting");
-    w.hidden = false;
-    w.textContent = (t.waiting.kind === "question" ? "Saker has a question: " : "Saker needs your OK: ") + (t.waiting.text || "open the task to answer.");
+function stepIcon(status) {
+  const span = el("span", "step-icon");
+  span.dataset.status = status || "done";
+  if (status === "running" || status === "waiting") span.append(el("span", "spin"));
+  else span.append(svg(status === "declined" || status === "failed" ? ICON.x : ICON.check, 11));
+  return span;
+}
+
+function stepsBlock(turn, index, live) {
+  if (!turn.steps.length && !live) return null;
+  const box = el("details", "steps");
+  const key = `${chat.id}:${index}`;
+  box.open = live || openSteps.has(key);
+  box.addEventListener("toggle", () => { if (box.open) openSteps.add(key); else openSteps.delete(key); });
+  const summary = el("summary");
+  summary.append(svg(ICON.chevron, 13));
+  const last = turn.steps[turn.steps.length - 1];
+  if (live) { summary.append(el("span", "shimmer", last ? last.label : "Getting started…")); }
+  else summary.append(el("span", null, `${turn.steps.length} step${turn.steps.length === 1 ? "" : "s"}`));
+  box.append(summary);
+  const list = el("ol");
+  for (const step of turn.steps) {
+    const li = el("li");
+    li.append(stepIcon(step.status), el("span", null, step.label));
+    list.append(li);
   }
-  const answer = t.answer || (state === "running" ? t.draft : "");
-  node.querySelector(".answer").textContent = answer || (state === "cancelled" ? "Stopped." : "");
-  node.querySelector(".open").href = t.url;
-  const stop = node.querySelector(".stop");
-  stop.hidden = DONE.has(t.status);
-  stop.addEventListener("click", async () => { stop.disabled = true; await send({ type: "stop", id: t.id }); await refresh(); });
-  const save = node.querySelector(".save");
-  save.hidden = state !== "completed";
-  save.addEventListener("click", () => editShortcut({ id: null, name: t.title.slice(0, 60), prompt: goals[t.id] || t.title, mode: "act", schedule: null }));
-  return node;
+  box.append(list);
+  return box;
 }
 
-async function refresh() {
+function sourcesOf(turn) {
+  const seen = new Map();
+  for (const step of turn.steps) for (const s of step.sources || []) if (!seen.has(s.url)) seen.set(s.url, s);
+  return [...seen.values()].slice(0, 8);
+}
+
+function sourcesBlock(list) {
+  if (!list.length) return null;
+  const box = el("div", "sources");
+  list.forEach((s, i) => {
+    const a = el("a", "source"); a.href = s.url; a.target = "_blank"; a.rel = "noopener";
+    let host = ""; try { host = new URL(s.url).hostname.replace(/^www\./, ""); } catch { /* bad url */ }
+    a.append(el("span", "n", String(i + 1)), el("span", "src-title", s.title || host), el("span", "src-host", host));
+    a.title = s.url;
+    box.append(a);
+  });
+  return box;
+}
+
+function actionButton(label, icon, onClick) {
+  const b = el("button", "act"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label);
+  b.append(svg(icon, 15));
+  b.addEventListener("click", () => onClick(b));
+  return b;
+}
+
+function answerActions(t, turn, last) {
+  const row = el("div", "answer-actions");
+  row.append(actionButton("Copy", ICON.copy, async (b) => {
+    try { await navigator.clipboard.writeText(turn.answer); b.replaceChildren(svg(ICON.check, 15)); setTimeout(() => b.replaceChildren(svg(ICON.copy, 15)), 1400); } catch { /* blocked */ }
+  }));
+  if (last && t.status === "completed") {
+    row.append(actionButton("Save as shortcut", ICON.bolt, async () => {
+      const { goals = {} } = await stored();
+      editShortcut({ id: null, name: t.title.slice(0, 60), prompt: goals[t.id] || turn.user || t.title, mode: "act", schedule: null });
+    }));
+  }
+  const open = el("a", "act"); open.href = t.url; open.target = "_blank"; open.rel = "noopener"; open.title = "Open in Saker"; open.setAttribute("aria-label", "Open in Saker");
+  open.append(svg(ICON.open, 15));
+  row.append(open);
+  return row;
+}
+
+function waitingCard(t) {
+  const card = el("div", "waiting");
+  card.dataset.kind = t.waiting.kind;
+  const head = el("div", "waiting-head");
+  head.append(svg(ICON.hand, 15), el("strong", null, t.waiting.kind === "approval" ? "Saker needs your OK" : t.waiting.kind === "question" ? "Saker has a question" : "Saker needs something from you"));
+  card.append(head, el("p", null, t.waiting.text || "Open the chat in Saker to answer."));
+  if (t.waiting.kind === "approval") {
+    const row = el("div", "waiting-actions");
+    const allow = el("button", null, "Allow"); allow.type = "button";
+    const deny = el("button", "ghost", "Decline"); deny.type = "button";
+    const decide = async (approve) => {
+      allow.disabled = deny.disabled = true;
+      const r = await send({ type: "decide", id: t.id, approve });
+      if (!r?.ok) { $("sendError").textContent = r?.error || "That didn't work."; $("sendError").hidden = false; }
+      await refresh(true);
+    };
+    allow.addEventListener("click", () => void decide(true));
+    deny.addEventListener("click", () => void decide(false));
+    row.append(allow, deny);
+    card.append(row);
+  } else if (t.waiting.kind === "question") {
+    card.append(el("p", "quiet", "Answer in the box below."));
+  } else {
+    const a = el("a", "link", "Open in Saker"); a.href = t.url; a.target = "_blank"; a.rel = "noopener";
+    card.append(a);
+  }
+  return card;
+}
+
+function draw(t) {
+  const box = $("chat");
+  if (!t) { box.replaceChildren(); $("empty").hidden = false; $("headTitle").textContent = "Saker"; return; }
+  $("empty").hidden = true;
+  $("headTitle").textContent = t.title || "Saker";
+  const turns = t.turns?.length ? t.turns : [{ user: t.title, steps: (t.activity || []).map((label) => ({ label, status: "done" })), answer: t.answer }];
+  const nodes = [];
+  turns.forEach((turn, i) => {
+    const last = i === turns.length - 1;
+    const live = last && working(t);
+    if (turn.user) { const u = el("div", "msg-user"); u.append(el("div", "bubble", turn.user)); nodes.push(u); }
+    const saker = el("div", "msg-saker");
+    const steps = stepsBlock(turn, i, live);
+    if (steps) saker.append(steps);
+    const text = turn.answer || (live ? t.draft : "");
+    if (text) {
+      const answer = el("div", "answer md");
+      answer.innerHTML = markdown(text); // markdown() escapes everything and only allows http(s) links
+      if (live) answer.classList.add("streaming");
+      saker.append(answer);
+    } else if (live && !turn.steps.length) {
+      saker.append(el("div", "thinking", "Thinking"));
+    }
+    if (last && t.waiting) saker.append(waitingCard(t));
+    if (last && t.status === "failed") saker.append(el("p", "error", t.error ? `That didn't work: ${t.error}` : "That didn't work. Try again, or open the chat in Saker for details."));
+    if (last && t.status === "cancelled" && !text) saker.append(el("p", "quiet", "Stopped."));
+    const sources = sourcesBlock(sourcesOf(turn));
+    if (sources && text) saker.append(sources);
+    if (turn.answer && !live) saker.append(answerActions(t, turn, last));
+    nodes.push(saker);
+  });
+  box.replaceChildren(...nodes);
+}
+
+async function refresh(force = false) {
   clearTimeout(timer);
-  const { panelTasks = [], token, goals = {} } = await stored();
+  const { current, token } = await stored();
   if (!token) return;
-  const results = await Promise.all(panelTasks.map((id) => send({ type: "status", id })));
+  if (!current) { chat = null; shown = ""; draw(null); sendButton(); return; }
+  const reply = await send({ type: "status", id: current });
+  if (!reply?.ok) {
+    if (/not found/i.test(reply?.error || "")) { await chrome.storage.local.set({ current: null }); return refresh(true); }
+    timer = setTimeout(() => void refresh(), 4000);
+    return;
+  }
+  chat = reply.task;
+  const key = JSON.stringify(chat);
+  if (force || key !== shown) {
+    const atBottom = $("linked").scrollHeight - $("linked").scrollTop - $("linked").clientHeight < 120;
+    shown = key; draw(chat);
+    if (atBottom || force) scrollDown(true);
+  }
+  sendButton();
+  if (!DONE.has(chat.status)) timer = setTimeout(() => void refresh(), chat.waiting ? 3000 : 1200);
+}
+
+// ---------------------------------------------------------------- recent chats
+
+const ago = (ms) => {
+  const m = Math.round(ms / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+
+async function openHistory() {
+  show("history");
+  const { panelTasks = [], current } = await stored();
+  const results = await Promise.all(panelTasks.slice(0, HISTORY).map((id) => send({ type: "status", id })));
   const tasks = results.filter((r) => r?.ok).map((r) => r.task);
-  $("tasks").replaceChildren(...tasks.map((t) => card(t, goals)));
-  $("empty").hidden = tasks.length > 0;
-  if (tasks.some((t) => !DONE.has(t.status))) timer = setTimeout(() => void refresh(), 2000);
+  $("noHistory").hidden = tasks.length > 0;
+  $("historyList").replaceChildren(...tasks.map((t) => {
+    const b = el("button", "history-item"); b.type = "button";
+    if (t.id === current) b.setAttribute("aria-current", "true");
+    const dot = el("span", "dot"); dot.dataset.state = t.waiting ? "waiting" : DONE.has(t.status) ? t.status : "running";
+    const main = el("span", "history-main");
+    main.append(el("strong", null, t.title), el("span", "quiet", (t.turns?.[t.turns.length - 1]?.answer || t.answer || "").replace(/[#*`>|_-]/g, "").slice(0, 90) || (DONE.has(t.status) ? t.status : "working…")));
+    b.append(dot, main);
+    b.addEventListener("click", async () => { await chrome.storage.local.set({ current: t.id }); openSteps.clear(); show("chat"); await refresh(true); });
+    return b;
+  }));
 }
 
 // ---------------------------------------------------------------- "/" shortcuts in the message box
@@ -233,16 +463,14 @@ async function updateSlash() {
   const found = shortcuts.filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 8);
   const box = $("slash");
   if (!found.length) {
-    const empty = document.createElement("p"); empty.className = "quiet pad-x";
-    empty.textContent = shortcuts.length ? "No shortcut by that name." : "No shortcuts yet. Save one from a finished task.";
+    const empty = el("p", "quiet pad-x", shortcuts.length ? "No shortcut by that name." : "No shortcuts yet. Save one from a finished chat.");
     box.replaceChildren(empty); box.hidden = false; return;
   }
   slashIndex = 0;
   box.replaceChildren(...found.map((s) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.setAttribute("role", "option");
+    const b = el("button"); b.type = "button"; b.setAttribute("role", "option");
     b.append(`/${s.name}`);
-    const span = document.createElement("span"); span.textContent = s.prompt.split("\n")[0]; b.append(span);
+    b.append(el("span", null, s.prompt.split("\n")[0]));
     b.addEventListener("click", () => {
       $("goal").value = s.prompt; if (s.mode) $("mode").value = s.mode;
       hideSlash(); grow(); $("goal").focus();
@@ -264,7 +492,7 @@ function describe(s) {
 }
 
 async function openShortcuts() {
-  $("linked").hidden = true; $("composer").hidden = true; $("shortcutsView").hidden = false;
+  show("shortcuts");
   const { shortcuts = [] } = await stored();
   $("noShortcuts").hidden = shortcuts.length > 0;
   $("shortcutList").replaceChildren(...shortcuts.map((s) => {
@@ -275,17 +503,14 @@ async function openShortcuts() {
       e.target.disabled = true;
       const reply = await send({ type: "run-shortcut", goal: s.prompt, mode: s.mode || "act", model: s.model || null });
       e.target.disabled = false;
-      if (reply?.ok) { closeShortcuts(); await refresh(); }
+      if (reply?.ok) { if (reply.task?.id) await chrome.storage.local.set({ current: reply.task.id }); show("chat"); await refresh(true); }
     });
     node.querySelector(".sc-edit").addEventListener("click", () => editShortcut(s));
     return node;
   }));
 }
 
-function closeShortcuts() {
-  $("shortcutsView").hidden = true; $("linked").hidden = false; $("composer").hidden = false;
-}
-$("backBtn").addEventListener("click", closeShortcuts);
+$("backBtn").addEventListener("click", () => show("chat"));
 $("newShortcut").addEventListener("click", () => editShortcut({ id: null, name: "", prompt: $("goal").value.trim(), mode: $("mode").value, schedule: null }));
 
 let editing = null;
@@ -366,5 +591,8 @@ $("recStop").addEventListener("click", async () => {
   editShortcut({ id: null, name: host ? `Workflow on ${host}` : "Recorded workflow", prompt, mode: "act", schedule: null });
 });
 
-chrome.storage.onChanged.addListener((changes) => { if (changes.token || changes.paused) void render(); });
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.token || changes.paused) void render();
+  else if (changes.current && changes.current.newValue !== chat?.id) { openSteps.clear(); void refresh(true); }
+});
 void render();
