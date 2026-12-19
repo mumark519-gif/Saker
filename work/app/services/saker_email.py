@@ -30,6 +30,7 @@ class Email:
     details: list[tuple[str, str]] = field(default_factory=list)  # small "label: value" rows, e.g. device, time
     note: str = ""  # small print under the button, e.g. "This link expires in 2 hours."
     preheader: str = ""  # the preview line mail apps show next to the subject
+    code: str = ""  # a one-time code shown large (sign-in codes), instead of a button
 
 
 def _esc(text: str) -> str:
@@ -55,6 +56,11 @@ def render(email: Email, *, site: str, footer: str = "") -> tuple[str, str]:
             for label, value in email.details)
         parts.append(f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;'
                      f'border-top:1px solid {LINE};border-bottom:1px solid {LINE};width:100%;">{rows}</table>')
+    if email.code:
+        parts.append(
+            f'<div style="margin:4px 0 24px;padding:18px 0;border-radius:12px;background:{PAPER};border:1px solid {LINE};'
+            f'text-align:center;font-family:\'SF Mono\',Menlo,Consolas,monospace;font-size:32px;font-weight:700;'
+            f'letter-spacing:10px;color:{INK};">{_esc(email.code)}</div>')
     if email.button:
         label, link = email.button
         parts.append(
@@ -92,6 +98,8 @@ def render(email: Email, *, site: str, footer: str = "") -> tuple[str, str]:
     text += ["", *email.paragraphs] if email.paragraphs else []
     if email.details:
         text += [""] + [f"{label}: {value}" for label, value in email.details]
+    if email.code:
+        text += ["", f"Your code: {email.code}"]
     if email.button:
         text += ["", f"{email.button[0]}: {email.button[1]}"]
     if email.note:
@@ -121,6 +129,18 @@ def reset_password(link: str) -> Email:
         button=("Choose a new password", link),
         note="This link expires in 2 hours. If you didn't ask for this, ignore this email: your password stays the same.",
         preheader="Choose a new password for your Saker account.")
+
+
+def sign_in_code(code: str, *, new_account: bool = False) -> Email:
+    return Email(
+        subject=f"{code} is your Saker code",
+        title="Your sign-in code" if not new_account else "Your code to create your Saker account",
+        lead=("Enter this code in Saker to sign in." if not new_account
+              else "Enter this code in Saker to create your account. No password needed."),
+        code=code,
+        note="This code expires in 10 minutes and works once. If you didn't ask for it, you can ignore this email: "
+             "nobody can sign in without the code.",
+        preheader=f"{code} is your Saker code. It expires in 10 minutes.")
 
 
 def new_sign_in(review_link: str, *, when: str = "", device: str = "", place: str = "") -> Email:

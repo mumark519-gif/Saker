@@ -32,6 +32,14 @@ When Saker sets an alarm, starts a timer, adds a calendar event, calls a number 
 - **Speak a task** (`VoiceActivity`): the phone's own speech recognizer; Saker opens with the words in the message box.
   No microphone permission: Saker only receives the text.
 - **Share → Saker** (`ShareActivity`): a link or text shared from any app becomes a new task.
+- **Share photos and files → Saker**: images, PDFs, Word files, CSV, audio and video shared from any app go to the
+  launcher's share target (`share_target` in `values.xml`). Chrome posts them to the site's service worker
+  (`work/frontend/public/sw.js`, `/share-target`), which keeps them for the message box and opens a new task.
+- **Splash and icon**: a dark splash with Saker's mark while the app opens (needs the `FileProvider`), and an adaptive
+  icon with a monochrome layer for Android 13 themed icons.
+- **Offline**: the site's service worker shows `offline.html` instead of the browser's error page.
+- **Notifications**: web push from the site, delegated to the app. While a task runs, the site offers once to turn
+  them on (`NotifyNudge.tsx`).
 - **Launcher shortcuts** (long-press the icon, `res/xml/shortcuts.xml`): New task, Speak a task, Saker Code.
 - **Quick Settings tile** (`SakerTileService`): pull down, tap "Ask Saker", speak.
 - All of them open the app with `Launch.java` (`https://work.saker.llc/?app=android#/?q=…`).

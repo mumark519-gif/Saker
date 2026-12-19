@@ -1474,6 +1474,14 @@ body.sk-av-docked .sk-reply { left: calc(var(--rail-w, 248px) + (100vw - var(--r
 .sk-connect-card small { color: var(--ink-3); }
 
 
+/* "Get a notification when Saker is done" (shown once, while a task runs) */
+.sk-nudge { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 10px 10px 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink-2); font-size: 13.5px; }
+.sk-nudge > svg { flex: none; color: var(--saker-accent, #20b486); }
+.sk-nudge > span { flex: 1; min-width: 0; }
+.sk-nudge-on { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--saker-accent, #20b486); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.sk-nudge-on:disabled { opacity: .5; }
+.sk-nudge-close { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.sk-nudge-close:hover { background: var(--line-soft); color: var(--ink); }
 /* Saker Care: Lighthouse scores on phones (speed, accessibility, best practices, SEO) */
 .sk-lh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 2px; }
 .sk-lh { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; height: 56px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }

@@ -92,7 +92,7 @@ def rate_limit_class(path: str) -> str:
     if path in {
         "/login", "/register", "/account/request-password-reset",
         "/account/resend-verification", "/account/verify-email", "/account/mfa/login",
-        "/account/handoff/exchange",
+        "/account/handoff/exchange", "/account/email-code", "/account/email-code/verify",
     }:
         return "auth"
     return "general"

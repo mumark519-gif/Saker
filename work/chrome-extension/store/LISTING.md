@@ -18,7 +18,7 @@ Saker in a side panel: it does tasks on the page you're on or across your tabs, 
 
 Saker is an AI helper that does the work for you, right in your own Chrome.
 
-Open the side panel, say what you need, and watch Saker do it step by step on the page you're on or across your tabs:
+Open the side panel, say what you need, and watch Saker do it step by step on the page you're on or across your tabs. A soft green glow and a "Saker is working" bar show you which page it's using, with Stop always one click away.
 
 • Compare products, prices and reviews across shopping sites
 • Summarize articles, papers and long threads in a few bullet points
@@ -26,7 +26,9 @@ Open the side panel, say what you need, and watch Saker do it step by step on th
 • Research a topic across many pages and bring back one clear answer with sources
 • Pull tables and lists out of web pages
 
-You stay in charge. Saker shows every step as it works, and it asks for your OK before it submits a form, sends a message or buys anything. Press Stop at any time.
+It's a real conversation: answers come with sources, tables and lists, and you can ask a follow-up right in the side panel. Recent chats are one click away.
+
+You stay in charge. Saker shows every step as it works, and it asks for your OK, right in the side panel, before it submits a form, sends a message or buys anything. It never types passwords or card numbers.
 
 Save the tasks you repeat as shortcuts, type / to run them, or put them on a schedule: a morning news brief on weekdays, a daily price check, a weekly to-do list.
 
@@ -36,7 +38,7 @@ Free to start. Paid plans add more usage.
 
 **Graphic assets:**
 - Store icon 128×128: `icons/icon-128.png`
-- Screenshots 1280×800: `store/screenshot-1.png`, `store/screenshot-2.png`, `store/screenshot-3.png`
+- Screenshots 1280×800: `store/screenshot-1.png` to `store/screenshot-4.png`
 - Small promo tile 440×280: `store/promo-tile-440x280.png`
 
 **Official URL:** https://saker.llc  **Support URL:** https://saker.llc/contact

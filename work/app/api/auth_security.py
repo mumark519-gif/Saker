@@ -356,6 +356,38 @@ def resend_verification(
     return response
 
 
+class EmailCodeBody(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class EmailCodeVerifyBody(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    code: str = Field(min_length=4, max_length=12)
+
+
+@router.post("/email-code")
+def request_email_code(body: EmailCodeBody, db: Session = Depends(get_db)):
+    """Email a 6-digit sign-in code (like Claude's "Continue with email"). Works for new and existing accounts."""
+    from app.services import email_code
+
+    try:
+        return email_code.request_code(db, body.email)
+    except email_code.CodeError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/email-code/verify")
+def verify_email_code(body: EmailCodeVerifyBody, request: Request, db: Session = Depends(get_db)):
+    """Sign in with the code: returns a session (or the two-step check), creating the account on first use."""
+    from app.services import email_code
+
+    try:
+        return email_code.verify_code(db, body.email, body.code, user_agent=request.headers.get("user-agent"),
+                                      ip_address=client_identity(request, settings.trusted_proxy_hops))
+    except email_code.CodeError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/request-password-reset")
 def request_reset(username: str, db: Session = Depends(get_db)):
     # Accept a username or an email address; the answer is the same either way.

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saker · Offline</title>
+<meta name="theme-color" content="#262624">
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--ink:#1f1e1d;--muted:#6b6962;--accent:#16a074}
+@media (prefers-color-scheme:dark){:root{--bg:#262624;--ink:#f2f0ea;--muted:#a9a7a0;--accent:#20b486}}
+html,body{height:100%;margin:0}body{display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+img{width:64px;height:64px;border-radius:16px}h1{font-size:20px;margin:18px 0 6px}p{color:var(--muted);margin:0 0 22px;max-width:300px}
+button{font:600 15px system-ui,sans-serif;background:var(--accent);color:#fff;border:0;border-radius:12px;padding:12px 22px;cursor:pointer}
+</style></head><body><main>
+<img src="/brand/saker-v2-icon-192.png" alt="">
+<h1>You're offline</h1>
+<p>Saker needs the internet. Your tasks keep running and will be here when you're back.</p>
+<button type="button" onclick="location.reload()">Try again</button>
+</main><script>addEventListener("online",()=>location.reload());</script></body></html>
