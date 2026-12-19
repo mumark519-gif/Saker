@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from typing import Any, Iterator
 
 from app.core.contracts import ProviderResponse
@@ -268,8 +269,15 @@ class XAIProvider(OpenAICompatibleProvider):
 class ProviderRouter:
     """Single provider registry with deterministic selection and failover."""
 
+    # After a retryable failure (timeout, rate limit, 5xx) a provider is
+    # skipped for this many seconds while another provider can answer, so a
+    # provider that is down does not cost every request its full timeout.
+    cooldown_seconds: float = 60.0
+
     def __init__(self) -> None:
         from app.model.provider import FalconProvider
+
+        self._cooling_until: dict[str, float] = {}
 
         self.providers: dict[str, BaseProvider] = {
             "falcon": FalconProvider(),
@@ -315,6 +323,20 @@ class ProviderRouter:
                 return cloud
         return ordered
 
+    def _mark_failed(self, name: str, exc: ProviderError) -> None:
+        if exc.retryable:
+            self._cooling_until[name] = time.monotonic() + self.cooldown_seconds
+
+    def _mark_ok(self, name: str) -> None:
+        self._cooling_until.pop(name, None)
+
+    def _healthy_first(self, names: list[str]) -> list[str]:
+        """Move providers that are cooling down to the end, keeping order."""
+        now = time.monotonic()
+        healthy = [n for n in names if self._cooling_until.get(n, 0.0) <= now]
+        cooling = [n for n in names if n not in healthy]
+        return healthy + cooling
+
     def generate(self, prompt: str, provider: str | None = None, **kwargs: Any) -> ProviderResponse:
         allow_fallback = kwargs.pop("allow_fallback", True)
         errors: list[str] = []
@@ -323,13 +345,18 @@ class ProviderRouter:
             if not provider or provider not in self.available():
                 raise ProviderError("The budgeted model provider is unavailable", retryable=False)
             candidates = [provider]
-        for index, name in enumerate(candidates):
+        first = candidates[0] if candidates else None
+        candidates = self._healthy_first(candidates)
+        for name in candidates:
             try:
                 options = dict(kwargs)
-                if index:
+                if name != first:
                     options.pop("model", None)
-                return self.providers[name].generate(prompt, **options)
+                response = self.providers[name].generate(prompt, **options)
+                self._mark_ok(name)
+                return response
             except ProviderError as exc:
+                self._mark_failed(name, exc)
                 errors.append(f"{name}: {exc}")
                 if not exc.retryable:
                     continue
@@ -340,18 +367,22 @@ class ProviderRouter:
         if not names:
             raise ProviderError("No configured AI provider is available", retryable=False)
         last_error: ProviderError | None = None
+        first = names[0]
+        names = self._healthy_first(names)
         for index, name in enumerate(names):
             emitted = False
             try:
                 options = dict(kwargs)
-                if index:
+                if name != first:
                     options.pop("model", None)
                 for chunk in self.providers[name].stream(prompt, **options):
                     if chunk:
                         emitted = True
                         yield chunk
+                self._mark_ok(name)
                 return
             except ProviderError as exc:
+                self._mark_failed(name, exc)
                 # Never concatenate a second model's answer onto a partial stream.
                 if emitted:
                     raise
