@@ -2,7 +2,11 @@
 <resources>
     <color name="statusBar">#262624</color>
     <color name="navigationBar">#262624</color>
+    <color name="splashBackground">#262624</color>
+    <color name="iconBackground">#1F1E1D</color>
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://work.saker.llc\"}}, {\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://code.saker.llc\"}}]</string>
+    <!-- Share → Saker with photos and files: Chrome posts them to the site's service worker (sw.js, /share-target). -->
+    <string name="share_target" translatable="false">{\"action\": \"https://work.saker.llc/share-target\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"title\": \"title\", \"text\": \"text\", \"files\": [{\"name\": \"files\", \"accept\": [\"image/*\", \"application/pdf\", \"text/csv\", \"text/markdown\", \"application/vnd.openxmlformats-officedocument.wordprocessingml.document\", \"audio/*\", \"video/*\"]}]}}</string>
     <string-array name="additional_trusted_origins" translatable="false">
         <item>https://code.saker.llc</item>
     </string-array>

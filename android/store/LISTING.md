@@ -23,7 +23,8 @@ Two ways to work:
 
 Made for your phone:
 • Home-screen widget: ask, speak or snap a photo in one tap
-• Share a link or text from any app to Saker
+• Share a link, text, photo or file from any app to Saker
+• Get a notification when a task is done
 • Speak a task with your phone's voice typing
 • Quick Settings tile and app shortcuts
 • Alarms, timers, calendar events, calls and maps open in your phone's own apps, so you see the details first
