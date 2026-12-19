@@ -1,7 +1,7 @@
 {
   "name": "saker-chrome",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "scripts": {
     "zip": "rm -f saker-chrome.zip && zip -r -X saker-chrome.zip manifest.json background.js page.js schedule.js panel.html panel.css panel.js icons",
     "test": "node --test tests/*.test.mjs"
