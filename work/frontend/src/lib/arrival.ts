@@ -4,7 +4,8 @@ const KEY = "saker_arrival";
 const FRESH_MS = 60 * 60 * 1000;
 
 // attach=photo comes from the Android widget's camera button: the message box offers a photo in one tap.
-export type Arrival = { start?: "google" | "github"; email?: string; signup?: boolean; task?: string; attach?: "photo"; at: number };
+// attach=shared: photos or files shared to Saker from another app (kept by the service worker for the message box).
+export type Arrival = { start?: "google" | "github"; email?: string; signup?: boolean; task?: string; attach?: "photo" | "shared"; at: number };
 
 export function captureArrival(): void {
   if (typeof window === "undefined") return;
@@ -17,7 +18,7 @@ export function captureArrival(): void {
     email: (p.get("email") || "").trim().slice(0, 254) || undefined,
     signup: p.get("signup") === "1" || undefined,
     task: (p.get("q") || "").trim().slice(0, 4000) || undefined,
-    attach: p.get("attach") === "photo" ? "photo" : undefined,
+    attach: p.get("attach") === "photo" || p.get("attach") === "shared" ? p.get("attach") as "photo" | "shared" : undefined,
     at: Date.now(),
   };
   if (!arrival.start && !arrival.email && !arrival.task && !arrival.attach) return;
@@ -60,8 +61,8 @@ export function takeTask(): string | null {
   return a.task;
 }
 
-/** "photo" when the person came from the Android widget's camera button, used once. */
-export function takeAttach(): "photo" | null {
+/** "photo" from the Android widget's camera button, or "shared" for files shared from another app; used once. */
+export function takeAttach(): "photo" | "shared" | null {
   const a = read();
   if (!a?.attach) return null;
   keepRest(a, "attach");
@@ -72,4 +73,23 @@ export function takeAttach(): "photo" | null {
 export function queueTask(task: string): void {
   const a = read() ?? { at: Date.now() };
   try { localStorage.setItem(KEY, JSON.stringify({ ...a, task: task.slice(0, 4000), at: Date.now() })); } catch { /* fine */ }
+}
+
+/** The files shared to Saker from another app (Android share sheet), taken once. */
+export async function takeSharedFiles(): Promise<File[]> {
+  if (typeof caches === "undefined") return [];
+  try {
+    const cache = await caches.open("saker-shared");
+    const keys = await cache.keys();
+    const files: File[] = [];
+    for (const key of [...keys].sort((a, b) => a.url.localeCompare(b.url))) {
+      const res = await cache.match(key);
+      if (!res) continue;
+      const blob = await res.blob();
+      const name = decodeURIComponent(res.headers.get("X-Name") || "shared-file");
+      files.push(new File([blob], name, { type: res.headers.get("Content-Type") || blob.type }));
+      await cache.delete(key);
+    }
+    return files;
+  } catch { return []; }
 }

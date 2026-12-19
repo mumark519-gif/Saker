@@ -14,7 +14,7 @@ android {
         minSdk 24
         targetSdk 36
         versionCode versionFromCi
-        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
+        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.1.0"
         resValue "string", "app_name", "Saker"
         resValue "string", "launch_url", "https://work.saker.llc/?app=android"
     }

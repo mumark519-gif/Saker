@@ -7,7 +7,7 @@ import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
 import { voice, voiceSupported, useVoiceListener } from "./voice";
-import { takeAttach } from "../lib/arrival";
+import { takeAttach, takeSharedFiles } from "../lib/arrival";
 import ModelMenu, { type MenuModel } from "../components/ModelMenu";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "video" | "audio" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string; progress?: number; thumb?: string };
@@ -74,7 +74,8 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const picker = useRef<HTMLInputElement>(null);
   const photoPicker = useRef<HTMLInputElement>(null);
   // From the Android widget's camera button: offer a photo in one tap (a page can't open the camera by itself).
-  const [photoPrompt, setPhotoPrompt] = useState(() => takeAttach() === "photo");
+  const [arrivedWith] = useState(() => takeAttach());
+  const [photoPrompt, setPhotoPrompt] = useState(() => arrivedWith === "photo");
   const root = useRef<HTMLDivElement>(null);
   const dictation = useDictation(text => onChange(value ? `${value.trimEnd()} ${text}` : text));
 
@@ -95,7 +96,13 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   }, [menu, google, projectFiles, project.id]);
 
   const [dragging, setDragging] = useState(false);
-  async function upload(list: FileList | null) {
+  // Photos or files shared to Saker from another app go straight into the message box.
+  useEffect(() => {
+    if (arrivedWith !== "shared") return;
+    void takeSharedFiles().then(files => { if (files.length) void upload(files); });
+  }, [arrivedWith]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function upload(list: FileList | File[] | null) {
     setMenu(null);
     for (const file of Array.from(list ?? [])) {
       const key = `${file.name}-${file.size}-${Date.now()}`;
