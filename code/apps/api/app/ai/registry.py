@@ -154,7 +154,8 @@ _down: dict[str, float] = {}
 def mark_down(provider: str, seconds: float) -> None:
     import time
 
-    _down[provider] = time.monotonic() + seconds
+    # Never shorten a longer mark (15 minutes for an empty credit balance) with a short one.
+    _down[provider] = max(_down.get(provider, 0), time.monotonic() + seconds)
 
 
 def is_down(provider: str) -> bool:
