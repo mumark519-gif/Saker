@@ -38,7 +38,7 @@ def test_nginx_serves_same_origin_api_and_strict_browser_headers():
     assert "location /api/" in config
     assert "proxy_pass $work_api_upstream;" in config
     assert "set $work_api_upstream ${WORK_API_UPSTREAM};" in config
-    assert "resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;" in config
+    assert "resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;" in config
     dockerfile = (DOCKER / "Dockerfile.frontend").read_text(encoding="utf-8")
     assert "WORK_API_UPSTREAM=http://falcon-api:8000" in dockerfile
     assert "NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1" in dockerfile

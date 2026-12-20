@@ -11,7 +11,8 @@ server {
 
     # Look the API's address up again every 10 seconds instead of once at start-up, so a
     # restarted API (which can get a new private address, e.g. on Railway) stays reachable.
-    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    # IPv4 only: the API listens on 0.0.0.0, so an IPv6 address would be refused first.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
     set $work_api_upstream ${WORK_API_UPSTREAM};
 
     add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self' https: wss:; font-src 'self' data:; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://*.e2b.app https://*.e2b.dev; img-src 'self' data: blob: https:; media-src 'self' blob: https:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; upgrade-insecure-requests" always;
