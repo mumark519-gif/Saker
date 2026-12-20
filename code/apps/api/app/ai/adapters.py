@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from app.ai.registry import get_model, provider_configured, provider_key
+from app.ai.registry import get_model, mark_down, provider_configured, provider_key
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -327,6 +327,14 @@ async def complete(
             result = await _google_chat(model_id, name, messages, temperature, tools=tools)
         else:
             raise ProviderError(f"No adapter for provider {provider}")
+    except httpx.TimeoutException as exc:
+        # The provider already kept us waiting the full timeout: go straight to the next model.
+        logger.warning("model call timed out model=%s: %r", model_id, exc)
+        raise ProviderError(f"{provider} network error: {type(exc).__name__}") from exc
+    except httpx.TransportError as exc:
+        # A dropped connection is the provider failing, like a 5xx: retry, then use the next model.
+        logger.warning("model call network error model=%s: %r", model_id, exc)
+        raise ProviderError(f"{provider} network error: {type(exc).__name__}", retryable=True) from exc
     except ProviderError as exc:
         # Keep the provider's own words in the logs: the screen only shows a plain sentence.
         logger.warning("model call failed model=%s tools=%d messages=%d: %s", model_id, len(tools or []), len(messages), exc)
@@ -423,6 +431,9 @@ def clean_tools(tools: list[dict[str, Any]] | None) -> tuple[list[dict[str, Any]
     return cleaned, back
 
 
+PROVIDER_COOLDOWN_SECONDS = 60
+
+
 async def complete_with_fallback(
     model_id: str,
     messages: list[dict[str, str]],
@@ -439,14 +450,15 @@ async def complete_with_fallback(
             try:
                 return await complete(mid, messages, tools=current)
             except ProviderError as exc:
-                from app.ai.registry import mark_down
-
                 text = str(exc).lower()
                 if "credit balance" in text or "insufficient_quota" in text or "quota" in text or " 401" in text:
                     mark_down(mid.split(":", 1)[0], 15 * 60)  # out of credit or a bad key: use the other provider
                 if exc.retryable and attempt < 2:
                     await asyncio.sleep(0.25 * (2 ** attempt))
                     continue
+                if exc.retryable or " 429" in str(exc) or "network error" in str(exc):
+                    # Still failing after three tries (or rate limited): try it last for a minute.
+                    mark_down(mid.split(":", 1)[0], PROVIDER_COOLDOWN_SECONDS)
                 if " 400" in str(exc) and current and len(own_tools) < len(current):
                     # A connected tool server sent a tool the model won't take: answer with Saker's own tools.
                     current = own_tools or None
@@ -462,10 +474,14 @@ def _is_server_tool(tool: dict[str, Any]) -> bool:
 
 
 async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
-    messages = clean_messages(messages)
-    """Yield true SSE token chunks from the provider when supported; else one-shot chunking."""
+    """Yield true SSE token chunks from the provider when supported; else one-shot chunking.
+
+    Falls over to the next model only before any text went out: switching models halfway would
+    send the reader two different answers glued together.
+    """
     from app.ai.registry import fallback_model_ids
 
+    messages = clean_messages(messages)
     errors: list[str] = []
     for mid in fallback_model_ids(model_id):
         spec = get_model(mid)
@@ -473,17 +489,19 @@ async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> Asyn
             errors.append(f"{mid}: not configured")
             continue
         provider, name = _split_model(mid)
+        sent = False
         try:
             if provider in OPENAI_STYLE:
-                async for chunk in _openai_compatible_stream(mid, name, messages, provider=provider):
-                    yield chunk
-                return
-            if provider == "anthropic":
-                async for chunk in _anthropic_stream(mid, name, messages):
-                    yield chunk
-                return
-            if provider == "google":
-                async for chunk in _google_stream(mid, name, messages):
+                source = _openai_compatible_stream(mid, name, messages, provider=provider)
+            elif provider == "anthropic":
+                source = _anthropic_stream(mid, name, messages)
+            elif provider == "google":
+                source = _google_stream(mid, name, messages)
+            else:
+                source = None
+            if source is not None:
+                async for chunk in source:
+                    sent = True
                     yield chunk
                 return
             # Unknown provider: one-shot
@@ -491,10 +509,18 @@ async def stream_complete(model_id: str, messages: list[dict[str, str]]) -> Asyn
             text = result.text
             step = max(24, len(text) // 40 or 1)
             for i in range(0, len(text), step):
+                sent = True
                 yield text[i : i + step]
             return
-        except ProviderError as exc:
-            errors.append(f"{mid}: {exc}")
+        except (ProviderError, httpx.TransportError) as exc:
+            retryable = isinstance(exc, httpx.TransportError) or exc.retryable or " 429" in str(exc)
+            if retryable:
+                mark_down(provider, PROVIDER_COOLDOWN_SECONDS)
+            detail = str(exc) if isinstance(exc, ProviderError) else f"{provider} network error: {type(exc).__name__}"
+            if sent:
+                logger.warning("stream broke off after text was sent model=%s: %s", mid, detail)
+                raise ProviderError(f"The answer stopped partway ({detail}). Send it again to retry.", retryable=True) from exc
+            errors.append(f"{mid}: {detail}")
             continue
     raise ProviderError("All configured providers failed streaming: " + "; ".join(errors or ["none configured"]))
 
