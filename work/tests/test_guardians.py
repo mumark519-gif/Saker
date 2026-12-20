@@ -351,3 +351,48 @@ def test_hourly_uptime_tells_you_when_a_site_goes_down_and_comes_back(client, si
     assert view["guardians"][0]["project_name"] == project["name"] and view["guardians"][0]["uptime"][0]["label"] == "Shop"
     stranger, _ = _setup(client)
     assert client.get("/work/care/overview", headers=stranger).json()["guardians"] == []
+
+
+def test_lighthouse_scores_and_vitals_become_plain_problems(monkeypatch):
+    from fastapi import HTTPException
+
+    from app.services import guardian_checks
+
+    def only_public(url):
+        if "169.254" in url:
+            raise HTTPException(400, "Private address")
+        return url
+
+    monkeypatch.setattr(guardian_checks, "_safe_url", only_public)
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {"lighthouseResult": {
+                "categories": {"performance": {"score": 0.41}, "accessibility": {"score": 0.72}, "best-practices": {"score": 0.9},
+                               "seo": {"score": 0.95}},
+                "audits": {"largest-contentful-paint": {"numericValue": 5300.4}, "cumulative-layout-shift": {"numericValue": 0.31},
+                           "total-blocking-time": {"numericValue": 640}, "first-contentful-paint": {"numericValue": 2100},
+                           "unused-javascript": {"title": "Reduce unused JavaScript", "details": {"type": "opportunity", "overallSavingsMs": 1800}},
+                           "offscreen-images": {"title": "Defer offscreen images", "details": {"type": "opportunity", "overallSavingsMs": 400}}}}}
+
+    asked = {}
+
+    def get(url, params, timeout):
+        asked["params"] = params
+        return Response()
+
+    scores = guardian_checks.lighthouse("https://example.com/", get=get)
+    assert ("strategy", "mobile") in asked["params"] and ("category", "seo") in asked["params"]
+    assert scores["performance"] == 41 and scores["accessibility"] == 72 and scores["seo"] == 95 and scores["lcp_ms"] == 5300.4
+    assert scores["top_fixes"][0] == "Reduce unused JavaScript (saves about 1.8 s)"
+    problems = " ".join(guardian_checks.lighthouse_issues(scores))
+    assert "41/100 for speed" in problems and "5.3 s" in problems and "jumps around" in problems and "72/100 for accessibility" in problems
+    assert "SEO" not in problems
+    assert guardian_checks.lighthouse("http://169.254.169.254/", get=get) is None
+
+    before = {"sites": [{"up": True, "lighthouse": {"performance": 41}}]}
+    after = {"sites": [{"up": True, "lighthouse": {"performance": 78}}]}
+    change = guardian_checks.compare(before, after)
+    assert {"what": "Lighthouse speed points short of 100", "before": 59.0, "after": 22.0, "better": True} in change["changes"]

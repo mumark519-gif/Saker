@@ -130,7 +130,8 @@ export interface ArtifactComment { id: string; parent_id: string | null; author:
 export interface UploadedDoc { id: string; filename: string; status: string; error: string | null; extension: string }
 export interface CarePlan { project_id: string; enabled: boolean; about: string; goals: string; cadence: "daily" | "weekly" | "monthly"; auto_apply: boolean; next_run_at: string | null; last_run_at: string | null; last_job_id: string | null; exists: boolean }
 export interface SiteCheck { url: string; final_url?: string; at: string; up: boolean; status?: number; ms?: number; https?: boolean;
-  title?: string; description?: string; issues: string[]; broken_links?: string[]; images_without_alt?: number; links_checked?: number }
+  title?: string; description?: string; issues: string[]; broken_links?: string[]; images_without_alt?: number; links_checked?: number;
+  lighthouse?: { performance?: number; accessibility?: number; best_practices?: number; seo?: number; lcp_ms?: number; cls?: number; at?: string; top_fixes?: string[] } }
 export interface RivalCheck { url: string; label?: string; at: string; up: boolean; title?: string; prices?: string[]; changes?: string[]; missed?: string }
 export interface GuardianCheck { at: string; sites: SiteCheck[]; competitors?: RivalCheck[] }
 export interface Guardian extends CarePlan { id: string; name: string; kind: "website" | "growth" | "social" | "general";

@@ -169,7 +169,22 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
               </a>
             );
           })}
-          <span className="sk-guardian-meta">Checked {ago(g.last_check_at)} · checks every day</span>
+          {own.map(a => {
+            const lh = sites.find(x => x.url === a.url)?.lighthouse;
+            if (!lh) return null;
+            const ring = (label: string, value?: number) => value == null ? null : (
+              <span className="sk-lh" data-level={value >= 90 ? "good" : value >= 50 ? "ok" : "poor"} title={`${label}: ${value}/100`}>
+                <b>{value}</b><small>{label}</small>
+              </span>);
+            return (
+              <div key={`lh-${a.url}`} className="sk-lh-row" aria-label={`Lighthouse on phones for ${a.label || a.url}`}>
+                {ring("Speed", lh.performance)}{ring("Accessibility", lh.accessibility)}{ring("Best practices", lh.best_practices)}{ring("SEO", lh.seo)}
+                {lh.lcp_ms != null && <span className="sk-lh-vital">Main content shows in {(lh.lcp_ms / 1000).toFixed(1)} s</span>}
+                {lh.top_fixes && lh.top_fixes.length > 0 && <span className="sk-lh-vital">Biggest win: {lh.top_fixes[0]}</span>}
+              </div>
+            );
+          })}
+          <span className="sk-guardian-meta">Checked {ago(g.last_check_at)} · checks every day, Lighthouse every week</span>
           <Trend checks={g.checks} />
         </div>
       )}
