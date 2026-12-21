@@ -9,8 +9,10 @@ publishes, posts, emails or spends still waits for their OK inside the task, as 
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -27,6 +29,10 @@ log = logging.getLogger(__name__)
 CADENCE_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
 MAX_IDEAS_PER_RUN = 5
 IMPACT = {"high", "medium", "low"}
+MIN_WHY = 40  # a real reason, not a slogan
+MIN_EXAMPLE = 40  # a real draft, before/after or exact change, not "improve the copy"
+SAME_IDEA = 0.8  # titles this close are the same idea said differently
+_FILLER = {"a", "an", "the", "to", "of", "for", "on", "in", "and", "your", "their", "our", "with", "page", "pages"}
 
 
 def _now() -> datetime:
@@ -359,8 +365,16 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
     action = str(args.get("action") or "").strip()
     if not title or not action:
         raise ValueError("Each idea needs a title and the action Saker will take.")
-    if db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.title == title).first():
-        raise ValueError("That idea was already brought before. Bring something new.")
+    why = str(args.get("why") or "").strip()
+    example = str(args.get("example") or "").strip()
+    if len(why) < MIN_WHY:
+        raise ValueError("Say why it's worth their time in 2-4 sentences: the benefit and the evidence it works.")
+    if len(example) < MIN_EXAMPLE:
+        raise ValueError("Show the actual example (the draft post, the new copy, the before/after or the exact change), "
+                         "so they can judge it without imagining it.")
+    if (earlier := _same_idea(db, plan, title)) is not None:
+        raise ValueError(f"That idea was already brought before as \"{earlier.title}\" "
+                         f"({_STATUS_WORDS.get(earlier.status, earlier.status)}). Bring something new.")
     evidence = []
     for item in (args.get("evidence") or [])[:3]:
         if isinstance(item, dict) and str(item.get("url") or "").startswith(("http://", "https://")):
@@ -368,7 +382,7 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
     impact = str(args.get("impact") or "medium").lower()
     idea = CareIdea(
         id=uuid4().hex, plan_id=plan.id, username=job.username, project_id=plan.project_id, title=title,
-        why=str(args.get("why") or "").strip()[:3000], example=str(args.get("example") or "").strip()[:8000],
+        why=why[:3000], example=example[:8000],
         evidence_json=evidence, action=action[:6000], impact=impact if impact in IMPACT else "medium",
         effort=str(args.get("effort") or "medium").lower()[:16], safe=bool(args.get("safe")), status="new",
         source_job_id=job.id, created_at=_now(),
@@ -376,8 +390,45 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
     db.add(idea)
     db.flush()
     if plan.auto_apply and idea.safe:
-        _apply(db, idea, note=None, status="auto")
+        if _usage_left(db, job.username):
+            _apply(db, idea, note=None, status="auto")
+        else:  # never start work past their limit: it waits for their OK like any other idea
+            idea.note = "Saker would have done this on its own, but your usage limit was reached. Approve it once it resets."
     return idea
+
+
+_STATUS_WORDS = {"new": "waiting for their OK", "dismissed": "they dismissed it", "approved": "already done",
+                 "auto": "already done", "undone": "they undid it", "rolled_back": "undone because it made things worse"}
+
+
+def _words(title: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if w not in _FILLER}
+
+
+def _same_idea(db: Session, plan: CarePlan, title: str) -> CareIdea | None:
+    """An earlier idea for this plan that is the same idea, even if it's worded a little differently."""
+    mine = _words(title)
+    flat = " ".join(sorted(mine))
+    for earlier in db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(500):
+        theirs = _words(earlier.title or "")
+        if not mine or not theirs:
+            if (earlier.title or "").strip().lower() == title.lower():
+                return earlier
+            continue
+        overlap = len(mine & theirs) / len(mine | theirs)
+        if overlap >= SAME_IDEA or difflib.SequenceMatcher(None, flat, " ".join(sorted(theirs))).ratio() >= 0.9:
+            return earlier
+    return None
+
+
+def _usage_left(db: Session, username: str) -> bool:
+    from app.services import work_usage
+
+    try:
+        work_usage.require_task_available(db, username)
+        return True
+    except PermissionError:
+        return False
 
 
 def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str) -> WorkJob:
@@ -386,6 +437,11 @@ def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str) -> Wor
     goal = f"{idea.action}\n\nWhy: {idea.why}" + (f"\n\nThe person asked for these changes: {note}" if note else "")
     job = agent_loop.create(db, idea.username, idea.project_id, goal, title=idea.title, persist=False)
     idea.status, idea.job_id, idea.note, idea.decided_at = status, job.id, note, _now()
+    plan = db.get(CarePlan, idea.plan_id)
+    if plan is not None and plan.checks_json and not idea.baseline_json:
+        # What the project measured before this change, so its result is measured (and a bad automatic change
+        # is undone) even when its task finishes before the next daily check.
+        idea.baseline_json = plan.checks_json[-1]
     return job
 
 
@@ -407,9 +463,6 @@ def approve(db: Session, username: str, idea_id: str, note: str | None = None) -
     except PermissionError as exc:
         raise HTTPException(402, str(exc)) from exc
     job = _apply(db, idea, note=(note or "").strip()[:2000] or None, status="approved")
-    plan = db.get(CarePlan, idea.plan_id)
-    if plan is not None and plan.checks_json:
-        idea.baseline_json = plan.checks_json[-1]  # measured again after its task finishes
     db.commit()
     return {**idea_out(idea), "job_id": job.id}
 
@@ -451,6 +504,8 @@ def after_run(db: Session, job: WorkJob) -> None:
         parts.append(f"{len(waiting)} idea{'s' if len(waiting) != 1 else ''} waiting for your OK")
     if applied:
         parts.append(f"{len(applied)} safe improvement{'s' if len(applied) != 1 else ''} started for you")
+    if plan.auto_apply and any(i.safe for i in waiting):
+        parts.append("the safe ones wait because your usage limit was reached")
     key = f"{job.id}:care_ideas"
     identity = hashlib.sha256(f"{job.username}\0{key}".encode()).hexdigest()
     if db.get(Notification, identity) is None:

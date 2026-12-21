@@ -766,6 +766,7 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-idea { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--paper); }
 .sk-idea h3 { margin: 8px 0 6px; font-size: 15px; font-weight: 650; color: var(--ink); line-height: 1.35; }
 .sk-idea-why { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+.sk-idea-note { margin: 0; padding: 8px 10px; border-radius: var(--radius-m); background: color-mix(in srgb, var(--cere) 10%, transparent); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 .sk-idea-top { display: flex; gap: 6px; flex-wrap: wrap; }
 .sk-idea-impact, .sk-idea-tag { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); }
 .sk-idea-impact.is-high { border-color: transparent; background: var(--cere-soft); color: var(--cere); font-weight: 600; }

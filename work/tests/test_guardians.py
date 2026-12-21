@@ -396,3 +396,26 @@ def test_lighthouse_scores_and_vitals_become_plain_problems(monkeypatch):
     after = {"sites": [{"up": True, "lighthouse": {"performance": 78}}]}
     change = guardian_checks.compare(before, after)
     assert {"what": "Lighthouse speed points short of 100", "before": 59.0, "after": 22.0, "better": True} in change["changes"]
+
+
+def test_an_automatic_change_that_finishes_fast_is_still_measured_and_undone(client, site):
+    """The task of a safe idea can finish before the next daily check: its 'before' is taken when it starts."""
+    PAGES["state"] = "good"
+    headers, project = _setup(client)
+    pid = project["id"]
+    guardian = client.post(f"/work/care/projects/{pid}/guardians", headers=headers, json={
+        "kind": "website", "assets": [{"url": site + "/", "label": "Shop"}]}).json()
+    with SessionLocal() as db:
+        idea = CareIdea(id="f" * 32, plan_id=guardian["id"], username=db.get(care.CarePlan, guardian["id"]).username,
+                        project_id=pid, title="Tidy the home page", action="Rewrite the home page", status="new",
+                        evidence_json=[], safe=True, created_at=care._now())
+        db.add(idea)
+        db.flush()
+        job = care._apply(db, idea, note=None, status="auto")
+        assert idea.baseline_json and idea.baseline_json["sites"][0]["up"]
+        job.status = "completed"  # done before any new check ran
+        db.commit()
+    PAGES["state"] = "bad"
+    client.post(f"/work/care/guardians/{guardian['id']}/check", headers=headers)
+    ideas = {i["id"]: i for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()}
+    assert ideas["f" * 32]["status"] == "rolled_back" and ideas["f" * 32]["result"]["undo_job_id"]
