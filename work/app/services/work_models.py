@@ -30,6 +30,8 @@ MODELS = [
      "description": "OpenAI's most capable, for complex work"},
     {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "provider": "openai",
      "description": "Most efficient for everyday tasks"},
+    {"id": "gpt-6-luna", "label": "GPT-6 Luna", "provider": "openai",
+     "description": "OpenAI's fastest and lightest, for quick tasks"},
     {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "provider": "gemini",
      "description": "Google's model for complex work"},
     {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "provider": "gemini",
@@ -59,7 +61,7 @@ FRONTIER = {"openai": "gpt-6.3-astra", "anthropic": "claude-opus-5-5", "gemini":
 PROVIDER_ORDER = ("openai", "anthropic", "gemini", "xai")
 COUNTERPART = {"claude-fable-5-2": "gpt-6.3-astra", "gpt-6.3-astra": "claude-opus-5-5",
                "claude-opus-5-5": "gpt-6.2-sol", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
-               "gpt-6.2-sol": "claude-sonnet-5-5",
+               "gpt-6.2-sol": "claude-sonnet-5-5", "gpt-6-luna": "claude-haiku-5-5",
                "gemini-4-carbon": "claude-opus-5-5", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
                "grok-4.7": "gpt-6.2-sol"}
 # The same tier on each provider, so a turn can move to whichever provider is still answering.
@@ -139,7 +141,7 @@ AUTO_PICKS = {
     "code": ["grok-4.7", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"],
     "analysis": ["gemini-4-neon", "claude-sonnet-5-5", "gpt-6.2-sol", "grok-4.7"],
     "writing": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
-    "quick": ["claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6.2-sol", "grok-4.7"],
+    "quick": ["claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6-luna", "gpt-6.2-sol", "grok-4.7"],
     # Hands-on work in a browser, an app or the person's accounts: many steps with tools and screenshots, so a model
     # that's strong and quick with tools, never the lightest one (however short the message is).
     "action": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],

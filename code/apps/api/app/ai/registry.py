@@ -28,6 +28,7 @@ MODELS: tuple[ModelSpec, ...] = (
     ModelSpec("anthropic:claude-haiku-5-5", "anthropic", "Claude Haiku 5.5", ("coding", "agent"), ("stream", "tools"), False, "fast"),
     ModelSpec("openai:gpt-6.3-astra", "openai", "GPT-6.3 Astra", ("agent", "reasoning", "coding"), ("stream", "tools"), True, "frontier"),
     ModelSpec("openai:gpt-6.2-sol", "openai", "GPT-6.2 Sol", ("agent", "coding", "reasoning"), ("stream", "tools"), True, "standard"),
+    ModelSpec("openai:gpt-6-luna", "openai", "GPT-6 Luna", ("coding", "agent"), ("stream", "tools"), False, "fast"),
     ModelSpec("google:gemini-4-carbon", "google", "Gemini 4 Carbon", ("agent", "reasoning", "coding"), ("stream", "tools"), False, "frontier"),
     ModelSpec("google:gemini-4-neon", "google", "Gemini 4 Neon", ("agent", "coding", "reasoning"), ("stream", "tools"), False, "standard"),
     ModelSpec("google:gemini-4-hydrogen", "google", "Gemini 4 Hydrogen", ("agent", "coding"), ("stream", "tools"), False, "fast"),
@@ -41,6 +42,7 @@ DESCRIPTIONS = {
     "anthropic:claude-haiku-5-5": "Fastest, for quick tasks",
     "openai:gpt-6.3-astra": "OpenAI's most capable, for complex work",
     "openai:gpt-6.2-sol": "Most efficient for everyday tasks",
+    "openai:gpt-6-luna": "OpenAI's fastest and lightest, for quick tasks",
     "google:gemini-4-carbon": "Google's model for complex work",
     "google:gemini-4-neon": "Google's model for deeper analysis",
     "google:gemini-4-hydrogen": "Google's fastest, for quick tasks",
@@ -144,6 +146,7 @@ COUNTERPART = {
     "anthropic:claude-opus-5-5": "openai:gpt-6.2-sol",
     "anthropic:claude-sonnet-5-5": "openai:gpt-6.2-sol", "anthropic:claude-haiku-5-5": "openai:gpt-6.2-sol",
     "openai:gpt-6.2-sol": "anthropic:claude-sonnet-5-5",
+    "openai:gpt-6-luna": "anthropic:claude-haiku-5-5",
     "xai:grok-4.7": "openai:gpt-6.2-sol",
 }
 # When Claude and GPT both can't answer, Gemini of the same tier takes the turn.
