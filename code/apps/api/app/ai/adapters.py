@@ -24,8 +24,25 @@ EFFORT_OUTPUT_TOKENS = {"low": 2048, "medium": None, "high": 16000, "max": 32000
 OUTPUT_TOKENS: ContextVar[int | None] = ContextVar("saker_output_tokens", default=None)
 
 
-def set_effort(effort: str | None) -> None:
-    OUTPUT_TOKENS.set(EFFORT_OUTPUT_TOKENS.get(effort or "medium"))
+EFFORT: ContextVar[str | None] = ContextVar("saker_effort", default=None)
+AGENT_OUTPUT_TOKENS = 32_000  # one step can write a whole file, and thinking counts as output too
+MODEL_TIMEOUT = httpx.Timeout(600, connect=15)  # a long step can take minutes before the answer arrives
+
+
+def set_effort(effort: str | None, *, agent: bool = False) -> None:
+    chosen = effort if effort in EFFORT_OUTPUT_TOKENS else "medium"
+    EFFORT.set(chosen)
+    tokens = EFFORT_OUTPUT_TOKENS[chosen]
+    # An agent's step is never cut short to save tokens: a file saved half-written costs far more than it saves.
+    OUTPUT_TOKENS.set(max(tokens or 0, AGENT_OUTPUT_TOKENS) if agent else tokens)
+
+
+def _anthropic_limits() -> dict[str, Any]:
+    """Room for the answer, plus Claude's thinking (always on, and part of max_tokens), and how hard to think."""
+    out: dict[str, Any] = {"max_tokens": (OUTPUT_TOKENS.get() or 8192) + 8000}
+    if EFFORT.get():
+        out["output_config"] = {"effort": EFFORT.get()}
+    return out
 
 
 @dataclass
@@ -37,6 +54,8 @@ class CompletionResult:
     provider: str
     raw: dict[str, Any] | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    # The answer hit its length limit, so its end (and the last tool call) is missing.
+    truncated: bool = False
 
 
 class ProviderError(RuntimeError):
@@ -542,7 +561,7 @@ async def _openai_compatible_stream(
     body: dict[str, Any] = {"model": name, "messages": _openai_messages(messages), "stream": True}
     if provider == "openai" and OUTPUT_TOKENS.get():
         body["max_completion_tokens"] = OUTPUT_TOKENS.get()
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
         async with client.stream(
             "POST",
             url,
@@ -578,12 +597,12 @@ async def _anthropic_stream(model_id: str, name: str, messages: list[dict[str, s
     converted = _anthropic_messages(messages)
     body = {
         "model": name,
-        "max_tokens": OUTPUT_TOKENS.get() or 4096,
+        **_anthropic_limits(),
         "system": system or "You are Saker Code, a coding assistant.",
         "messages": converted or [{"role": "user", "content": "Hello"}],
         "stream": True,
     }
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
         async with client.stream(
             "POST",
             "https://api.anthropic.com/v1/messages",
@@ -618,7 +637,7 @@ async def _google_stream(model_id: str, name: str, messages: list[dict[str, str]
     settings = get_settings()
     contents = _google_contents(messages)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:streamGenerateContent"
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
         async with client.stream(
             "POST",
             url,
@@ -706,7 +725,7 @@ async def _openai_chat(
     if payload_tools:
         body["tools"] = payload_tools
         body["tool_choice"] = "auto"
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
         resp = await client.post(
             f"{OPENAI_STYLE[provider]}/responses",
             headers={"Authorization": f"Bearer {provider_key(provider)}"},
@@ -731,6 +750,7 @@ async def _openai_chat(
         provider=provider,
         raw=data,
         tool_calls=calls,
+        truncated=(data.get("incomplete_details") or {}).get("reason") == "max_output_tokens",
     )
 
 
@@ -748,7 +768,7 @@ async def _anthropic_chat(
     converted = _anthropic_messages(messages)
     body: dict[str, Any] = {
         "model": name,
-        "max_tokens": OUTPUT_TOKENS.get() or 4096,
+        **_anthropic_limits(),
         # Cache points (like Claude Code): the system prompt, the tools and the conversation so far. Each step of an
         # agent run then re-reads the earlier steps at a tenth of the price instead of paying for them again.
         "system": [{"type": "text", "text": system or "You are Saker Code, a coding assistant.",
@@ -758,7 +778,7 @@ async def _anthropic_chat(
     payload_tools = _anthropic_tools_payload(tools)
     if payload_tools:
         body["tools"] = [*payload_tools[:-1], {**payload_tools[-1], "cache_control": {"type": "ephemeral"}}]
-    async with httpx.AsyncClient(timeout=90) as client:
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
         resp = await client.post(
             "https://api.anthropic.com/v1/messages",
             headers={
@@ -782,6 +802,7 @@ async def _anthropic_chat(
         provider="anthropic",
         raw=data,
         tool_calls=_parse_anthropic_tool_calls(parts, reverse),
+        truncated=data.get("stop_reason") == "max_tokens",
     )
 
 
@@ -895,7 +916,7 @@ async def _google_chat(
     gtools = _google_tools_payload(tools)
     if gtools:
         body["tools"] = gtools
-    async with httpx.AsyncClient(timeout=90) as client:
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
         # The key goes in a header: a key in the URL ends up in request logs.
         resp = await client.post(url, headers={"x-goog-api-key": provider_key("google")}, json=body)
     if resp.status_code >= 400:
@@ -912,8 +933,10 @@ async def _google_chat(
         model_id=model_id,
         tokens_in=cached_billed_input(int(usage.get("promptTokenCount") or 0),
                                       int(usage.get("cachedContentTokenCount") or 0), CACHED_PRICE["google"]),
-        tokens_out=int(usage.get("candidatesTokenCount") or 0),
+        # Gemini counts its thinking apart from the answer, and charges for both.
+        tokens_out=int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0),
         provider="google",
         raw=data,
         tool_calls=_parse_google_tool_calls(parts, reverse),
+        truncated=(data["candidates"][0] or {}).get("finishReason") == "MAX_TOKENS",
     )

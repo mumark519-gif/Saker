@@ -304,7 +304,7 @@ async def run_agent_task(
     user = db.get(User, task.user_id)
     from app.ai.adapters import set_effort
 
-    set_effort(str((task.context or {}).get("effort") or "medium"))
+    set_effort(str((task.context or {}).get("effort") or "medium"), agent=True)
     exec_limit = limits_for(user)["max_execution_seconds"] if user else 600
     bind_for_user(db, task.user_id)
 
@@ -629,6 +629,20 @@ async def run_agent_task(
             )
 
             calls = list(result.tool_calls or [])
+            if getattr(result, "truncated", False):
+                # Cut off at the length limit: the last call is missing its end, so running it could save half a file.
+                kept = calls[:-1]
+                note = ("Your last reply was cut off because it was too long, so its last tool call was not run and nothing from it was "
+                        "saved. Do it again in smaller pieces: create long files in parts, or edit only what changes.")
+                if not kept:
+                    messages.append({"role": "assistant", "content": (result.text or "").strip()[-4000:] or "(cut off)"})
+                    messages.append({"role": "user", "content": note})
+                    _emit(db, task, "note", {"text": "That step was too long, so Saker is doing it in smaller pieces."})
+                    continue
+                calls = kept
+                cut_note = note
+            else:
+                cut_note = ""
             if not calls:
                 calls = _parse_tool_calls(result.text)
             if not calls:
@@ -859,7 +873,7 @@ async def run_agent_task(
                 {
                     "role": "user",
                     "content": "Tool results (JSON), in the same order. Continue, or finish with a summary for the person.\n"
-                    + _feedback_text(tool_feedback),
+                    + _feedback_text(tool_feedback) + (f"\n\n{cut_note}" if cut_note else ""),
                     **({"images": round_images[:3], "_shots": True} if round_images else {}),
                 }
             )

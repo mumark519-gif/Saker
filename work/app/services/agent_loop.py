@@ -1528,7 +1528,8 @@ def _routing(job: WorkJob, db: Session | None = None) -> tuple[str, int]:
     if provider not in {"anthropic", "openai", "gemini", "xai"}:
         name = BY_ID.get(model, {}).get("label", model)
         raise ModelUnavailable(f"{name} can't run Work tasks yet. Pick a Claude, GPT, Gemini or Grok model.")
-    return model, int(routing.get("max_tokens") or 2048)
+    # A ceiling, not what a step writes: one step has to fit a whole document or web page.
+    return model, max(int(routing.get("max_tokens") or 2048), 16_000)
 
 
 def _provider(model: str) -> str:
@@ -1623,7 +1624,8 @@ def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: st
     if not settings.anthropic_api_key:
         raise RuntimeError("No model is connected on this server yet.")
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=180, max_retries=2)
-    request: dict = {"model": model, "max_tokens": max_tokens, "messages": prepare_messages(messages),
+    # Claude always thinks first, and that counts toward max_tokens: leave room so the answer isn't cut short.
+    request: dict = {"model": model, "max_tokens": max_tokens + 8000, "messages": prepare_messages(messages),
                      "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]}
     if tools:
         request["tools"] = [*tools[:-1], {**tools[-1], "cache_control": {"type": "ephemeral"}}]
@@ -2184,7 +2186,15 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             if block["type"] == "text" and block["text"].strip():
                 _add(agent, {"type": "text", "text": block["text"]})
         uses = [b for b in reply["content"] if b["type"] == "tool_use"]
+        cut = reply.get("stop_reason") == "max_tokens"  # too long: its end is missing
         if not uses:
+            if cut and not wrap_up and int(agent.get("cut_replies") or 0) < 3 and not (usage and usage.get("blocked")):
+                agent["cut_replies"] = int(agent.get("cut_replies") or 0) + 1
+                agent["messages"].append({"role": "user", "content": "[Saker: your reply was cut off because it was long. Continue exactly "
+                                          "where it stopped, without repeating anything or mentioning this.]"})
+                _save(db, job, agent)
+                continue
+            agent.pop("cut_replies", None)
             _finish(db, job, agent)
             return job
         if usage and usage.get("blocked"):
@@ -2207,6 +2217,11 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             together_now = []
         for use in uses:
             name, args = use["name"], dict(use.get("input") or {})
+            if cut and use is uses[-1]:  # half a file or email must never be saved or sent
+                results.append({"type": "tool_result", "tool_use_id": use["id"], "is_error": True,
+                                "content": "Not run: your reply was cut off before this call was complete, so nothing was saved or sent. "
+                                           "Do it again in smaller parts."})
+                continue
             if name == "ask_user":
                 entry = _add(agent, {"type": "question", "tool_use_id": use["id"], "text": str(args.get("question") or ""), "status": "waiting"})
                 agent["pending"] = {"kind": "question", "entry": entry["id"], "tool_use_id": use["id"], "results": results}

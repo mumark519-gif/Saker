@@ -1013,3 +1013,20 @@ def test_no_connect_card_when_google_is_not_set_up(client, monkeypatch):
     _, headers = _auth(client)
     _start(client, headers, "hi")
     assert "offer_connection" not in model.calls[0]["tools"]
+
+
+def test_a_reply_cut_off_at_the_length_limit_is_finished_and_its_half_written_call_never_runs(client, monkeypatch):
+    model = FakeModel([[_tool("web_search", {"query": "half a que"})], [_text("The first half,")], [_text(" and the second half.")]])
+
+    def cut_twice(**kw):
+        reply = model(**kw)
+        return {**reply, "stop_reason": "max_tokens"} if len(model.calls) < 3 else reply
+
+    monkeypatch.setattr(agent_loop, "call_model", cut_twice)
+    _, headers = _auth(client)
+    job = _start(client, headers, "Write a report")
+    assert job["status"] == "completed", job.get("error")
+    result = model.calls[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "cut off" in result["content"]
+    assert "Continue exactly" in str(model.calls[2]["messages"][-1]["content"])
+    assert not [e for e in job["agent"]["transcript"] if e["type"] == "tool"]

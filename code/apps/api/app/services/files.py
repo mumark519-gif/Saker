@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import base64
+import fnmatch
 import os
+import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -133,19 +137,45 @@ def write_file(project_id: uuid.UUID, rel_path: str, content: str) -> None:
     target.write_text(content, encoding="utf-8")
 
 
-def delete_path(project_id: uuid.UUID, rel_path: str) -> None:
+def delete_path(project_id: uuid.UUID, rel_path: str, *, recursive: bool = False) -> None:
     if _local(project_id):
-        _bridge().call(project_id, "delete", {"path": _clean(rel_path)})
+        _bridge().call(project_id, "delete", {"path": _clean(rel_path), "recursive": recursive})
         return
     target = resolve_safe(project_id, rel_path)
+    if target == project_root(project_id):
+        raise HTTPException(status_code=400, detail="Invalid path")
     if target.is_file():
         target.unlink()
     elif target.is_dir():
+        if recursive:
+            shutil.rmtree(target)
+            return
         if any(target.iterdir()):
             raise HTTPException(status_code=400, detail="Directory is not empty")
         target.rmdir()
     else:
         raise HTTPException(status_code=404, detail="Path not found")
+
+
+MAX_RAW = 10_000_000
+
+
+def read_raw(project_id: uuid.UUID, rel_path: str) -> bytes:
+    """A picture or other file that isn't text, for previews."""
+    if _local(project_id):
+        try:
+            data = _bridge().call(project_id, "read_b64", {"path": _clean(rel_path)})
+        except HTTPException as exc:
+            if "Unknown request" in str(exc.detail):
+                raise HTTPException(status_code=409, detail="Update Saker for desktop to preview this file.") from exc
+            raise
+        return base64.b64decode(data or "")
+    target = resolve_safe(project_id, rel_path)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    if target.stat().st_size > MAX_RAW:
+        raise HTTPException(status_code=413, detail="File too large")
+    return target.read_bytes()
 
 
 def mkdir(project_id: uuid.UUID, rel_path: str) -> None:
@@ -200,3 +230,86 @@ def search_files(project_id: uuid.UUID, query: str, limit: int = 50) -> list[dic
             if len(hits) >= limit:
                 return hits
     return hits
+
+
+# ---- Search as an editor does it: every match, with case, whole word, regular expressions and file filters.
+
+def _pattern(query: str, case: bool, word: bool, regex: bool) -> re.Pattern[str]:
+    body = query if regex else re.escape(query)
+    if regex and re.search(r"\([^()]*[+*][^()]*\)[+*{]", query):  # (a+)+ style patterns can run for ever
+        raise HTTPException(status_code=400, detail="That pattern repeats inside a repeat. Simplify it and try again.")
+    if word:
+        body = rf"(?<!\w)(?:{body})(?!\w)"
+    try:
+        return re.compile(body, 0 if case else re.IGNORECASE)
+    except re.error as exc:
+        raise HTTPException(status_code=400, detail="That isn't a valid regular expression.") from exc
+
+
+def _wanted(rel: str, include: str, exclude: str) -> bool:
+    def hit(globs: str) -> bool:
+        for g in (x.strip().lstrip("./").rstrip("/") for x in globs.split(",")):
+            if g and (fnmatch.fnmatch(rel, g) or fnmatch.fnmatch(rel, f"*/{g}") or fnmatch.fnmatch(rel, f"{g}/*")
+                      or fnmatch.fnmatch(rel, g.replace("**/", ""))):
+                return True
+        return False
+    return (not include.strip() or hit(include)) and not (exclude.strip() and hit(exclude))
+
+
+def find_all(project_id: uuid.UUID, query: str, *, case: bool = False, word: bool = False, regex: bool = False,
+             include: str = "", exclude: str = "", limit: int = 2000) -> dict:
+    pat = _pattern(query, case, word, regex)
+    if _local(project_id):
+        args = {"query": query, "case": case, "word": word, "regex": regex, "include": include, "exclude": exclude,
+                "limit": limit, "all": True}
+        hits = [h for h in _bridge().call(project_id, "search", args) if h.get("line") and _wanted(h["path"], include, exclude)]
+        # Apps before 1.4 return the first match in each file, trimmed: say so instead of hiding the rest.
+        return {"hits": hits[:limit], "truncated": len(hits) >= limit, "first_only": bool(hits) and "col" not in hits[0]}
+    base = project_root(project_id)
+    hits: list[dict] = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for name in sorted(filenames):
+            path = Path(dirpath) / name
+            rel = path.relative_to(base).as_posix()
+            if not _wanted(rel, include, exclude):
+                continue
+            try:
+                if path.is_symlink() or path.stat().st_size > 1_000_000:
+                    continue
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if b"\0" in data[:4096]:
+                continue
+            for i, line in enumerate(data.decode("utf-8", "replace").splitlines(), start=1):
+                for m in pat.finditer(line[:5000]):
+                    if m.end() == m.start():
+                        continue
+                    start = max(0, m.start() - 60)
+                    hits.append({"path": rel, "line": i, "col": m.start() + 1, "length": m.end() - m.start(),
+                                 "snippet": line[start:start + 300], "at": m.start() - start})
+                    if len(hits) >= limit:
+                        return {"hits": hits, "truncated": True, "first_only": False}
+    return {"hits": hits, "truncated": False, "first_only": False}
+
+
+def replace_all(project_id: uuid.UUID, paths: list[str], query: str, replacement: str, *, case: bool = False,
+                word: bool = False, regex: bool = False) -> dict:
+    """Replace every match in these files. In a regular expression, $1 is the first group, as in VS Code."""
+    pat = _pattern(query, case, word, regex)
+    template = re.sub(r"\$(\d+|&)", lambda m: "\\g<0>" if m.group(1) == "&" else f"\\g<{m.group(1)}>", replacement.replace("\\", "\\\\")) if regex else None
+    done, count = [], 0
+    for rel in paths[:500]:
+        text = read_file(project_id, rel)
+        if "\ufffd" in text:  # not plain UTF-8: writing it back would damage it
+            continue
+        try:
+            new, n = pat.subn(template if template is not None else (lambda _m: replacement), text)
+        except (re.error, IndexError) as exc:
+            raise HTTPException(status_code=400, detail="The replacement uses a group the search doesn't have.") from exc
+        if n:
+            write_file(project_id, rel, new)
+            done.append(rel)
+            count += n
+    return {"files": done, "count": count}

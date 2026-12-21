@@ -217,7 +217,14 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
     difficulty = (task or "routine").lower()
     # Everyday agent work goes to the efficient tier; frontier models (which use limits faster) when asked for.
     # Auto never picks a Max-only model (Fable, Astra), so it works the same on every plan.
-    if difficulty in {"difficult", "frontier", "complex"}:
+    if difficulty == "completion":  # suggestions as you type, commit messages: fast and light
+        candidates = (
+            "openai:gpt-6-luna",
+            "anthropic:claude-haiku-5-5",
+            "google:gemini-4-hydrogen",
+            "openai:gpt-6.2-sol",
+        )
+    elif difficulty in {"difficult", "frontier", "complex"}:
         candidates = (
             "anthropic:claude-opus-5-6",
             "google:gemini-4-carbon",
