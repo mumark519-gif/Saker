@@ -691,6 +691,25 @@ def handoff_to_code(body: HandoffToCodeBody, current_user: str = Depends(get_cur
     return {"url": f"{base}/auth/continue#token={token}&next={quote(_safe_next(body.next), safe='/')}"}
 
 
+@router.post("/handoff/desktop")
+def handoff_to_desktop(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Signed in here in the browser: a one-time token that signs Saker for desktop in as this person.
+
+    Like Claude's desktop app, the app opens the browser to sign in, and the browser hands back to the app
+    with a saker:// link. The token lasts two minutes, works once, and needs a confirmed email.
+    """
+    from app.services import handoff
+
+    if not settings.saker_internal_token:
+        raise HTTPException(503, "Signing in through the browser isn't set up yet. Sign in in the app instead.")
+    user = db.query(User).filter(User.username == current_user).first()
+    if user is None or not user.email or not bool(user.email_verified):
+        raise HTTPException(403, "Confirm your email first, then try again.")
+    token = handoff.issue(settings.saker_internal_token, audience="saker-work", email=str(user.email),
+                           name=str(user.display_name or user.username))
+    return {"token": token}
+
+
 @router.post("/handoff/exchange")
 def handoff_exchange(request: Request, body: HandoffExchangeBody, db: Session = Depends(get_db)):
     """Finish a sign-in that started in Saker Code."""

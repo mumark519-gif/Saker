@@ -29,6 +29,34 @@ const QUICK_SHORTCUT_LABEL: &str = "⌥Space";
 const QUICK_SHORTCUT_LABEL: &str = "Ctrl+Alt+Space";
 
 static TOLD_ABOUT_TRAY: AtomicBool = AtomicBool::new(false);
+/// The browser sign-in in progress: its random state and when it started (10 minutes to finish).
+static SIGN_IN: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// Like Claude's desktop app: sign in (or sign up and confirm the account) in the browser, then come back.
+fn start_browser_sign_in(app: &AppHandle) {
+    let state = uuid::Uuid::new_v4().simple().to_string();
+    if let Ok(mut g) = SIGN_IN.lock() {
+        *g = Some((state.clone(), std::time::Instant::now()));
+    }
+    open_in_browser(app, &format!("https://work.saker.llc/#/desktop-signin?state={state}"));
+}
+
+/// The browser handed back a one-time sign-in for this app (saker://auth?token=…&state=…).
+fn finish_browser_sign_in(app: &AppHandle, token: &str, state: &str) {
+    let ok = SIGN_IN
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take())
+        .map(|(s, at)| s == state && at.elapsed() < std::time::Duration::from_secs(600))
+        .unwrap_or(false);
+    let clean = token.len() <= 4000 && token.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if !ok || !clean {
+        show_main(app);
+        notify(app, "Sign-in didn't finish", "Start again from Saker: Continue with your browser.");
+        return;
+    }
+    open_page(app, Page::Work(format!("handoff?token={token}")));
+}
 
 pub const CODE_HOME: &str = "https://code.saker.llc";
 
@@ -430,6 +458,11 @@ pub fn handle_link(app: &AppHandle, link: &str) {
             );
         }
         "quick" => toggle_quick(app),
+        "signin" => start_browser_sign_in(app),
+        "auth" => {
+            let get = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned()).unwrap_or_default();
+            finish_browser_sign_in(app, &get("token"), &get("state"));
+        }
         "computer-link" => {
             if let Some(code) = url.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()) {
                 crate::pc(app).link(&code);

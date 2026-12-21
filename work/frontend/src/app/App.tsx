@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AuthScreen from "../components/AuthScreen";
 import { ApiError, exchangeHandoff, getToken, handoffToCode, logout, renewSessionIfDue } from "../lib/api";
-import { clearIncoming, hasPendingCode, readIncoming, savePendingCode, sharedSignIn, takePendingCode } from "../lib/sharedSignIn";
+import { clearIncoming, clearPendingDesktop, hasPendingCode, peekPendingDesktop, readIncoming, savePendingCode, savePendingDesktop, sharedSignIn, takePendingCode } from "../lib/sharedSignIn";
+import { DesktopHandoff, DesktopSignIn, desktopBrowserSignIn } from "../components/DesktopSignIn";
 import WorkApp from "../work/WorkApp";
 import PublicReceipt from "../work/PublicReceipt";
 import SharedConversation from "../work/SharedConversation";
@@ -27,7 +28,11 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const [authed, setAuthed] = useState(Boolean(getToken()) && incoming?.kind !== "signout");
-  const [busy, setBusy] = useState<string | null>(incoming ? "Signing you in…" : null);
+  const [busy, setBusy] = useState<string | null>(incoming && incoming.kind !== "desktop" ? "Signing you in…" : null);
+  // In the browser: Saker for desktop asked to be signed in (cleared once handed over or cancelled).
+  const [desktopState, setDesktopState] = useState<string | null>(() => incoming?.kind === "desktop" ? incoming.state : peekPendingDesktop());
+  // In the app: sign in through the browser unless the person chose the form.
+  const [formInApp, setFormInApp] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [mfaChallenge, setMfaChallenge] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">(incoming?.kind === "continue" ? incoming.mode : "login");
@@ -72,6 +77,10 @@ export default function App() {
       setBusy(null);
       return;
     }
+    if (incoming.kind === "desktop") {
+      savePendingDesktop(incoming.state);
+      return;
+    }
     if (incoming.kind === "continue") {
       if (getToken()) { void goToCode(incoming.next); return; }
       savePendingCode(incoming.next);
@@ -104,6 +113,12 @@ export default function App() {
   if (receipt) return <PublicReceipt token={receipt} />;
   if (shared) return <SharedConversation token={shared} />;
   if (busy) return <QuietWait label={busy} />;
+  if (authed && desktopState) {
+    return <DesktopHandoff state={desktopState} onDone={() => { clearPendingDesktop(); setDesktopState(null); }} />;
+  }
+  if (!authed && !formInApp && !desktopState && desktopBrowserSignIn()) {
+    return <DesktopSignIn onUseForm={() => setFormInApp(true)} />;
+  }
   if (!authed) {
     return (
       <AuthScreen
