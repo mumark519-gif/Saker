@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Activity, Check, ExternalLink, HeartPulse, Loader2, RefreshCw, Sparkles, Undo2, X } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
+import Markdown from "./Markdown";
 
 type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null };
 type Overview = {
@@ -75,7 +76,8 @@ export default function CareHome() {
                       {expanded && (
                         <div className="sk-care-idea-body">
                           {idea.why && <p><b>Why:</b> {idea.why}</p>}
-                          {idea.example && <p><b>Example:</b> {idea.example}</p>}
+                          {idea.note && <p className="sk-idea-note" role="note">{idea.note}</p>}
+                          {idea.example && <div className="sk-idea-example"><b>Example</b><Markdown text={idea.example} /></div>}
                           {idea.evidence.length > 0 && (
                             <p className="sk-care-evidence"><b>Evidence:</b> {idea.evidence.slice(0, 4).map(e => (
                               <a key={e.url} href={e.url} target="_blank" rel="noreferrer">{e.title || new URL(e.url).hostname}<ExternalLink size={11} aria-hidden /></a>

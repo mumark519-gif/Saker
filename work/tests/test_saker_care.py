@@ -116,3 +116,54 @@ def test_the_app_reaches_care_through_v1_like_production(client):
     assert client.get(f"/v1/work/care/projects/{project['id']}", headers=headers).status_code == 200
     assert client.get("/v1/work/care/ideas", headers=headers).status_code == 200
     assert client.get(f"/v1/work/care/projects/{project['id']}/sign-ins", headers=headers).json() == {"sites": []}
+
+
+def test_ideas_must_be_new_and_concrete(client, monkeypatch):
+    """Saker brings fewer, better ideas: no reworded repeats, no vague advice without a real example."""
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery website with online orders"})
+    vague = {**_idea("Improve the website copy", safe=False), "example": "Make it better."}
+    model = FakeModel([
+        [_tool("propose_idea", _idea("Add an online ordering button to the home page", safe=False), "a")],
+        [_tool("propose_idea", _idea("Add online-ordering button on the homepage", safe=False), "b")],  # same idea
+        [_tool("propose_idea", vague, "c")],  # no real example
+        [_tool("propose_idea", _idea("Show opening hours in Google Business Profile", safe=False), "d")],
+        [{"type": "text", "text": "Two ideas."}],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job_id = client.post(f"/work/care/projects/{pid}/run", headers=headers).json()["job_id"]
+    assert client.post(f"/work/jobs/{job_id}/run", headers=headers).json()["status"] == "completed"
+    assert "already brought before" in str(model.calls[2]["messages"][-1])
+    assert "waiting for their OK" in str(model.calls[2]["messages"][-1])
+    assert "actual example" in str(model.calls[3]["messages"][-1])
+    titles = {i["title"] for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()}
+    assert titles == {"Add an online ordering button to the home page", "Show opening hours in Google Business Profile"}
+
+
+def test_safe_ideas_never_start_past_the_usage_limit(client, monkeypatch):
+    from app.services import work_usage
+
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "An online candle shop", "auto_apply": True})
+    job_id = client.post(f"/work/care/projects/{pid}/run", headers=headers).json()["job_id"]
+
+    calls = []
+
+    def blocked(db, username):  # the run starts within the limit; its own work uses up the rest
+        calls.append(username)
+        if len(calls) > 1:
+            raise work_usage.LimitReached("You've reached your usage limit for now.")
+
+    model = FakeModel([
+        [_tool("propose_idea", _idea("Draft product descriptions for the new range", safe=True), "a")],
+        [{"type": "text", "text": "One idea."}],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    monkeypatch.setattr(work_usage, "require_task_available", blocked)
+    assert client.post(f"/work/jobs/{job_id}/run", headers=headers).json()["status"] == "completed"
+    [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
+    assert idea["status"] == "new" and idea["job_id"] is None and "usage limit" in idea["note"]
+    items = client.get("/notifications", headers=headers).json()["notifications"]
+    assert any("usage limit" in n["message"] for n in items if n["title"].startswith("Saker has ideas"))

@@ -333,6 +333,7 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
       </div>
       <h3>{idea.title}</h3>
       <p className="sk-idea-why">{idea.why}</p>
+      {idea.status === "new" && idea.note && <p className="sk-idea-note" role="note">{idea.note}</p>}
       {idea.example && (
         <>
           <button type="button" className="sk-care-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide example" : "See the example"}</button>
