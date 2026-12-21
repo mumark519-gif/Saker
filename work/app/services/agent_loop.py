@@ -2500,6 +2500,10 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     agent["pending"] = None
     if note:
         _add(agent, {"type": "note", "text": note})
+    from app.services import citations
+    if removed := citations.clean_answer(agent, job.goal or ""):
+        # A citation to a page Saker never got would send the person to a page that may not exist or say otherwise.
+        log.info("took out %s citation(s) to pages the task never got", removed)
     if (job.plan_json or {}).get("care_plan_id"):
         from app.services import care
         care.after_run(db, job)
