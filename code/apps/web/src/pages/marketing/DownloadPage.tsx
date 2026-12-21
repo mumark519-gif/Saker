@@ -19,9 +19,10 @@ export const PLATFORMS: Platform[] = [
   {
     os: "Windows",
     icon: Monitor,
-    detail: "Windows 10 (1809) or later, x64",
+    detail: "Windows 10 (1809) or later",
     choices: [
       { label: "Download for Windows", pattern: /x64-setup\.exe$/i },
+      { label: "Windows on ARM", pattern: /arm64-setup\.exe$/i },
       { label: ".msi installer", pattern: /x64.*\.msi$/i },
     ],
   },
@@ -37,11 +38,12 @@ export const PLATFORMS: Platform[] = [
   {
     os: "Linux",
     icon: Terminal,
-    detail: "x64. AppImage runs on any distribution",
+    detail: "x64 and ARM64. AppImage runs on any distribution",
     choices: [
-      { label: "Download AppImage", pattern: /\.AppImage$/i },
-      { label: ".deb (Ubuntu, Debian)", pattern: /\.deb$/i },
-      { label: ".rpm (Fedora, RHEL)", pattern: /\.rpm$/i },
+      { label: "Download AppImage", pattern: /(amd64|x86_64)\.AppImage$/i },
+      { label: ".deb (Ubuntu, Debian)", pattern: /amd64\.deb$/i },
+      { label: ".rpm (Fedora, RHEL)", pattern: /x86_64\.rpm$/i },
+      { label: "ARM64 AppImage", pattern: /(aarch64|arm64)\.AppImage$/i },
     ],
   },
 ];
