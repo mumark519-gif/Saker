@@ -17,6 +17,6 @@ def test_register_creates_credit_wallet(client):
     assert credits.status_code == 200
     body = credits.json()
     assert body["plan"] == "free" and body["balance"] == 0
-    assert body["session"]["limit"] == 1_500 and body["weekly"]["used"] == 0 and body["blocked"] is None
+    assert body["session"]["limit"] == 1_000 and body["weekly"]["used"] == 0 and body["blocked"] is None
     tx = client.get("/api/billing/credits/transactions")
     assert tx.status_code == 200

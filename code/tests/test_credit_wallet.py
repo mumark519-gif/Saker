@@ -103,10 +103,10 @@ def test_old_monthly_wallets_switch_to_limits_once(db_session):
     db_session.commit()
     wallet = credits.ensure_wallet(db_session, user)
     assert wallet.balance == 0 and wallet.monthly_grant == 0
-    assert usage_limits.status(db_session, user)["weekly"]["limit"] == 175_000
+    assert usage_limits.status(db_session, user)["weekly"]["limit"] == 145_000
 
 
 def test_free_is_a_real_plan_now(db_session):
     user = _user(db_session, PlanTier.free)
     credits.require_usage(db_session, user)
-    assert usage_limits.status(db_session, user)["session"]["limit"] == 1_500
+    assert usage_limits.status(db_session, user)["session"]["limit"] == 1_000

@@ -23,9 +23,9 @@ def test_free_accounts_keep_working_with_their_limits(monkeypatch):
     _user("paying@example.com", plan=PlanTier.pro, age_days=30)
     client, h = TestClient(app), {"X-Saker-Internal-Token": "s3cret-token"}
     free = client.get("/api/internal/entitlements", params={"email": "old-free@example.com"}, headers=h).json()
-    assert free["plan"] == "free" and free["usage"]["session"]["limit"] == 1_500 and free["usage"]["blocked"] is None
+    assert free["plan"] == "free" and free["usage"]["session"]["limit"] == 1_000 and free["usage"]["blocked"] is None
     paying = client.get("/api/internal/entitlements", params={"email": "paying@example.com"}, headers=h).json()
-    assert paying["plan"] == "pro" and paying["usage"]["weekly"]["limit"] == 35_000
+    assert paying["plan"] == "pro" and paying["usage"]["weekly"]["limit"] == 29_000
     with SessionLocal() as db:
         user = db.query(User).filter_by(email="old-free@example.com").one()
         assert entitlements.limits_for(user)["agent_tasks_day"] > 0

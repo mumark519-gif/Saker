@@ -21,6 +21,7 @@ import os
 import re
 import shlex
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
@@ -99,6 +100,7 @@ def _open(project_id: uuid.UUID | str, *, create: bool = True):
             try:
                 box = e2b.Sandbox.connect(entry["sandbox_id"], api_key=settings.e2b_api_key)
                 box.set_timeout(settings.e2b_idle_seconds)
+                _meter(project_id, entry, state)
                 return box, entry
             except Exception as exc:  # noqa: BLE001 - expired or gone: start fresh
                 logger.info("cloud box %s for %s is gone (%s)", entry.get("sandbox_id"), key, type(exc).__name__)
@@ -132,8 +134,40 @@ def _open(project_id: uuid.UUID | str, *, create: bool = True):
             raise CloudBoxError("Couldn't start a cloud computer. Try again in a moment.") from exc
         entry = {"sandbox_id": box.sandbox_id, "public": True, "synced": {}, "env": wanted, "setup_pending": bool((env.get("setup") or "").strip())}
         state[key] = entry
-        _save(state)
+        _meter(project_id, entry, state)
         return box, entry
+
+
+def _meter(project_id: uuid.UUID | str, entry: dict[str, Any], state: dict[str, Any]) -> None:
+    """Count the cloud computer's time toward its owner's plan limits, like model use.
+
+    Each use keeps the computer alive for the idle window, so that window is what's counted, minus any part
+    already counted. Saves the state. Never stops the work: a failure to count is only logged.
+    """
+    settings = get_settings()
+    now = time.time()
+    window = max(60, int(settings.e2b_idle_seconds))
+    paid_until = float(entry.get("paid_until") or 0)
+    seconds = max(0.0, (now + window) - max(paid_until, now))
+    entry["paid_until"] = now + window
+    _save(state)
+    credits = int(round(seconds * max(0, settings.compute_credits_per_hour) / 3600))
+    if credits <= 0:
+        return
+    try:
+        from app import db as app_db
+        from app.models import Project, User
+        from app.services import usage_limits
+
+        with app_db.SessionLocal() as db:
+            project = db.get(Project, uuid.UUID(str(project_id)))
+            user = db.get(User, project.owner_id) if project else None
+            if user is not None:
+                usage_limits.record(
+                    db, user, credits, kind="usage", idempotency_key=f"compute:{project_id}:{int(now)}",
+                    meta={"compute": "cloud_computer", "seconds": int(seconds), "project_id": str(project_id)})
+    except Exception as exc:  # noqa: BLE001 - counting must never break the person's work
+        logger.warning("couldn't count cloud computer time for %s: %s", project_id, type(exc).__name__)
 
 
 def _environment(project_id) -> dict:
