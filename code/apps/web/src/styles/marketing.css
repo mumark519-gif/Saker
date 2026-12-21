@@ -733,3 +733,13 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
 /* Plans couldn't load: a calm message and one way forward. */
 .mk-pricing-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 16px; margin: 0 auto 24px; padding: 20px 24px; max-width: 560px; border: 1px solid var(--mk-line); border-radius: 14px; background: var(--mk-surface); text-align: center; }
 .mk-pricing-error p { margin: 0; color: var(--mk-ink); }
+
+/* Saker wherever you work */
+.hx-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 20px; }
+.hx-app { display: flex; flex-direction: column; gap: 10px; padding: 26px 26px 22px; border-radius: 22px; background: var(--mk-surface); border: 1px solid var(--mk-line); color: var(--mk-ink); text-decoration: none; transition: border-color .15s, transform .2s; }
+.hx-app:hover { border-color: var(--mk-line-strong, var(--mk-ink-3, #999)); transform: translateY(-2px); }
+.hx-app h3 { margin: 4px 0 0; font-size: 1.15rem; letter-spacing: -.015em; }
+.hx-app p { margin: 0 0 6px; color: var(--mk-ink-2, #555); line-height: 1.55; font-size: .95rem; flex: 1; }
+.hx-app-ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: color-mix(in srgb, #20b486 12%, transparent); color: #16a074; }
+/* The email button looks ready, not grey, before an address is typed (like claude.com). */
+.hx-email .mk-btn-primary:disabled { opacity: .55; filter: none; cursor: not-allowed; }
