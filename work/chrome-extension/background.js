@@ -550,19 +550,56 @@ chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
   await chrome.storage.session.set({ draft });
 });
 
+async function pairWith(server, code, name) {
+  const response = await fetch(`${server}/api/v1/chrome/pair`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, name: name || "Chrome" }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "That code didn't work.");
+  await chrome.storage.local.set({ server, token: data.token, paused: false });
+}
+
+function chromeName() {
+  return `Chrome on ${navigator.userAgentData?.platform || navigator.platform || "this computer"}`;
+}
+
+// Sign in from the side panel: open Saker's site, which sends a one-time link code back here (below).
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message?.type !== "sign-in") return false;
+  (async () => {
+    const server = (message.server || DEFAULT_SERVER).replace(/\/$/, "");
+    const state = crypto.randomUUID().replace(/-/g, "");
+    await chrome.storage.session.set({ signIn: { state, server, at: Date.now() } });
+    await chrome.tabs.create({ url: `${server}/#/connect-chrome?ext=${chrome.runtime.id}&state=${state}` });
+    reply({ ok: true });
+  })().catch((e) => reply({ ok: false, error: String(e?.message || e) }));
+  return true;
+});
+
+// Saker's site (only https://work.saker.llc, see externally_connectable) hands over the code.
+chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
+  if (message?.type !== "saker-link") return false;
+  (async () => {
+    const { signIn } = await chrome.storage.session.get("signIn");
+    const origin = new URL(sender.url || sender.origin || "about:blank").origin;
+    if (!signIn || signIn.state !== message.state || Date.now() - signIn.at > 15 * 60_000 || origin !== new URL(signIn.server).origin) {
+      throw new Error("Start again from the Saker side panel: Sign in to Saker.");
+    }
+    await pairWith(signIn.server, String(message.code || ""), chromeName());
+    await chrome.storage.session.remove("signIn");
+    reply({ ok: true });
+  })().catch((e) => reply({ ok: false, error: String(e?.message || e) }));
+  return true;
+});
+
 // The side panel asks the worker to link with a code.
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   if (message?.type !== "pair") return false;
   (async () => {
     try {
       const server = (message.server || DEFAULT_SERVER).replace(/\/$/, "");
-      const response = await fetch(`${server}/api/v1/chrome/pair`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: message.code, name: message.name || "Chrome" }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || "That code didn't work.");
-      await chrome.storage.local.set({ server, token: data.token, paused: false });
+      await pairWith(server, message.code, message.name);
       reply({ ok: true });
     } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
   })();

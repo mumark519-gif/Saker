@@ -61,6 +61,24 @@ function show(view) {
   $("shortcutsView").hidden = view !== "shortcuts";
 }
 
+// Like Claude in Chrome: sign in on Saker's site, which links this Chrome for you. No code to copy.
+$("signIn").addEventListener("click", async () => {
+  $("pairError").hidden = true;
+  const reply = await send({ type: "sign-in", server: $("server").value.trim() || undefined });
+  if (!reply?.ok) { $("pairError").textContent = reply?.error || "Couldn't open Saker."; $("pairError").hidden = false; return; }
+  $("signIn").disabled = true;
+  $("signIn").textContent = "Waiting for Saker…";
+  $("signInWait").hidden = false;
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.token) {
+    $("signIn").disabled = false;
+    $("signIn").textContent = "Sign in to Saker";
+    $("signInWait").hidden = true;
+    void render();
+  }
+});
+
 $("pair").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("pairError").hidden = true;

@@ -120,3 +120,52 @@ export function DesktopHandoff({ state, onDone }: { state: string; onDone: () =>
     </div>
   );
 }
+
+/** In the browser, signed in: link the Saker for Chrome extension that opened this tab. */
+export function ChromeConnect({ ext, state, onDone }: { ext: string; state: string; onDone: () => void }) {
+  const [phase, setPhase] = useState<"ask" | "busy" | "done" | "error">("ask");
+  const [error, setError] = useState("");
+  async function connect() {
+    setPhase("busy");
+    setError("");
+    try {
+      const { workApi } = await import("../work/api");
+      const { code } = await workApi.chromeCode("chrome");
+      const runtime = (window as unknown as { chrome?: { runtime?: { sendMessage?: (id: string, m: unknown, cb: (r: { ok?: boolean; error?: string } | undefined) => void) => void } } }).chrome?.runtime;
+      if (!runtime?.sendMessage) throw new Error("Open this page in Chrome, where Saker for Chrome is installed.");
+      const reply = await new Promise<{ ok?: boolean; error?: string } | undefined>((resolve) => runtime.sendMessage!(ext, { type: "saker-link", code, state }, resolve));
+      if (!reply?.ok) throw new Error(reply?.error || "Saker for Chrome didn't answer. Open its side panel and try again.");
+      setPhase("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase("error");
+    }
+  }
+  return (
+    <div className="dsk-auth">
+      <main className="dsk-auth-card" aria-labelledby="chr-title">
+        <span className="dsk-auth-mark"><SakerMark size={30} /></span>
+        {phase === "done" ? (
+          <>
+            <h1 id="chr-title">Saker for Chrome is ready</h1>
+            <p>Go back to the Saker side panel and tell it what to do. You can close this tab.</p>
+            <div className="dsk-auth-actions"><button type="button" className="dsk-btn dsk-btn-quiet" onClick={() => window.close()}>Close this tab</button>
+              <button type="button" className="dsk-btn dsk-btn-text" onClick={onDone}>Open Saker here</button></div>
+          </>
+        ) : (
+          <>
+            <h1 id="chr-title">Connect Saker for Chrome?</h1>
+            <p>Saker can then work in this Chrome: on tabs you share with it and sites where you're signed in. It asks before each new website, and before it sends, buys or posts anything.</p>
+            {error && <div className="dsk-auth-error" role="alert">{error}</div>}
+            <div className="dsk-auth-actions">
+              <button type="button" className="dsk-btn dsk-btn-go" onClick={() => void connect()} disabled={phase === "busy"}>
+                {phase === "busy" ? <Loader2 size={15} className="dsk-spin" aria-hidden /> : null}Connect
+              </button>
+              <button type="button" className="dsk-btn dsk-btn-text" onClick={onDone}>Not now</button>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

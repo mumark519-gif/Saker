@@ -190,3 +190,38 @@ dialog .row label { flex: 1; }
 .actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .spin, .shimmer, .dot, .rec .recdot, .streaming > :last-child::after, .thinking::after { animation: none; } main { scroll-behavior: auto; } }
+
+/* Sign in, like Claude in Chrome: one button, then the site links this Chrome. */
+.signin { display: flex; align-items: center; justify-content: center; width: 100%; height: 42px; margin-top: 18px; border: 0; border-radius: 12px; background: var(--accent, #20b486); color: #10231c; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.signin:hover:not(:disabled) { filter: brightness(1.08); }
+.signin:disabled { opacity: .7; cursor: wait; }
+.center { text-align: center; }
+.small-print { margin-top: 10px; font-size: 12px; }
+.code-way { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
+.code-way summary { cursor: pointer; color: var(--muted, #8a877f); font-size: 13px; }
+.code-way[open] summary { margin-bottom: 10px; }
+.server-row { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--muted, #8a877f); }
+
+/* ---------- Claude-level polish: quiet pill controls instead of system dropdowns ---------- */
+.tools select, .scope select {
+  -webkit-appearance: none; appearance: none; height: 30px; max-width: 48%; padding: 0 26px 0 10px; border: 0; border-radius: 9px;
+  background-color: transparent; color: var(--muted); font: 550 12.5px var(--font); cursor: pointer; transition: background-color .15s, color .15s;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a877f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center;
+}
+.tools select:hover, .scope select:hover, .tools select:focus-visible, .scope select:focus-visible { background-color: var(--soft); color: var(--ink); }
+.tools select option, .scope select option { color: initial; }
+.scope { gap: 4px; margin: 0 2px 8px; padding: 0; }
+.scope select { height: 26px; padding-left: 8px; font-size: 12px; }
+.scope .favicon { width: 14px; height: 14px; border-radius: 3px; flex: none; background-size: cover; }
+.scope .quiet { font-size: 12px; }
+#send { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 11px; }
+#recBtn { width: 30px; height: 30px; padding: 0; border-radius: 9px; background: transparent; border: 0; }
+#recBtn:hover { background: var(--soft); }
+#goal { font-size: 14.5px; line-height: 1.5; }
+.empty h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.suggestions button { transition: background .15s, border-color .15s, transform .12s; }
+.suggestions button:active { transform: scale(.99); }
+.tips { border-style: solid; background: var(--soft); border-color: transparent; }
+header { backdrop-filter: saturate(1.4) blur(8px); }
+.tools select, .scope select { field-sizing: content; width: auto; }

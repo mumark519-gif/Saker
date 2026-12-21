@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Saker for Chrome",
   "short_name": "Saker",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Saker in a side panel: it does tasks on the page you're on or across your tabs, in your own Chrome. Save and schedule shortcuts.",
   "homepage_url": "https://saker.llc",
   "minimum_chrome_version": "116",
@@ -47,5 +47,10 @@
       },
       "description": "Open Saker"
     }
+  },
+  "externally_connectable": {
+    "matches": [
+      "https://work.saker.llc/*"
+    ]
   }
 }
