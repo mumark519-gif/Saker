@@ -1,3 +1,9 @@
+# HTML pages are never cached by browsers (empty value = no header for everything else).
+map $sent_http_content_type $saker_html_cache {
+  ~^text/html "no-cache";
+  default     "";
+}
+
 server {
   listen 8080;
   # Look the API's address up again every 10 seconds instead of once at start-up, so a
@@ -51,5 +57,16 @@ server {
     add_header X-Frame-Options DENY always;
     add_header Permissions-Policy "camera=(), microphone=(self), geolocation=()" always;
   }
-  location / { try_files $uri /index.html; }
+  # Public pages have their own copy of the app shell with the right title and link preview (pricing.html…),
+  # served at /pricing. Pages (HTML) must always be fresh so a deploy takes effect immediately; other files
+  # (icons, og.png) keep normal caching. A location with its own add_header drops the server-level ones, so repeat them.
+  location / {
+    add_header Cache-Control $saker_html_cache always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+    add_header Permissions-Policy "camera=(), microphone=(self), geolocation=()" always;
+    add_header Cross-Origin-Opener-Policy same-origin always;
+    try_files $uri $uri.html /index.html;
+  }
 }
