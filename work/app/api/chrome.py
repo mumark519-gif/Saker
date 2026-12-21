@@ -62,7 +62,12 @@ def _device(db: Session, token: str | None):
 def next_step(x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
     """The extension waits here (up to 25 seconds) for the next step to run."""
     device = _device(db, x_saker_chrome)
-    return {"command": chrome_link.next_command(db, device), "name": device.name}
+    name = device.name
+    command = chrome_link.next_command(db, device)
+    if command is None:
+        db.expire_all()
+        _device(db, x_saker_chrome)  # unlinked while it waited: tell it so
+    return {"command": command, "name": name}
 
 
 class Result(BaseModel):

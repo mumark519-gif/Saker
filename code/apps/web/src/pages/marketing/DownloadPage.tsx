@@ -94,7 +94,7 @@ export default function DownloadPage() {
         <div className="mk-hero-copy">
           <h1>{BRAND.name} for desktop.</h1>
           <p className="mk-lead">
-            The full IDE with {BRAND.ai} built in: your local folders, a terminal, Git, and agents that prove their changes with your tests.
+            Saker Editor, with {BRAND.ai} built in: your local folders, a terminal, Git, and agents that prove their changes with your tests.
           </p>
         </div>
       </section>
@@ -136,7 +136,7 @@ export default function DownloadPage() {
               right-click the app and choose <strong>Open</strong> the first time. <a href={RELEASES_URL}>All files and release notes</a>
             </>
           ) : (
-            "Desktop releases are on the way. Until then, chat, background agents and Saker Work run in your browser; the IDE itself is desktop only."
+            "Desktop releases are on the way. Until then, chat, background agents and Saker Work run in your browser; Saker Editor itself is desktop only."
           )}
         </p>
       </section>

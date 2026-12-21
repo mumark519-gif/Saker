@@ -43,7 +43,7 @@ def test_bad_server_tool_does_not_break_the_answer(monkeypatch):
     monkeypatch.setattr(adapters, "complete", fake_complete)
     monkeypatch.setattr("app.ai.registry.fallback_model_ids", lambda m: [m])
     tools = [{"type": "function", "function": {"name": "mcp:s:t"}}, {"type": "function", "function": {"name": "read_file"}}]
-    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-opus-5-5", [{"role": "user", "content": "hi"}], tools=tools))
+    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-opus-5-6", [{"role": "user", "content": "hi"}], tools=tools))
     assert result.text == "ok" and seen[-1] == ["read_file"]
 
 
@@ -92,12 +92,12 @@ def test_out_of_credit_moves_to_the_other_provider(monkeypatch):
         return adapters.CompletionResult(text="ok", model_id=mid, tokens_in=1, tokens_out=1, provider="openai")
 
     monkeypatch.setattr(adapters, "complete", fake_complete)
-    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-5", [{"role": "user", "content": "hi"}]))
-    assert result.model_id == "openai:gpt-6.2-sol" and tried[:2] == ["anthropic:claude-sonnet-5-5", "openai:gpt-6.2-sol"]
+    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-6", [{"role": "user", "content": "hi"}]))
+    assert result.model_id == "openai:gpt-6.2-sol" and tried[:2] == ["anthropic:claude-sonnet-5-6", "openai:gpt-6.2-sol"]
     assert registry.is_down("anthropic")
     # Auto now skips the provider that ran out.
     assert registry.route_model_id("routine").startswith("openai:")
     tried.clear()
-    asyncio.run(adapters.complete_with_fallback("anthropic:claude-opus-5-5", [{"role": "user", "content": "hi"}]))
+    asyncio.run(adapters.complete_with_fallback("anthropic:claude-opus-5-6", [{"role": "user", "content": "hi"}]))
     assert tried[0] == "openai:gpt-6.2-sol"  # a Max-only model is never a stand-in
     registry._down.clear()

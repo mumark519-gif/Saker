@@ -3,7 +3,7 @@
 The picker shows real model names with their provider. A model is usable only
 when its provider is configured on this server and a cost ceiling exists for
 it, so Saker never offers a model that would fail. A choice is sent as
-``"<model id>:<effort>"`` (for example ``"claude-sonnet-5-5:high"``). Older
+``"<model id>:<effort>"`` (for example ``"claude-sonnet-5-6:high"``). Older
 choices (``auto``, ``fast``, ``thorough``, ``provider:<name>``, ``saker*``) are
 still accepted.
 """
@@ -20,9 +20,9 @@ MODELS = [
      "description": "Picks the most efficient model for each task"},
     {"id": "claude-fable-5-2", "label": "Claude Fable 5.2", "provider": "anthropic",
      "description": "Most capable, for the hardest work"},
-    {"id": "claude-opus-5-5", "label": "Claude Opus 5.5", "provider": "anthropic",
+    {"id": "claude-opus-5-6", "label": "Claude Opus 5.6", "provider": "anthropic",
      "description": "For complex work"},
-    {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "provider": "anthropic",
+    {"id": "claude-sonnet-5-6", "label": "Claude Sonnet 5.6", "provider": "anthropic",
      "description": "Most efficient for everyday tasks"},
     {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "provider": "anthropic",
      "description": "Fastest, for quick tasks"},
@@ -55,17 +55,17 @@ TOP_MODEL_PLANS = {"max", "ultra", "enterprise"}
 # credit or fails is avoided for a while, and the same task carries on with the other one.
 # Auto and stand-ins never pick a Max-only model, so they work the same on every plan.
 # Grok 4.7 is xAI's only model here, so it serves both tiers. Set SAKER_AUTO_PROVIDER=xai to make it Auto's first pick.
-EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-4-neon", "xai": "grok-4.7"}
-FRONTIER = {"openai": "gpt-6.3-astra", "anthropic": "claude-opus-5-5", "gemini": "gemini-4-carbon", "xai": "grok-4.7"}
+EFFICIENT = {"openai": "gpt-6.2-sol", "anthropic": "claude-sonnet-5-6", "gemini": "gemini-4-neon", "xai": "grok-4.7"}
+FRONTIER = {"openai": "gpt-6.3-astra", "anthropic": "claude-opus-5-6", "gemini": "gemini-4-carbon", "xai": "grok-4.7"}
 # The order Auto tries providers in after the preferred one, and the order stand-ins come in.
 PROVIDER_ORDER = ("openai", "anthropic", "gemini", "xai")
-COUNTERPART = {"claude-fable-5-2": "gpt-6.3-astra", "gpt-6.3-astra": "claude-opus-5-5",
-               "claude-opus-5-5": "gpt-6.2-sol", "claude-sonnet-5-5": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
-               "gpt-6.2-sol": "claude-sonnet-5-5", "gpt-6-luna": "claude-haiku-5-5",
-               "gemini-4-carbon": "claude-opus-5-5", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
+COUNTERPART = {"claude-fable-5-2": "gpt-6.3-astra", "gpt-6.3-astra": "claude-opus-5-6",
+               "claude-opus-5-6": "gpt-6.2-sol", "claude-sonnet-5-6": "gpt-6.2-sol", "claude-haiku-5-5": "gpt-6.2-sol",
+               "gpt-6.2-sol": "claude-sonnet-5-6", "gpt-6-luna": "claude-haiku-5-5",
+               "gemini-4-carbon": "claude-opus-5-6", "gemini-4-neon": "gpt-6.2-sol", "gemini-4-hydrogen": "gpt-6.2-sol",
                "grok-4.7": "gpt-6.2-sol"}
 # The same tier on each provider, so a turn can move to whichever provider is still answering.
-TIER = {"claude-fable-5-2": "frontier", "gpt-6.3-astra": "frontier", "claude-opus-5-5": "frontier",
+TIER = {"claude-fable-5-2": "frontier", "gpt-6.3-astra": "frontier", "claude-opus-5-6": "frontier",
         "gemini-4-carbon": "frontier"}
 
 
@@ -137,14 +137,14 @@ WRITING_WORDS = re.compile(
     re.I)
 AUTO_PICKS = {
     # The hardest work: Research, and high or max effort. Fable and Astra only on Max and above.
-    "hardest": ["claude-fable-5-2", "gpt-6.3-astra", "claude-opus-5-5", "gemini-4-carbon", "grok-4.7"],
-    "code": ["grok-4.7", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"],
-    "analysis": ["gemini-4-neon", "claude-sonnet-5-5", "gpt-6.2-sol", "grok-4.7"],
-    "writing": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
+    "hardest": ["claude-fable-5-2", "gpt-6.3-astra", "claude-opus-5-6", "gemini-4-carbon", "grok-4.7"],
+    "code": ["grok-4.7", "claude-sonnet-5-6", "gpt-6.2-sol", "gemini-4-neon"],
+    "analysis": ["gemini-4-neon", "claude-sonnet-5-6", "gpt-6.2-sol", "grok-4.7"],
+    "writing": ["claude-sonnet-5-6", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
     "quick": ["claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6-luna", "gpt-6.2-sol", "grok-4.7"],
     # Hands-on work in a browser, an app or the person's accounts: many steps with tools and screenshots, so a model
     # that's strong and quick with tools, never the lightest one (however short the message is).
-    "action": ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
+    "action": ["claude-sonnet-5-6", "gpt-6.2-sol", "gemini-4-neon", "grok-4.7"],
 }
 ACTION_WORDS = re.compile(
     r"https?://|\bwww\.|\b[a-z0-9-]+\.(com|pk|net|org|io|co|ai|app|dev|uk|in|ae)\b|"
@@ -185,7 +185,8 @@ def auto_pick(text: str, effort: str, *, research: bool = False, plan: str | Non
 
 
 # Earlier names for the same choices.
-ALIASES = {"saker-max": "claude-opus-5-5", "saker": "claude-sonnet-5-5", "saker-swift": "claude-haiku-5-5",
+ALIASES = {"saker-max": "claude-opus-5-6", "saker": "claude-sonnet-5-6", "saker-swift": "claude-haiku-5-5",
+           "claude-opus-5-5": "claude-opus-5-6", "claude-sonnet-5-5": "claude-sonnet-5-6",
            "gpt-6.1-terra": "gpt-6.2-sol", "gpt-6.2-astra": "gpt-6.3-astra",
            # Older Gemini names, and Grok 4.6 (removed; only Grok 4.7 is offered): saved choices keep working.
            "gemini-4-argon": "gemini-4-carbon", "gemini-3.8-flash": "gemini-4-hydrogen", "grok-4.6": "gpt-6.2-sol"}

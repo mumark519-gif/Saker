@@ -76,7 +76,7 @@ export default function Projects() {
     }
   }
 
-  const openLabel = desktop ? "Open in IDE" : "Open IDE";
+  const openLabel = desktop ? "Open in Saker Editor" : "Open Saker Editor";
   const openIde = (p: Project) => (desktop ? navigate(`/app/ide/${p.id}`) : navigate("/download"));
 
   return (
@@ -84,7 +84,7 @@ export default function Projects() {
       {dialog}
       <PageHeader
         title="Projects"
-        description="Each project holds your code, rules and agent history. Agents and the IDE work inside a project."
+        description="Each project holds your code, rules and agent history. Agents and Saker Editor work inside a project."
         actions={
           <>
             <RepoSelect variant="add" projects={projects || []} projectId="" onSelect={(id) => navigate(`/app/agents/${id}`)}
@@ -140,7 +140,7 @@ export default function Projects() {
             >
               <Link className="set-btn" to={`/app/agents/${p.id}`}><Bot size={14} />Agents</Link>
               {desktop || BRAND.desktopApp ? (
-                <button type="button" className="set-btn" onClick={() => openIde(p)} title={desktop ? undefined : "The IDE runs in the desktop app"}><Code2 size={14} />{openLabel}</button>
+                <button type="button" className="set-btn" onClick={() => openIde(p)} title={desktop ? undefined : "Saker Editor runs in the desktop app"}><Code2 size={14} />{openLabel}</button>
               ) : null}
               <button type="button" className="set-btn set-btn-danger" aria-label={`Delete ${p.name}`} title="Delete project" onClick={() => void onDelete(p)}><Trash2 size={14} /></button>
             </Row>
@@ -148,7 +148,7 @@ export default function Projects() {
         </Group>
       )}
       {!desktop && BRAND.desktopApp && projects && projects.length > 0 && (
-        <p className="pg-note">The IDE runs in the Saker Code desktop app. <Link to="/download">Download it</Link>.</p>
+        <p className="pg-note">Saker Editor runs in the Saker desktop app. <Link to="/download">Download it</Link>.</p>
       )}
     </Page>
   );

@@ -11,7 +11,7 @@ def test_pricing_hides_desktop_and_sandbox_rows_when_not_offered(monkeypatch):
     monkeypatch.setattr(settings, "desktop_app_available", False)
     monkeypatch.setattr(settings, "sandbox_enabled", False)
     payload = plans.pricing_payload()
-    assert "Desktop IDE for Windows, macOS and Linux" not in _features(payload)
+    assert "Saker Editor, the desktop app for Windows, macOS and Linux" not in _features(payload)
     assert "Is there a desktop app?" not in _features(payload)
     assert "Tests run in isolated sandboxes" not in _features(payload)
     code_faq = next(item for item in payload["faq"] if item["q"] == "How does Saker use my data?")
@@ -23,4 +23,4 @@ def test_pricing_lists_them_when_offered(monkeypatch):
     monkeypatch.setattr(settings, "desktop_app_available", True)
     monkeypatch.setattr(settings, "sandbox_enabled", True)
     features = _features(plans.pricing_payload())
-    assert {"Desktop IDE for Windows, macOS and Linux", "Tests run in isolated sandboxes"} <= features
+    assert {"Saker Editor, the desktop app for Windows, macOS and Linux", "Tests run in isolated sandboxes"} <= features

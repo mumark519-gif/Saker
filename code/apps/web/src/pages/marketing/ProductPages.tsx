@@ -281,7 +281,7 @@ const CHANGES: { title: string; date: string; items: string[] }[] = [
     title: "One model lineup, with GPT-6.3 Astra",
     date: "December 2026",
     items: [
-      "The same models in Saker and Saker Code: Claude Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5, GPT-6.3 Astra and GPT-6.2 Sol, and Gemini 4 Carbon, Neon and Hydrogen.",
+      "The same models in Saker and Saker Code: Claude Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5, GPT-6.3 Astra and GPT-6.2 Sol, and Gemini 4 Carbon, Neon and Hydrogen.",
       "GPT-6.3 Astra replaces GPT-6.2 Astra. Tasks set to the old model move to the new one.",
       "Claude Fable 5.2 now works in Saker Work tasks too, and Claude Haiku 5.5 in Saker Code.",
       "Claude Fable 5.2 and GPT-6.3 Astra are on Max, Ultra and Enterprise. In Saker Code they also work on any plan with your own API key.",

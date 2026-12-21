@@ -53,7 +53,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const efforts = catalog?.efforts ?? [];
   // If the saved model isn't offered on this server, fall back to the first one that is.
   const current = models.find(m => m.id === model && m.available) || models.find(m => m.available)
-    || { id: model, label: "Claude Sonnet 5.5", description: "", provider: "anthropic", provider_name: "Anthropic", available: true, reason: null };
+    || { id: model, label: "Claude Sonnet 5.6", description: "", provider: "anthropic", provider_name: "Anthropic", available: true, reason: null };
   const currentEffort = efforts.find(e => e.id === effort) || { id: "medium", label: "Medium", description: "" };
   // Like Claude: name and one line on what the model is for, plus how fast it uses the limits.
   const menuModels: MenuModel[] = models.map(m => ({

@@ -309,8 +309,8 @@ export default function AppShell() {
                 <Download size={13} aria-hidden />Update to {update.latest}
               </button>
             )}
-            <button type="button" className="app-topbar-ide" onClick={() => nav("/app/ide")} title={`Open a project in the editor (${MODKEY}+Shift+E)`}>
-              <Code2 size={15} aria-hidden /><span>Editor</span>
+            <button type="button" className="app-topbar-ide" onClick={() => nav("/app/ide")} title={`Open a project in Saker Editor (${MODKEY}+Shift+E)`}>
+              <Code2 size={15} aria-hidden /><span>Saker Editor</span>
             </button>
           </span>
         </div>
@@ -323,7 +323,7 @@ export default function AppShell() {
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} items={[
         ["New chat", ["Mod", "Shift", "O"]], ["Search chats and pages", ["Mod", "K"]], ["Send", ["Enter"]], ["New line", ["Shift", "Enter"]],
         ["Switch mode (Agent, Plan, Ask…)", ["Shift", "Tab"]], ["Mention a file", ["@"]], ["Commands and skills", ["/"]],
-        ["Open the editor", ["Mod", "Shift", "E"]], ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
+        ["Open Saker Editor", ["Mod", "Shift", "E"]], ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
       ]} />}
     </div>
   );
