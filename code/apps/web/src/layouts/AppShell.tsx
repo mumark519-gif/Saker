@@ -1,9 +1,9 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { Code2, Download, ArrowLeft, Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
+import { Code2, Download, RotateCw, ArrowLeft, Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { desktopUpdate, isDesktopShell, openDesktopUpdate, type UpdateStatus } from "../lib/desktop";
+import { desktopUpdate, isDesktopShell, onDesktopUpdate, openDesktopUpdate, type UpdateStatus } from "../lib/desktop";
 import { useResizable } from "../ide/useResizable";
 import { IconButton } from "../components/ui/IconButton";
 import AppCommandPalette from "../components/AppCommandPalette";
@@ -59,7 +59,8 @@ export default function AppShell() {
     const check = () => void desktopUpdate().then(setUpdate);
     check();
     const t = window.setInterval(check, 30 * 60_000);
-    return () => window.clearInterval(t);
+    const off = onDesktopUpdate(setUpdate);
+    return () => { window.clearInterval(t); off(); };
   }, [desktop]);
 
   useEffect(() => {
@@ -297,7 +298,12 @@ export default function AppShell() {
         <div className="app-topbar">
           <span className="app-topbar-title" />
           <span className="app-topbar-right">
-            {update?.available && (
+            {update?.ready ? (
+              <button type="button" className="app-topbar-update is-ready" onClick={() => void openDesktopUpdate()}
+                      title={`Saker ${update.latest} is downloaded. Relaunch to start using it.`}>
+                <RotateCw size={13} aria-hidden />Relaunch to update
+              </button>
+            ) : update?.available && update.progress == null && (
               <button type="button" className="app-topbar-update" onClick={() => void openDesktopUpdate()}
                       title={update.store ? "Get the new version from the Microsoft Store" : "Download the new version"}>
                 <Download size={13} aria-hidden />Update to {update.latest}

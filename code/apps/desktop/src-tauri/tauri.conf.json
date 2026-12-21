@@ -50,6 +50,15 @@
           "saker"
         ]
       }
+    },
+    "updater": {
+      "endpoints": [
+        "https://github.com/mumark519-gif/Saker/releases/latest/download/latest.json"
+      ],
+      "pubkey": "",
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

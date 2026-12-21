@@ -65,17 +65,30 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libxdo-dev patchelf rpm
       - name: Build desktop installers
+        shell: bash
         env:
           VITE_SAKER_SURFACE: desktop
           VITE_API_URL: ${{ vars.SAKER_API_URL || 'https://code.saker.llc' }}
           NODE_OPTIONS: --max-old-space-size=4096
-        run: npm run tauri --prefix apps/desktop -- build --target ${{ matrix.target }}
+          # Signed updates ("Relaunch to update"): set the secret TAURI_SIGNING_PRIVATE_KEY and the variable
+          # TAURI_UPDATER_PUBKEY (from `npx tauri signer generate`). Without them, builds still work and the app
+          # only says when a new version is out.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            node -e 'process.stdout.write(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.UPDATER_PUBKEY}}}))' > updater.conf.json
+            npm run tauri --prefix apps/desktop -- build --target ${{ matrix.target }} --config "$PWD/updater.conf.json"
+          else
+            npm run tauri --prefix apps/desktop -- build --target ${{ matrix.target }}
+          fi
       - name: Collect installers
         shell: bash
         run: |
           mkdir -p ../dist-installers
           bundle=apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle
-          find "$bundle" -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} ../dist-installers/ \;
+          find "$bundle" -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} ../dist-installers/ \;
           cd ../dist-installers
           for f in *; do mv "$f" "${{ matrix.label }}-$f"; done
           ls -la
@@ -89,3 +102,51 @@ jobs:
         with:
           draft: true
           files: dist-installers/*
+
+  # latest.json tells installed apps where the new version is (signed builds only).
+  updater-manifest:
+    needs: desktop
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all
+          merge-multiple: true
+      - name: Write latest.json
+        id: manifest
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, datetime
+          files = {p.name: p for p in pathlib.Path("all").iterdir()}
+          base = f"https://github.com/{os.environ['REPO']}/releases/download/{os.environ['TAG']}/"
+          pick = {
+              "windows-x86_64": ("Windows-x64-", "-setup.exe"), "windows-aarch64": ("Windows-arm64-", "-setup.exe"),
+              "darwin-aarch64": ("macOS-Apple-silicon-", ".app.tar.gz"), "darwin-x86_64": ("macOS-Intel-", ".app.tar.gz"),
+              "linux-x86_64": ("Linux-x64-", ".AppImage"), "linux-aarch64": ("Linux-arm64-", ".AppImage"),
+          }
+          platforms = {}
+          for key, (prefix, suffix) in pick.items():
+              for name in files:
+                  if name.startswith(prefix) and name.endswith(suffix) and name + ".sig" in files:
+                      platforms[key] = {"signature": files[name + ".sig"].read_text().strip(), "url": base + name}
+          if platforms:
+              pathlib.Path("all/latest.json").write_text(json.dumps({
+                  "version": os.environ["TAG"].lstrip("v"),
+                  "notes": "See what's new at https://saker.llc/changelog",
+                  "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "platforms": platforms,
+              }, indent=2))
+              print("latest.json for", ", ".join(platforms))
+          else:
+              print("No signed builds: no latest.json")
+          PY
+      - name: Attach latest.json to the draft release
+        if: hashFiles('all/latest.json') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: all/latest.json

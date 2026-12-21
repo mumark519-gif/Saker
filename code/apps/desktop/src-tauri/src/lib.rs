@@ -140,7 +140,15 @@ pub(crate) fn pc(app: &tauri::AppHandle) -> std::sync::Arc<computer::Computer> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let start_hidden = std::env::args().any(|a| a == "--hidden");
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    // Signed releases update in the background ("Relaunch to update"); see src/update.rs.
+    let signed = update::signed_updates(context.config());
+    let mut builder = tauri::Builder::default();
+    if signed {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
+        .plugin(tauri_plugin_process::init())
         // One Saker at a time: opening it again (or a saker:// link) brings the window forward.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(link) = argv.iter().find(|a| a.starts_with("saker://")) {
@@ -246,7 +254,7 @@ pub fn run() {
             shell::quick_screenshot,
             shell::pc_stop
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while starting Saker")
         .run(|app, event| {
             // macOS: clicking the Dock icon brings the window back.

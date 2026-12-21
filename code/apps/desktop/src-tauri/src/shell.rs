@@ -342,6 +342,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let computer_stop = MenuItem::with_id(app, "computer-stop", "Stop Saker now (Ctrl+Alt+Esc)", true, None::<&str>)?;
+    let check = MenuItem::with_id(app, "check-update", "Check for updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Saker", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -355,6 +356,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &computer_stop,
             &PredefinedMenuItem::separator(app)?,
             &autostart,
+            &check,
             &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
@@ -398,6 +400,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = computer_item.set_checked(pc.is_on());
             }
             "computer-stop" => crate::pc(app).stop(),
+            "check-update" => crate::update::check_now(app),
             "quit" => app.exit(0),
             _ => {}
         })

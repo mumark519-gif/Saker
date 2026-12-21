@@ -76,7 +76,18 @@ export async function linkedFolders(): Promise<LinkedFolder[]> {
   try { return (await invoke("connected_folders")) as LinkedFolder[]; } catch { return []; }
 }
 
-export type UpdateStatus = { current: string; latest: string | null; available: boolean; store: boolean };
+export type UpdateStatus = { current: string; latest: string | null; available: boolean; ready?: boolean; progress?: number | null; store: boolean };
+
+/** Called whenever the app's update state changes (downloading, ready to relaunch). */
+export function onDesktopUpdate(fn: (s: UpdateStatus) => void): () => void {
+  const w = window as unknown as { __TAURI__?: { event?: { listen: (e: string, h: (ev: { payload: UpdateStatus }) => void) => Promise<() => void> } } };
+  const listen = w.__TAURI__?.event?.listen;
+  if (!listen) return () => undefined;
+  let off: (() => void) | null = null;
+  let gone = false;
+  void listen("saker://update", (ev) => fn(ev.payload)).then((u) => { if (gone) u(); else off = u; }).catch(() => undefined);
+  return () => { gone = true; off?.(); };
+}
 
 /** Whether a newer Saker for desktop is out (null outside the app, or on versions without the check). */
 export async function desktopUpdate(): Promise<UpdateStatus | null> {
