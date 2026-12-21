@@ -7,8 +7,8 @@ type Row = { name: string; line: string; max?: boolean };
 const LINEUP: { brand: string; maker: string; models: Row[] }[] = [
   { brand: "anthropic", maker: "Claude by Anthropic", models: [
     { name: "Claude Fable 5.2", line: "Most capable, for the hardest work", max: true },
-    { name: "Claude Opus 5.5", line: "For complex work" },
-    { name: "Claude Sonnet 5.5", line: "Most efficient for everyday tasks" },
+    { name: "Claude Opus 5.6", line: "For complex work" },
+    { name: "Claude Sonnet 5.6", line: "Most efficient for everyday tasks" },
     { name: "Claude Haiku 5.5", line: "Fastest, for quick tasks" },
   ] },
   { brand: "openai", maker: "GPT by OpenAI", models: [

@@ -38,11 +38,11 @@ def test_network_errors_become_provider_errors(monkeypatch):
 
     monkeypatch.setattr(adapters, "_anthropic_chat", dropped)
     with pytest.raises(adapters.ProviderError) as info:
-        asyncio.run(adapters.complete("anthropic:claude-sonnet-5-5", MSG))
+        asyncio.run(adapters.complete("anthropic:claude-sonnet-5-6", MSG))
     assert info.value.retryable  # a dropped connection is worth a quick retry
     monkeypatch.setattr(adapters, "_anthropic_chat", timing_out)
     with pytest.raises(adapters.ProviderError) as info:
-        asyncio.run(adapters.complete("anthropic:claude-sonnet-5-5", MSG))
+        asyncio.run(adapters.complete("anthropic:claude-sonnet-5-6", MSG))
     assert not info.value.retryable  # a timeout already waited the full time: no second wait
     assert "network error" in str(info.value)
 
@@ -60,9 +60,9 @@ def test_timeout_moves_to_the_next_model_without_waiting_again(monkeypatch):
 
     monkeypatch.setattr(adapters, "_anthropic_chat", timing_out)
     monkeypatch.setattr(adapters, "_openai_chat", answers)
-    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-5", MSG))
+    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-6", MSG))
     assert result.model_id == "openai:gpt-6.2-sol"
-    assert calls == ["anthropic:claude-sonnet-5-5", "openai:gpt-6.2-sol"]
+    assert calls == ["anthropic:claude-sonnet-5-6", "openai:gpt-6.2-sol"]
     assert registry.is_down("anthropic")
 
 
@@ -79,13 +79,13 @@ def test_dropped_connection_falls_over_and_cools_the_provider(monkeypatch):
 
     monkeypatch.setattr(adapters, "_anthropic_chat", dropping)
     monkeypatch.setattr(adapters, "_openai_chat", answers)
-    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-5", MSG))
+    result = asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-6", MSG))
     assert result.model_id == "openai:gpt-6.2-sol"
-    assert calls.count("anthropic:claude-sonnet-5-5") == 3  # three tries, then the next model
+    assert calls.count("anthropic:claude-sonnet-5-6") == 3  # three tries, then the next model
     assert registry.is_down("anthropic")
     # The next request goes to the healthy provider first instead of waiting on the failing one again.
     calls.clear()
-    asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-5", MSG))
+    asyncio.run(adapters.complete_with_fallback("anthropic:claude-sonnet-5-6", MSG))
     assert calls[0] == "openai:gpt-6.2-sol"
 
 
@@ -110,7 +110,7 @@ def test_stream_falls_over_when_the_first_provider_fails_before_any_text(monkeyp
     monkeypatch.setattr(adapters, "_openai_compatible_stream", live)
 
     async def collect():
-        return [c async for c in adapters.stream_complete("anthropic:claude-sonnet-5-5", MSG)]
+        return [c async for c in adapters.stream_complete("anthropic:claude-sonnet-5-6", MSG)]
 
     assert asyncio.run(collect()) == ["Hel", "lo"]
     assert registry.is_down("anthropic")
@@ -132,7 +132,7 @@ def test_stream_that_breaks_partway_does_not_glue_on_a_second_answer(monkeypatch
     got: list[str] = []
 
     async def collect():
-        async for c in adapters.stream_complete("anthropic:claude-sonnet-5-5", MSG):
+        async for c in adapters.stream_complete("anthropic:claude-sonnet-5-6", MSG):
             got.append(c)
 
     with pytest.raises(adapters.ProviderError) as info:

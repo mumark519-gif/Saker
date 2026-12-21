@@ -9,9 +9,9 @@ import "./ModelMenu.css";
 
 export type MenuModel = {
   id: string;
-  /** Short name for the button (e.g. "Opus 5.5"). */
+  /** Short name for the button (e.g. "Opus 5.6"). */
   short: string;
-  /** Full name in the menu (e.g. "Claude Opus 5.5"). */
+  /** Full name in the menu (e.g. "Claude Opus 5.6"). */
   label: string;
   description: string;
   available: boolean;

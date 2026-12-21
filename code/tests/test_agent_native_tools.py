@@ -19,7 +19,7 @@ def test_tool_only_turns_never_send_empty_messages(auth_client, tmp_path, monkey
         db.refresh(project)
         ensure_seed_files(project.id, "Native")
         task = AgentTask(user_id=user.id, project_id=project.id, surface=AgentSurface.agent, goal="What's in the README?",
-                         status=AgentTaskStatus.queued, model_id="anthropic:claude-sonnet-5-5", context={"mode": "ask"}, cloud=True)
+                         status=AgentTaskStatus.queued, model_id="anthropic:claude-sonnet-5-6", context={"mode": "ask"}, cloud=True)
         db.add(task)
         db.commit()
         task_id = task.id
