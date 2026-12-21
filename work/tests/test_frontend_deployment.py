@@ -46,6 +46,11 @@ def test_nginx_serves_same_origin_api_and_strict_browser_headers():
     assert "try_files $uri $uri/ /index.html;" in config
     assert "default-src 'self'" in config
     assert "script-src 'self'" in config
+    # Google's tag for counting ad sign-ups, and nothing broader than Google's own hosts.
+    assert "https://www.googletagmanager.com" in config
+    script_src = config.split("script-src", 1)[1].split(";", 1)[0].split()
+    assert all(src == "'self'" or src.startswith("https://www.google") or src == "https://googleads.g.doubleclick.net"
+               for src in script_src)
     assert "frame-ancestors 'none'" in config
     assert "object-src 'none'" in config
     assert "'unsafe-eval'" not in config

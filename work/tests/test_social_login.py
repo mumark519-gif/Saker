@@ -63,7 +63,9 @@ def test_google_oauth_pkce_verified_identity_and_state_replay(db_session, monkey
 
     ticket, return_to = oauth_service.complete(db_session, "google", "provider-code", state, session=_Google())
     assert return_to == "/finance"
-    assert consume_token(db_session, ticket, "oauth_session").username
+    # A first Google sign-in creates the account, so its ticket is marked as a sign-up.
+    assert consume_token(db_session, ticket, "oauth_session") is None
+    assert consume_token(db_session, ticket, "oauth_signup").username
     user = db_session.query(User).filter_by(email="social@example.com").one()
     assert user.email_verified == 1
     assert db_session.query(SocialIdentity).filter_by(username=user.username, subject="google-123").count() == 1
@@ -89,6 +91,7 @@ def test_oauth_ticket_exchange_is_single_use_and_preserves_mfa(client, db_sessio
     first = client.post("/account/oauth/exchange", json={"ticket": ticket})
     assert first.status_code == 200
     assert first.json()["access_token"]
+    assert first.json()["new_account"] is False
     assert client.post("/account/oauth/exchange", json={"ticket": ticket}).status_code == 400
 
     user = db_session.query(User).filter_by(username="social-ticket").one()
@@ -252,3 +255,21 @@ def test_social_login_links_a_verified_account_with_the_same_verified_email(clie
     assert ticket
     assert db_session.query(SocialIdentity).one().username == "verified-owner"
     assert db_session.query(User).filter_by(email="social@example.com").count() == 1
+
+
+def test_first_social_sign_in_is_reported_as_a_new_account_once(client, db_session, monkeypatch):
+    monkeypatch.setattr(oauth_service, "settings", _settings())
+    state = parse_qs(urlparse(oauth_service.begin(db_session, "google", "/")).query)["state"][0]
+    ticket, _ = oauth_service.complete(db_session, "google", "provider-code", state, session=_Google())
+    first = client.post("/account/oauth/exchange", json={"ticket": ticket})
+    assert first.status_code == 200
+    assert first.json()["access_token"]
+    assert first.json()["new_account"] is True
+    assert client.post("/account/oauth/exchange", json={"ticket": ticket}).status_code == 400
+
+    # Signing in again with the same Google account is not a new sign-up.
+    state = parse_qs(urlparse(oauth_service.begin(db_session, "google", "/")).query)["state"][0]
+    again, _ = oauth_service.complete(db_session, "google", "provider-code", state, session=_Google())
+    second = client.post("/account/oauth/exchange", json={"ticket": again})
+    assert second.status_code == 200
+    assert second.json()["new_account"] is False

@@ -258,7 +258,7 @@ export async function getSocialAuthorizationUrl(provider: "google" | "github"): 
   return data.authorization_url;
 }
 
-export async function exchangeSocialTicket(ticket: string): Promise<{access_token?:string;mfa_required?:boolean;mfa_challenge?:string}> {
+export async function exchangeSocialTicket(ticket: string): Promise<{access_token?:string;mfa_required?:boolean;mfa_challenge?:string;new_account?:boolean}> {
   const data = await (await request("/account/oauth/exchange", {method:"POST", body:JSON.stringify({ticket})})).json();
   if (data.access_token) setToken(data.access_token);
   return data;

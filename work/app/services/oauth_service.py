@@ -23,6 +23,10 @@ from app.services.security_service import decrypt_secret, encrypt_secret, token_
 
 logger = logging.getLogger(__name__)
 
+# One-time tickets that the browser trades for a session after Google or GitHub sign-in.
+SESSION_TICKET = "oauth_session"
+SIGNUP_TICKET = "oauth_signup"  # same, for an account this sign-in just created
+
 PROVIDERS = {
     "google": {
         "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
@@ -206,6 +210,7 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
                     409, "This email belongs to a Saker account that isn't verified yet. Verify it, then try again."
                 )
             user = existing
+    created = False
     if not user:
         base = re.sub(r"[^a-z0-9_-]", "-", email.split("@", 1)[0].lower()).strip("-")[:40] or "falcon-user"
         username = base
@@ -215,6 +220,7 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
         db.add(user)
         db.flush()
         ensure_personal_organization(db, username)
+        created = True
     if not identity:
         identity = SocialIdentity(
             id=uuid4().hex, username=user.username, provider=provider, subject=subject, email=email
@@ -224,7 +230,10 @@ def complete(db, provider: str, code: str, state: str, *, session=requests) -> t
     if not (user.display_name or "").strip() and (first := _first_name(profile)):
         user.display_name = first
     db.commit()
-    return token_record(db, str(user.username), "oauth_session", 5 / 60), row.return_to
+    # A brand-new account gets its own ticket kind, so the exchange can tell the browser it's a sign-up
+    # (Saker's sign-up count for ads) without storing anything extra.
+    purpose = SIGNUP_TICKET if created else SESSION_TICKET
+    return token_record(db, str(user.username), purpose, 5 / 60), row.return_to
 
 
 def _first_name(profile: dict) -> str:
