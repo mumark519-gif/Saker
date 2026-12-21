@@ -125,9 +125,16 @@ export default function WorkApp({ onSignOut }: { onSignOut: () => void }) {
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
     if (!navOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setNavOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Escape closes one thing at a time: an open menu, dialog or name box first, then the drawer. Listens in the
+    // capture phase so it looks before that menu has closed itself.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
+      if (e.target instanceof HTMLInputElement && e.target.getAttribute("aria-label") === "Chat name") return;
+      setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [navOpen]);
   // Desktop sidebar: collapse to icons, or drag its edge to resize. Both are remembered.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("saker_rail_collapsed") === "1");

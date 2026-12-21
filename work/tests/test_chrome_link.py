@@ -233,3 +233,18 @@ def test_the_side_panel_is_a_chat_follow_ups_and_approvals(client, monkeypatch):
     assert client.post(f"/api/v1/chrome/tasks/{task['id']}/reply", headers=chrome, json={"text": ""}).status_code == 422
     # Nothing is waiting for an OK, so a decision is refused.
     assert client.post(f"/api/v1/chrome/tasks/{task['id']}/decision", headers=chrome, json={"approve": True}).status_code == 409
+
+
+def test_unlinking_while_the_extension_waits_says_so_instead_of_failing(client, monkeypatch):
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
+    device_id = client.get("/api/v1/chrome/devices", headers=headers).json()["devices"][0]["id"]
+
+    def unlink_during_the_wait(_seconds):
+        client.delete(f"/api/v1/chrome/devices/{device_id}", headers=headers)
+
+    monkeypatch.setattr(chrome_link.time, "sleep", unlink_during_the_wait)
+    real_wait = chrome_link.next_command
+    monkeypatch.setattr(chrome_link, "next_command", lambda db, device: real_wait(db, device, wait=0.05))
+    assert client.get("/api/v1/chrome/next", headers={"X-Saker-Chrome": token}).status_code == 401
