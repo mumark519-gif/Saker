@@ -38,3 +38,19 @@ describe("search tags", () => {
     expect(document.head.querySelectorAll('link[rel="canonical"]').length).toBe(1);
   });
 });
+
+describe("page descriptions", () => {
+  afterEach(() => { document.head.innerHTML = ""; });
+  const content = (sel: string) => document.head.querySelector(sel)?.getAttribute("content") ?? null;
+
+  it("switches the description and preview tags as people move between pages", () => {
+    applySearchMeta("/pricing");
+    expect(content('meta[name="description"]')).toMatch(/Pro \$20/);
+    expect(content('meta[property="og:title"]')).toBe("Pricing · Saker");
+    applySearchMeta("/code");
+    expect(content('meta[name="description"]')).toMatch(/pull request/);
+    applySearchMeta("/app/agents");
+    expect(content('meta[property="og:title"]')).toBe("Saker: the AI that does the work for you");
+    expect(document.head.querySelectorAll('meta[name="description"]').length).toBe(1);
+  });
+});

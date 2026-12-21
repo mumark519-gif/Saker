@@ -37,19 +37,33 @@ export default function PricingPage() {
   const [faq, setFaq] = useState<FaqRow[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
   const [promises, setPromises] = useState<Promise_[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    void api.plans()
-      .then((r) => {
-        setPlans(r.plans as Plan[]);
-        setMatrix((r.matrix as MatrixRow[]) || []);
-        setFaq((r.faq as FaqRow[]) || []);
-        setNotes((r.notes as string[]) || []);
-        setPromises(((r as { promises?: Promise_[] }).promises) || []);
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load plans. Refresh to try again."));
-  }, []);
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = (tries: number) => {
+      api.plans()
+        .then((r) => {
+          if (cancelled) return;
+          setError(false);
+          setPlans(r.plans as Plan[]);
+          setMatrix((r.matrix as MatrixRow[]) || []);
+          setFaq((r.faq as FaqRow[]) || []);
+          setNotes((r.notes as string[]) || []);
+          setPromises(((r as { promises?: Promise_[] }).promises) || []);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          // A deploy or a network blip usually clears in a moment: try once more on our own before asking.
+          if (tries > 0) retry = setTimeout(() => load(tries - 1), 1500);
+          else setError(true);
+        });
+    };
+    load(attempt === 0 ? 1 : 0);
+    return () => { cancelled = true; clearTimeout(retry); };
+  }, [attempt]);
 
   const groups = useMemo(() => [...new Set(matrix.map((m) => m.group))], [matrix]);
 
@@ -84,7 +98,12 @@ export default function PricingPage() {
       )}
 
       <section className="mk-section mk-pricing-section">
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <div className="mk-pricing-error" role="alert">
+            <p>Plans didn't load. Check your connection and try again.</p>
+            <button type="button" className="mk-btn mk-btn-secondary" onClick={() => { setError(false); setAttempt((n) => n + 1); }}>Try again</button>
+          </div>
+        )}
         <div className={`mk-plans ${plans.length >= 6 ? "mk-plans-6" : "mk-plans-5"}`}>
           {plans.map((p) => {
             const { amount, unit } = price(p);
@@ -110,7 +129,7 @@ export default function PricingPage() {
         {notes.length > 0 && <p className="mk-pricing-note">{notes.join(" ")}</p>}
       </section>
 
-      <section className="mk-section">
+      {matrix.length > 0 && <section className="mk-section">
         <div className="mk-section-head"><h2>Compare plans</h2></div>
         <div className="mk-compare-wrap">
           <table className="mk-compare mk-matrix">
@@ -135,12 +154,12 @@ export default function PricingPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
 
-      <section className="mk-section mk-section-narrow">
+      {faq.length > 0 && <section className="mk-section mk-section-narrow">
         <div className="mk-section-head"><h2>Questions about pricing</h2></div>
         <Faq items={faq.map((f) => [f.q, f.a] as [string, string])} />
-      </section>
+      </section>}
       <FinalCta />
     </div>
   );

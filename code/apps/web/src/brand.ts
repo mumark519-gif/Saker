@@ -20,11 +20,11 @@ export const BRAND = {
   codeProofs: env.VITE_SAKER_CODE_PROOFS === "on",
   // Public social profiles, set per deployment. Empty ones are hidden.
   social: {
-    x: env.VITE_SAKER_X_URL || "https://x.com/sakerai9",
+    x: env.VITE_SAKER_X_URL || "https://x.com/sakerllc",
     linkedin: env.VITE_SAKER_LINKEDIN_URL || "",
-    instagram: env.VITE_SAKER_INSTAGRAM_URL || "https://www.instagram.com/saker.ai1/",
+    instagram: env.VITE_SAKER_INSTAGRAM_URL || "https://www.instagram.com/saker.llc/",
     facebook: env.VITE_SAKER_FACEBOOK_URL || "",
-    youtube: env.VITE_SAKER_YOUTUBE_URL || "https://www.youtube.com/@saker.ai1",
+    youtube: env.VITE_SAKER_YOUTUBE_URL || "https://www.youtube.com/@sakerllc",
   },
   // Backward-compatible aliases used by older components.
   sibling: "Saker Work",

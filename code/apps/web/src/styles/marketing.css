@@ -729,3 +729,7 @@ li[data-state="done"] .mk-receipt-dot { background: var(--mk-proof); border-colo
   .hx-head .hx-tabs { align-self: flex-start; }
 }
 .hx .mk-hero h1.lp-display { font-family: var(--lp-serif); font-weight: 400; letter-spacing: -0.025em; }
+
+/* Plans couldn't load: a calm message and one way forward. */
+.mk-pricing-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 16px; margin: 0 auto 24px; padding: 20px 24px; max-width: 560px; border: 1px solid var(--mk-line); border-radius: 14px; background: var(--mk-surface); text-align: center; }
+.mk-pricing-error p { margin: 0; color: var(--mk-ink); }

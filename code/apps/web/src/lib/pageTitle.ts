@@ -1,27 +1,11 @@
 import { useEffect } from "react";
+import { DEFAULT_DESCRIPTION, PRIVATE_TITLES, PUBLIC_PAGES, SITE_ORIGIN, normalizePath } from "./siteMeta";
+
+export { SITE_ORIGIN };
 
 const SITE: Record<string, string> = {
-  "/": "Saker: the AI that does the work for you",
-  "/work": "Saker Work",
-  "/code": "Saker Code",
-  "/pricing": "Pricing · Saker",
-  "/checkout": "Checkout · Saker",
-  "/download": "Download · Saker Code",
-  "/enterprise": "Enterprise · Saker",
-  "/security": "Security · Saker",
-  "/privacy": "Privacy policy · Saker",
-  "/terms": "Terms of service · Saker",
-  "/refunds": "Refund policy · Saker",
-  "/acceptable-use": "Acceptable use · Saker",
-  "/subprocessors": "Subprocessors · Saker",
-  "/documentation": "Documentation · Saker",
-  "/changelog": "Changelog · Saker",
-  "/status": "Status · Saker",
-  "/contact": "Contact · Saker",
-  "/login": "Sign in · Saker",
-  "/signup": "Create your account · Saker",
-  "/reset-password": "Reset your password · Saker",
-  "/verify-email": "Verify your email · Saker",
+  ...Object.fromEntries(Object.entries(PUBLIC_PAGES).map(([path, page]) => [path, page.title])),
+  ...PRIVATE_TITLES,
 };
 
 const APP: [RegExp, string][] = [
@@ -36,20 +20,13 @@ const APP: [RegExp, string][] = [
   [/^\/app\/settings/, "Settings"],
 ];
 
-// The one address search engines should list. saker.llc and code.saker.llc serve the same
-// pages, so every copy points here.
-export const SITE_ORIGIN = "https://saker.llc";
-
-// Public pages that belong in search results (keep in step with public/sitemap.xml).
-const INDEXABLE = new Set([
-  "/", "/work", "/code", "/pricing", "/download", "/enterprise", "/security", "/privacy", "/terms",
-  "/refunds", "/acceptable-use", "/subprocessors", "/documentation", "/changelog", "/status", "/contact",
-]);
+// The one address search engines should list is on saker.llc (SITE_ORIGIN): saker.llc and code.saker.llc serve the
+// same pages, so every copy points there. Public pages are listed in siteMeta.ts.
 
 /** What search engines should do with a path: list it under its own address, or leave it out. */
 export function searchMeta(pathname: string): { canonical: string | null; noindex: boolean } {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  if (INDEXABLE.has(path)) return { canonical: SITE_ORIGIN + path, noindex: false };
+  const path = normalizePath(pathname);
+  if (Object.hasOwn(PUBLIC_PAGES, path)) return { canonical: SITE_ORIGIN + path, noindex: false };
   // Sign-in, checkout, shared chats, the app and "page not found" stay out of search.
   return { canonical: null, noindex: true };
 }
@@ -67,6 +44,12 @@ export function applySearchMeta(pathname: string) {
   setHeadTag('link[rel="canonical"]', () => Object.assign(document.createElement("link"), { rel: "canonical" }), "href", canonical);
   setHeadTag('meta[property="og:url"]', () => { const m = document.createElement("meta"); m.setAttribute("property", "og:url"); return m; }, "content", canonical);
   setHeadTag('meta[name="robots"]', () => Object.assign(document.createElement("meta"), { name: "robots" }), "content", noindex ? "noindex" : null);
+  const page = Object.hasOwn(PUBLIC_PAGES, normalizePath(pathname)) ? PUBLIC_PAGES[normalizePath(pathname)] : undefined;
+  const description = page?.description ?? DEFAULT_DESCRIPTION;
+  const meta = (attr: "name" | "property", key: string) => () => { const m = document.createElement("meta"); m.setAttribute(attr, key); return m; };
+  setHeadTag('meta[name="description"]', meta("name", "description"), "content", description);
+  setHeadTag('meta[property="og:description"]', meta("property", "og:description"), "content", description);
+  setHeadTag('meta[property="og:title"]', meta("property", "og:title"), "content", page?.title ?? PUBLIC_PAGES["/"].title);
 }
 
 /** Sets the browser tab title from the current path, and the page's search tags. */
@@ -79,6 +62,6 @@ export function usePageTitle(pathname: string, override?: string | null) {
       document.title = hit ? `${hit[1]} · Saker Code` : "Saker Code";
       return;
     }
-    document.title = SITE[pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname] || "Page not found · Saker";
+    document.title = SITE[normalizePath(pathname)] || "Page not found · Saker";
   }, [pathname, override]);
 }
