@@ -146,7 +146,7 @@ performing well right now, and problems you can check yourself: open their site 
 
 Then call propose_idea for at most {MAX_IDEAS_PER_RUN} ideas, best first. Only ideas that are:
 - specific to them (not generic advice), and worth their time: clear benefit, evidence it works;
-- backed by 1-3 sources you actually opened;
+- backed by 1-3 sources you opened and read in this check (web_fetch or the browser; search snippets alone don't count);
 - shown with a concrete example (a draft post, new copy, a before/after, the exact change);
 - doable by Saker when approved: "action" is the full instruction for the task that does it, including which site or
   account to use. Saker can use a real browser (sign-ins typed by the person), their connected apps, documents and code.
@@ -375,10 +375,7 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
     if (earlier := _same_idea(db, plan, title)) is not None:
         raise ValueError(f"That idea was already brought before as \"{earlier.title}\" "
                          f"({_STATUS_WORDS.get(earlier.status, earlier.status)}). Bring something new.")
-    evidence = []
-    for item in (args.get("evidence") or [])[:3]:
-        if isinstance(item, dict) and str(item.get("url") or "").startswith(("http://", "https://")):
-            evidence.append({"title": str(item.get("title") or item["url"])[:160], "url": str(item["url"])[:500]})
+    evidence = _checked_evidence(job, plan, args.get("evidence"))
     impact = str(args.get("impact") or "medium").lower()
     idea = CareIdea(
         id=uuid4().hex, plan_id=plan.id, username=job.username, project_id=plan.project_id, title=title,
@@ -395,6 +392,27 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
         else:  # never start work past their limit: it waits for their OK like any other idea
             idea.note = "Saker would have done this on its own, but your usage limit was reached. Approve it once it resets."
     return idea
+
+
+def _checked_evidence(job: WorkJob, plan: CarePlan, items: Any) -> list[dict]:
+    """The idea's sources, only if Saker opened each one in this check (or it's a site this Guardian measures).
+    A source Saker never read can't back an idea: the model is told to open it or leave it out."""
+    from app.services import citations
+
+    links = []
+    for item in (items if isinstance(items, list) else [])[:3]:
+        if isinstance(item, dict) and str(item.get("url") or "").startswith(("http://", "https://")):
+            links.append({"title": str(item.get("title") or item["url"])[:160], "url": str(item["url"])[:500]})
+    if not links:
+        raise ValueError("Back the idea with 1-3 sources you opened in this check (web_fetch or the browser), "
+                         "so they can see why it works.")
+    opened = citations.opened_in_conversation(dict((job.plan_json or {}).get("agent") or {}))
+    opened.add(a.get("url", "") for a in plan.assets_json or [])
+    unread = [link["url"] for link in links if link["url"] not in opened]
+    if unread:
+        raise ValueError("You didn't open these in this check: " + ", ".join(unread[:3]) + ". Open each with web_fetch "
+                         "and make sure it says what the idea claims, or leave it out. Bring only sources you read.")
+    return links
 
 
 _STATUS_WORDS = {"new": "waiting for their OK", "dismissed": "they dismissed it", "approved": "already done",
@@ -524,14 +542,15 @@ PROPOSE_IDEA_SPEC = {
             "title": {"type": "string", "description": "Short and specific, e.g. 'Add a pricing FAQ to cut support emails'"},
             "why": {"type": "string", "description": "The benefit for them and the evidence, in 2-4 sentences"},
             "example": {"type": "string", "description": "A concrete example: draft post, new copy, before/after, the exact change (Markdown)"},
-            "evidence": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "url": {"type": "string"}},
-                                                    "required": ["url"]}},
+            "evidence": {"type": "array", "description": "1-3 pages you opened in this check (web_fetch or the browser) that show it works",
+                         "items": {"type": "object", "properties": {"title": {"type": "string"}, "url": {"type": "string"}},
+                                   "required": ["url"]}},
             "action": {"type": "string", "description": "Full instruction for the Saker task that does it once approved"},
             "impact": {"type": "string", "enum": ["high", "medium", "low"]},
             "effort": {"type": "string", "enum": ["small", "medium", "large"]},
             "safe": {"type": "boolean", "description": "True only if reversible, inside this project, and nothing is published, sent, deleted or paid for"},
         },
-        "required": ["title", "why", "example", "action", "impact", "safe"],
+        "required": ["title", "why", "example", "evidence", "action", "impact", "safe"],
     },
 }
 
