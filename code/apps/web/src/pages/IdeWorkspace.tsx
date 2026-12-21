@@ -916,7 +916,7 @@ export default function IdeWorkspace() {
     if (id === "git") void refreshGit();
   };
   const crumbs = activePath ? activePath.split("/") : [];
-  usePageTitle(`/app/ide`, `${activePath ? `${activePath.split("/").pop()} · ` : ""}${project?.name || "IDE"} · Saker Code`);
+  usePageTitle(`/app/ide`, `${activePath ? `${activePath.split("/").pop()} · ` : ""}${project?.name || "Saker Editor"} · Saker Editor`);
   const ideStyle = { ...layoutStyle, ...(activeTheme.css || {}) } as React.CSSProperties;
 
   return (
@@ -980,7 +980,7 @@ export default function IdeWorkspace() {
             </button>
           ))}
           <div className="spacer" />
-          <button type="button" className={activity === "settings" && sidebarOpen ? "active" : ""} title="IDE settings" aria-label="IDE settings" onClick={() => openActivity("settings")}>
+          <button type="button" className={activity === "settings" && sidebarOpen ? "active" : ""} title="Editor settings" aria-label="Editor settings" onClick={() => openActivity("settings")}>
             <SettingsIcon size={18} />
           </button>
         </nav>

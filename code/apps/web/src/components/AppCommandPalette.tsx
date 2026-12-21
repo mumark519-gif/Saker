@@ -25,7 +25,7 @@ export default function AppCommandPalette({ open, onClose, extra = [] }: Props) 
       { id: "agents", label: "Background agents", run: () => nav("/app/agents") },
       { id: "settings", label: "Settings", run: () => nav("/app/settings") },
       { id: "usage", label: "Usage", run: () => nav("/app/settings/usage") },
-      ...(BRAND.desktopApp ? [{ id: "download", label: "Download desktop IDE", run: () => nav("/download") }] : []),
+      ...(BRAND.desktopApp ? [{ id: "download", label: "Download Saker Editor", run: () => nav("/download") }] : []),
       ...extra,
     ],
     [extra, nav],

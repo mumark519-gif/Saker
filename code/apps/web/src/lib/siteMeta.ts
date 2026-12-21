@@ -38,7 +38,7 @@ export const PUBLIC_PAGES: Record<string, PageMeta> = {
   "/download": {
     title: "Download · Saker Code",
     heading: "Saker for desktop.",
-    description: "Saker for Windows, macOS and Linux: the full IDE with Saker built in, your local folders, a terminal, Git, and agents that check their changes with your tests.",
+    description: "Saker for Windows, macOS and Linux: Saker Editor with Saker built in, your local folders, a terminal, Git, and agents that check their changes with your tests.",
   },
   "/enterprise": {
     title: "Enterprise · Saker",

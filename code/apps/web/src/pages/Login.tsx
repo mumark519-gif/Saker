@@ -34,7 +34,7 @@ export default function Login() {
       <div className="auth-panel">
         <Link className="brand" to="/">Saker <span>Code</span></Link>
         <h1>Welcome back</h1>
-        <p className="muted">Sign in to your agents, projects and the IDE.</p>
+        <p className="muted">Sign in to your agents, projects and Saker Editor.</p>
         <form className="form-stack" onSubmit={onSubmit}>
           <label>
             <span>Work email</span>

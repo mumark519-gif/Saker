@@ -572,7 +572,7 @@ export default function AgentWorkspace() {
                         {LIVE.has(active.status) ? (
                           <button type="button" className="set-btn" onClick={() => void api.cancelTask(active.id).then(() => refreshTasks(selectedProject))}>Stop</button>
                         ) : null}
-                        <Link className="set-btn" to={`/app/ide/${selectedProject}`}>Open in IDE</Link>
+                        <Link className="set-btn" to={`/app/ide/${selectedProject}`}>Open in Saker Editor</Link>
                       </div>
                     </article>
                   ) : null}

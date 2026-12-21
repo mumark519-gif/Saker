@@ -253,7 +253,7 @@ FEATURE_MATRIX: list[dict[str, Any]] = [
     _row("Saker Code", "Coding agents that edit, run and test", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Saker Code", "Agents keep working after you close the tab", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Saker Code", "GitHub and pull requests", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
-    _row("Saker Code", "Desktop IDE for Windows, macOS and Linux", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Saker Code", "Saker Editor, the desktop app for Windows, macOS and Linux", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Models", "Claude Sonnet and Haiku, GPT-6.2 Sol, Gemini 4 Neon and Hydrogen", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Models", "Claude Opus 5.6 and Gemini 4 Carbon", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Models", "Claude Fable 5.2 and GPT-6.3 Astra", free="—", pro="—", max="Yes", ultra="Yes", team="—", enterprise="Yes"),
@@ -310,7 +310,7 @@ PRICING_FAQ: list[dict[str, str]] = [
     },
     {
         "q": "Is there a desktop app?",
-        "a": "Yes. The Saker Code IDE is a desktop app for Windows, macOS and Linux; download it from the Download page. Chat, background agents and Saker Work run in your browser.",
+        "a": "Yes. Saker Editor is a desktop app for Windows, macOS and Linux; download it from the Download page. Chat, background agents and Saker Work run in your browser.",
     },
 ]
 
@@ -400,7 +400,7 @@ def _offered_features() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     settings = get_settings()
     hidden: set[str] = set()
     if not settings.desktop_app_available:
-        hidden |= {"Desktop IDE for Windows, macOS and Linux", "Is there a desktop app?"}
+        hidden |= {"Saker Editor, the desktop app for Windows, macOS and Linux", "Is there a desktop app?"}
     if not settings.sandbox_enabled:
         hidden.add("Tests run in isolated sandboxes")
     matrix = [row for row in FEATURE_MATRIX if row["feature"] not in hidden]
