@@ -1,13 +1,12 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { usePageTitle } from "../lib/pageTitle";
-import { ArrowLeft, Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
+import { Code2, Download, RotateCw, ArrowLeft, Menu, X, Bot, FolderGit2, PanelLeftClose, PanelLeftOpen, Plus, Blocks, Search, Sparkles, Workflow, ScanSearch, ChevronRight, Folder, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { isDesktopShell } from "../lib/desktop";
+import { desktopUpdate, isDesktopShell, onDesktopUpdate, openDesktopUpdate, type UpdateStatus } from "../lib/desktop";
 import { useResizable } from "../ide/useResizable";
 import { IconButton } from "../components/ui/IconButton";
 import AppCommandPalette from "../components/AppCommandPalette";
-import ProjectPicker from "../components/ProjectPicker";
 import type { Project } from "../lib/api";
 import AppSwitch from "../components/AppSwitch";
 import AccountMenu from "../components/AccountMenu";
@@ -22,6 +21,8 @@ function readProject(): string { try { return localStorage.getItem("saker_code_p
 function readOpen(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem("saker_rail_open_projects") || "[]")); } catch { return new Set(); }
 }
+
+const MODKEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 const NAV = [
   { to: "/app/agents", label: "Agents", hint: "Background agents that prove their changes", icon: Bot, match: (p: string) => p.startsWith("/app/agents") },
@@ -44,7 +45,6 @@ export default function AppShell() {
   const [openProjects, setOpenProjects] = useState<Set<string>>(readOpen);
   const [running, setRunning] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   // On phones the sidebar is a drawer; close it whenever the page changes.
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search]);
@@ -53,6 +53,15 @@ export default function AppShell() {
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [keysOpen, setKeysOpen] = useState(false);
   const toast = useToast();
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    if (!desktop) return;
+    const check = () => void desktopUpdate().then(setUpdate);
+    check();
+    const t = window.setInterval(check, 30 * 60_000);
+    const off = onDesktopUpdate(setUpdate);
+    return () => { window.clearInterval(t); off(); };
+  }, [desktop]);
 
   useEffect(() => {
     localStorage.setItem("saker_rail_collapsed", collapsed ? "1" : "0");
@@ -113,6 +122,7 @@ export default function AppShell() {
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); nav("/app/chat"); }
       if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); setKeysOpen((v) => !v); }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "e") { e.preventDefault(); nav("/app/ide"); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -279,28 +289,41 @@ export default function AppShell() {
             desktop={desktop}
             usedPct={credits ? usedPct : null}
             onToggleRail={() => setCollapsed((v) => !v)}
-            onOpenIde={() => setPickerOpen(true)}
+            onOpenIde={() => nav("/app/ide")}
           />
         </div>
       </aside>
       {!collapsed && <div className="app-rail-splitter" onMouseDown={rail.beginDrag("x")} />}
       <main className="app-main">
+        <div className="app-topbar">
+          <span className="app-topbar-title" />
+          <span className="app-topbar-right">
+            {update?.ready ? (
+              <button type="button" className="app-topbar-update is-ready" onClick={() => void openDesktopUpdate()}
+                      title={`Saker ${update.latest} is downloaded. Relaunch to start using it.`}>
+                <RotateCw size={13} aria-hidden />Relaunch to update
+              </button>
+            ) : update?.available && update.progress == null && (
+              <button type="button" className="app-topbar-update" onClick={() => void openDesktopUpdate()}
+                      title={update.store ? "Get the new version from the Microsoft Store" : "Download the new version"}>
+                <Download size={13} aria-hidden />Update to {update.latest}
+              </button>
+            )}
+            <button type="button" className="app-topbar-ide" onClick={() => nav("/app/ide")} title={`Open a project in the editor (${MODKEY}+Shift+E)`}>
+              <Code2 size={15} aria-hidden /><span>Editor</span>
+            </button>
+          </span>
+        </div>
         <div className="app-main-body">
           <Outlet />
         </div>
       </main>
       {dialog.element}
       <AppCommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      <ProjectPicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        title="Open in Saker Code IDE"
-        onSelect={(p: Project) => nav(`/app/ide/${p.id}`)}
-      />
       {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} items={[
         ["New chat", ["Mod", "Shift", "O"]], ["Search chats and pages", ["Mod", "K"]], ["Send", ["Enter"]], ["New line", ["Shift", "Enter"]],
         ["Switch mode (Agent, Plan, Ask…)", ["Shift", "Tab"]], ["Mention a file", ["@"]], ["Commands and skills", ["/"]],
-        ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
+        ["Open the editor", ["Mod", "Shift", "E"]], ["Close a menu or dialog", ["Esc"]], ["Show shortcuts", ["Mod", "/"]],
       ]} />}
     </div>
   );

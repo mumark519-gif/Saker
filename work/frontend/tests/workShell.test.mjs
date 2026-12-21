@@ -139,7 +139,7 @@ test("Ctrl/Cmd+K opens a command palette over runs, pages and actions", () => {
 test("the message bar has one + menu, voice input and the usage dial", () => {
   const composer = read("src/work/Composer.tsx");
   assert.match(composer, /aria-label="Add files, photos and more"/);
-  assert.match(composer, /Add photos/);
+  assert.match(composer, /Add files or photos/);
   assert.match(composer, /useDictation/);
   assert.match(composer, /<UsageDial/);
   assert.match(read("src/work/api.ts"), /document_ids: documentIds/);

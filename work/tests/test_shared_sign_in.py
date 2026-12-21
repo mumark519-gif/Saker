@@ -98,3 +98,24 @@ def test_sign_in_and_password_reset_accept_email(client):
     assert login.status_code == 200 and login.json()["access_token"]
     reset = client.post("/account/request-password-reset", params={"username": "email-user@example.test"})
     assert reset.status_code == 200
+
+
+def test_desktop_sign_in_from_the_browser_signs_the_app_in_once(client, monkeypatch, db_session):
+    _configure(monkeypatch)
+    headers = _register_and_login(client, "desktop-user")
+    # A confirmed email first, like Claude's account confirmation.
+    assert client.post("/account/handoff/desktop", headers=headers).status_code == 403
+    _verify_email(db_session, "desktop-user")
+    res = client.post("/account/handoff/desktop", headers=headers)
+    assert res.status_code == 200
+    token = res.json()["token"]
+    assert handoff.verify(SECRET, token, audience="saker-work")["email"] == "desktop-user@example.test"
+    # The app trades it for its own session, once.
+    first = client.post("/account/handoff/exchange", json={"token": token})
+    assert first.status_code == 200 and first.json()["access_token"]
+    assert client.post("/account/handoff/exchange", json={"token": token}).status_code == 400
+
+
+def test_desktop_sign_in_needs_a_signed_in_browser(client, monkeypatch):
+    _configure(monkeypatch)
+    assert client.post("/account/handoff/desktop").status_code == 401

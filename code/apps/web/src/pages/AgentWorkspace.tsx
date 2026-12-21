@@ -68,7 +68,10 @@ export default function AgentWorkspace() {
     }>
   >([]);
   const [streamText, setStreamText] = useState("");
-  const [computerOpen, setComputerOpen] = useState(() => { try { return localStorage.getItem("saker_code_computer") !== "off"; } catch { return true; } });
+  const [computerOpen, setComputerOpen] = useState(() => {
+    // Open by default only when there's room beside the chat.
+    try { const v = localStorage.getItem("saker_code_computer"); return v ? v !== "off" : window.innerWidth >= 1200; } catch { return true; }
+  });
   useEffect(() => { try { localStorage.setItem("saker_code_computer", computerOpen ? "on" : "off"); } catch { /* storage unavailable */ } }, [computerOpen]);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const { theme } = useTheme();

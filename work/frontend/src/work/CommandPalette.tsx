@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { BRAND } from "./brand";
+import { handoffToCode } from "../lib/api";
 import { workApi, type Job, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
 
@@ -42,7 +43,7 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
       { id: "theme-light", label: "Use light theme", group: "Actions", run: () => onTheme("light") },
       { id: "theme-dark", label: "Use dark theme", group: "Actions", run: () => onTheme("dark") },
       { id: "theme-system", label: "Match system theme", group: "Actions", run: () => onTheme("system") },
-      { id: "code", label: `Open ${BRAND.codeName}`, group: "Actions", run: () => window.location.assign(BRAND.codeUrl) },
+      { id: "code", label: `Switch to ${BRAND.codeName}`, group: "Actions", run: () => { void handoffToCode("/app").then((u) => window.location.assign(u), () => window.location.assign(BRAND.codeUrl)); } },
     ];
     const runs: Item[] = jobs.slice(0, 40).map(j => ({
       id: `run-${j.id}`, label: j.title || j.goal, group: "Tasks",

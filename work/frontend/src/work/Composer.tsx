@@ -214,29 +214,21 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                     aria-expanded={menu !== null} onClick={() => setMenu(m => m ? null : "main")}><Plus size={18} /></button>
             {menu === "main" && (
               <div className="sk-menu" role="menu">
-                <button role="menuitem" onClick={() => picker.current?.click()}><Paperclip size={15} /><span>Add files<small>PDF, Word, text or CSV</small></span></button>
-                <button role="menuitem" onClick={() => photoPicker.current?.click()}><ImageIcon size={15} /><span>Add photos<small>Saker reads what's in them</small></span></button>
+                <button role="menuitem" onClick={() => picker.current?.click()}><Paperclip size={15} /><span>Add files or photos</span></button>
                 <button role="menuitem" onClick={() => setMenu("files")}><FolderOpen size={15} /><span>From your Files</span><ChevronRight size={14} className="sk-trail" /></button>
-                <a role="menuitem" href="#/artifacts" onClick={() => setMenu(null)}><Layers size={15} /><span>Your library<small>Docs, slides and sheets Saker made</small></span></a>
                 <hr />
                 <button role="menuitemcheckbox" aria-checked={research} onClick={() => { setResearch(r => !r); setMenu(null); }}>
-                  <Telescope size={15} /><span>Research<small>A thorough, cited report from many sources</small></span>
+                  <Telescope size={15} /><span>Research</span>
                   <i className="sk-state" data-on={research || undefined} aria-hidden />
                 </button>
                 <button role="menuitem" onClick={() => setMenu("style")}>
-                  <PenLine size={15} /><span>Use style<small>{STYLES.find(x => x.id === style)?.label}</small></span><ChevronRight size={14} className="sk-trail" />
+                  <PenLine size={15} /><span>Use style</span><ChevronRight size={14} className="sk-trail" />
                 </button>
                 <hr />
                 <a role="menuitem" href="#/customize" onClick={() => setMenu(null)}>
-                  <Plug size={15} /><span>Connectors<small>{google ? (googleOn ? "Connected" : "Not connected") : " "}</small></span>
+                  <Plug size={15} /><span>Connectors and skills</span>
                   <i className="sk-state" data-on={googleOn || undefined} aria-hidden />
                 </a>
-                <a role="menuitem" href="#/customize/skills" onClick={() => setMenu(null)}><Sparkles size={15} /><span>Skills</span></a>
-                <a role="menuitem" href="#/customize/plugins" onClick={() => setMenu(null)}><Blocks size={15} /><span>Plugins</span></a>
-                <hr />
-                <a role="menuitem" href="#/scheduled" onClick={() => setMenu(null)}><CalendarClock size={15} /><span>Run on a schedule</span></a>
-                <a role="menuitem" href="#/settings/memory" onClick={() => setMenu(null)}><Brain size={15} /><span>Memory</span></a>
-                <a role="menuitem" href="#/settings/personalization" onClick={() => setMenu(null)}><SlidersHorizontal size={15} /><span>Personal instructions</span></a>
               </div>
             )}
             {menu === "style" && (

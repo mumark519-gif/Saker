@@ -1,9 +1,11 @@
 //! The Saker desktop shell: one app for Saker Work and Saker Code, like Claude's desktop app.
 //!
-//! - The main window opens Saker Work (https://work.saker.llc). Links to Saker Code open the
-//!   IDE bundled in this app (it needs the local folder and terminal commands), not the website.
+//! - The main window opens Saker Work (https://work.saker.llc). Saker Code opens from
+//!   https://code.saker.llc in the same window, like Claude's desktop app loads claude.ai: the pages are
+//!   always the newest version without reinstalling. Only Saker Code's site may call the app's commands
+//!   (open folders on this computer, the terminal), see capabilities/code.json.
 //! - Quick Entry: a small box over any app (Ctrl+Alt+Space, or Option+Space on macOS).
-//! - Tray icon with New task, Quick Entry, Saker Code and Start at sign-in; closing the window
+//! - Tray icon with New task, Quick Entry and Start at sign-in; closing the window
 //!   keeps Saker running in the tray.
 //! - saker:// links (saker://new?q=..., saker://code, saker://run/<id>), one instance only.
 //! - Screenshots straight into a new task (Windows and macOS).
@@ -17,7 +19,6 @@ use tauri::{
 };
 
 pub const WORK_HOME: &str = "https://work.saker.llc/#/";
-const CODE_SITE_HOST: &str = "code.saker.llc";
 #[cfg(target_os = "macos")]
 pub const QUICK_SHORTCUT: &str = "alt+space";
 #[cfg(not(target_os = "macos"))]
@@ -28,24 +29,40 @@ const QUICK_SHORTCUT_LABEL: &str = "⌥Space";
 const QUICK_SHORTCUT_LABEL: &str = "Ctrl+Alt+Space";
 
 static TOLD_ABOUT_TRAY: AtomicBool = AtomicBool::new(false);
+/// The browser sign-in in progress: its random state and when it started (10 minutes to finish).
+static SIGN_IN: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
 
-/// Where the bundled Saker Code IDE is served inside the app.
-fn local_app_base() -> &'static str {
-    if cfg!(windows) || cfg!(target_os = "android") {
-        "http://tauri.localhost"
-    } else {
-        "tauri://localhost"
+/// Like Claude's desktop app: sign in (or sign up and confirm the account) in the browser, then come back.
+fn start_browser_sign_in(app: &AppHandle) {
+    let state = uuid::Uuid::new_v4().simple().to_string();
+    if let Ok(mut g) = SIGN_IN.lock() {
+        *g = Some((state.clone(), std::time::Instant::now()));
     }
+    open_in_browser(app, &format!("https://work.saker.llc/#/desktop-signin?state={state}"));
 }
 
-fn local_code_url(path_and_query: &str) -> Url {
-    let rest = if path_and_query.is_empty() {
-        "/"
-    } else {
-        path_and_query
-    };
-    Url::parse(&format!("{}{}", local_app_base(), rest))
-        .unwrap_or_else(|_| Url::parse(local_app_base()).unwrap())
+/// The browser handed back a one-time sign-in for this app (saker://auth?token=…&state=…).
+fn finish_browser_sign_in(app: &AppHandle, token: &str, state: &str) {
+    let ok = SIGN_IN
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take())
+        .map(|(s, at)| s == state && at.elapsed() < std::time::Duration::from_secs(600))
+        .unwrap_or(false);
+    let clean = token.len() <= 4000 && token.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if !ok || !clean {
+        show_main(app);
+        notify(app, "Sign-in didn't finish", "Start again from Saker: Continue with your browser.");
+        return;
+    }
+    open_page(app, Page::Work(format!("handoff?token={token}")));
+}
+
+pub const CODE_HOME: &str = "https://code.saker.llc";
+
+fn code_url(path_and_query: &str) -> Option<Url> {
+    let rest = if path_and_query.starts_with('/') { path_and_query.to_string() } else { format!("/{path_and_query}") };
+    Url::parse(&format!("{CODE_HOME}{rest}")).ok()
 }
 
 /// Percent-encode text for a URL query value.
@@ -118,7 +135,7 @@ pub fn show_main(app: &AppHandle) {
 pub fn open_page(app: &AppHandle, page: Page) {
     let url = match page {
         Page::Work(fragment) => Url::parse(&format!("https://work.saker.llc/#/{fragment}")).ok(),
-        Page::Code(path) => Some(local_code_url(&path)),
+        Page::Code(path) => code_url(&path),
     };
     if let (Some(w), Some(url)) = (main_window(app), url) {
         let _ = w.navigate(url);
@@ -129,7 +146,7 @@ pub fn open_page(app: &AppHandle, page: Page) {
 pub enum Page {
     /// The part after `#/` on work.saker.llc, e.g. "" (new task), "run/<id>", "?q=...".
     Work(String),
-    /// A path in the bundled Saker Code app, e.g. "/".
+    /// A path on Saker Code, e.g. "/app".
     Code(String),
 }
 
@@ -164,22 +181,6 @@ pub fn build_main_window(app: &AppHandle, start_hidden: bool) -> tauri::Result<W
                 let app = nav_app.clone();
                 let link = url.to_string();
                 tauri::async_runtime::spawn(async move { handle_link(&app, &link) });
-                return false;
-            }
-            // Saker Work's "Code" links go to the IDE in this app, not the website.
-            if url.host_str() == Some(CODE_SITE_HOST) {
-                let mut rest = url.path().to_string();
-                if let Some(q) = url.query() {
-                    rest.push('?');
-                    rest.push_str(q);
-                }
-                // The sign-in hand-back carries its one-time token after "#".
-                if let Some(f) = url.fragment() {
-                    rest.push('#');
-                    rest.push_str(f);
-                }
-                let app = nav_app.clone();
-                tauri::async_runtime::spawn(async move { open_page(&app, Page::Code(rest)) });
                 return false;
             }
             true
@@ -320,7 +321,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         cfg!(not(target_os = "linux")),
         None::<&str>,
     )?;
-    let code = MenuItem::with_id(app, "code", "Saker Code", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(
         app,
         "autostart",
@@ -342,6 +342,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let computer_stop = MenuItem::with_id(app, "computer-stop", "Stop Saker now (Ctrl+Alt+Esc)", true, None::<&str>)?;
+    let check = MenuItem::with_id(app, "check-update", "Check for updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Saker", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -350,12 +351,12 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &new,
             &quick,
             &screenshot,
-            &code,
             &PredefinedMenuItem::separator(app)?,
             &computer,
             &computer_stop,
             &PredefinedMenuItem::separator(app)?,
             &autostart,
+            &check,
             &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
@@ -384,7 +385,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     }
                 });
             }
-            "code" => open_page(app, Page::Code("/".into())),
             "autostart" => {
                 let on = toggle_autostart(app);
                 let _ = autostart_item.set_checked(on);
@@ -400,6 +400,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = computer_item.set_checked(pc.is_on());
             }
             "computer-stop" => crate::pc(app).stop(),
+            "check-update" => crate::update::check_now(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -436,8 +437,8 @@ pub fn handle_link(app: &AppHandle, link: &str) {
         "new" | "task" => new_task(app, &q),
         "code" => open_page(
             app,
-            Page::Code(if url.path().is_empty() {
-                "/".into()
+            Page::Code(if url.path().is_empty() || url.path() == "/" {
+                "/app".into()
             } else {
                 url.path().into()
             }),
@@ -460,6 +461,11 @@ pub fn handle_link(app: &AppHandle, link: &str) {
             );
         }
         "quick" => toggle_quick(app),
+        "signin" => start_browser_sign_in(app),
+        "auth" => {
+            let get = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned()).unwrap_or_default();
+            finish_browser_sign_in(app, &get("token"), &get("state"));
+        }
         "computer-link" => {
             if let Some(code) = url.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()) {
                 crate::pc(app).link(&code);
@@ -520,7 +526,9 @@ pub fn quick_submit(app: AppHandle, text: String, target: Option<String>) {
         let _ = q.hide();
     }
     if target.as_deref() == Some("code") {
-        open_page(&app, Page::Code("/".into()));
+        let q = text.trim();
+        let path = if q.is_empty() { "/app/chat".to_string() } else { format!("/app/chat?q={}", encode(q)) };
+        open_page(&app, Page::Code(path));
     } else {
         new_task(&app, &text);
     }

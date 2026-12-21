@@ -739,7 +739,7 @@ function planPrice(p: Record<string, unknown>, yearly = false) {
   const year = Number(p.price_year_cents || 0);
   const cents = yearly && year ? year / 12 : month;
   const unit = `${code === "team" ? "per seat / " : "/ "}month`;
-  return <>${(cents / 100).toFixed(cents % 100 ? 2 : 0)}<small>{unit}{yearly && year ? `, $${(year / 100).toFixed(0)} billed yearly` : ""}</small></>;
+  return <>${(cents / 100).toFixed(cents % 100 ? 2 : 0)}<small>{unit}</small>{yearly && year ? <span className="set-plan-billed">${(year / 100).toFixed(0)} billed yearly</span> : null}</>;
 }
 
 function ledgerLabel(kind: string): string {

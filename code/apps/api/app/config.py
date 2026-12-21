@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     e2b_template: str = ""
     e2b_idle_seconds: int = 900
+    # What an hour of a cloud computer counts toward the plan limits (1 credit = $0.0001). E2B's 2 vCPU box costs
+    # about $0.21 an hour; the rest covers the server that runs it.
+    compute_credits_per_hour: int = 2_500
     cloud_command_timeout: int = 300
     # "email:plan,email:plan": people who get a plan without paying (owner, testers).
     complimentary_plans: str = ""

@@ -32,16 +32,22 @@
       <h1>Saker, in your Chrome</h1>
       <p class="quiet">Ask Saker to do things on the page you're on, or across the web, where you're already signed in. It only uses tabs you share or it opens, and asks before each new website.</p>
     </div>
-    <ol class="steps-list">
-      <li>Open Saker → Settings → <b>Saker for Chrome</b> and press <b>Get a code</b>.</li>
-      <li>Type the code here.</li>
-    </ol>
-    <form id="pair">
-      <input id="code" autocomplete="off" spellcheck="false" placeholder="ABCD-1234-EF56" aria-label="Code from Saker" required>
-      <button type="submit">Link</button>
-    </form>
+    <button id="signIn" class="signin" type="button">Sign in to Saker</button>
+    <p id="signInWait" class="quiet center" hidden role="status">Finish in the tab that opened. This panel updates by itself.</p>
+    <p class="quiet center small-print">No account? You can create one on the next page.</p>
+    <details class="code-way">
+      <summary>Use a code instead</summary>
+      <ol class="steps-list">
+        <li>Open Saker → Settings → <b>Saker for Chrome</b> and press <b>Get a code</b>.</li>
+        <li>Type the code here.</li>
+      </ol>
+      <form id="pair">
+        <input id="code" autocomplete="off" spellcheck="false" placeholder="ABCD-1234-EF56" aria-label="Code from Saker" required>
+        <button type="submit">Link</button>
+      </form>
+      <label class="server-row">Server<input id="server" aria-label="Saker address" placeholder="https://work.saker.llc"></label>
+    </details>
     <p id="pairError" class="error" role="alert" hidden></p>
-    <details><summary>Server</summary><input id="server" aria-label="Saker address" placeholder="https://work.saker.llc"></details>
   </section>
 
   <main id="linked" hidden>

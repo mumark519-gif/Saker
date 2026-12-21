@@ -8,13 +8,20 @@ from app.models import PlanTier
 # Backend source of truth. UI must not invent prices or feature claims.
 #
 # Usage works like Claude's and ChatGPT's plans: one pool shared by Saker Work and Saker Code, with a limit per
-# 5-hour session and a limit per week. Usage is measured in credits (1 credit = $0.0001 of the model's list price),
-# so lighter models go further, and requests on your own API key don't count. Weekly limits are sized so a plan
-# used to the limit every week still covers its model cost: weekly x 4.35 weeks stays under the price after fees.
-#   Pro   35k/week  -> about $15 of model use a month for $20
-#   Max   175k/week -> about $76 for $100
-#   Ultra 350k/week -> about $152 for $200
-#   Team  70k/week  -> about $30 a seat for $40
+# 5-hour session and a limit per week. Usage is measured in credits (1 credit = $0.0001 at cost): model tokens at
+# the model's list price, and the cloud computer at its hourly cost (settings.compute_credits_per_hour). Lighter
+# models go further, and requests on your own API key don't count.
+#
+# Limits are sized on the worst case: someone on the yearly price (2 months free) who uses the whole weekly limit
+# every week. Revenue after Paddle (5% + $0.50 a payment) per month, and the most that use can cost (x 4.35 weeks):
+#   Free   3k/week         $0    -> at most $1.30/month (the cost of a free account; fast models only)
+#   Pro    29k/week   $15.79/mo  -> at most $12.62 (80%)
+#   Max   145k/week   $79.12/mo  -> at most $63.08 (80%)
+#   Ultra 290k/week  $158.29/mo  -> at most $126.15 (80%)
+#   Team   58k/seat   $31.62/mo  -> at most $25.23 (80%)
+# The other 20% pays for the servers (Railway), email, search and storage. Most people use far less than the limit,
+# so the real margin is much higher. The session limit is about a third of the weekly one, like Claude's.
+# Test: tests/test_plan_economics.py.
 PLAN_CATALOG: dict[str, dict[str, Any]] = {
     "free": {
         "code": "free",
@@ -23,8 +30,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "Chat with Saker",
         "price_month_cents": 0,
         "price_year_cents": 0,
-        "session_usage": 1_500,
-        "weekly_usage": 5_000,
+        "session_usage": 1_000,
+        "weekly_usage": 3_000,
         "usage_label": "Chat",
         "purchasable": False,
         "concurrent_tasks": 1,
@@ -53,7 +60,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "price_month_cents": 2000,
         "price_year_cents": 20000,
         "session_usage": 10_000,
-        "weekly_usage": 35_000,
+        "weekly_usage": 29_000,
         "usage_label": "Pro",
         "concurrent_tasks": 3,
         "projects": 50,
@@ -84,7 +91,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "price_month_cents": 10000,
         "price_year_cents": 100000,
         "session_usage": 50_000,
-        "weekly_usage": 175_000,
+        "weekly_usage": 145_000,
         "usage_label": "5x Pro",
         "concurrent_tasks": 8,
         "projects": 200,
@@ -114,7 +121,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "price_month_cents": 20000,
         "price_year_cents": 200000,
         "session_usage": 100_000,
-        "weekly_usage": 350_000,
+        "weekly_usage": 290_000,
         "usage_label": "10x Pro",
         "concurrent_tasks": 16,
         "projects": 500,
@@ -143,7 +150,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "price_month_cents": 4000,
         "price_year_cents": 40000,
         "session_usage": 20_000,
-        "weekly_usage": 70_000,
+        "weekly_usage": 58_000,
         "usage_label": "2x Pro per seat",
         "concurrent_tasks": 5,
         "projects": 200,

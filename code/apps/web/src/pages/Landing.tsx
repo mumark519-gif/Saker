@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUp, Check, Code2, Github, HeartHandshake, Mail, MousePointerClick, Search } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Code2, Github, HeartHandshake, Mail, Monitor, Chrome, Smartphone, MousePointerClick, Search } from "lucide-react";
 import { BRAND } from "../brand";
 import { api } from "../lib/api";
 import { useOptionalUser } from "../lib/auth";
@@ -103,6 +103,8 @@ export default function Landing() {
         </div>
       </section>
 
+      <Everywhere />
+
       <ModelLineup />
 
       <Plans />
@@ -117,6 +119,38 @@ export default function Landing() {
         <a className="mk-btn mk-btn-primary mk-btn-lg" href={WORK}>Ask Saker</a>
       </section>
     </div>
+  );
+}
+
+/* ---------- Saker wherever you work, like Claude's apps section ---------- */
+const CHROME_STORE = "https://chromewebstore.google.com/search/Saker%20for%20Chrome";
+function Everywhere() {
+  return (
+    <section className="hx-section">
+      <header className="hx-head"><h2 className="lp-h2">Saker, wherever you work</h2></header>
+      <div className="hx-apps">
+        {BRAND.desktopApp && (
+          <Link to="/download" className="hx-app">
+            <span className="hx-app-ico" aria-hidden><Monitor size={22} /></span>
+            <h3>Saker for desktop</h3>
+            <p>Saker and Saker Code in one app, with the editor, your folders, a real terminal and Quick Entry from any app.</p>
+            <span className="hx-more">Download for Windows, macOS or Linux <ArrowRight size={15} /></span>
+          </Link>
+        )}
+        <a href={CHROME_STORE} className="hx-app" target="_blank" rel="noreferrer">
+          <span className="hx-app-ico" aria-hidden><Chrome size={22} /></span>
+          <h3>Saker for Chrome</h3>
+          <p>Saker in a side panel: it works on the page you're on, in your own Chrome, and asks before each new site.</p>
+          <span className="hx-more">Add to Chrome <ArrowRight size={15} /></span>
+        </a>
+        <a href={BRAND.workUrl} className="hx-app">
+          <span className="hx-app-ico" aria-hidden><Smartphone size={22} /></span>
+          <h3>On the web and your phone</h3>
+          <p>Start a task on your computer and check on it from your phone. Your chats and tasks follow you.</p>
+          <span className="hx-more">Open Saker <ArrowRight size={15} /></span>
+        </a>
+      </div>
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "saker"
-version = "1.2.0"
+version = "1.3.0"
 description = "Saker for desktop: Saker Work and Saker Code in one app"
 authors = ["Falcon"]
 edition = "2021"
@@ -23,11 +23,16 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-autostart = "2"
+# Updates in the background, then "Relaunch to update" (src/update.rs)
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 walkdir = "2"
 portable-pty = "0.8"
 uuid = { version = "1", features = ["v4"] }
+# Folders on this computer (src/connect.rs): the WebSocket to Saker
+tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 # Computer use (src/computer.rs): mouse and keyboard, talking to Saker, screenshots as JPEG
 enigo = "0.5"
 ureq = { version = "2", features = ["json"] }

@@ -3,13 +3,16 @@
 One app for everything, like Claude's desktop app:
 
 - **Saker Work** is the home screen (it loads https://work.saker.llc in the window).
-- **Saker Code** opens from the "Code" switch, the tray or `saker://code`: the IDE bundled in the app
-  (Monaco, terminal, local folders, sidebar agent). Links from Saker Work to code.saker.llc are routed to it
-  by `src-tauri/src/shell.rs`, including the sign-in hand-back (`/auth/continue#token=…`), so one sign-in
-  covers both.
+- **Saker Code** opens from the "Code" switch or `saker://code`: https://code.saker.llc loads in the same window,
+  so its pages are always the newest version (like Claude's desktop app loading claude.ai). Only that site may call
+  the app's commands (`src-tauri/capabilities/code.json`): the folder picker, native terminals and linked folders.
+- **The editor** starts at `/app/ide` (the Editor button in Code's top bar, Ctrl/⌘+Shift+E): open a folder on this
+  computer, clone a repository or start a project. Opening a folder links it to the account from inside the app
+  (`src-tauri/src/connect.rs`, the same protocol as `saker-connect.mjs`), so the editor, chat and agents all work on
+  the real files, and the terminal opens there natively (`src-tauri/src/pty.rs`). Linked folders reconnect at start.
 - **Quick Entry**: Ctrl+Alt+Space (Option+Space on macOS) opens a small box over any app
   (`apps/web/public/quick-entry.html`). Enter starts a new task; it can also take a screenshot or open Code.
-- **Tray**: Open, New task, Quick Entry, Screenshot into a new task, Saker Code, Start at sign-in, Quit.
+- **Tray**: Open, New task, Quick Entry, Screenshot into a new task, Start at sign-in, Quit.
   Closing the window keeps Saker running in the tray.
 - **Screenshots** (Windows, macOS): captured to the clipboard and a new task opens, ready for Ctrl+V.
 - **saker:// links**: `saker://new?q=…`, `saker://code`, `saker://run/<id>`, `saker://quick`. One instance only:
@@ -59,7 +62,10 @@ GitHub Actions builds every platform: **Actions → Saker Desktop Release → Ru
 - Builds are **unsigned** until certificates are added: Windows shows a SmartScreen warning ("More info → Run anyway") and macOS needs right-click → Open the first time. To sign: an Apple Developer account ($99/year) for macOS notarization, and a Windows code-signing certificate (an EV or OV certificate, or Azure Trusted Signing). Add them as Actions secrets and Tauri's signing settings.
 - After publishing a release, set `VITE_SAKER_DESKTOP_RELEASES_URL` on the website so the Download page links to it.
 
-Auto-update: the Microsoft Store version updates through the Store. The downloadable installers don't update themselves yet.
+Updates: the pages update by themselves. For the app itself, `src-tauri/src/update.rs` checks the latest published
+GitHub release at start and every 6 hours and asks once per version (Download, or the Store's updates page in the
+Microsoft Store version); Code's top bar also shows "Update to x.y.z". Publish each release (not just a draft) so it's
+seen, and bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
 
 ## Microsoft Store (MSIX)
 

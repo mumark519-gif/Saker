@@ -1492,3 +1492,9 @@ body.sk-av-docked .sk-reply { left: calc(var(--rail-w, 248px) + (100vw - var(--r
 .sk-lh[data-level="ok"] b { color: #c58a14; }
 .sk-lh[data-level="poor"] b { color: #c0532b; }
 .sk-lh-vital { font-size: 12.5px; color: var(--ink-2); }
+
+/* Plan cards: nothing spills out of a card at any window size. */
+.fw-plans { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.fw-plan { min-width: 0; overflow-wrap: anywhere; }
+.fw-plan > * { min-width: 0; }
+.fw-plan .fw-plan-price { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }

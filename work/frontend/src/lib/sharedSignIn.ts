@@ -9,6 +9,8 @@ export type Incoming =
   | { kind: "handoff"; token: string }
   | { kind: "continue"; next: string; mode: "login" | "register" }
   | { kind: "signout"; from: string }
+  | { kind: "desktop"; state: string }
+  | { kind: "chrome"; ext: string; state: string }
   | null;
 
 const PENDING_KEY = "saker_continue_to_code";
@@ -26,6 +28,12 @@ export function readIncoming(hash = window.location.hash): Incoming {
     };
   }
   if (path === "/signout") return { kind: "signout", from: params.get("from") || "" };
+  // Saker for Chrome opened this tab to link itself.
+  if (path === "/connect-chrome" && /^[a-p]{32}$/.test(params.get("ext") || "") && /^[A-Za-z0-9]{16,64}$/.test(params.get("state") || "")) {
+    return { kind: "chrome", ext: params.get("ext")!, state: params.get("state")! };
+  }
+  // Saker for desktop opened the browser to sign in.
+  if (path === "/desktop-signin" && /^[A-Za-z0-9_-]{16,128}$/.test(params.get("state") || "")) return { kind: "desktop", state: params.get("state")! };
   return null;
 }
 
@@ -50,3 +58,16 @@ export function hasPendingCode() {
 
 // In production both apps sign out together. Local development often runs Work alone.
 export const sharedSignIn = Boolean((import.meta as any).env?.PROD) && (import.meta as any).env?.VITE_SAKER_SHARED_SIGNIN !== "false";
+
+const DESKTOP_KEY = "saker_desktop_signin";
+// Survives the trip through Google or GitHub, like the Code hand-off above.
+export function savePendingDesktop(state: string) { sessionStorage.setItem(DESKTOP_KEY, state); }
+export function peekPendingDesktop(): string | null { return sessionStorage.getItem(DESKTOP_KEY); }
+export function clearPendingDesktop() { sessionStorage.removeItem(DESKTOP_KEY); }
+
+const CHROME_KEY = "saker_chrome_connect";
+export function savePendingChrome(v: { ext: string; state: string }) { sessionStorage.setItem(CHROME_KEY, JSON.stringify(v)); }
+export function peekPendingChrome(): { ext: string; state: string } | null {
+  try { return JSON.parse(sessionStorage.getItem(CHROME_KEY) || "null"); } catch { return null; }
+}
+export function clearPendingChrome() { sessionStorage.removeItem(CHROME_KEY); }

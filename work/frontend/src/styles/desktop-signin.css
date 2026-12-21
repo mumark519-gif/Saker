@@ -1,0 +1,28 @@
+/* Saker for desktop sign-in, like Claude's: one calm card, the browser does the signing in. */
+.dsk-auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; align-content: center; gap: 18px; padding: 32px 20px; box-sizing: border-box;
+  background: radial-gradient(900px 520px at 50% -10%, color-mix(in srgb, #20b486 9%, transparent), transparent 60%), var(--bg, #262624); color: var(--ink, #faf9f5); font-family: var(--font, system-ui); }
+.dsk-auth-card { width: min(420px, 100%); display: grid; justify-items: center; gap: 12px; padding: 40px 34px 30px; border-radius: 22px; text-align: center;
+  background: var(--surface, #30302e); border: 1px solid var(--line, rgba(255,255,255,.08)); box-shadow: 0 30px 80px -30px rgba(0,0,0,.55); animation: dsk-rise .4s cubic-bezier(.2,.8,.2,1) both; }
+.dsk-auth-mark { display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 6px; border-radius: 18px; background: color-mix(in srgb, #20b486 12%, transparent); color: #20b486; }
+.dsk-auth h1 { margin: 0; font-size: 1.45rem; font-weight: 650; letter-spacing: -.025em; }
+.dsk-auth p { margin: 0; color: var(--ink-2, #c2c0b6); font-size: .93rem; line-height: 1.55; }
+.dsk-auth-actions { display: grid; gap: 8px; width: 100%; margin-top: 14px; }
+.dsk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 12px; border: 1px solid transparent; font: inherit; font-size: .93rem; font-weight: 600; cursor: pointer; text-decoration: none; transition: background .15s, transform .12s, opacity .15s; }
+.dsk-btn:active:not(:disabled) { transform: scale(.985); }
+.dsk-btn:disabled { opacity: .6; cursor: wait; }
+.dsk-btn-go { background: #20b486; color: #10231c; }
+.dsk-btn-go:hover:not(:disabled) { background: #3fd3a0; }
+.dsk-btn-quiet { background: var(--line-soft, rgba(255,255,255,.06)); border-color: var(--line, rgba(255,255,255,.1)); color: var(--ink, #faf9f5); }
+.dsk-btn-quiet:hover { background: var(--line, rgba(255,255,255,.1)); }
+.dsk-btn-text { height: 34px; background: none; color: var(--ink-3, #9a988f); font-weight: 500; }
+.dsk-btn-text:hover { color: var(--ink, #faf9f5); }
+.dsk-auth-here { margin-top: 2px; }
+.dsk-auth-wait { display: inline-flex; align-items: center; gap: 9px; margin-top: 8px; padding: 9px 14px; border-radius: 999px; background: var(--line-soft, rgba(255,255,255,.05)); color: var(--ink-2, #c2c0b6); font-size: .86rem; }
+.dsk-auth-error { width: 100%; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #e5534b 12%, transparent); color: #f0a39d; font-size: .86rem; text-align: left; }
+.dsk-auth-fine { margin: 0; max-width: 420px; color: var(--ink-3, #9a988f); font-size: .78rem; text-align: center; }
+.dsk-auth-fine a { color: inherit; }
+.dsk-spin { animation: dsk-spin .9s linear infinite; }
+@keyframes dsk-spin { to { transform: rotate(360deg); } }
+@keyframes dsk-rise { from { opacity: 0; transform: translateY(8px); } }
+[data-theme="light"] .dsk-auth { --bg: #faf9f5; --surface: #ffffff; --ink: #1f1e1d; --ink-2: #57554f; --ink-3: #8a877f; --line: rgba(31,30,29,.1); --line-soft: rgba(31,30,29,.05); }
+[data-theme="light"] .dsk-btn-go { color: #fff; background: #16a074; }

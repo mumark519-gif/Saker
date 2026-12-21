@@ -9,7 +9,9 @@ export function setEffortPref(e: Effort) { try { localStorage.setItem("saker_cod
 const API_BASE = import.meta.env.VITE_API_URL || "";
 // The desktop app (Tauri) runs on its own origin, so it can't rely on the API's cookies.
 // It asks for its session token at sign-in and sends it as a bearer token instead.
-const IS_DESKTOP = typeof window !== "undefined" && Boolean(
+// Saker for desktop now loads Saker Code from its own address (cookies work there), so only the old bundled
+// copy, on tauri://localhost or http://tauri.localhost, needs the bearer token.
+const IS_DESKTOP = typeof window !== "undefined" && /^(tauri:|https?:\/\/tauri\.localhost)/.test(window.location.origin) && Boolean(
   (window as Window & { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown }).__TAURI_INTERNALS__
   || (window as Window & { __TAURI__?: unknown }).__TAURI__,
 );

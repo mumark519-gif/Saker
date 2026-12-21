@@ -59,7 +59,6 @@ export default function AccountMenu({ account, fallbackName, theme, onTheme, onS
             ))}
           </div>
           <div className="fw-menu-sep" />
-          <a role="menuitem" href={BRAND.codeUrl}><span className="fw-menu-code">{"</>"}</span>Open {BRAND.codeName}<ExternalLink size={13} className="fw-menu-trail" /></a>
           <a role="menuitem" href={`${BRAND.siteUrl}/documentation`} target="_blank" rel="noreferrer"><LifeBuoy size={15} />Help and docs<ExternalLink size={13} className="fw-menu-trail" /></a>
           <div className="fw-menu-sep" />
           <button role="menuitem" onClick={() => { logout(); onSignOut(); }}><LogOut size={15} />Sign out</button>

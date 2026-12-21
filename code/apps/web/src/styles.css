@@ -234,8 +234,6 @@ input, textarea, select {
     grid-template-rows: auto;
     height: auto;
   }
-  .app-shell { grid-template-columns: 1fr; }
-  .app-rail { position: sticky; top: 0; }
 }
 
 .app-shell {
@@ -475,8 +473,6 @@ input, textarea, select {
 .spin { animation: kspin 1s linear infinite; }
 @keyframes kspin { to { transform: rotate(360deg); } }
 @media (max-width: 960px) {
-  .app-shell { grid-template-columns: 1fr; }
-  .app-rail-splitter { display: none; }
   .customize-split { grid-template-columns: 1fr; }
 }
 .app-page { padding: var(--s-5) var(--s-5) var(--s-7); }
@@ -2084,3 +2080,81 @@ button.sk-step-out:hover { outline: 1px solid var(--line); }
 .set-seg button[data-font="system"] { font-family: system-ui, sans-serif; }
 .set-name { display: flex; gap: 6px; align-items: center; }
 .set-name .set-input { width: 200px; }
+
+/* Plan cards: everything stays inside its card, at any window size. */
+.set-plans { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.set-plan { min-width: 0; overflow-wrap: anywhere; }
+.set-plan > * { min-width: 0; }
+.set-plan strong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.set-plan-pick { margin-left: 0; }
+.set-plan-price { white-space: normal; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }
+.set-plan-price small { margin-left: 0; }
+.set-plan-billed { flex-basis: 100%; font-size: 0.74rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.set-plan-facts li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; }
+.set-plan-facts li::before { flex: none; margin: 0.45em 0 0; }
+
+/* Under the message bar: wrap onto two lines instead of letting buttons pile on top of each other. */
+.sk-under { flex-wrap: wrap; row-gap: 2px; }
+.sk-under-left, .sk-under-right { flex-wrap: wrap; }
+.sk-under-left > *, .sk-under-right > * { flex: none; }
+.sk-under .sk-mode > span, .sk-under .sk-model > span { white-space: nowrap; }
+
+/* ---------- Editor start page (like Cursor's welcome window) ---------- */
+.ide-start { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.ide-start-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bg-sidebar, var(--bg)); }
+.ide-start-back { justify-self: start; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); font: inherit; font-size: .84rem; cursor: pointer; }
+.ide-start-back:hover { background: var(--bg-hover); color: var(--text); }
+.ide-start-title { display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 600; color: var(--text-secondary); }
+.ide-start-main { width: min(760px, 100%); margin: 0 auto; padding: clamp(28px, 7vh, 72px) 24px 48px; box-sizing: border-box; }
+.ide-start-hero { display: grid; justify-items: center; gap: 10px; text-align: center; margin-bottom: 30px; }
+.ide-start-hero h1 { margin: 6px 0 0; font-size: 1.7rem; letter-spacing: -.03em; font-weight: 650; }
+.ide-start-hero p { margin: 0; color: var(--text-secondary); font-size: .95rem; }
+.ide-start-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ide-start-tile { display: grid; justify-items: start; gap: 6px; min-width: 0; padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-elev); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .12s; }
+.ide-start-tile > svg { color: var(--accent); margin-bottom: 6px; }
+.ide-start-tile strong { font-size: .95rem; font-weight: 600; }
+.ide-start-tile span { color: var(--muted); font-size: .8rem; }
+.ide-start-tile:hover:not(:disabled), .ide-start-tile.is-on { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 5%, var(--bg-elev)); }
+.ide-start-tile:active:not(:disabled) { transform: scale(.99); }
+.ide-start-tile:disabled { opacity: .55; cursor: not-allowed; }
+.ide-start-form { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 8px 8px 14px; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; background: var(--bg-elev); }
+.ide-start-form > svg { color: var(--muted); flex: none; }
+.ide-start-form input { flex: 1; min-width: 0; height: 32px; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; outline: none; }
+.ide-start-form .sk-btn-go { height: 32px; padding: 0 14px; }
+.ide-start-x { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.ide-start-x:hover { background: var(--bg-hover); color: var(--text); }
+.ide-start-error { margin: 12px 0 0; color: var(--danger); font-size: .86rem; }
+.ide-start-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; color: var(--text-secondary); font-size: .84rem; }
+.ide-start-note a { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+.ide-start-recent { margin-top: 34px; }
+.ide-start-recent-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ide-start-recent h2 { margin: 0; font-size: .78rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.ide-start-search { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+.ide-start-search input { width: 160px; border: 0; background: none; color: var(--text); font: inherit; font-size: .82rem; outline: none; }
+.ide-start-recent ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg-elev); }
+.ide-start-recent li + li { border-top: 1px solid var(--line); }
+.ide-start-recent li button { display: grid; grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ide-start-recent li button:hover { background: var(--bg-hover); }
+.ide-start-ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--bg-active); color: var(--text-secondary); }
+.ide-start-ico[data-kind="computer"] { color: var(--accent); }
+.ide-start-name { font-size: .9rem; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-start-path { color: var(--muted); font-size: .8rem; font-family: var(--font-mono, ui-monospace, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-start-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong, var(--line)); }
+.ide-start-dot.on { background: var(--accent); }
+.ide-start-empty { margin: 0; padding: 18px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: .86rem; text-align: center; }
+@media (max-width: 640px) { .ide-start-actions { grid-template-columns: 1fr; } .ide-start-recent li button { grid-template-columns: auto minmax(0, 1fr) auto; } .ide-start-path { display: none; } }
+
+/* Code's top bar: the page name, and the editor one click away (like Cursor's "Open editor"). */
+.app-topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 46px; padding: 0 14px 0 18px; border-bottom: 1px solid transparent; }
+.app-topbar-title { font-size: .86rem; font-weight: 600; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-topbar-right { display: flex; align-items: center; gap: 8px; }
+.app-topbar-ide, .app-topbar-update { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-elev); color: var(--text); font: inherit; font-size: .82rem; font-weight: 550; cursor: pointer; transition: background .15s, border-color .15s; }
+.app-topbar-ide:hover { background: var(--bg-hover); border-color: var(--line-strong, var(--line)); }
+.app-topbar-ide svg { color: var(--accent); }
+.app-topbar-update { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg-elev)); }
+/* The chat's "Computer" button sits in the top bar's row, left of Editor. */
+.app-main .cp-toggle { top: -38px; right: 104px; height: 30px; border-radius: 9px; font-size: .82rem; }
+.app-main-body:has(.cp-split) { overflow: visible; }
+@media (max-width: 820px) { .app-topbar { display: none; } .app-main .cp-toggle { top: 8px; right: 10px; } }
+.app-topbar-update.is-ready { background: var(--accent); color: var(--on-accent, #10231c); border-color: transparent; }
+.app-topbar-update.is-ready:hover { filter: brightness(1.08); }
