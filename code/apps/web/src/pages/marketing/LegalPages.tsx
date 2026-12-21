@@ -15,6 +15,7 @@ const SUBPROCESSORS: { name: string; purpose: string }[] = [
   { name: "Tavily", purpose: "Web search for tasks that look things up online" },
   { name: "Paddle (merchant of record)", purpose: "Checkout, invoices, sales tax and VAT" },
   { name: "Resend", purpose: "Account and notification email" },
+  { name: "Google Ads", purpose: "Measures which of our ads lead to sign-ups (cookies on saker.llc and the sign-in page)" },
 ];
 
 function LegalLayout({ title, children }: { title: string; children: React.ReactNode }) {
@@ -81,6 +82,19 @@ export function PrivacyPage() {
         including the Limited Use requirements. We don't use Google user data to train AI models, don't sell it, don't use
         it for advertising, and don't let people read it except with your consent, for security, or where the law requires.
         You can disconnect Google at any time in Connections, which deletes the stored tokens.
+      </p>
+
+      <h2>Advertising and cookies</h2>
+      <p>
+        We advertise Saker with Google Ads. To learn which ads lead to sign-ups, saker.llc and the Saker sign-in page load
+        Google's tag, which sets cookies that note the ad you came from and tells Google when an account is created. Google
+        gets your browser and device details and the page address, never your tasks, files or Google account data. The tag
+        doesn't run anywhere else in Saker once you're signed in.
+      </p>
+      <p>
+        If your browser sends Global Privacy Control or Do Not Track, the tag doesn't load. In the EEA, the UK and Switzerland,
+        ad cookies stay off. You can also manage Google's ad settings at{" "}
+        <a href="https://adssettings.google.com" target="_blank" rel="noreferrer">adssettings.google.com</a>.
       </p>
 
       <h2>Saker for Chrome</h2>

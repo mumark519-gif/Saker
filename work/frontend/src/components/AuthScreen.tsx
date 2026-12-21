@@ -9,6 +9,7 @@ import {
   getSocialProviders, getSocialAuthorizationUrl, exchangeSocialTicket,
   requestPasswordReset, resetPassword, requestEmailCode, verifyEmailCode,
 } from "../lib/api";
+import { loadGoogleAds, trackSignUp } from "../lib/googleAds";
 
 const looksLikeEmail = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(value.trim());
 
@@ -147,6 +148,7 @@ export default function AuthScreen({
     setBusy(true);
     try {
       const result = await verifyEmailCode(codeEmail, value);
+      if (result.new_account) await trackSignUp();
       if (result.mfa_required && result.mfa_challenge) { setCodeStep("off"); setMfaChallenge(result.mfa_challenge); return; }
       onAuthed();
     } catch (err) {
@@ -158,6 +160,7 @@ export default function AuthScreen({
   };
 
   useEffect(() => {
+    loadGoogleAds(); // only on Saker's live site; see lib/googleAds.ts
     void getSocialProviders().then(setSocialProviders).catch(() => setSocialProviders({}));
     const token = new URLSearchParams(window.location.search).get("token");
     const oauthTicket = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("oauth_ticket");
@@ -170,7 +173,8 @@ export default function AuthScreen({
       verificationStarted.current = true;
       window.history.replaceState({}, "", window.location.pathname);
       setBusy(true);
-      exchangeSocialTicket(oauthTicket).then((result) => {
+      exchangeSocialTicket(oauthTicket).then(async (result) => {
+        if (result.new_account) await trackSignUp();
         if (result.mfa_required && result.mfa_challenge) setMfaChallenge(result.mfa_challenge);
         else onAuthed();
       }).catch((err) => setError(err instanceof ApiError ? err.message : "Social sign-in failed."))
@@ -244,6 +248,7 @@ export default function AuthScreen({
     try {
       if (mode === "register") {
         const registration = await register(username.trim(), email.trim(), password);
+        await trackSignUp();
         if (registration.email_verification_required) {
           setVerificationPending(true);
           setVerificationToken(registration.verification_token || "");

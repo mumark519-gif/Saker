@@ -14,8 +14,10 @@ import "./styles/dialog.css";
 import "./styles/conversation.css";
 import "./styles/checkout.css";
 import { applyReadingPrefs } from "./lib/readingPrefs";
+import { loadGoogleAds } from "./lib/googleAds";
 
 applyReadingPrefs();
+loadGoogleAds(); // Google Ads measurement, on saker.llc only (not code.saker.llc); see lib/googleAds.ts
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -191,7 +191,11 @@ def oauth_callback(
 
 @router.post("/oauth/exchange")
 def oauth_exchange(request: Request, body: OAuthExchangeBody, db: Session = Depends(get_db)):
-    ticket = consume_token(db, body.ticket, "oauth_session")
+    ticket = consume_token(db, body.ticket, oauth_service.SESSION_TICKET)
+    new_account = False
+    if not ticket:
+        ticket = consume_token(db, body.ticket, oauth_service.SIGNUP_TICKET)
+        new_account = ticket is not None
     if not ticket:
         raise HTTPException(400, "Invalid or expired OAuth ticket")
     user = db.query(User).filter(User.username == ticket.username).first()
@@ -201,12 +205,14 @@ def oauth_exchange(request: Request, body: OAuthExchangeBody, db: Session = Depe
         return {"mfa_required": True, "mfa_challenge": token_record(db, str(user.username), "mfa_login", 5 / 60)}
     from app.services.auth_service import issue_session
 
-    return issue_session(
+    session = issue_session(
         db,
         str(user.username),
         user_agent=request.headers.get("user-agent"),
         ip_address=client_identity(request, settings.trusted_proxy_hops),
     )
+    # new_account tells the browser this sign-in created the account, so the site can count a sign-up.
+    return {**session, "new_account": new_account}
 
 
 @router.get("/oauth/identities")
