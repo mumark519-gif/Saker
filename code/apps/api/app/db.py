@@ -45,7 +45,14 @@ def _resolve_database_url() -> tuple[str, bool]:
 
 _DATABASE_URL, USING_SQLITE_FALLBACK = _resolve_database_url()
 _connect_args = {"check_same_thread": False} if _DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(_DATABASE_URL, pool_pre_ping=True, connect_args=_connect_args)
+# hide_parameters keeps query values (emails, password hashes, tokens) out of error messages and logs when a
+# statement fails. Local SQLite development keeps them, since they help there and hold no real data.
+engine = create_engine(
+    _DATABASE_URL,
+    pool_pre_ping=True,
+    connect_args=_connect_args,
+    hide_parameters=not _DATABASE_URL.startswith("sqlite"),
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 

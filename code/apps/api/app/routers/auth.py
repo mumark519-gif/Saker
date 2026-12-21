@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -172,6 +173,7 @@ def handoff_exchange(body: HandoffRequest, request: Request, response: Response,
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     email = str(claims["email"])
     user = db.query(User).filter(User.email == email).first()
+    created = False
     if not user:
         user = User(
             email=email,
@@ -180,9 +182,19 @@ def handoff_exchange(body: HandoffRequest, request: Request, response: Response,
             email_verified=True,
         )
         db.add(user)
-        db.flush()
-        db.add(Subscription(user_id=user.id, plan=user.plan, provider="none", status="active"))
-    else:
+        try:
+            db.flush()
+        except IntegrityError:
+            # Saker Work made this account a moment earlier (it asks for the person's plan as soon as they sign in).
+            # Nothing else is pending in this request yet, so carry on with the account that exists.
+            db.rollback()
+            user = db.query(User).filter(User.email == email).first()
+            if user is None:
+                raise
+        else:
+            created = True
+            db.add(Subscription(user_id=user.id, plan=user.plan, provider="none", status="active"))
+    if not created:
         if not user.email_verified:
             user.email_verified = True
         # Saker Work now sends the person's first name from Google or GitHub. Replace a name that was only ever
