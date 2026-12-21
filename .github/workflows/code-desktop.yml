@@ -106,13 +106,20 @@ jobs:
   # latest.json tells installed apps where the new version is (signed builds only).
   updater-manifest:
     needs: desktop
-    if: startsWith(github.ref, 'refs/tags/')
+    # Runs even when a platform's build failed or found no runner (macOS queues can time out), so the
+    # platforms that did build still update; a later re-run adds the rest.
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: all
           merge-multiple: true
+      - name: Add what's already on the release
+        # A re-run only builds the missing platforms: fetch the signed installers attached before.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}" --dir all --pattern '*.sig' --pattern '*-setup.exe' --pattern '*.app.tar.gz' --pattern '*.AppImage' --skip-existing || true
       - name: Write latest.json
         id: manifest
         env:
@@ -144,9 +151,8 @@ jobs:
           else:
               print("No signed builds: no latest.json")
           PY
-      - name: Attach latest.json to the draft release
+      - name: Attach latest.json to the release
         if: hashFiles('all/latest.json') != ''
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
           files: all/latest.json
