@@ -332,6 +332,17 @@ export default function IdeWorkspace() {
     return prefs.colorTheme === "auto" ? auto : allThemes.find((t) => t.id === prefs.colorTheme) || auto;
   }, [prefs.colorTheme, allThemes, theme]);
   useEffect(() => { registerSnippets(monacoRef.current, extRuntime.snippets || []); }, [extRuntime, monacoReady]);
+  // File types added by extensions (e.g. .mdx, .prisma): Monaco learns the extensions, keeping colouring it already has.
+  useEffect(() => {
+    const monaco = monacoRef.current as typeof import("monaco-editor") | null;
+    if (!monaco) return;
+    const known = new Set(monaco.languages.getLanguages().map((l) => l.id));
+    for (const lang of extRuntime.languages || []) {
+      if (!lang.id || !lang.extensions?.length) continue;
+      monaco.languages.register({ id: lang.id, extensions: lang.extensions, aliases: lang.aliases });
+      if (!known.has(lang.id)) known.add(lang.id);
+    }
+  }, [extRuntime, monacoReady]);
   // Monaco only applies a theme when the prop changes, so apply it again once
   // extension themes are defined.
   useEffect(() => { monacoRef.current?.editor.setTheme(activeTheme.monaco); }, [activeTheme, extThemes, monacoReady]);

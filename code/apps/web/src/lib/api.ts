@@ -93,6 +93,8 @@ export type User = {
   trial_active?: boolean;
 };
 
+export type MarketplaceItem = { id: string; name: string; publisher: string; version: string; description: string; icon?: string | null; downloads: number; rating?: number | null };
+
 export type Project = {
   id: string;
   name: string;
@@ -678,6 +680,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ extension_id }),
     }),
+  /** Open VSX, the open VS Code extension marketplace (themes, snippets and file types work in Saker). */
+  vsxSearch: (q = "") =>
+    request<{ items: MarketplaceItem[] }>(`/api/extensions/marketplace${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  vsxInstall: (extension_id: string) =>
+    request<Record<string, unknown>>("/api/extensions/marketplace/install", { method: "POST", body: JSON.stringify({ extension_id }) }),
   enableExtension: (extension_id: string, enabled: boolean) =>
     request<Record<string, unknown>>("/api/extensions/enable", {
       method: "POST",

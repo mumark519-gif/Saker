@@ -12,6 +12,12 @@ export type SakerExtension = {
   contributes?: Record<string, unknown>;
   enabled?: boolean;
   builtin?: boolean;
+  /** "open-vsx" for extensions from the VS Code marketplace. */
+  source?: string;
+  /** What carried over, e.g. "2 themes, snippets for typescript". */
+  uses?: string;
+  /** Its own code only runs in VS Code; the rest works here. */
+  partial?: boolean;
 };
 
 
@@ -45,6 +51,9 @@ export async function fetchInstalledExtensions(): Promise<{
     requires: e.requires ? String(e.requires) : null,
     enabled: e.enabled !== false,
     contributes: (e.contributes as Record<string, unknown>) || {},
+    source: e.source ? String(e.source) : undefined,
+    uses: e.uses ? String(e.uses) : undefined,
+    partial: Boolean(e.partial),
   }));
   return { extensions, runtime: res.runtime || {} };
 }
@@ -65,4 +74,5 @@ export type ExtensionRuntime = {
   themes?: import("./monacoThemes").ExtensionTheme[];
   snippets?: import("./monacoThemes").SnippetGroup[];
   lsp?: unknown[];
+  languages?: { id: string; extensions?: string[]; aliases?: string[] }[];
 };
