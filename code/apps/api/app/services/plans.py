@@ -255,7 +255,7 @@ FEATURE_MATRIX: list[dict[str, Any]] = [
     _row("Saker Code", "GitHub and pull requests", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Saker Code", "Desktop IDE for Windows, macOS and Linux", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Models", "Claude Sonnet and Haiku, GPT-6.2 Sol, Gemini 4 Neon and Hydrogen", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
-    _row("Models", "Claude Opus 5.5 and Gemini 4 Carbon", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
+    _row("Models", "Claude Opus 5.6 and Gemini 4 Carbon", free="—", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Models", "Claude Fable 5.2 and GPT-6.3 Astra", free="—", pro="—", max="Yes", ultra="Yes", team="—", enterprise="Yes"),
     _row("Models", "Use your own API keys", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Yes", enterprise="Yes"),
     _row("Customize", "Memory, skills and project rules", free="Yes", pro="Yes", max="Yes", ultra="Yes", team="Team skills", enterprise="Org-managed"),
@@ -368,8 +368,8 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "openai:gpt-6.2-astra": {"in_per_1k": 80, "out_per_1k": 400},
     "openai:gpt-6.2-sol": {"in_per_1k": 20, "out_per_1k": 100},
     "openai:gpt-6-luna": {"in_per_1k": 2, "out_per_1k": 8},  # $0.10 / $0.50, billed at its long-prompt $0.20 / $0.75
-    "anthropic:claude-opus-5-5": {"in_per_1k": 40, "out_per_1k": 200},
-    "anthropic:claude-sonnet-5-5": {"in_per_1k": 20, "out_per_1k": 100},
+    "anthropic:claude-opus-5-6": {"in_per_1k": 40, "out_per_1k": 200},
+    "anthropic:claude-sonnet-5-6": {"in_per_1k": 20, "out_per_1k": 100},
     "anthropic:claude-haiku-5-5": {"in_per_1k": 5, "out_per_1k": 25},
     "anthropic:claude-fable-5-2": {"in_per_1k": 80, "out_per_1k": 400},
     "anthropic:claude-sonnet-4-5-20250929": {"in_per_1k": 30, "out_per_1k": 150},
@@ -444,7 +444,11 @@ def usage_limits_for(plan: PlanTier) -> tuple[int, int]:
 
 
 def estimate_credits(model_id: str, tokens_in: int, tokens_out: int) -> int:
-    rates = MODEL_CREDIT_RATES.get(model_id) or MODEL_CREDIT_RATES["default"]
+    from app.ai.registry import RENAMED
+
+    # A saved choice with an earlier name costs what the model it now runs on costs.
+    rates = (MODEL_CREDIT_RATES.get(model_id) or MODEL_CREDIT_RATES.get(RENAMED.get(model_id, model_id))
+             or MODEL_CREDIT_RATES["default"])
     return max(
         1,
         (tokens_in * rates["in_per_1k"] + tokens_out * rates["out_per_1k"] + 999) // 1000,

@@ -24,16 +24,16 @@ def both_keys(monkeypatch):
 def test_auto_prefers_openai_and_saves_frontier_models_for_heavy_work():
     assert work_models.auto_model("medium") == "gpt-6.2-sol"
     # Heavy work goes to a frontier model every plan has (Opus), never to Max-only Astra or Fable.
-    assert work_models.auto_model("max") == "claude-opus-5-5"
-    assert work_models.auto_model("low", heavy=True) == "claude-opus-5-5"
+    assert work_models.auto_model("max") == "claude-opus-5-6"
+    assert work_models.auto_model("low", heavy=True) == "claude-opus-5-6"
     assert work_models.routing_for("auto:medium")["model"] == "gpt-6.2-sol"
     work_models.mark_down("openai", 60)
-    assert work_models.auto_model("medium") == "claude-sonnet-5-5"
+    assert work_models.auto_model("medium") == "claude-sonnet-5-6"
 
 
 def test_heavier_models_use_limits_faster():
     usage = {m["id"]: m.get("usage") for m in work_models.list_choices()["models"]}
-    assert usage["gpt-6.2-sol"] == 1 and usage["claude-opus-5-5"] == 2 and usage["gpt-6.3-astra"] == 4 and usage["claude-fable-5-2"] == 4
+    assert usage["gpt-6.2-sol"] == 1 and usage["claude-opus-5-6"] == 2 and usage["gpt-6.3-astra"] == 4 and usage["claude-fable-5-2"] == 4
     assert usage["claude-haiku-5-5"] < 1
 
 
@@ -54,11 +54,11 @@ def test_out_of_credit_switches_to_the_other_provider_and_stays_away(monkeypatch
         return {"content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn", "input_tokens": 1, "output_tokens": 1}
 
     monkeypatch.setattr(agent_loop, "_call_one", one)
-    reply = agent_loop.call_model(system="s", messages=[], tools=[], model="claude-opus-5-5", max_tokens=10, on_text=lambda t: None)
-    assert reply["model_used"] == "gpt-6.2-sol" and calls == ["claude-opus-5-5", "gpt-6.2-sol"]
+    reply = agent_loop.call_model(system="s", messages=[], tools=[], model="claude-opus-5-6", max_tokens=10, on_text=lambda t: None)
+    assert reply["model_used"] == "gpt-6.2-sol" and calls == ["claude-opus-5-6", "gpt-6.2-sol"]
     # The next turn doesn't even try the provider that's out of credit.
     calls.clear()
-    agent_loop.call_model(system="s", messages=[], tools=[], model="claude-sonnet-5-5", max_tokens=10, on_text=lambda t: None)
+    agent_loop.call_model(system="s", messages=[], tools=[], model="claude-sonnet-5-6", max_tokens=10, on_text=lambda t: None)
     assert calls == ["gpt-6.2-sol"]
 
 
@@ -134,13 +134,13 @@ def test_auto_picks_a_model_for_the_kind_of_task(monkeypatch):
     pick = work_models.auto_pick
     assert pick("Fix the bug in my Python script", "medium", plan="pro") == "grok-4.7"
     assert pick("Compare these two offers", "medium", plan="pro") == "gemini-4-neon"
-    assert pick("Draft an email to my landlord", "medium", plan="pro") == "claude-sonnet-5-5"
+    assert pick("Draft an email to my landlord", "medium", plan="pro") == "claude-sonnet-5-6"
     assert pick("What's the capital of Peru?", "medium", plan="pro") == "claude-haiku-5-5"
     assert pick("Plan a long trip " + "with lots of detail " * 10, "medium", plan="pro") == "gpt-6.2-sol"
     # The hardest work: Fable on Max and above, Opus on other plans.
     assert pick("Research the market", "high", research=True, plan="max") == "claude-fable-5-2"
-    assert pick("Research the market", "high", research=True, plan="pro") == "claude-opus-5-5"
-    assert pick("Research the market", "high", research=True, plan="") == "claude-opus-5-5"  # plan unknown
+    assert pick("Research the market", "high", research=True, plan="pro") == "claude-opus-5-6"
+    assert pick("Research the market", "high", research=True, plan="") == "claude-opus-5-6"  # plan unknown
 
 
 def test_auto_skips_a_model_whose_provider_is_down_or_not_connected(monkeypatch):
@@ -151,7 +151,7 @@ def test_auto_skips_a_model_whose_provider_is_down_or_not_connected(monkeypatch)
     monkeypatch.setattr(settings_module, "settings", dataclasses.replace(
         settings_module.settings, openai_api_key="sk-test", anthropic_api_key="sk-ant-test", google_api_key="",
         xai_api_key=""))
-    assert work_models.auto_pick("Fix the bug in my script", "medium", plan="pro") == "claude-sonnet-5-5"  # no xAI key
-    assert work_models.auto_pick("Compare these offers", "medium", plan="pro") == "claude-sonnet-5-5"  # no Google key
+    assert work_models.auto_pick("Fix the bug in my script", "medium", plan="pro") == "claude-sonnet-5-6"  # no xAI key
+    assert work_models.auto_pick("Compare these offers", "medium", plan="pro") == "claude-sonnet-5-6"  # no Google key
     work_models.mark_down("anthropic", 60)
     assert work_models.auto_pick("Draft an email to Sam", "medium", plan="pro") == "gpt-6.2-sol"

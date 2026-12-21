@@ -156,7 +156,7 @@ def test_the_screenshot_reaches_the_model_and_the_task_view(auth_client, monkeyp
         db.commit()
         ensure_seed_files(project.id, "Looks")
         task = AgentTask(user_id=user.id, project_id=project.id, surface=AgentSurface.agent, goal="Check the home page",
-                         status=AgentTaskStatus.queued, model_id="anthropic:claude-sonnet-5-5", context={"mode": "agent"}, cloud=True)
+                         status=AgentTaskStatus.queued, model_id="anthropic:claude-sonnet-5-6", context={"mode": "agent"}, cloud=True)
         db.add(task)
         db.commit()
         task_id = task.id

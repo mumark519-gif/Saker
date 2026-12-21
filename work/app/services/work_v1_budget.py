@@ -27,8 +27,8 @@ DEFAULT_BUDGET = {
 # the box. FALCON_WORK_MODEL_COST_CEILINGS_JSON adds models or overrides these.
 DEFAULT_MODEL_COST_CEILINGS = {
     "anthropic:claude-fable-5-2": {"input_usd_per_million": 8, "output_usd_per_million": 40},
-    "anthropic:claude-opus-5-5": {"input_usd_per_million": 4, "output_usd_per_million": 20},
-    "anthropic:claude-sonnet-5-5": {"input_usd_per_million": 2, "output_usd_per_million": 10},
+    "anthropic:claude-opus-5-6": {"input_usd_per_million": 4, "output_usd_per_million": 20},
+    "anthropic:claude-sonnet-5-6": {"input_usd_per_million": 2, "output_usd_per_million": 10},
     # Haiku's long-prompt rate, so the ceiling holds for any prompt length.
     "anthropic:claude-haiku-5-5": {"input_usd_per_million": 0.5, "output_usd_per_million": 2.5},
     # Google list prices (Gemini API, December 2026).
