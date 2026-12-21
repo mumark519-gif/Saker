@@ -40,6 +40,8 @@ DEFAULT_MODEL_COST_CEILINGS = {
     # OpenAI list prices (developers.openai.com: GPT-6.3 Astra and GPT-6.2 Sol, December 2026).
     "openai:gpt-6.3-astra": {"input_usd_per_million": 8, "output_usd_per_million": 40},
     "openai:gpt-6.2-sol": {"input_usd_per_million": 2, "output_usd_per_million": 10},
+    # GPT-6 Luna's long-prompt rate (over 272K tokens), so the ceiling holds for any prompt length.
+    "openai:gpt-6-luna": {"input_usd_per_million": 0.2, "output_usd_per_million": 0.75},
 }
 
 

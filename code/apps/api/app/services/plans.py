@@ -367,6 +367,7 @@ MODEL_CREDIT_RATES: dict[str, dict[str, int]] = {
     "openai:gpt-6.3-astra": {"in_per_1k": 80, "out_per_1k": 400},  # $8 / $40 per million
     "openai:gpt-6.2-astra": {"in_per_1k": 80, "out_per_1k": 400},
     "openai:gpt-6.2-sol": {"in_per_1k": 20, "out_per_1k": 100},
+    "openai:gpt-6-luna": {"in_per_1k": 2, "out_per_1k": 8},  # $0.10 / $0.50, billed at its long-prompt $0.20 / $0.75
     "anthropic:claude-opus-5-5": {"in_per_1k": 40, "out_per_1k": 200},
     "anthropic:claude-sonnet-5-5": {"in_per_1k": 20, "out_per_1k": 100},
     "anthropic:claude-haiku-5-5": {"in_per_1k": 5, "out_per_1k": 25},

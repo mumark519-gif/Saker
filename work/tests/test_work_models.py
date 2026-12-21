@@ -7,7 +7,7 @@ def test_choices_list_real_models_with_providers_and_efforts():
     choices = work_models.list_choices()
     ids = [m["id"] for m in choices["models"]]
     assert ids[:5] == ["auto", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
-    assert ids[5:] == ["gpt-6.3-astra", "gpt-6.2-sol", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "grok-4.7"]
+    assert ids[5:] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "grok-4.7"]
     assert [i for i in ids if "grok" in i] == ["grok-4.7"]  # Grok 4.7 only; no other Grok model
     assert all(m["provider_name"] and "available" in m for m in choices["models"])
     assert [e["id"] for e in choices["efforts"]] == ["low", "medium", "high", "max"]
