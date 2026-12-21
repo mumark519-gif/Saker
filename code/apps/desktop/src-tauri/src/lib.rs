@@ -1,5 +1,7 @@
 mod capture;
 mod computer;
+mod connect;
+mod update;
 mod pty;
 mod shell;
 
@@ -164,6 +166,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(WorkspaceRoot::default())
         .manage(pty::PtyRegistry::default())
+        .manage(connect::Folders::default())
         .setup(move |app| {
             let handle = app.handle().clone();
             {
@@ -178,6 +181,9 @@ pub fn run() {
             shell::build_computer_bar(&handle)?;
             shell::build_quick_window(&handle)?;
             shell::build_tray(&handle)?;
+            // Folders linked before keep working for chat and agents, and the app checks for a newer version.
+            connect::resume_all(&handle);
+            update::start(&handle);
 
             {
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -230,6 +236,11 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_close,
+            connect::connect_folder,
+            connect::connected_folders,
+            connect::disconnect_folder,
+            update::update_status,
+            update::open_update,
             shell::quick_submit,
             shell::quick_hide,
             shell::quick_screenshot,

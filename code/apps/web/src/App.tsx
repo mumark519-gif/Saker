@@ -6,6 +6,7 @@ import { useTheme } from "./lib/theme";
 import Landing from "./pages/Landing";
 import { ChangelogPage, CodeProduct, EnterprisePage, WorkProduct } from "./pages/marketing/ProductPages";
 import Projects from "./pages/Projects";
+import IdeStart from "./pages/IdeStart";
 import NotFoundPage from "./pages/marketing/NotFoundPage";
 import Settings from "./pages/Settings";
 import Docs from "./pages/Docs";
@@ -26,6 +27,7 @@ import { AuthContinue, AuthSignOut, SakerSignIn } from "./pages/AuthHandoff";
 import { sharedSignIn } from "./lib/sharedSignIn";
 import ResetPassword from "./pages/ResetPassword";
 import { BRAND } from "./brand";
+import { isDesktopShell } from "./lib/desktop";
 
 // The editor pages bundle Monaco, so they load on demand.
 const AgentWorkspace = lazy(() => import("./pages/AgentWorkspace"));
@@ -48,7 +50,8 @@ export default function App() {
         {/* Checkout stands on its own: no site menu or footer to pull people away while paying. */}
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route element={<MarketingLayout />}>
-          <Route path="/" element={<Landing />} />
+          {/* The desktop app opens straight into Code, never the marketing site. */}
+          <Route path="/" element={isDesktopShell() ? <Navigate to="/app" replace /> : <Landing />} />
           <Route path="/product" element={<Navigate to="/code" replace />} />
           <Route path="/work" element={<WorkProduct />} />
           <Route path="/code" element={<CodeProduct />} />
@@ -105,9 +108,9 @@ export default function App() {
           <Route path="billing" element={<Navigate to="/app/settings/plans" replace />} />
           <Route path="settings" element={<Settings />} />
           <Route path="settings/:section" element={<Settings />} />
-          <Route path="ide" element={<Navigate to="/app/projects" replace />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Route>
+        <Route path="/app/ide" element={<Private><IdeStart /></Private>} />
         <Route path="/app/ide/:projectId" element={<Private><Suspense fallback={<PageLoading />}><IdeDesktopGate /></Suspense></Private>} />
 
         {/* Legacy routes */}

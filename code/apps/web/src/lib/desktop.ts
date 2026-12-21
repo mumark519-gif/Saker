@@ -13,8 +13,8 @@ function tauriInvoke(): TauriInvoke | null {
 
 export function isDesktopShell(): boolean {
   if (typeof window === "undefined") return false;
-  const w = window as Window & { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown };
-  if (w.__TAURI_INTERNALS__ || w.__TAURI__) return true;
+  const w = window as Window & { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown; __SAKER_DESKTOP__?: unknown };
+  if (w.__SAKER_DESKTOP__ || w.__TAURI_INTERNALS__ || w.__TAURI__) return true;
   if (import.meta.env.VITE_SAKER_SURFACE === "desktop") return true;
   return /Tauri/i.test(navigator.userAgent || "");
 }
@@ -41,4 +41,56 @@ export async function desktopWriteFile(path: string, content: string): Promise<v
   const invoke = tauriInvoke();
   if (!invoke) throw new Error("Not running in Saker Code Desktop");
   await invoke("write_workspace_file", { path, content });
+}
+
+/** The system's folder picker. Null when the person cancels. */
+export async function pickFolder(title = "Open folder"): Promise<string | null> {
+  const invoke = tauriInvoke();
+  if (!invoke) throw new Error("Opening a folder needs Saker for desktop.");
+  const picked = await invoke("plugin:dialog|open", { options: { directory: true, multiple: false, title } });
+  return typeof picked === "string" && picked ? picked : null;
+}
+
+export type LinkedFolder = { path: string; project_id: string | null; name: string; online: boolean };
+
+/**
+ * Link a folder on this computer to Saker, so the editor, chat and agents work on its files.
+ * The app keeps the link open (and reconnects it after a restart). Returns the folder's project.
+ */
+export async function linkFolder(path: string, pairCode: () => Promise<string>): Promise<LinkedFolder> {
+  const invoke = tauriInvoke();
+  if (!invoke) throw new Error("Opening a folder needs Saker for desktop.");
+  const server = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin;
+  try {
+    // Linked before: reconnects without a new code.
+    return (await invoke("connect_folder", { server, path, code: null })) as LinkedFolder;
+  } catch (e) {
+    if (!/link code/i.test(String(e))) throw new Error(String(e));
+  }
+  return (await invoke("connect_folder", { server, path, code: await pairCode() })) as LinkedFolder;
+}
+
+export async function linkedFolders(): Promise<LinkedFolder[]> {
+  const invoke = tauriInvoke();
+  if (!invoke) return [];
+  try { return (await invoke("connected_folders")) as LinkedFolder[]; } catch { return []; }
+}
+
+export type UpdateStatus = { current: string; latest: string | null; available: boolean; store: boolean };
+
+/** Whether a newer Saker for desktop is out (null outside the app, or on versions without the check). */
+export async function desktopUpdate(): Promise<UpdateStatus | null> {
+  const invoke = tauriInvoke();
+  if (!invoke) return null;
+  try { return (await invoke("update_status")) as UpdateStatus; } catch { return null; }
+}
+
+export async function openDesktopUpdate(): Promise<void> {
+  const invoke = tauriInvoke();
+  if (invoke) await invoke("open_update").catch(() => undefined);
+}
+
+/** True when this app can open folders itself (1.3 and later). */
+export function canLinkFolders(): boolean {
+  return !!tauriInvoke();
 }

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "saker-code",
+  "description": "Saker Code (https://code.saker.llc) loads in the main window and may use the app's commands: open a folder on this computer, the terminal, notifications. Saker Work and other sites get none.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://code.saker.llc/*"]
+  },
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "dialog:allow-open",
+    "notification:default"
+  ]
+}

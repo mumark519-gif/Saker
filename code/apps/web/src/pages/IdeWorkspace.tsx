@@ -62,7 +62,8 @@ import DebugPanel from "../ide/DebugPanel";
 import TerminalPanel from "../ide/TerminalPanel";
 import { sharedLspBridge } from "../ide/lspBridge";
 import { useResizable } from "../ide/useResizable";
-import { desktopListWorkspace, desktopSetWorkspaceRoot, isDesktopShell } from "../lib/desktop";
+import { canLinkFolders, isDesktopShell, linkFolder, pickFolder } from "../lib/desktop";
+import { rememberIdeProject } from "./IdeStart";
 import { useTheme } from "../lib/theme";
 import { usePageTitle } from "../lib/pageTitle";
 import "../styles/ide.css";
@@ -81,7 +82,7 @@ const MODE_PROMPTS: Record<AgentMode, string> = {
   review: "REVIEW MODE (read-only). Inspect changes and risks. Do not modify files.",
 };
 
-const ACTIVITY_LABEL: Record<string, string> = { files: "Files", search: "Search", git: "Source control", extensions: "Extensions", settings: "Settings", diff: "Review changes" };
+const ACTIVITY_LABEL: Record<string, string> = { files: "Explorer", search: "Search", git: "Source control", extensions: "Extensions", settings: "Settings", diff: "Review changes" };
 const LANGUAGE: Record<string, string> = { ts: "TypeScript", tsx: "TypeScript React", js: "JavaScript", jsx: "JavaScript React", mjs: "JavaScript", py: "Python", go: "Go", rs: "Rust", java: "Java", rb: "Ruby", php: "PHP", cs: "C#", cpp: "C++", c: "C", h: "C", swift: "Swift", kt: "Kotlin", json: "JSON", md: "Markdown", yml: "YAML", yaml: "YAML", toml: "TOML", html: "HTML", css: "CSS", scss: "SCSS", sql: "SQL", sh: "Shell", dockerfile: "Dockerfile" };
 const languageOf = (path: string | null) => {
   if (!path) return "";
@@ -160,6 +161,7 @@ export default function IdeWorkspace() {
   const [openEditorsOpen, setOpenEditorsOpen] = useState(true);
   const [projectOpen, setProjectOpen] = useState(true);
   const [collapseSignal, setCollapseSignal] = useState(0);
+  const [termAt, setTermAt] = useState<{ dir: string; n: number } | null>(null);
   const { prefs, update: updatePrefs, reset: resetPrefs } = useIdePrefs();
   const dialog = useIdeDialog();
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
@@ -227,8 +229,23 @@ export default function IdeWorkspace() {
   }
 
   useEffect(() => {
-    void api.project(projectId).then(setProject).catch((e) => setError(e.message));
-    void loadTree().catch((e) => setError(e.message));
+    rememberIdeProject(projectId);
+    void (async () => {
+      let p: Project | null = null;
+      try { p = await api.project(projectId); setProject(p); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+      // A folder on this computer: make sure the app has it open, so files, search and commands reach it.
+      if (p?.local_path && canLinkFolders()) {
+        try {
+          const status = await api.bridgeStatus(projectId).catch(() => null);
+          if (!status?.online) await linkFolder(p.local_path, async () => (await api.bridgePair()).code);
+        } catch { /* shown below if the files can't be read */ }
+      }
+      try { await loadTree(); } catch (e) {
+        setError(p?.local_path
+          ? `Couldn't open ${p.local_path} on this computer. Open it again from File › Open folder.`
+          : (e instanceof Error ? e.message : String(e)));
+      }
+    })();
     void api.models().then((m) => {
       setModels(m.models);
       const preferred = m.models.find((x) => x.popular && x.configured) || m.models.find((x) => x.configured);
@@ -412,26 +429,23 @@ export default function IdeWorkspace() {
   }
 
   async function openLocalFolder() {
-    if (!isDesktopShell()) { setError("Opening a folder on your computer needs the Saker Code desktop app."); return; }
-    const v = await dialog.prompt({ title: "Open a folder", description: "Enter the full path of a folder on this computer.", fields: [{ name: "path", label: "Folder", placeholder: "/Users/you/projects/app" }], confirmLabel: "Open" });
-    if (!v) return;
+    if (!isDesktopShell() || !canLinkFolders()) { setError("Opening a folder on your computer needs Saker for desktop."); return; }
     try {
-      await desktopSetWorkspaceRoot(v.path);
-      const list = await desktopListWorkspace();
-      setEntries(list.map((e) => ({ path: e.path, type: e.entry_type === "dir" ? "dir" : "file" })));
-      setEnvironment("this-pc");
-      setOutputLog((o) => o + `Opened ${v.path}\n`);
+      const path = await pickFolder("Open a folder in Saker");
+      if (!path) return;
+      const f = await linkFolder(path, async () => (await api.bridgePair()).code);
+      if (f.project_id) nav(`/app/ide/${f.project_id}`);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
-  async function renamePath(path: string) {
-    const v = await dialog.prompt({ title: "Rename", fields: [{ name: "to", label: "New path", value: path }], confirmLabel: "Rename" });
-    if (!v || v.to === path) return;
+  async function renameTo(path: string, to: string) {
+    if (!to || to === path) return;
     try {
-      await api.renamePath(projectId, path, v.to);
+      await api.renamePath(projectId, path, to);
       await loadTree();
-      setTabs((prev) => prev.map((t) => (t.path === path ? { ...t, path: v.to } : t)));
-      if (activePath === path) setActivePath(v.to);
+      setTabs((prev) => prev.map((t) => (t.path === path ? { ...t, path: to } : t.path.startsWith(`${path}/`) ? { ...t, path: to + t.path.slice(path.length) } : t)));
+      if (activePath === path) setActivePath(to);
+      else if (activePath?.startsWith(`${path}/`)) setActivePath(to + activePath.slice(path.length));
     } catch (e) { setError(e instanceof Error ? e.message : "Rename failed"); }
   }
 
@@ -767,7 +781,7 @@ export default function IdeWorkspace() {
         void ed.getAction("editor.action.rename")?.run();
       },
     },
-    { id: "open-local-folder", label: "File: Open Folder on This Computer", run: () => void openLocalFolder() },
+    { id: "open-local-folder", label: "File: Open Folder…", run: () => void openLocalFolder() },
     { id: "inline", label: "AI: Inline Edit", hint: "Ctrl/Cmd+K", run: () => setInlineOpen(true) },
     { id: "toggle-sidebar", label: "View: Toggle Sidebar", run: () => setSidebarOpen((v) => !v) },
     { id: "toggle-agent", label: "View: Toggle Agent", run: () => setAgentOpen((v) => !v) },
@@ -799,8 +813,9 @@ export default function IdeWorkspace() {
       actions: [
         { label: "New file", run: () => { setCreateKind("file"); setActivity("files"); setSidebarOpen(true); } },
         { label: "New folder", run: () => { setCreateKind("folder"); setActivity("files"); setSidebarOpen(true); } },
-        { label: "Open project…", run: () => setPickerOpen(true) },
-        { label: "Open folder on this computer…", run: () => void openLocalFolder() },
+        { label: "Open folder…", run: () => void openLocalFolder() },
+        { label: "Open recent…", run: () => setPickerOpen(true) },
+        { label: "Clone repository…", run: () => nav("/app/ide") },
         { label: "Save", run: () => void save() },
       ],
     },
@@ -1019,7 +1034,10 @@ export default function IdeWorkspace() {
                         </div>
                       ) : (
                         <FileTreeView nodes={tree} activePath={activePath} onOpen={(p) => void openFile(p)} decorations={gitDecorations} collapseSignal={collapseSignal}
-                                      onRename={(path) => void renamePath(path)} onDelete={(path) => void deletePath(path)} />
+                                      onRenameTo={renameTo} onDelete={(path) => void deletePath(path)} rootPath={project?.local_path}
+                                      onNewFile={(dir) => { setNewPath(dir ? `${dir}/` : ""); setCreateKind("file"); }}
+                                      onNewFolder={(dir) => { setNewPath(dir ? `${dir}/` : ""); setCreateKind("folder"); }}
+                                      onOpenTerminal={(dir) => { setTermAt({ dir, n: Date.now() }); setBottomTab("terminal"); setBottomOpen(true); }} />
                       ))}
                     </section>
                   </>
@@ -1218,7 +1236,8 @@ export default function IdeWorkspace() {
                   <button type="button" className="kicon" title={`Close panel (${MOD}+J)`} aria-label="Close panel" onClick={() => { setBottomOpen(false); setPanelMax(false); }}><X size={14} /></button>
                 </div>
                 <div className="kide-bottom-body">
-                  {bottomTab === "terminal" && <TerminalPanel projectId={projectId} sandboxId={fleetSandboxId} active={bottomTab === "terminal"} />}
+                  {bottomTab === "terminal" && <TerminalPanel projectId={projectId} sandboxId={fleetSandboxId} active={bottomTab === "terminal"}
+                                                               localPath={project?.local_path && isDesktopShell() ? project.local_path : null} openAt={termAt} />}
                   {bottomTab === "problems" && (
                     <ProblemsPanel projectId={projectId} activePath={activePath} problems={problems} onProblems={setProblems} managedExternally
                                    onOpen={(path, line) => void openFile(path, line)} />
@@ -1365,7 +1384,7 @@ export default function IdeWorkspace() {
         {activeTab && <span className="sb-item">{languageOf(activePath)}</span>}
         {activeTab && lspStatus && <span className="sb-item" title={lspStatus === "ready" ? "Language server connected" : "No language server for this file"}><span className={`sb-led ${lspStatus === "ready" ? "on" : ""}`} />{lspStatus === "ready" ? "Language server" : "No language server"}</span>}
         <span className="sb-item">{models.find((m) => m.id === modelId)?.name || "Auto"}</span>
-        <span className="sb-item">{environment === "cloud" ? "Cloud" : "This computer"}</span>
+        <span className="sb-item" title={project?.local_path || "Files live on Saker's cloud computer"}>{project?.local_path ? "This computer" : "Cloud"}</span>
       </footer>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={paletteActions} />

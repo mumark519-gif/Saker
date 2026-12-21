@@ -8,7 +8,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Image as ImageIcon,
 
   Mic,
   Paperclip,
@@ -130,7 +129,6 @@ export default function AgentComposer({
   const [dragging, setDragging] = useState(false);
   const env = environments?.find((e) => e.id === environmentId) ?? environments?.[0];
   const fileRef = useRef<HTMLInputElement>(null);
-  const imageRef = useRef<HTMLInputElement>(null);
   const [localListening, setLocalListening] = useState(false);
   const [plusOpen, setPlusOpen] = useState<false | "main" | "skills">(false);
   const [modeOpen, setModeOpen] = useState(false);
@@ -340,10 +338,7 @@ export default function AgentComposer({
             {plusOpen === "main" && (
               <div className="sk-menu" role="menu">
                 {onAttachFiles && <button type="button" role="menuitem" onClick={() => { fileRef.current?.click(); setPlusOpen(false); }}>
-                  <Paperclip size={15} /><span>Add files<small>Code, docs, logs or data</small></span>
-                </button>}
-                {onAttachFiles && <button type="button" role="menuitem" onClick={() => { imageRef.current?.click(); setPlusOpen(false); }}>
-                  <ImageIcon size={15} /><span>Add photos<small>Screenshots, designs or errors</small></span>
+                  <Paperclip size={15} /><span>Add files or photos</span>
                 </button>}
                 {mentionFiles.length > 0 && <button type="button" role="menuitem" onClick={() => { onChange(`${value}${value && !value.endsWith(" ") ? " " : ""}@`); setPlusOpen(false); }}>
                   <AtSign size={15} /><span>Mention a project file</span>
@@ -352,11 +347,8 @@ export default function AgentComposer({
                   <Sparkles size={15} /><span>Skills and commands</span><ChevronRight size={14} className="sk-trail" />
                 </button>
                 {(onOpenMcp || onOpenSkills) && <hr />}
-                {onOpenMcp && <button type="button" role="menuitem" onClick={() => { onOpenMcp(); setPlusOpen(false); }}>
-                  <Puzzle size={15} /><span>Tools and MCP servers<small>Databases, issue trackers and more</small></span>
-                </button>}
-                {onOpenSkills && <button type="button" role="menuitem" onClick={() => { onOpenSkills(); setPlusOpen(false); }}>
-                  <Sparkles size={15} /><span>Manage skills and rules</span>
+                {(onOpenMcp || onOpenSkills) && <button type="button" role="menuitem" onClick={() => { (onOpenMcp || onOpenSkills)?.(); setPlusOpen(false); }}>
+                  <Puzzle size={15} /><span>Tools and MCP servers</span>
                 </button>}
               </div>
             )}
@@ -380,7 +372,6 @@ export default function AgentComposer({
             )}
           </div>
           <input ref={fileRef} type="file" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
-          <input ref={imageRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files) onAttachFiles?.(e.target.files); e.target.value = ""; }} />
         </div>
 
         <div className="kcomposer-right sk-bar-right">

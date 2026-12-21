@@ -1,9 +1,11 @@
 //! The Saker desktop shell: one app for Saker Work and Saker Code, like Claude's desktop app.
 //!
-//! - The main window opens Saker Work (https://work.saker.llc). Links to Saker Code open the
-//!   IDE bundled in this app (it needs the local folder and terminal commands), not the website.
+//! - The main window opens Saker Work (https://work.saker.llc). Saker Code opens from
+//!   https://code.saker.llc in the same window, like Claude's desktop app loads claude.ai: the pages are
+//!   always the newest version without reinstalling. Only Saker Code's site may call the app's commands
+//!   (open folders on this computer, the terminal), see capabilities/code.json.
 //! - Quick Entry: a small box over any app (Ctrl+Alt+Space, or Option+Space on macOS).
-//! - Tray icon with New task, Quick Entry, Saker Code and Start at sign-in; closing the window
+//! - Tray icon with New task, Quick Entry and Start at sign-in; closing the window
 //!   keeps Saker running in the tray.
 //! - saker:// links (saker://new?q=..., saker://code, saker://run/<id>), one instance only.
 //! - Screenshots straight into a new task (Windows and macOS).
@@ -17,7 +19,6 @@ use tauri::{
 };
 
 pub const WORK_HOME: &str = "https://work.saker.llc/#/";
-const CODE_SITE_HOST: &str = "code.saker.llc";
 #[cfg(target_os = "macos")]
 pub const QUICK_SHORTCUT: &str = "alt+space";
 #[cfg(not(target_os = "macos"))]
@@ -29,23 +30,11 @@ const QUICK_SHORTCUT_LABEL: &str = "Ctrl+Alt+Space";
 
 static TOLD_ABOUT_TRAY: AtomicBool = AtomicBool::new(false);
 
-/// Where the bundled Saker Code IDE is served inside the app.
-fn local_app_base() -> &'static str {
-    if cfg!(windows) || cfg!(target_os = "android") {
-        "http://tauri.localhost"
-    } else {
-        "tauri://localhost"
-    }
-}
+pub const CODE_HOME: &str = "https://code.saker.llc";
 
-fn local_code_url(path_and_query: &str) -> Url {
-    let rest = if path_and_query.is_empty() {
-        "/"
-    } else {
-        path_and_query
-    };
-    Url::parse(&format!("{}{}", local_app_base(), rest))
-        .unwrap_or_else(|_| Url::parse(local_app_base()).unwrap())
+fn code_url(path_and_query: &str) -> Option<Url> {
+    let rest = if path_and_query.starts_with('/') { path_and_query.to_string() } else { format!("/{path_and_query}") };
+    Url::parse(&format!("{CODE_HOME}{rest}")).ok()
 }
 
 /// Percent-encode text for a URL query value.
@@ -118,7 +107,7 @@ pub fn show_main(app: &AppHandle) {
 pub fn open_page(app: &AppHandle, page: Page) {
     let url = match page {
         Page::Work(fragment) => Url::parse(&format!("https://work.saker.llc/#/{fragment}")).ok(),
-        Page::Code(path) => Some(local_code_url(&path)),
+        Page::Code(path) => code_url(&path),
     };
     if let (Some(w), Some(url)) = (main_window(app), url) {
         let _ = w.navigate(url);
@@ -129,7 +118,7 @@ pub fn open_page(app: &AppHandle, page: Page) {
 pub enum Page {
     /// The part after `#/` on work.saker.llc, e.g. "" (new task), "run/<id>", "?q=...".
     Work(String),
-    /// A path in the bundled Saker Code app, e.g. "/".
+    /// A path on Saker Code, e.g. "/app".
     Code(String),
 }
 
@@ -164,22 +153,6 @@ pub fn build_main_window(app: &AppHandle, start_hidden: bool) -> tauri::Result<W
                 let app = nav_app.clone();
                 let link = url.to_string();
                 tauri::async_runtime::spawn(async move { handle_link(&app, &link) });
-                return false;
-            }
-            // Saker Work's "Code" links go to the IDE in this app, not the website.
-            if url.host_str() == Some(CODE_SITE_HOST) {
-                let mut rest = url.path().to_string();
-                if let Some(q) = url.query() {
-                    rest.push('?');
-                    rest.push_str(q);
-                }
-                // The sign-in hand-back carries its one-time token after "#".
-                if let Some(f) = url.fragment() {
-                    rest.push('#');
-                    rest.push_str(f);
-                }
-                let app = nav_app.clone();
-                tauri::async_runtime::spawn(async move { open_page(&app, Page::Code(rest)) });
                 return false;
             }
             true
@@ -320,7 +293,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         cfg!(not(target_os = "linux")),
         None::<&str>,
     )?;
-    let code = MenuItem::with_id(app, "code", "Saker Code", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(
         app,
         "autostart",
@@ -350,7 +322,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &new,
             &quick,
             &screenshot,
-            &code,
             &PredefinedMenuItem::separator(app)?,
             &computer,
             &computer_stop,
@@ -384,7 +355,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     }
                 });
             }
-            "code" => open_page(app, Page::Code("/".into())),
             "autostart" => {
                 let on = toggle_autostart(app);
                 let _ = autostart_item.set_checked(on);
@@ -436,8 +406,8 @@ pub fn handle_link(app: &AppHandle, link: &str) {
         "new" | "task" => new_task(app, &q),
         "code" => open_page(
             app,
-            Page::Code(if url.path().is_empty() {
-                "/".into()
+            Page::Code(if url.path().is_empty() || url.path() == "/" {
+                "/app".into()
             } else {
                 url.path().into()
             }),
@@ -520,7 +490,9 @@ pub fn quick_submit(app: AppHandle, text: String, target: Option<String>) {
         let _ = q.hide();
     }
     if target.as_deref() == Some("code") {
-        open_page(&app, Page::Code("/".into()));
+        let q = text.trim();
+        let path = if q.is_empty() { "/app/chat".to_string() } else { format!("/app/chat?q={}", encode(q)) };
+        open_page(&app, Page::Code(path));
     } else {
         new_task(&app, &text);
     }

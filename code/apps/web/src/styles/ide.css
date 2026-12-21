@@ -524,3 +524,32 @@
 .kide-approval { display: grid; gap: 8px; margin: 0 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel)); font-size: 12.5px; }
 .kide-approval code { padding: 6px 8px; border-radius: 6px; background: var(--bg-sidebar); font: 12px var(--font-mono); white-space: pre-wrap; word-break: break-all; }
 .kide-approval > div { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ---------- Explorer, Cursor-style ---------- */
+.ft { padding-bottom: 6px; outline: none; }
+.ft-tail { min-height: 40px; }
+.ft-drop-root { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.kide-tree-item.ft-file, .kide-tree-item.ft-dir { height: 22px; line-height: 22px; font-size: 13px; color: var(--text-secondary); user-select: none; -webkit-user-select: none; cursor: pointer; }
+.kide-tree-item.ft-file:hover, .kide-tree-item.ft-dir:hover { background: var(--bg-hover); color: var(--text); }
+.ft:focus-within .kide-tree-item.focused { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.kide-tree-item.active { color: var(--text); background: color-mix(in srgb, var(--accent) 11%, var(--bg-active)); box-shadow: inset 2px 0 0 var(--accent); }
+.ft:focus-within .kide-tree-item.active.focused { box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.kide-tree-item:focus-visible { outline: none !important; }
+.ft-chev { width: 14px; height: 14px; }
+.ft-ico { flex: none; }
+.ft-ico-plain { color: var(--muted); }
+.ft-badge { flex: none; display: inline-grid; place-items: center; width: 16px; height: 14px; border-radius: 3px; font: 800 7.5px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -.02em; }
+.ft-badge[data-len="1"] { font-size: 9.5px; }
+.ft-badge[data-len="2"] { font-size: 8px; }
+.ft-badge[data-len="3"], .ft-badge[data-len="4"] { font-size: 6.5px; letter-spacing: -.04em; }
+.kfx-open .ft-badge, .ktab .ft-badge { margin-right: 1px; }
+.ft-rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.ft-drop > .kide-tree-item.ft-dir, .ft-drop { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.ft-git-D .ft-name { color: var(--danger); text-decoration: line-through; }
+.ft-git-R .ft-name, .ft-git-R .ft-mark { color: #5fa8d3; }
+.ft-menu { min-width: 210px; }
+.ft-menu hr { border: 0; height: 1px; margin: 4px 2px; background: var(--line); }
+.ft-menu button { color: var(--text); }
+.ft-menu button svg { color: var(--muted); flex: none; }
+.ft-menu button kbd { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font: 11px/1 var(--font-mono, ui-monospace, monospace); }
+.kfx-head { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }

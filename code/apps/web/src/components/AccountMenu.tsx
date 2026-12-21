@@ -1,13 +1,11 @@
-import { openWork } from "../lib/sharedSignIn";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Bot, ChevronsUpDown, CreditCard, Download, ExternalLink, FolderGit2, Gauge, LifeBuoy, LogOut, Monitor, Moon, PanelLeft, Settings, Sun,
+  Bot, ChevronsUpDown, CreditCard, Download, FolderGit2, Gauge, LifeBuoy, LogOut, Monitor, Moon, PanelLeft, Settings, Sun,
 } from "lucide-react";
 import { BRAND, planLabel } from "../brand";
 import { useAuth } from "../lib/auth";
 import { useTheme, type ThemePref } from "../lib/theme";
-import { SakerMark } from "./AppSwitch";
 
 type Props = {
   collapsed: boolean;
@@ -67,9 +65,9 @@ export default function AccountMenu({ collapsed, desktop, usedPct, onToggleRail,
           <button role="menuitem" onClick={() => go("/app/settings/plans")}><CreditCard size={14} />Plans and billing</button>
           <button role="menuitem" onClick={() => go("/app/agents")}><Bot size={14} />Background agents</button>
           {desktop
-            ? <button role="menuitem" onClick={() => { setOpen(false); onOpenIde(); }}><FolderGit2 size={14} />Open a project in the IDE</button>
+            ? <button role="menuitem" onClick={() => { setOpen(false); onOpenIde(); }}><FolderGit2 size={14} />Open the editor</button>
             : BRAND.desktopApp
-              ? <button role="menuitem" onClick={() => go("/download")}><Download size={14} />Download the desktop IDE</button>
+              ? <button role="menuitem" onClick={() => go("/download")}><Download size={14} />Download Saker for desktop</button>
               : null}
           <div className="acct-sep" />
           <div className="acct-theme" role="group" aria-label="Theme">
@@ -81,7 +79,6 @@ export default function AccountMenu({ collapsed, desktop, usedPct, onToggleRail,
           </div>
           <button role="menuitem" onClick={() => { setOpen(false); onToggleRail(); }}><PanelLeft size={14} />{collapsed ? "Expand sidebar" : "Collapse sidebar"}</button>
           <div className="acct-sep" />
-          <a role="menuitem" href={BRAND.workUrl} onClick={(e) => { e.preventDefault(); void openWork(); }}><SakerMark size={14} />Open {BRAND.workName}<ExternalLink size={12} className="acct-trail" /></a>
           <button role="menuitem" onClick={() => go("/docs")}><LifeBuoy size={14} />Help and docs</button>
           <div className="acct-sep" />
           <button role="menuitem" onClick={() => void logout()}><LogOut size={14} />Log out</button>

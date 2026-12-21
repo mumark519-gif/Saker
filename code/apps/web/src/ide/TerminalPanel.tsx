@@ -10,11 +10,26 @@ type Props = {
   projectId: string;
   sandboxId?: string | null;
   active: boolean;
+  /** In Saker for desktop, a folder on this computer: terminals open there, natively. */
+  localPath?: string | null;
+  /** Open a new terminal in this folder of the project (changes each time it's asked). */
+  openAt?: { dir: string; n: number } | null;
 };
+
+type TauriBits = {
+  invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+  listen?: (event: string, handler: (ev: { payload: { session_id: string; data?: string; code?: number | null } }) => void) => Promise<() => void>;
+};
+function tauri(): TauriBits | null {
+  const w = window as unknown as { __TAURI__?: { core?: { invoke: TauriBits["invoke"] }; event?: { listen: TauriBits["listen"] } } };
+  const invoke = w.__TAURI__?.core?.invoke;
+  return invoke ? { invoke, listen: w.__TAURI__?.event?.listen } : null;
+}
+const joinPath = (root: string, dir: string) => (dir ? `${root.replace(/[\\/]+$/, "")}${root.includes("\\") ? "\\" : "/"}${dir.replace(/\//g, root.includes("\\") ? "\\" : "/")}` : root);
 
 type Tab = { id: string; mode: string };
 
-export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
+export default function TerminalPanel({ projectId, sandboxId, active, localPath, openAt }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -134,56 +149,78 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     if (activeIdRef.current === id) termRef.current?.write(chunk);
   }
 
-  async function openDesktopPty(cols: number, rows: number) {
-    const w = window as unknown as {
-      __TAURI__?: {
-        core?: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
-        event?: {
-          listen: (
-            event: string,
-            handler: (ev: { payload: { session_id: string; data: string } }) => void,
-          ) => Promise<() => void>;
-        };
-      };
-    };
-    const invoke = w.__TAURI__?.core?.invoke;
-    if (!invoke) return null;
-    const id = String(await invoke("pty_open", { cols, rows, cwd: null, shell: null }));
-    const listen = w.__TAURI__?.event?.listen;
-    if (listen) {
-      await listen("pty://output", (ev) => {
-        if (ev.payload.session_id === id) appendBuffer(id, ev.payload.data);
-      });
+  // Native terminals (Saker for desktop): output arrives as app events. Listen once, before the first
+  // terminal starts, so its first prompt isn't lost.
+  const listening = useRef<Promise<void> | null>(null);
+  const exited = useRef<Set<string>>(new Set());
+  function listenOnce(t: TauriBits) {
+    if (!listening.current && t.listen) {
+      const listen = t.listen;
+      listening.current = (async () => {
+        const offOut = await listen("pty://output", (ev) => { if (ev.payload.data) appendBuffer(ev.payload.session_id, ev.payload.data); });
+        const offExit = await listen("pty://exit", (ev) => {
+          exited.current.add(ev.payload.session_id);
+          appendBuffer(ev.payload.session_id, `\r\n\x1b[2mProcess exited${ev.payload.code != null ? ` with code ${ev.payload.code}` : ""}. Press any key to close.\x1b[0m\r\n`);
+        });
+        unlisten.current = () => { offOut(); offExit(); };
+      })();
     }
+    return listening.current || Promise.resolve();
+  }
+  const unlisten = useRef<(() => void) | null>(null);
+  useEffect(() => () => { unlisten.current?.(); }, []);
+
+  async function openDesktopPty(cols: number, rows: number, dir = "") {
+    const t = tauri();
+    if (!t || !localPath) return null;
+    await listenOnce(t);
+    const id = String(await t.invoke("pty_open", { cols, rows, cwd: joinPath(localPath, dir), shell: null }));
     const fake = {
       send: (raw: string) => {
         try {
           const msg = JSON.parse(raw) as { type?: string; data?: string; cols?: number; rows?: number };
-          if (msg.type === "input" && msg.data) void invoke("pty_write", { sessionId: id, data: msg.data });
-          if (msg.type === "resize") {
-            void invoke("pty_resize", { sessionId: id, cols: msg.cols || cols, rows: msg.rows || rows });
+          if (msg.type === "input" && msg.data) {
+            if (exited.current.has(id)) { closeTab(id); return; }
+            void t.invoke("pty_write", { sessionId: id, data: msg.data });
           }
-        } catch {
-          /* ignore */
-        }
+          if (msg.type === "resize") void t.invoke("pty_resize", { sessionId: id, cols: msg.cols || cols, rows: msg.rows || rows });
+        } catch { /* ignore */ }
       },
-      close: () => {
-        void invoke("pty_close", { sessionId: id });
-      },
+      close: () => { void t.invoke("pty_close", { sessionId: id }); },
     } as unknown as WebSocket;
     sockets.current.set(id, fake);
-    buffers.current.set(id, "");
-    setTabs((t) => [...t, { id, mode: "local" }]);
+    if (!buffers.current.has(id)) buffers.current.set(id, "");
+    setTabs((tb) => [...tb, { id, mode: "local" }]);
     setActiveId(id);
     return id;
   }
 
-  async function openTab() {
+  // Keep the native terminal's size in step with the panel.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    const d = term.onResize(({ cols, rows }) => {
+      const id = activeIdRef.current;
+      const ws = id ? sockets.current.get(id) : undefined;
+      if (ws) ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    });
+    return () => d.dispose();
+  }, []);
+
+  // "Open in terminal" from the file tree.
+  useEffect(() => {
+    if (!openAt) return;
+    void openTab(openAt.dir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAt?.n]);
+
+  async function openTab(dir = "") {
     setError("");
     try {
+      fitRef.current?.fit();
       const cols = termRef.current?.cols || 80;
       const rows = termRef.current?.rows || 24;
-      const desktop = await openDesktopPty(cols, rows);
+      const desktop = await openDesktopPty(cols, rows, dir);
       if (desktop) return;
       const session = await api.createPtySession({
         project_id: projectId,
@@ -198,6 +235,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
   }
 
   async function reopenOrOpen() {
+    if (localPath && tauri()) { await openTab(); return; }
     try {
       const running = (await api.listPtySessions()).sessions
         .filter((x) => x.alive && x.project_id === projectId && x.mode !== "local");
@@ -253,7 +291,8 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
     sockets.current.get(id)?.close();
     sockets.current.delete(id);
     buffers.current.delete(id);
-    void api.deletePtySession(id).catch(() => undefined);
+    if (!exited.current.has(id) && !(localPath && tauri())) void api.deletePtySession(id).catch(() => undefined);
+    exited.current.delete(id);
     setTabs((t) => t.filter((x) => x.id !== id));
     setActiveId((cur) => (cur === id ? null : cur));
   }
@@ -264,7 +303,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
         <div className="kide-pty-tabs" role="tablist" aria-label="Terminals">
           {tabs.map((t, i) => (
             <button key={t.id} type="button" role="tab" aria-selected={t.id === activeId} className={t.id === activeId ? "active" : ""} onClick={() => setActiveId(t.id)}>
-              <SquareTerminal size={12} />{t.mode === "computer" ? `Your computer${tabs.length > 1 ? ` ${i + 1}` : ""}` : t.mode === "cloud" ? `Cloud ${i + 1}` : `Terminal ${i + 1}`}
+              <SquareTerminal size={12} />{t.mode === "local" ? (localPath ? `${localPath.split(/[\\/]/).filter(Boolean).pop()}${tabs.length > 1 ? ` ${i + 1}` : ""}` : `Terminal ${i + 1}`) : t.mode === "computer" ? `Your computer${tabs.length > 1 ? ` ${i + 1}` : ""}` : t.mode === "cloud" ? `Cloud ${i + 1}` : `Terminal ${i + 1}`}
               <span role="button" tabIndex={0} aria-label={`Close terminal ${i + 1}`}
                     onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}
                     onKeyDown={(e) => e.key === "Enter" && closeTab(t.id)}><X size={11} /></span>
@@ -273,7 +312,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
           <span className="kpty-actions">
             <button type="button" aria-label={copied ? "Copied" : "Copy the selection"} title="Copy the selection (Ctrl+C)" onClick={() => void copySelection()}><Copy size={13} /></button>
             <button type="button" aria-label="Paste" title="Paste" onClick={() => void paste()}><ClipboardPaste size={13} /></button>
-            <button type="button" aria-label="New terminal" title="New terminal" onClick={() => void openTab()}><Plus size={14} /></button>
+            <button type="button" aria-label="New terminal" title="New terminal (Ctrl+Shift+`)" onClick={() => void openTab()}><Plus size={14} /></button>
             <button type="button" aria-label="Clear" title="Clear" onClick={() => { if (activeId) buffers.current.set(activeId, ""); termRef.current?.clear(); }}><Eraser size={13} /></button>
             <button type="button" aria-label="Close terminal" title="Close terminal" onClick={() => activeId && closeTab(activeId)}><Trash2 size={13} /></button>
           </span>
@@ -296,7 +335,7 @@ export default function TerminalPanel({ projectId, sandboxId, active }: Props) {
       )}
       {tabs.length === 0 ? (
         <div className="kide-pty-empty">
-          <span>Run commands in this project. For a folder connected with Saker Connect, the terminal opens on your computer, in that folder. Otherwise it runs on the project's cloud computer.</span>
+          <span>{localPath ? `Run commands on this computer, in ${localPath}.` : "Run commands on this project's cloud computer. Open a folder from your computer to get a terminal on it."}</span>
           <button type="button" className="kbtn kbtn-sm" onClick={() => void openTab()}><SquareTerminal size={13} />Open a terminal</button>
         </div>
       ) : null}

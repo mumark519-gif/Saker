@@ -60,7 +60,8 @@ export default function AppChat() {
     // Turning on Auto-run also answers a question that's waiting right now.
     if (m === "yolo") window.dispatchEvent(new Event("saker:auto-run"));
   };
-  const [message, setMessage] = useState("");
+  // Quick Entry (and saker://code links) can start a chat with text already in the box.
+  const [message, setMessage] = useState(() => (params.get("c") ? "" : params.get("q") || ""));
   const [log, setLog] = useState<Entry[]>([]);
   const [agentRunning, setAgentRunning] = useState(false);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);

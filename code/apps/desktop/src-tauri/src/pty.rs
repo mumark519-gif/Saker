@@ -12,6 +12,22 @@ use uuid::Uuid;
 pub struct PtySession {
     pub master: Box<dyn MasterPty + Send>,
     pub writer: Box<dyn Write + Send>,
+    pub killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+}
+
+/// The default shell, like VS Code and Cursor: PowerShell on Windows, the login shell elsewhere.
+fn default_shell() -> (String, Vec<String>) {
+    if cfg!(windows) {
+        let has_pwsh = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).any(|d| d.join("pwsh.exe").is_file()))
+            .unwrap_or(false);
+        (if has_pwsh { "pwsh.exe" } else { "powershell.exe" }.into(), vec!["-NoLogo".into()])
+    } else {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| {
+            if cfg!(target_os = "macos") { "/bin/zsh".into() } else { "/bin/bash".into() }
+        });
+        (shell, vec!["-l".into()])
+    }
 }
 
 #[derive(Default)]
@@ -48,18 +64,25 @@ pub fn pty_open(
         })
         .map_err(|e| e.to_string())?;
 
-    let shell_cmd = shell.unwrap_or_else(|| {
-        if cfg!(windows) {
-            std::env::var("COMSPEC").unwrap_or_else(|_| "powershell.exe".into())
-        } else {
-            std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into())
-        }
-    });
+    let (shell_cmd, args) = match shell {
+        Some(s) if !s.trim().is_empty() => (s, Vec::new()),
+        _ => default_shell(),
+    };
     let mut cmd = CommandBuilder::new(shell_cmd);
-    if let Some(dir) = cwd {
+    cmd.args(args);
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    cmd.env("TERM_PROGRAM", "Saker");
+    // Start in the project folder (or the home folder when there isn't one).
+    let dir = cwd
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir())
+        .or_else(|| std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from));
+    if let Some(dir) = dir {
         cmd.cwd(dir);
     }
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+    let killer = child.clone_killer();
     drop(pair.slave);
 
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
@@ -73,6 +96,7 @@ pub fn pty_open(
             PtySession {
                 master: pair.master,
                 writer,
+                killer,
             },
         );
     }
@@ -80,12 +104,24 @@ pub fn pty_open(
     let sid = session_id.clone();
     let app_out = app.clone();
     thread::spawn(move || {
-        let mut buf = [0u8; 4096];
+        let mut buf = [0u8; 8192];
+        // Bytes of a character split across two reads wait for the rest.
+        let mut carry: Vec<u8> = Vec::new();
         loop {
             match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => {
-                    let data = String::from_utf8_lossy(&buf[..n]).to_string();
+                    carry.extend_from_slice(&buf[..n]);
+                    let valid = match std::str::from_utf8(&carry) {
+                        Ok(_) => carry.len(),
+                        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                        Err(_) => carry.len(),
+                    };
+                    let data = String::from_utf8_lossy(&carry[..valid]).to_string();
+                    carry.drain(..valid);
+                    if data.is_empty() {
+                        continue;
+                    }
                     let _ = app_out.emit(
                         "pty://output",
                         PtyOutputEvent {
@@ -97,7 +133,7 @@ pub fn pty_open(
                 Err(_) => break,
             }
         }
-        let code = child.try_wait().ok().flatten().map(|s| s.exit_code() as i32);
+        let code = child.wait().ok().map(|s| s.exit_code() as i32);
         let _ = app_out.emit(
             "pty://exit",
             PtyExitEvent {
@@ -136,6 +172,8 @@ pub fn pty_resize(session_id: String, cols: u16, rows: u16, state: State<'_, Pty
 #[tauri::command]
 pub fn pty_close(session_id: String, state: State<'_, PtyRegistry>) -> Result<(), String> {
     let mut guard = state.0.lock().map_err(|_| "lock")?;
-    guard.remove(&session_id);
+    if let Some(mut session) = guard.remove(&session_id) {
+        let _ = session.killer.kill();
+    }
     Ok(())
 }
