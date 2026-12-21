@@ -177,6 +177,7 @@ def runtime_contributions(user_id: str) -> dict[str, Any]:
     mcp: list[dict[str, Any]] = []
     commands: list[dict[str, Any]] = []
     snippets: list[dict[str, Any]] = []
+    languages: list[dict[str, Any]] = []
     for rec in list_installed(user_id):
         if not rec.get("enabled"):
             continue
@@ -186,4 +187,5 @@ def runtime_contributions(user_id: str) -> dict[str, Any]:
         mcp.extend(c.get("mcp") or [])
         commands.extend(c.get("commands") or [])
         snippets.extend(c.get("snippets") or [])
-    return {"themes": themes, "lsp": lsp_packs, "mcp": mcp, "commands": commands, "snippets": snippets}
+        languages.extend(c.get("languages") or [])
+    return {"themes": themes, "lsp": lsp_packs, "mcp": mcp, "commands": commands, "snippets": snippets, "languages": languages}

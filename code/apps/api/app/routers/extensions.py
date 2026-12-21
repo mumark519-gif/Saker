@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from app.deps import get_current_user
 from app.models import User
 from app.services import extension_host as host
+from app.services import openvsx
 
 router = APIRouter(prefix="/api/extensions", tags=["extensions"])
 
@@ -53,3 +54,20 @@ def enable(body: EnableBody, user: User = Depends(get_current_user)) -> dict:
         return host.set_enabled(str(user.id), body.extension_id, body.enabled)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/marketplace")
+def marketplace(q: str = "", user: User = Depends(get_current_user)) -> dict:
+    """Search Open VSX, the open VS Code extension marketplace."""
+    try:
+        return {"items": openvsx.search(q)}
+    except openvsx.OpenVsxError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post("/marketplace/install")
+def marketplace_install(body: InstallBody, user: User = Depends(get_current_user)) -> dict:
+    try:
+        return openvsx.install(str(user.id), body.extension_id)
+    except openvsx.OpenVsxError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

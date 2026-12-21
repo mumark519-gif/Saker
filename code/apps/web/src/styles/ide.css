@@ -553,3 +553,9 @@
 .ft-menu button svg { color: var(--muted); flex: none; }
 .ft-menu button kbd { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font: 11px/1 var(--font-mono, ui-monospace, monospace); }
 .kfx-head { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+.kx-icon-img { width: 32px; height: 32px; border-radius: 7px; object-fit: contain; background: var(--bg-active); flex: none; }
+.kx-market-note { display: flex; align-items: flex-start; gap: 6px; margin: 4px 12px 8px; }
+.kx-market-note svg { flex: none; margin-top: 2px; }
+.kx-meta svg { vertical-align: -1px; }
+.kx-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kx-tabs button { min-width: 0; padding-left: 4px !important; padding-right: 4px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
