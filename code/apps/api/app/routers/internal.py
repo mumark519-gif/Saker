@@ -69,15 +69,35 @@ class WorkUsage(BaseModel):
 def _account(db: Session, email: str) -> User:
     """The person's Saker account. Work verified the email itself; people who have only used Work so far get an
     account here so their usage has a home (they sign in to Code through Work, so no password is set)."""
+    from sqlalchemy.exc import IntegrityError
+
     from app.security import hash_password, new_token
 
     clean = email.strip().lower()
-    user = db.query(User).filter(func.lower(User.email) == clean).first()
+    user = _find(db, clean)
     if user is None:
         user = User(email=clean, name=clean.split("@")[0], password_hash=hash_password(new_token(32)), email_verified=True)
         db.add(user)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Another request made this account first (Work asks for the plan and reports usage at the same time,
+            # and a sign-in from Work can create the account too). Use the account that won instead of failing.
+            db.rollback()
+            user = _find(db, clean)
+            if user is None:
+                raise
+            return user
         db.refresh(user)
+    return user
+
+
+def _find(db: Session, clean: str) -> User | None:
+    """Look up an account by its lowercased email. The exact match uses the email index; the lower() match only
+    runs for older accounts saved with capital letters."""
+    user = db.query(User).filter(User.email == clean).first()
+    if user is None:
+        user = db.query(User).filter(func.lower(User.email) == clean).first()
     return user
 
 
