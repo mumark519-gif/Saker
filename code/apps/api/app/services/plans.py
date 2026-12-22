@@ -12,15 +12,16 @@ from app.models import PlanTier
 # the model's list price, and the cloud computer at its hourly cost (settings.compute_credits_per_hour). Lighter
 # models go further, and requests on your own API key don't count.
 #
-# Limits are sized on the worst case: someone on the yearly price (2 months free) who uses the whole weekly limit
-# every week. Revenue after Paddle (5% + $0.50 a payment) per month, and the most that use can cost (x 4.35 weeks):
-#   Free   3k/week         $0    -> at most $1.30/month (the cost of a free account; fast models only)
-#   Pro    29k/week   $15.79/mo  -> at most $12.62 (80%)
-#   Max   145k/week   $79.12/mo  -> at most $63.08 (80%)
-#   Ultra 290k/week  $158.29/mo  -> at most $126.15 (80%)
-#   Team   58k/seat   $31.62/mo  -> at most $25.23 (80%)
-# The other 20% pays for the servers (Railway), email, search and storage. Most people use far less than the limit,
-# so the real margin is much higher. The session limit is about a third of the weekly one, like Claude's.
+# Limits are sized tightly on the worst case: someone on the yearly price (2 months free) who uses the whole weekly
+# limit every week. Revenue after Paddle (5% + $0.50 a payment) per month, and the most that use can cost (x 4.35 weeks):
+#   Free   1.2k/week       $0    -> at most $0.52/month (the cost of a free account; low-cost models only, no computer)
+#   Pro     18k/week  $15.79/mo  -> at most $7.83 (50%)
+#   Max     90k/week  $79.12/mo  -> at most $39.15 (50%)
+#   Ultra  180k/week $158.29/mo  -> at most $78.30 (49%)
+#   Team    36k/seat  $31.62/mo  -> at most $15.66 (50%)
+# The other half pays for the servers (Railway), cloud computers (E2B), email, search, storage and Free accounts, and
+# leaves a profit. Most people use far less than the limit, so the real margin is higher. The session limit is a third
+# of the weekly one, like Claude's.
 # Test: tests/test_plan_economics.py.
 PLAN_CATALOG: dict[str, dict[str, Any]] = {
     "free": {
@@ -30,8 +31,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "Chat with Saker",
         "price_month_cents": 0,
         "price_year_cents": 0,
-        "session_usage": 1_000,
-        "weekly_usage": 3_000,
+        "session_usage": 400,
+        "weekly_usage": 1_200,
         "usage_label": "Chat",
         "purchasable": False,
         "concurrent_tasks": 1,
@@ -59,8 +60,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "Saker does the work for you",
         "price_month_cents": 2000,
         "price_year_cents": 20000,
-        "session_usage": 10_000,
-        "weekly_usage": 29_000,
+        "session_usage": 6_000,
+        "weekly_usage": 18_000,
         "usage_label": "Pro",
         "concurrent_tasks": 3,
         "projects": 50,
@@ -90,8 +91,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "For people who rely on Saker every day",
         "price_month_cents": 10000,
         "price_year_cents": 100000,
-        "session_usage": 50_000,
-        "weekly_usage": 145_000,
+        "session_usage": 30_000,
+        "weekly_usage": 90_000,
         "usage_label": "5x Pro",
         "concurrent_tasks": 8,
         "projects": 200,
@@ -120,8 +121,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "For people who run their work on Saker",
         "price_month_cents": 20000,
         "price_year_cents": 200000,
-        "session_usage": 100_000,
-        "weekly_usage": 290_000,
+        "session_usage": 60_000,
+        "weekly_usage": 180_000,
         "usage_label": "10x Pro",
         "concurrent_tasks": 16,
         "projects": 500,
@@ -149,8 +150,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "For teams working together",
         "price_month_cents": 4000,
         "price_year_cents": 40000,
-        "session_usage": 20_000,
-        "weekly_usage": 58_000,
+        "session_usage": 12_000,
+        "weekly_usage": 36_000,
         "usage_label": "2x Pro per seat",
         "concurrent_tasks": 5,
         "projects": 200,
@@ -211,8 +212,8 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "tagline": "Your own API key",
         "price_month_cents": 900,
         "price_year_cents": 9000,
-        "session_usage": 1_500,
-        "weekly_usage": 5_000,
+        "session_usage": 400,
+        "weekly_usage": 1_200,
         "usage_label": "Your own key",
         "purchasable": False,
         "legacy": True,
@@ -337,14 +338,34 @@ CREDITS_PER_DOLLAR = 10_000
 MAX_ONLY_MODELS = {"anthropic:claude-fable-5-2", "openai:gpt-6.3-astra"}
 TOP_MODEL_PLANS = {"max", "ultra", "enterprise"}
 MAX_ONLY_MESSAGE = "{name} is on the Max plan and above. Pick another model, or switch to Max."
+# Free keeps to the low-cost everyday and fast models. Opus, Gemini Carbon, Grok and anything unknown are on Pro
+# and above (or free with the person's own API key for that provider).
+FREE_MODELS = {
+    "anthropic:claude-sonnet-5-6", "anthropic:claude-haiku-5-5", "openai:gpt-6-luna", "openai:gpt-6.2-sol",
+    "openai:gpt-4o-mini",
+    "google:gemini-4-neon", "google:gemini-4-hydrogen",
+}
+PRO_ONLY_MESSAGE = "{name} is on the Pro plan and above. Pick another model, or switch to Pro."
 
 
 def plan_allows(model_id: str | None, plan: str | None) -> bool:
-    """False when this model is on Max and above only and the plan is below that."""
+    """False when this model is on Max and above only and the plan is below that, or when the plan is Free and the
+    model isn't one of Free's low-cost models."""
     from app.ai.registry import RENAMED
 
     model_id = RENAMED.get(model_id or "", model_id)
-    return not (model_id in MAX_ONLY_MODELS and str(plan or "free") not in TOP_MODEL_PLANS)
+    plan = str(plan or "free")
+    if plan in {"free", "key"} and model_id not in FREE_MODELS:
+        return False
+    return not (model_id in MAX_ONLY_MODELS and plan not in TOP_MODEL_PLANS)
+
+
+def locked_message(model_id: str | None, name: str) -> str:
+    """What to tell someone whose plan doesn't include this model."""
+    from app.ai.registry import RENAMED
+
+    model_id = RENAMED.get(model_id or "", model_id)
+    return (MAX_ONLY_MESSAGE if model_id in MAX_ONLY_MODELS else PRO_ONLY_MESSAGE).format(name=name)
 
 
 def needs_extra_usage(model_id: str | None, plan: str | None) -> bool:

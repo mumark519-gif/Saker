@@ -46,13 +46,13 @@ def test_every_plan_covers_its_model_cost_when_fully_used():
 def test_a_session_starts_with_the_first_use_and_lasts_five_hours(db_session):
     user = _user(db_session)
     assert usage_limits.status(db_session, user)["session"]["resets_at"] is None
-    usage_limits.record(db_session, user, 2_000, kind="usage", idempotency_key="s1")
+    usage_limits.record(db_session, user, 1_200, kind="usage", idempotency_key="s1")
     now = usage_limits.status(db_session, user)
-    assert now["session"]["used"] == 2_000 and now["session"]["percent"] == 20 and now["session"]["resets_at"]
-    assert now["weekly"]["used"] == 2_000
+    assert now["session"]["used"] == 1_200 and now["session"]["percent"] == 20 and now["session"]["resets_at"]
+    assert now["weekly"]["used"] == 1_200
     _age(db_session, user, 6)  # the session is over; the week isn't
     later = usage_limits.status(db_session, user)
-    assert later["session"]["used"] == 0 and later["weekly"]["used"] == 2_000
+    assert later["session"]["used"] == 0 and later["weekly"]["used"] == 1_200
 
 
 def test_reaching_the_5_hour_limit_stops_new_work_with_the_reset_time(db_session):
@@ -88,7 +88,7 @@ def test_extra_credits_are_only_spent_after_a_limit(db_session):
     wallet = credits.ensure_wallet(db_session, user)
     wallet.balance = 5_000
     db_session.commit()
-    usage_limits.record(db_session, user, 9_000, kind="usage", idempotency_key="a")
+    usage_limits.record(db_session, user, 5_000, kind="usage", idempotency_key="a")
     assert credits.ensure_wallet(db_session, user).balance == 5_000  # within the limit: extra untouched
     usage_limits.record(db_session, user, 2_000, kind="usage", idempotency_key="b")
     usage_limits.record(db_session, user, 1_000, kind="usage", idempotency_key="c")  # past the limit
@@ -103,10 +103,10 @@ def test_old_monthly_wallets_switch_to_limits_once(db_session):
     db_session.commit()
     wallet = credits.ensure_wallet(db_session, user)
     assert wallet.balance == 0 and wallet.monthly_grant == 0
-    assert usage_limits.status(db_session, user)["weekly"]["limit"] == 145_000
+    assert usage_limits.status(db_session, user)["weekly"]["limit"] == 90_000
 
 
 def test_free_is_a_real_plan_now(db_session):
     user = _user(db_session, PlanTier.free)
     credits.require_usage(db_session, user)
-    assert usage_limits.status(db_session, user)["session"]["limit"] == 1_000
+    assert usage_limits.status(db_session, user)["session"]["limit"] == 400
