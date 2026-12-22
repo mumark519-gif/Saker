@@ -2,6 +2,7 @@ import "@fontsource-variable/newsreader";
 import { useOnReturn } from "../lib/onReturn";
 import { useEffect, useId, useRef, useState } from "react";
 import { takeSignIn } from "../lib/arrival";
+import { inAppBrowser, openInChromeLink } from "../lib/inAppBrowser";
 import { SakerMark } from "./SakerMark";
 import { BRAND } from "../work/brand";
 import {
@@ -42,9 +43,13 @@ function CodeBoxes({ value, onChange, onDone, disabled }: { value: string; onCha
         <input key={i} ref={(el) => { boxes.current[i] = el; }} inputMode="numeric" pattern="[0-9]*" maxLength={6}
           autoComplete={i === 0 ? "one-time-code" : "off"} aria-label={`Digit ${i + 1}`} disabled={disabled}
           value={d.trim()} autoFocus={i === 0}
+          onFocus={(e) => e.target.select()}
           onChange={(e) => {
-            const typed = e.target.value.replace(/\D/g, "");
-            if (typed.length > 1) { set(typed); return; } // pasted or filled by the phone
+            const raw = e.target.value.replace(/\D/g, "");
+            if (raw.length >= 6) { set(raw.slice(-6)); return; } // filled by the phone from the email
+            // Typing over a box that already has a digit: keep only the new digit, so the rest of the code stays put.
+            const typed = raw.length === 2 && d.trim() ? (raw[0] === d ? raw[1] : raw[0]) : raw;
+            if (typed.length > 1) { set(value.slice(0, i) + typed); return; } // a few digits pasted at once
             set(value.slice(0, i) + typed + value.slice(i + 1));
           }}
           onKeyDown={(e) => {
@@ -117,6 +122,18 @@ export default function AuthScreen({
   const [code, setCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const [capsLock, setCapsLock] = useState(false);
+  // Inside Instagram's, Facebook's or another app's built-in browser, Google refuses to sign anyone in.
+  const [inApp] = useState(() => (typeof navigator === "undefined" ? null : inAppBrowser(navigator.userAgent)));
+  const chromeLink = inApp ? openInChromeLink(navigator.userAgent, window.location.href) : null;
+  const copyLink = async () => {
+    const link = `${window.location.origin}/`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setNotice("Link copied. Paste it into Safari or Chrome, then continue with Google there.");
+    } catch {
+      setNotice(`Open ${link} in Safari or Chrome, then continue with Google there.`);
+    }
+  };
   useEffect(() => {
     if (resendIn <= 0) return;
     const t = window.setTimeout(() => setResendIn((n) => n - 1), 1000);
@@ -205,7 +222,8 @@ export default function AuthScreen({
       if (a.signup) setMode("register");
       else setUsername(a.email);  // signing in: "Username or email" takes the email too
     }
-    if (a.start && socialProviders[a.start]) { arrived.current = null; void startSocial(a.start); }
+    if (a.start === "google" && inApp) arrived.current = null; // Google would refuse here; the screen says why
+    else if (a.start && socialProviders[a.start]) { arrived.current = null; void startSocial(a.start); }
     else if (!a.start) arrived.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socialProviders]);
@@ -213,6 +231,11 @@ export default function AuthScreen({
   const startSocial = async (provider: "google" | "github") => {
     setError(null);
     setNotice(null);
+    if (provider === "google" && inApp) {
+      if (chromeLink) window.location.assign(chromeLink);
+      else void copyLink();
+      return;
+    }
     if (!socialProviders[provider]) {
       setError(
         provider === "google"
@@ -439,6 +462,12 @@ export default function AuthScreen({
 
           {!verificationPending && !mfaChallenge && !forgot && codeStep === "off" && (
             <div className="auth-premium-social">
+              {inApp && (
+                <p className="auth-inapp" role="note">
+                  Google doesn't allow sign-in inside {inApp === "this app" ? "an app's built-in browser" : `${inApp}'s browser`}.
+                  {chromeLink ? " Open Saker in Chrome to use Google, or continue with email below." : " Open Saker in Safari or Chrome to use Google, or continue with email below."}
+                </p>
+              )}
               <button
                 type="button"
                 className="auth-social-primary"
@@ -446,7 +475,11 @@ export default function AuthScreen({
                 onClick={() => void startSocial("google")}
               >
                 <GoogleMark />
-                <span>{socialBusy === "google" ? "Redirecting to Google…" : mode === "login" ? "Continue with Google" : "Sign up with Google"}</span>
+                <span>
+                  {inApp
+                    ? chromeLink ? "Open in Chrome to use Google" : "Copy link to open in your browser"
+                    : socialBusy === "google" ? "Redirecting to Google…" : mode === "login" ? "Continue with Google" : "Sign up with Google"}
+                </span>
               </button>
               <button
                 type="button"
@@ -490,7 +523,7 @@ export default function AuthScreen({
                   Use a different email
                 </button>
               </div>
-              <p className="auth-code-hint">Can't find it? Check your spam or promotions folder.</p>
+              <p className="auth-code-hint">Can't find it? Check your spam or promotions folder. If you asked for more than one, any code from the last 10 minutes works.</p>
             </form>
           ) : forgot ? (
             <form className="auth-premium-form" onSubmit={sendReset}>
