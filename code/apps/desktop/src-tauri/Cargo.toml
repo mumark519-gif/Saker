@@ -1,6 +1,6 @@
 [package]
 name = "saker"
-version = "1.4.0"
+version = "1.4.1"
 description = "Saker for desktop: Saker Work and Saker Code in one app"
 authors = ["Falcon"]
 edition = "2021"
@@ -43,6 +43,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 xcap = "0.7"
 arboard = "3"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 
 [profile.release]
 panic = "abort"

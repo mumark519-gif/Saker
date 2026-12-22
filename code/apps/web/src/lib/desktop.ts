@@ -11,6 +11,13 @@ function tauriInvoke(): TauriInvoke | null {
   return w.__TAURI__?.core?.invoke || w.__TAURI_INTERNALS__?.invoke || null;
 }
 
+/** Saker 1.3 and 1.4.0 refuse every command from Saker Code, so nothing native works until they're replaced. */
+export function isBlockedApp(e: unknown): boolean {
+  return /not allowed by ACL|not allowed on (window|origin|webview)/i.test(String((e as Error)?.message ?? e));
+}
+export const DESKTOP_DOWNLOAD = "https://saker.llc/download";
+const TOO_OLD = "This version of Saker can't open folders on your computer. Download the newest one from saker.llc/download and install it.";
+
 export function isDesktopShell(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as Window & { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown; __SAKER_DESKTOP__?: unknown };
@@ -65,6 +72,7 @@ export async function linkFolder(path: string, pairCode: () => Promise<string>):
     // Linked before: reconnects without a new code.
     return (await invoke("connect_folder", { server, path, code: null })) as LinkedFolder;
   } catch (e) {
+    if (isBlockedApp(e)) throw new Error(TOO_OLD);
     if (!/link code/i.test(String(e))) throw new Error(String(e));
   }
   return (await invoke("connect_folder", { server, path, code: await pairCode() })) as LinkedFolder;
@@ -93,12 +101,29 @@ export function onDesktopUpdate(fn: (s: UpdateStatus) => void): () => void {
 export async function desktopUpdate(): Promise<UpdateStatus | null> {
   const invoke = tauriInvoke();
   if (!invoke) return null;
-  try { return (await invoke("update_status")) as UpdateStatus; } catch { return null; }
+  try { return (await invoke("update_status")) as UpdateStatus; } catch (e) { return isBlockedApp(e) ? blockedUpdate() : null; }
+}
+
+/** An app that can't answer about updates: look for a newer release here instead. */
+async function blockedUpdate(): Promise<UpdateStatus | null> {
+  const current = (window as unknown as { __SAKER_DESKTOP__?: { version?: string } }).__SAKER_DESKTOP__?.version || "";
+  try {
+    const r = await fetch("https://api.github.com/repos/mumark519-gif/Saker/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+    const latest = String(((await r.json()) as { tag_name?: string }).tag_name || "").replace(/^v/, "");
+    return latest && isNewer(latest, current) ? { current, latest, available: true, store: false } : null;
+  } catch { return null; }
+}
+
+/** 1.10.0 is newer than 1.9.3. */
+export function isNewer(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split(".").map((n) => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
 }
 
 export async function openDesktopUpdate(): Promise<void> {
   const invoke = tauriInvoke();
-  if (invoke) await invoke("open_update").catch(() => undefined);
+  if (invoke) await invoke("open_update").catch((e) => { if (isBlockedApp(e)) window.open(DESKTOP_DOWNLOAD, "_blank"); });
 }
 
 /** True when this app can open folders itself (1.3 and later). */

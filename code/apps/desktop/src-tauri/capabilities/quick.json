@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "quick",
+  "description": "The Quick Entry window.",
+  "windows": [
+    "quick"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-quick-submit",
+    "allow-quick-hide",
+    "allow-quick-screenshot"
+  ]
+}

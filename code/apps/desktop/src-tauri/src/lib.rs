@@ -2,6 +2,8 @@ mod capture;
 mod computer;
 mod connect;
 mod update;
+#[cfg(test)]
+mod permissions_test;
 mod pty;
 mod shell;
 mod tools;
