@@ -1,6 +1,6 @@
 [package]
 name = "saker"
-version = "1.3.0"
+version = "1.4.0"
 description = "Saker for desktop: Saker Work and Saker Code in one app"
 authors = ["Falcon"]
 edition = "2021"
