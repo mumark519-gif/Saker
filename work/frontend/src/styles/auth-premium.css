@@ -500,6 +500,9 @@
 .auth-code-row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .auth-code-row .auth-premium-link:disabled { opacity: .55; cursor: default; }
 .auth-code-hint { margin: 0; color: var(--auth-muted); font-size: 12px; }
+
+/* Inside Instagram's or Facebook's built-in browser: why Google sends you to your real browser. */
+.auth-inapp { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--auth-line); background: rgba(22, 160, 116, 0.06); color: var(--auth-ink); font-size: 13px; line-height: 1.5; }
 .auth-code-button { width: 100%; min-height: 46px; }
 
 /* Creating an account: how strong the password is, and a Caps Lock warning. */
