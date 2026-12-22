@@ -15,14 +15,14 @@ def _net_monthly(plan: dict) -> float:
 
 
 @pytest.mark.parametrize("code", ["pro", "max", "ultra", "team"])
-def test_full_use_costs_at_most_80_percent_of_what_the_plan_brings_in(code):
+def test_full_use_costs_at_most_half_of_what_the_plan_brings_in(code):
     plan = PLAN_CATALOG[code]
     worst = plan["weekly_usage"] * WEEKS_PER_MONTH * CREDIT_USD
-    assert worst <= 0.80 * _net_monthly(plan), f"{code}: ${worst:.2f} of use for ${_net_monthly(plan):.2f}"
+    assert worst <= 0.50 * _net_monthly(plan), f"{code}: ${worst:.2f} of use for ${_net_monthly(plan):.2f}"
 
 
 def test_free_accounts_cost_little():
-    assert PLAN_CATALOG["free"]["weekly_usage"] * WEEKS_PER_MONTH * CREDIT_USD <= 1.50
+    assert PLAN_CATALOG["free"]["weekly_usage"] * WEEKS_PER_MONTH * CREDIT_USD <= 0.60
 
 
 def test_bigger_plans_give_what_they_promise():
@@ -54,3 +54,16 @@ def test_cloud_computer_time_counts_once_per_window(monkeypatch, tmp_path):
     clock[0] += 60  # used again a minute later: only that minute is new
     cloud_box._meter("00000000-0000-0000-0000-000000000000", entry, {})
     assert entry["paid_until"] == first_paid + 60
+
+
+def test_free_only_gets_low_cost_models():
+    from app.services.plans import plan_allows
+
+    assert plan_allows("anthropic:claude-haiku-5-5", "free")
+    assert plan_allows("openai:gpt-6.2-sol", "free")
+    assert not plan_allows("anthropic:claude-opus-5-5", "free")
+    assert not plan_allows("xai:grok-4.7", "free")
+    assert not plan_allows("anthropic:claude-fable-5-2", "free")
+    assert plan_allows("anthropic:claude-opus-5-5", "pro")
+    assert not plan_allows("anthropic:claude-fable-5-2", "pro")
+    assert plan_allows("anthropic:claude-fable-5-2", "max")

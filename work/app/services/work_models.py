@@ -48,6 +48,11 @@ PROVIDER_NAMES = {"auto": "Saker", "anthropic": "Anthropic", "openai": "OpenAI",
 # On Max and above only (the same models as Saker Code's plans.MAX_ONLY_MODELS). Other plans see them locked.
 MAX_ONLY = {"claude-fable-5-2", "gpt-6.3-astra"}
 TOP_MODEL_PLANS = {"max", "ultra", "enterprise"}
+# Free keeps to the low-cost models (the same as Saker Code's plans.FREE_MODELS); the rest are on Pro and above.
+FREE_MODELS = {"claude-sonnet-5-6", "claude-haiku-5-5", "gpt-6-luna", "gpt-6.2-sol", "gemini-4-neon", "gemini-4-hydrogen"}
+FREE_PLANS = {"free", "key"}
+# What Auto uses on Free, cheapest first, whatever the kind of task.
+FREE_AUTO = ["gpt-6-luna", "claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6.2-sol", "claude-sonnet-5-6", "gemini-4-neon"]
 
 # ---------------------------------------------------------------- Auto, and switching providers when one fails
 # Auto uses the provider set in SAKER_AUTO_PROVIDER (OpenAI unless set otherwise) when it's connected and working:
@@ -110,9 +115,11 @@ def task_providers() -> list[str]:
     return [p for p in ready if not is_down(p)] or ready
 
 
-def auto_model(effort: str, *, heavy: bool = False) -> str:
+def auto_model(effort: str, *, heavy: bool = False, plan: str | None = None) -> str:
     providers = task_providers()
     provider = providers[0] if providers else "anthropic"
+    if plan in FREE_PLANS:
+        return next((m for m in FREE_AUTO if BY_ID[m]["provider"] in providers), EFFICIENT[provider])
     if not (heavy or effort in {"high", "max"}):
         return EFFICIENT[provider]
     # Heavy work goes to the first ready provider whose frontier model is on every plan (Opus or Gemini Carbon,
@@ -178,10 +185,11 @@ def auto_pick(text: str, effort: str, *, research: bool = False, plan: str | Non
     """The model Auto uses for this message: the best ready model for its kind of task that the plan includes."""
     kind = task_kind(text, effort, research=research)
     ready = task_providers()
-    for model in AUTO_PICKS.get(kind, []):
+    picks = FREE_AUTO if plan in FREE_PLANS else AUTO_PICKS.get(kind, [])
+    for model in picks:
         if BY_ID[model]["provider"] in ready and not is_down(BY_ID[model]["provider"]) and plan_allows(model, plan):
             return model
-    return auto_model(effort, heavy=kind == "hardest")
+    return auto_model(effort, heavy=kind == "hardest", plan=plan)
 
 
 # Earlier names for the same choices.
@@ -226,10 +234,19 @@ def _ceilings() -> set[str]:
 
 
 def plan_allows(model: str, plan: str | None) -> bool:
-    """False when the model is on Max and above and the plan is below that. ``plan`` None means no shared billing
-    (local development), where nothing is locked."""
+    """False when the model is on Max and above and the plan is below that, or the plan is Free and the model isn't
+    one of Free's low-cost models. ``plan`` None means no shared billing (local development), where nothing is locked."""
     model = ALIASES.get(model, model)
-    return plan is None or model not in MAX_ONLY or plan in TOP_MODEL_PLANS
+    if plan is None or model == "auto":
+        return True
+    if plan in FREE_PLANS and model not in FREE_MODELS:
+        return False
+    return model not in MAX_ONLY or plan in TOP_MODEL_PLANS
+
+
+def plan_needed(model: str) -> str:
+    """The plan that unlocks this model: "max" for Fable and Astra, "pro" for the rest."""
+    return "max" if ALIASES.get(model, model) in MAX_ONLY else "pro"
 
 
 def require_plan(choice: str | None, plan: str | None) -> None:
@@ -237,7 +254,8 @@ def require_plan(choice: str | None, plan: str | None) -> None:
     model = (choice or "").partition(":")[0]
     if model and not plan_allows(model, plan):
         name = BY_ID.get(ALIASES.get(model, model), {}).get("label", "This model")
-        raise PermissionError(f"{name} is on the Max plan and above. Pick another model, or switch to Max.")
+        tier = "Max" if plan_needed(model) == "max" else "Pro"
+        raise PermissionError(f"{name} is on the {tier} plan and above. Pick another model, or switch to {tier}.")
 
 
 def person_plan(db, username: str) -> str | None:
@@ -270,11 +288,13 @@ def list_choices(plan: str | None = None) -> dict:
             # Like Claude: heavier models use your 5-hour and weekly limits faster (usage follows real model cost).
             "usage": usage_weight(m["provider"], m["id"]),
             "plan_locked": not allowed,
+            "plan_needed": plan_needed(m["id"]),
             "available": configured and priced and runs and allowed,
             "reason": None if configured and priced and runs and allowed else (
                 "Coming soon to Work tasks" if not runs else
                 "Not connected on this server" if not configured else
-                "Not set up for tasks yet" if not priced else "On Max and above"),
+                "Not set up for tasks yet" if not priced else
+                "On Max and above" if plan_needed(m["id"]) == "max" else "On Pro and above"),
         })
     efforts = [{"id": key, "label": e["label"], "description": e["description"]} for key, e in EFFORTS.items()]
     return {"models": models, "efforts": efforts, "default_model": DEFAULT_MODEL, "default_effort": DEFAULT_EFFORT}

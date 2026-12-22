@@ -27,7 +27,7 @@ export type PermissionMode = "default" | "yolo";
 
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string;
-  usage?: number | null; description?: string; plan_locked?: boolean };
+  usage?: number | null; description?: string; plan_locked?: boolean; plan_needed?: string };
 
 /** What a model is for, the way Claude describes its models, plus how fast it uses the limits. */
 const brandOf = (provider?: string) => (provider === "google" ? "gemini" : provider || "");
@@ -160,9 +160,9 @@ export default function AgentComposer({
       description: modelBlurb(m),
       // Claude Fable and GPT Astra are on Max and above: shown, locked, on other plans.
       available: m.configured && !m.plan_locked,
-      reason: !m.configured ? "Needs an API key. Add one in Models." : m.plan_locked ? "On Max and above" : null,
+      reason: !m.configured ? "Needs an API key. Add one in Models." : m.plan_locked ? (m.plan_needed === "pro" ? "On Pro and above" : "On Max and above") : null,
       more: !mainModels.includes(m),
-      tag: m.plan_locked ? "Max" : undefined,
+      tag: m.plan_locked ? (m.plan_needed === "pro" ? "Pro" : "Max") : undefined,
       brand: brandOf(m.provider),
     })),
   ];

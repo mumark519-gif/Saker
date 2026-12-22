@@ -1517,7 +1517,7 @@ def _routing(job: WorkJob, db: Session | None = None) -> tuple[str, int]:
         effort = choice.partition(":")[2] or DEFAULT_EFFORT
         routing["model"] = auto_pick(_task_text(job), effort, research=bool(state(job).get("research")),
                                      plan=_auto_plan(db, job))
-    model = routing.get("model") or auto_model("medium")
+    model = routing.get("model") or auto_model("medium", plan=_auto_plan(db, job))
     provider = BY_ID.get(model, {}).get("provider")
     if provider == "openai" and not settings.openai_api_key:
         raise ModelUnavailable("OpenAI isn't connected on this server, so GPT models can't run tasks yet. Pick another model.")

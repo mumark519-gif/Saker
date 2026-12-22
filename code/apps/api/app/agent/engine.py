@@ -197,7 +197,7 @@ async def _charge_helper(db: Session, task: AgentTask, result: Any, mode: str) -
         debit_usage(db, owner, model_id=result.model_id, tokens_in=result.tokens_in, tokens_out=result.tokens_out,
                     idempotency_key=f"helper:{task.id}:{uuid.uuid4().hex}", meta=meta)
         db.commit()
-        require_usage(db, owner, result.model_id)
+        require_usage(db, owner)  # the model was checked against the plan when the task started
     else:
         db.commit()
 
@@ -613,7 +613,7 @@ async def run_agent_task(
                         meta={"task_id": str(task.id), "surface": task.surface.value, "mode": mode},
                     )
                     # This answer is counted either way; the next step waits for the limit to reset.
-                    require_usage(db, owner, result.model_id)
+                    require_usage(db, owner)  # the model was checked against the plan when the task started
                 except PermissionError as exc:
                     task.status = AgentTaskStatus.failed
                     task.error = str(exc)

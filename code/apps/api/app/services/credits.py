@@ -104,8 +104,8 @@ def _plan_of(user: User) -> str:
 
 def require_usage(db: Session, user: User, model_id: str | None = None) -> None:
     """Before starting new work: raises PermissionError with a plain message when a limit is reached, or when the
-    model is on Max and above and the person's plan is below that (their own API key for that provider is fine)."""
-    from app.services.plans import MAX_ONLY_MESSAGE, plan_allows
+    model isn't in the person's plan (their own API key for that provider is fine)."""
+    from app.services.plans import locked_message, plan_allows
     from app.services.provider_keys import has_own_key
     from app.services.usage_limits import check
 
@@ -113,7 +113,7 @@ def require_usage(db: Session, user: User, model_id: str | None = None) -> None:
         from app.ai.registry import get_model
 
         spec = get_model(model_id)
-        raise PermissionError(MAX_ONLY_MESSAGE.format(name=spec.name if spec else "This model"))
+        raise PermissionError(locked_message(model_id, spec.name if spec else "This model"))
     check(db, user)
 
 

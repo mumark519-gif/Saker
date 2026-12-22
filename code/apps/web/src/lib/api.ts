@@ -256,7 +256,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ query }),
     }),
-  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string; usage?: number | null; description?: string; plan_locked?: boolean }[] }>("/api/ai/models"),
+  models: () => request<{ models: { id: string; name: string; provider: string; configured: boolean; roles: string[]; popular?: boolean; tier?: string; usage?: number | null; description?: string; plan_locked?: boolean; plan_needed?: string }[] }>("/api/ai/models"),
   conversations: () =>
     request<{
       conversations: {

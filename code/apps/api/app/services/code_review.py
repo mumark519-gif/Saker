@@ -264,7 +264,7 @@ def run(review_id: uuid.UUID, model_id: str, pr: dict[str, Any]) -> None:
             debit_usage(db, user, model_id=result.model_id, tokens_in=result.tokens_in, tokens_out=result.tokens_out,
                         idempotency_key=f"review:{row.id}:{calls['n']}", meta={"code_review": str(row.id)})
             db.commit()
-            require_usage(db, user, result.model_id)
+            require_usage(db, user)  # the model was checked against the plan before the review started
 
         try:
             findings, summary = asyncio.run(_review(model_id, pr, charge))
