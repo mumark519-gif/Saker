@@ -1,8 +1,11 @@
 """Sign in with a code sent by email, like Claude: no password needed.
 
 - A 6-digit code, valid for 10 minutes, works once. At most 5 codes per address an hour.
+- Asking again doesn't cancel the code already on its way: email can arrive late or out of order, so any code
+  from the last 10 minutes still works, and signing in with one uses them all up.
 - Only a keyed hash of the code is stored (in verification_tokens, purpose "login_code", keyed to the address).
-- Each wrong try counts against the latest code (the row's ``used`` goes -1, -2, …); after 5 the code stops working.
+- Each wrong try counts against the latest code (the row's ``used`` goes -1, -2, …); after 5 no code for the address
+  works until a new one is sent.
 - The first sign-in with a new address creates the account (with that address already verified). Accounts with
   two-step verification still need it after the code.
 """
@@ -70,10 +73,7 @@ def request_code(db: Session, email: str) -> dict:
     if recent >= PER_HOUR:
         raise CodeError("Too many codes for this address. Wait a little, then try again.")
     code = f"{secrets.randbelow(1_000_000):06d}"
-    # Older codes for this address stop working: only the newest one counts.
-    for row in db.query(VerificationToken).filter(VerificationToken.username == _key(email), VerificationToken.purpose == PURPOSE,
-                                                  VerificationToken.used <= 0):
-        row.used = 1
+    # Earlier codes keep working until they expire: the first email can arrive after the second.
     db.add(VerificationToken(id=secrets.token_hex(16), username=_key(email), token_hash=_digest(email, code) + secrets.token_hex(4),
                              purpose=PURPOSE, expires_at=_now() + timedelta(minutes=MINUTES), used=0, created_at=_now()))
     db.commit()
@@ -106,17 +106,22 @@ def verify_code(db: Session, email: str, code: str, *, user_agent: str | None = 
     code = re.sub(r"\D", "", code or "")
     if len(code) != 6:
         raise CodeError("Enter the 6-digit code from the email.")
-    row = (db.query(VerificationToken).filter(VerificationToken.username == _key(email), VerificationToken.purpose == PURPOSE,
-                                              VerificationToken.used <= 0)
-           .order_by(VerificationToken.created_at.desc()).first())
-    if row is None or _aware(row.expires_at) < _now() or row.used <= -TRIES:
+    rows = [r for r in (db.query(VerificationToken)
+                        .filter(VerificationToken.username == _key(email), VerificationToken.purpose == PURPOSE,
+                                VerificationToken.used <= 0)
+                        .order_by(VerificationToken.created_at.desc()).all())
+            if _aware(r.expires_at) >= _now()]
+    newest = rows[0] if rows else None
+    if newest is None or newest.used <= -TRIES:
         raise CodeError("That code has expired. Ask for a new one.")
-    if not hmac.compare_digest(row.token_hash[:64], _digest(email, code)):
-        row.used = (row.used or 0) - 1
+    digest = _digest(email, code)
+    if not any(hmac.compare_digest(r.token_hash[:64], digest) for r in rows):
+        newest.used = (newest.used or 0) - 1
         db.commit()
-        left = TRIES + row.used
+        left = TRIES + newest.used
         raise CodeError("That code isn't right." + (f" {left} tries left." if left > 0 else " Ask for a new code."))
-    row.used = 1
+    for r in rows:  # signed in: every code sent for this address is used up
+        r.used = 1
     user = _user(db, email)
     created = False
     if user is None:

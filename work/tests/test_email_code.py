@@ -48,12 +48,13 @@ def test_five_wrong_tries_and_the_code_stops_working(client):
             email_code.request_code(db, "tries@example.com")
 
 
-def test_only_the_newest_code_works_and_bad_addresses_are_refused(client):
+def test_an_earlier_code_still_works_if_its_email_arrives_late_and_bad_addresses_are_refused(client):
     first = client.post("/account/email-code", json={"email": "ali@example.com"}).json()
     second = client.post("/account/email-code", json={"email": "ali@example.com"}).json()
-    if first["code"] != second["code"]:
-        assert client.post("/account/email-code/verify", json={"email": "ali@example.com", "code": first["code"]}).status_code == 422
-    assert client.post("/account/email-code/verify", json={"email": "ali@example.com", "code": second["code"]}).status_code == 200
+    assert client.post("/account/email-code/verify", json={"email": "ali@example.com", "code": first["code"]}).status_code == 200
+    # Signing in used up every code sent to the address, the newer one too.
+    if second["code"] != first["code"]:
+        assert client.post("/account/email-code/verify", json={"email": "ali@example.com", "code": second["code"]}).status_code == 422
     assert client.post("/account/email-code", json={"email": "not an email"}).status_code == 422
 
 
