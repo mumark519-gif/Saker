@@ -187,6 +187,28 @@ def execute_tool(
     approve_dangerous: bool = False,
     task_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
+    """Run one tool. A refusal from the file service (missing file, bad path, too big) comes back as a failed result the
+    agent can read and act on, instead of ending the whole task as an internal error."""
+    try:
+        return _execute_tool(project_id, name, args, approve_dangerous=approve_dangerous, task_id=task_id)
+    except HTTPException as exc:
+        detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+        out: dict[str, Any] = {"ok": False, "error": detail}
+        if isinstance(args, dict) and args.get("path"):
+            out["path"] = args.get("path")
+        if exc.status_code == 404 and name in {"read_file", "edit_file", "delete_file"}:
+            out["hint"] = "No file at that path. Use list_files or glob to find the right one, or write_file to create it."
+        return out
+
+
+def _execute_tool(
+    project_id: uuid.UUID,
+    name: str,
+    args: dict[str, Any],
+    *,
+    approve_dangerous: bool = False,
+    task_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
     if name in {"read_file", "write_file", "edit_file"} and _internal_path(str(args.get("path", ""))):
         return {"ok": False, "error": "That's Saker's own undo data, not part of the project. Work with the project's files."}
 

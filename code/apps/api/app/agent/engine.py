@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.agent import subagents
+from app.agent import loop_guard, subagents
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
@@ -494,6 +494,7 @@ async def run_agent_task(
     max_iters = subagents.MAX_STEPS
     repair_cycles = 0
     proof: dict[str, Any] | None = None
+    repeats = loop_guard.RepeatGuard()
 
     try:
         for iteration in range(max_iters):
@@ -859,6 +860,30 @@ async def run_agent_task(
                         f"{name} failed: {out.get('reason') or out.get('error') or out.get('stderr')}"
                     )
                 tool_feedback.append({"name": name, "result": out})
+
+            # Stuck on one step: the same call with the same result, again and again. Nudge once, then stop.
+            verdicts = [(str(c.get("name") or ""), repeats.record(str(c.get("name") or ""), c.get("args") or {}, fb.get("result")))
+                        for c, fb in zip(calls, tool_feedback)]
+            if any(v == "stop" for _, v in verdicts):
+                task.status = AgentTaskStatus.failed
+                task.error = loop_guard.stop_reason(repeats.stuck_on)
+                task.result = {
+                    "operations": completed_ops,
+                    "file_changes": file_changes,
+                    "incomplete": incomplete + [task.error],
+                    "checkpoint_task_id": str(task.id),
+                    "todos": (task.result or {}).get("todos") or [],
+                    "cloud": True,
+                    "stuck": True,
+                }
+                write_task_summary(task.id, {"status": "failed", "error": task.error, "result": task.result})
+                _finish(db, task)
+                _emit(db, task, "failed", {"error": task.error, "stuck": True})
+                return task
+            nudged = [n for n, v in verdicts if v == "nudge"]
+            if nudged:
+                _emit(db, task, "note", {"text": "Saker noticed it was repeating a step and is trying another way."})
+                cut_note = (cut_note + "\n\n" if cut_note else "") + loop_guard.nudge_note(nudged)
 
             # Keep the model's own turn in the history, including which tools it called. A turn that is only
             # tool calls has no text, and providers reject empty messages, so it's always written out.
