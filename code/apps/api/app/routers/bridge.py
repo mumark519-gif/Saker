@@ -7,6 +7,7 @@ import contextlib
 import logging
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
@@ -18,6 +19,10 @@ from app.models import Project, User
 from app.services import bridge
 
 logger = logging.getLogger(__name__)
+# Each connected computer always has one thread waiting for its next request. They get their own pool: the shared one
+# is small (a few per CPU), and a handful of connected folders would leave nothing for the rest of the server.
+_WAITERS = ThreadPoolExecutor(max_workers=400, thread_name_prefix="bridge-wait")
+
 router = APIRouter(prefix="/api/bridge", tags=["bridge"])
 
 
@@ -101,7 +106,7 @@ async def bridge_ws(ws: WebSocket) -> None:
 
     async def pump() -> None:
         while True:
-            req = await asyncio.to_thread(bridge.next_request, project_id, 1.0)
+            req = await asyncio.get_running_loop().run_in_executor(_WAITERS, bridge.next_request, project_id, 1.0)
             if req:
                 await ws.send_json({"type": "req", **req})
 

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { BRAND } from "./brand";
 import { handoffToCode } from "../lib/api";
-import { workApi, type Job, type WorkMode } from "./api";
+import { statusLabel, workApi, type Job, type WorkMode } from "./api";
 import type { ThemePref } from "./AccountMenu";
 
 type Item = { id: string; label: string; hint?: string; group: string; run: () => void };
 
-// Ctrl/Cmd+K: jump to any run, page or setting, switch mode or theme, without the mouse.
+// Ctrl/Cmd+K: jump to any task, page or setting, switch mode or theme, without the mouse.
 export default function CommandPalette({ open, onClose, onMode, onTheme }: {
   open: boolean; onClose: () => void; onMode: (m: WorkMode) => void; onTheme: (t: ThemePref) => void;
 }) {
@@ -31,7 +31,7 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
       { id: "proof", label: "Proof", group: "Go to", run: go("#/proof") },
       { id: "projects", label: "Projects", group: "Go to", run: go("#/projects") },
       { id: "automations", label: "Automations", group: "Go to", run: go("#/automations") },
-      { id: "artifacts", label: "Artifacts", group: "Go to", run: go("#/artifacts") },
+      { id: "artifacts", label: "Library", group: "Go to", run: go("#/artifacts") },
       { id: "scheduled", label: "Scheduled", group: "Go to", run: go("#/scheduled") },
       { id: "customize", label: "Customize", hint: "Connectors, skills, plugins and tool servers", group: "Go to", run: go("#/customize") },
       { id: "settings", label: "Settings", group: "Go to", run: go("#/settings/general") },
@@ -47,11 +47,11 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
     ];
     const runs: Item[] = jobs.slice(0, 40).map(j => ({
       id: `run-${j.id}`, label: j.title || j.goal, group: "Tasks",
-      hint: j.proof_available ? "Proven" : j.status.replace(/_/g, " "), run: go(`#/run/${j.id}`),
+      hint: j.proof_available ? "Proven" : statusLabel(j.status), run: go(`#/run/${j.id}`),
     }));
     const all = [...base, ...runs];
     const q = query.trim().toLowerCase();
-    if (!q) return [...base.slice(0, 7), ...runs.slice(0, 5), ...base.slice(10, 12)];
+    if (!q) return [...base.slice(0, 7), ...base.slice(10, 12), ...runs.slice(0, 5)];
     return all.filter(i => `${i.label} ${i.hint ?? ""} ${i.group}`.toLowerCase().includes(q)).slice(0, 14);
   }, [jobs, query, onMode, onTheme]);
 
@@ -80,7 +80,7 @@ export default function CommandPalette({ open, onClose, onMode, onTheme }: {
         <div className="fw-palette-search">
           <Search size={16} aria-hidden />
           <input ref={input} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKey}
-                 placeholder="Search runs, pages and actions" aria-label="Search runs, pages and actions"
+                 placeholder="Search tasks, pages and actions" aria-label="Search tasks, pages and actions"
                  role="combobox" aria-expanded="true" aria-controls="fw-palette-list" aria-activedescendant={items[active] ? `pal-${items[active].id}` : undefined} />
           <kbd>Esc</kbd>
         </div>

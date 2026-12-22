@@ -87,7 +87,7 @@ async def run_one(
             messages.append({"role": "user", "content": "Out of steps: write your report now from what you found."})
         result = await complete(model_id, messages, tools=None if last else payload)
         await charge(result)
-        calls = list(result.tool_calls or []) or parse_calls(result.text or "")
+        calls = list(result.tool_calls or [])[: -1 if getattr(result, "truncated", False) else None] or parse_calls(result.text or "")
         if not calls or last:
             return {"ok": True, "report": (result.text or "").strip()[:REPORT_MAX_CHARS] or "(no findings)",
                     "steps": step + 1, "files_read": files_read[:40]}

@@ -133,6 +133,17 @@ const GROUPS: Group[] = [
         body: <p>Create projects in <strong>Projects</strong>, or connect GitHub in <strong>Settings → GitHub</strong> to import repositories. Project rules and skills teach Saker how your team works.</p>,
       },
       {
+        id: "saker-editor",
+        title: "Saker Editor",
+        body: (
+          <>
+            <p>Saker Editor is part of <Link to="/download">Saker for desktop</Link>. Open a folder, clone a repository or start a project, and work with the agent beside your code.</p>
+            <p>Press <code>Ctrl P</code> to open a file and <code>Ctrl Shift P</code> for every command (<code>Cmd</code> on a Mac). You get split view, search and replace across files, Git with side-by-side changes and history, a terminal, and a debugger for JavaScript, Python, Go, Rust and C++. <code>Ctrl K</code> edits the selected code, and suggestions appear as you type.</p>
+            <p>Language help and debugging need Saker for desktop 1.4 or later, and use the tools on your computer. If one is missing, the editor tells you what to install. You can bring settings, shortcuts and snippets over from VS Code. Themes, snippets and file types from extensions work here; extensions that run their own code don't.</p>
+          </>
+        ),
+      },
+      {
         id: "skills-mcp",
         title: "Skills, extensions and MCP",
         body: <p>Skills are reusable instructions for your workflows. Extensions add reviewed capabilities. MCP servers connect tools such as databases and issue trackers; their credentials stay on the server.</p>,

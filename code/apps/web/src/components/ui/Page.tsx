@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { showChosen } from "../../lib/showChosen";
 
 // Shared layout for the main app pages, matching Settings: a calm header,
 // grouped rows on a raised surface, and quiet controls.
@@ -52,8 +53,11 @@ export function Row({ icon, title, meta, children, onClick }: {
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void; label: string;
 }) {
+  // On a phone the choices scroll sideways: keep the chosen one in view.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { showChosen(strip.current, '[aria-selected="true"]'); }, [value]);
   return (
-    <div className="pg-seg" role="tablist" aria-label={label}>
+    <div className="pg-seg" role="tablist" aria-label={label} ref={strip}>
       {options.map((o) => (
         <button key={o.id} type="button" role="tab" aria-selected={value === o.id} className={value === o.id ? "is-active" : ""} onClick={() => onChange(o.id)}>
           {o.label}{typeof o.count === "number" ? <span className="pg-seg-count">{o.count}</span> : null}

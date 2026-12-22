@@ -3,7 +3,8 @@ import { ShieldCheck } from "lucide-react";
 import { useOnReturn } from "../lib/onReturn";
 import { openWork } from "../lib/sharedSignIn";
 import { useIdeDialog } from "../ide/useIdeDialog";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { showChosen } from "../lib/showChosen";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BRAND, planLabel } from "../brand";
 import UsageBars from "../components/UsageBars";
@@ -49,6 +50,8 @@ const SECTIONS = [
   { id: "usage", label: "Usage", icon: Gauge, group: "Billing" },
   { id: "teams", label: "Teams", icon: Users, group: "Billing" },
 ] as const;
+// Names people type or old links use.
+const ALSO: Record<string, string> = { billing: "plans", plan: "plans", privacy: "security", extensions: "marketplace", appearance: "general", tools: "mcp" };
 const GROUPS = ["You", "Saker Code", "Billing"] as const;
 const PROVIDER_NAMES: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" };
 
@@ -77,10 +80,12 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 
 export default function Settings() {
   const { section } = useParams();
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => { showChosen(navRef.current, '[aria-current="page"]'); }, [section]);
   const nav = useNavigate();
   const { user, logout, refresh } = useAuth();
   const { pref, setPref } = useTheme();
-  const active = (SECTIONS.find((s) => s.id === section)?.id || "general") as SectionId;
+  const active = (SECTIONS.find((s) => s.id === (ALSO[section || ""] || section))?.id || "general") as SectionId;
 
   const [models, setModels] = useState<{ id: string; name: string; provider: string; configured: boolean; roles: string[] }[]>([]);
   const [credits, setCredits] = useState<Record<string, unknown> | null>(null);
@@ -320,7 +325,7 @@ export default function Settings() {
 
   return (
     <div className="set-shell">
-      <nav className="set-nav" aria-label="Settings">
+      <nav className="set-nav" aria-label="Settings" ref={navRef}>
         <h1>Settings</h1>
         {GROUPS.map((g) => (
           <div key={g} className="set-nav-group">

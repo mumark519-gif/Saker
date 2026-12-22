@@ -21,7 +21,7 @@ function ConfirmDialog({ ask, onDone }: { ask: Ask; onDone: () => void }) {
   return (
     <div className="fw-dialog-backdrop" onMouseDown={() => done(false)}>
       <div className="fw-dialog" role="alertdialog" aria-modal="true" aria-labelledby="fw-dialog-title"
-           onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") done(false); }}>
+           onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); done(false); } }}>
         <h2 id="fw-dialog-title">{ask.title}</h2>
         {ask.body && <p>{ask.body}</p>}
         <div className="fw-dialog-actions">

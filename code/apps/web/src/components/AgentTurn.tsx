@@ -1,3 +1,4 @@
+import { goalText } from "../lib/goalText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
@@ -145,7 +146,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         const t = await api.agentTask(taskId);
         if (!alive) return;
         setStatus(t.status);
-        if (typeof (t as { goal?: unknown }).goal === "string") setGoal((t as { goal: string }).goal);
+        if (typeof (t as { goal?: unknown }).goal === "string") setGoal(goalText((t as { goal: string }).goal));
         const r = (t.result || {}) as { summary?: string; file_changes?: { path?: string }[] };
         if (r.summary) setSummary(r.summary);
         if (Array.isArray(r.file_changes)) {
@@ -159,7 +160,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         }
         if (t.error) setError(t.error);
         if (RUNNING.has(t.status)) window.setTimeout(() => alive && setReload((x) => x + 1), 1500);
-      } catch { /* keep what we have */ }
+      } catch { window.setTimeout(() => alive && setReload((x) => x + 1), 4000); /* offline for a moment: look again */ }
     }
     return () => { alive = false; es.close(); };
   }, [taskId, reload]);
@@ -348,7 +349,7 @@ function describe(steps: Step[]): string {
   const parts: string[] = [];
   const read = count(["read_file"]);
   const searched = count(["glob", "search_code", "find_relevant_code", "list_files"]);
-  const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool)).map((s) => String(s.args.path))).size;
+  const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool) && s.ok !== false).map((s) => String(s.args.path))).size;
   const ran = count(["run_terminal"]);
   const pages = count(["fetch_url"]);
   const looked = count(["look_at_page"]);

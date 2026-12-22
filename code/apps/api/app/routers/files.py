@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user, owned_project
 from app.models import User
-from app.schemas import ExecuteRequest, FileSearchRequest, FileWriteRequest, MkdirRequest, RenameRequest
+from app.schemas import ExecuteRequest, FileSearchRequest, FileWriteRequest, FindRequest, MkdirRequest, RenameRequest, ReplaceRequest
 from app.services import files as file_service
 from app.services.sandbox import run_command, sandbox_status
 
@@ -72,11 +72,12 @@ def rename(
 def delete_file(
     project_id: uuid.UUID,
     path: str,
+    recursive: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
     owned_project(db, user, project_id)
-    file_service.delete_path(project_id, path)
+    file_service.delete_path(project_id, path, recursive=recursive)
     return {"ok": True}
 
 
@@ -89,6 +90,31 @@ def search(
 ) -> dict:
     owned_project(db, user, project_id)
     return {"hits": file_service.search_files(project_id, body.query, body.limit)}
+
+
+@router.post("/find")
+def find(project_id: uuid.UUID, body: FindRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Every match in the project, for the editor's search."""
+    owned_project(db, user, project_id)
+    return file_service.find_all(project_id, body.query, case=body.case, word=body.word, regex=body.regex,
+                                 include=body.include, exclude=body.exclude)
+
+
+@router.post("/replace")
+def replace(project_id: uuid.UUID, body: ReplaceRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    owned_project(db, user, project_id)
+    return file_service.replace_all(project_id, body.paths, body.query, body.replacement, case=body.case, word=body.word, regex=body.regex)
+
+
+@router.get("/raw")
+def raw(project_id: uuid.UUID, path: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
+    """A picture's bytes. Only picture types are named, and nothing here can run as a page."""
+    owned_project(db, user, project_id)
+    kind = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
+            "ico": "image/x-icon", "bmp": "image/bmp", "avif": "image/avif", "svg": "image/svg+xml"}.get(path.rsplit(".", 1)[-1].lower())
+    return Response(file_service.read_raw(project_id, path), media_type=kind or "application/octet-stream",
+                    headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+                             "Cache-Control": "private, no-store"})
 
 
 @router.post("/execute")

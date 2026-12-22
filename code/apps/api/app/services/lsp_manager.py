@@ -60,6 +60,12 @@ def _extension_server_cmds() -> dict[str, list[str]]:
 
 
 def resolve_server_cmd(language_id: str) -> list[str] | None:
+    from app.config import get_settings
+
+    # These servers run code from the project (its own TypeScript and plugins, build scripts, macros), so where this
+    # host isn't the person's own machine only Python's, which reads the code without running it, is offered.
+    if language_id != "python" and not get_settings().host_shell_allowed:
+        return None
     if language_id == "rust" and shutil.which("rust-analyzer"):
         return ["rust-analyzer"]
     cmd = SERVERS.get(language_id) or _extension_server_cmds().get(language_id)
@@ -79,7 +85,7 @@ class LspSession:
     project_id: str
     language_id: str
     alive: bool = True
-    _proc: subprocess.Popen[str] | None = None
+    _proc: subprocess.Popen[bytes] | None = None
     _next_id: int = 1
     _listeners: list[MessageCb] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -104,10 +110,10 @@ class LspSession:
         proc = self._proc
         if not proc or not proc.stdin:
             raise RuntimeError("LSP process dead")
-        raw = json.dumps(payload)
-        msg = f"Content-Length: {len(raw.encode('utf-8'))}\r\n\r\n{raw}"
-        proc.stdin.write(msg)
-        proc.stdin.flush()
+        raw = json.dumps(payload).encode("utf-8")
+        with self._lock:  # one whole message at a time
+            proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(raw) + raw)
+            proc.stdin.flush()
 
 
 _sessions: dict[str, LspSession] = {}
@@ -131,7 +137,7 @@ def _read_loop(session: LspSession) -> None:
     if not proc or not proc.stdout:
         return
     while session.alive:
-        header = proc.stdout.readline()
+        header = proc.stdout.readline().decode("ascii", "replace")
         if not header:
             if proc.poll() is not None:
                 break
@@ -144,7 +150,7 @@ def _read_loop(session: LspSession) -> None:
             continue
         while True:
             blank = proc.stdout.readline()
-            if blank in ("\n", "\r\n", ""):
+            if blank in (b"\n", b"\r\n", b""):
                 break
         body = proc.stdout.read(length)
         try:
@@ -161,7 +167,7 @@ def _read_loop(session: LspSession) -> None:
     session.alive = False
 
 
-def start_session(*, user_id: uuid.UUID, project_id: uuid.UUID, language_id: str) -> LspSession:
+def start_session(*, user_id: uuid.UUID, project_id: uuid.UUID, language_id: str, client_init: bool = False) -> LspSession:
     cmd = resolve_server_cmd(language_id)
     if not cmd:
         raise RuntimeError(
@@ -174,12 +180,8 @@ def start_session(*, user_id: uuid.UUID, project_id: uuid.UUID, language_id: str
         cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
+        stderr=subprocess.DEVNULL,  # nobody reads it, and a full pipe would freeze the server
         cwd=str(root),
-        bufsize=0,
     )
     session = LspSession(
         id=sid,
@@ -191,6 +193,8 @@ def start_session(*, user_id: uuid.UUID, project_id: uuid.UUID, language_id: str
     with _lock:
         _sessions[sid] = session
     threading.Thread(target=_read_loop, args=(session,), daemon=True, name=f"lsp-{sid}").start()
+    if client_init:  # the editor introduces itself to the server, and says what it can do
+        return session
     root_uri = root.resolve().as_uri()
     session.request(
         "initialize",

@@ -20,6 +20,7 @@ class StartBody(BaseModel):
     project_id: uuid.UUID
     language_id: str = Field(min_length=1, max_length=64)
     path: str | None = None
+    client_init: bool = False
 
 
 @router.get("/servers")
@@ -38,7 +39,7 @@ def start(
     if body.path and not language_id:
         language_id = lsp.language_for_path(body.path) or ""
     try:
-        session = lsp.start_session(user_id=user.id, project_id=body.project_id, language_id=language_id)
+        session = lsp.start_session(user_id=user.id, project_id=body.project_id, language_id=language_id, client_init=body.client_init)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"id": session.id, "language_id": session.language_id, "ws_path": f"/api/lsp/sessions/{session.id}/ws"}

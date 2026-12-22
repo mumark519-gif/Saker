@@ -27,6 +27,9 @@ from app.services.editable_artifact_service import (
     owned as owned_editable,
 )
 from app.services.editable_artifact_service import (
+    rename as rename_editable,
+)
+from app.services.editable_artifact_service import (
     restore as restore_editable,
 )
 from app.services.editable_artifact_service import (
@@ -78,6 +81,10 @@ class EditableArtifactUpdate(BaseModel):
     content: str = Field(max_length=2 * 1024 * 1024)
     project_id: str | None = None
     expected_version: int = Field(ge=1)
+
+
+class ArtifactRename(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
 
 
 class ArtifactRestoreRequest(BaseModel):
@@ -173,6 +180,16 @@ def save_editable_artifact(
             expected_version=body.expected_version,
         )
     )
+
+
+@router.patch("/editable/{artifact_id}")
+def rename_editable_artifact(
+    artifact_id: str,
+    body: ArtifactRename,
+    current_user: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return serialize_editable(rename_editable(db, current_user, artifact_id, body.title))
 
 
 @router.get("/editable/{artifact_id}/versions")

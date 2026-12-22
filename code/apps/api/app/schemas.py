@@ -106,6 +106,20 @@ class FileSearchRequest(BaseModel):
     limit: int = Field(default=50, ge=1, le=200)
 
 
+class FindRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    case: bool = False
+    word: bool = False
+    regex: bool = False
+    include: str = Field(default="", max_length=500)
+    exclude: str = Field(default="", max_length=500)
+
+
+class ReplaceRequest(FindRequest):
+    replacement: str = Field(default="", max_length=5000)
+    paths: list[str] = Field(min_length=1, max_length=500)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     project_id: uuid.UUID | None = None
@@ -129,6 +143,8 @@ class InlineEditRequest(BaseModel):
     selection: str | None = None
     start_line: int | None = None
     end_line: int | None = None
+    # The file as it is in the editor, when it has changes that aren't saved yet.
+    content: str | None = Field(default=None, max_length=2_000_000)
     model_id: str = "auto"
     apply: bool = False
 

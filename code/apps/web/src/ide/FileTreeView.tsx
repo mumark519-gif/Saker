@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronRight, Clipboard, FilePlus2, FolderPlus, Pencil, SquareTerminal, Trash2,
+  ChevronRight, Clipboard, FilePlus2, FolderPlus, CopyPlus, Pencil, Search, SquareTerminal, Trash2,
 } from "lucide-react";
 import { TreeNode } from "./fileTree";
 
@@ -17,6 +17,14 @@ type Handlers = {
   onNewFolder?: (dir: string) => void;
   /** Open a terminal in this folder. */
   onOpenTerminal?: (dir: string) => void;
+  /** Copy a file next to itself. */
+  onDuplicate?: (path: string) => void;
+  /** Search only inside this folder. */
+  onFindIn?: (dir: string) => void;
+  /** Files dropped from the computer into this folder. */
+  onUpload?: (dir: string, files: File[]) => void;
+  /** Keep the file open (a double click), rather than letting the next one replace it. */
+  onKeep?: (path: string) => void;
   /** Absolute path of the project on disk, for "Copy path". */
   rootPath?: string | null;
   /** Git status per path: "M" modified, "U" untracked, "A" staged, "D" deleted. */
@@ -232,11 +240,12 @@ export default function FileTreeView({ nodes, ...h }: Handlers & { nodes: TreeNo
 
   // Drop on the empty space below the tree: move to the project root.
   const rootDrop = {
-    onDragOver: (e: React.DragEvent) => { if (h.onRenameTo && e.dataTransfer.types.includes("application/x-saker-path")) { e.preventDefault(); setDragOver(""); } },
+    onDragOver: (e: React.DragEvent) => { if (h.onRenameTo && (e.dataTransfer.types.includes("application/x-saker-path") || (h.onUpload && e.dataTransfer.types.includes("Files")))) { e.preventDefault(); setDragOver(""); } },
     onDragLeave: () => setDragOver(null),
     onDrop: (e: React.DragEvent) => {
       const from = e.dataTransfer.getData("application/x-saker-path");
       setDragOver(null);
+      if (h.onUpload && e.dataTransfer.files.length) { e.preventDefault(); h.onUpload("", Array.from(e.dataTransfer.files)); return; }
       if (!from || !h.onRenameTo || !from.includes("/")) return;
       e.preventDefault();
       void h.onRenameTo(from, from.split("/").pop()!);
@@ -261,9 +270,11 @@ export default function FileTreeView({ nodes, ...h }: Handlers & { nodes: TreeNo
           {h.onNewFile && <button role="menuitem" onClick={() => { setMenu(null); h.onNewFile?.(menuDir); }}><FilePlus2 size={13} />New file…</button>}
           {h.onNewFolder && <button role="menuitem" onClick={() => { setMenu(null); h.onNewFolder?.(menuDir); }}><FolderPlus size={13} />New folder…</button>}
           {h.onOpenTerminal && <button role="menuitem" onClick={() => { setMenu(null); h.onOpenTerminal?.(menuDir); }}><SquareTerminal size={13} />Open in terminal</button>}
+          {h.onFindIn && m.dir && <button role="menuitem" onClick={() => { setMenu(null); h.onFindIn?.(menuDir); }}><Search size={13} />Search in this folder</button>}
           {m.path && (
             <>
               <hr />
+              {h.onDuplicate && !m.dir && <button role="menuitem" onClick={() => { setMenu(null); h.onDuplicate?.(m.path); }}><CopyPlus size={13} />Duplicate</button>}
               <button role="menuitem" onClick={() => { setMenu(null); copy(absolute(m.path)); }}><Clipboard size={13} />Copy path</button>
               <button role="menuitem" onClick={() => { setMenu(null); copy(m.path); }}><Clipboard size={13} />Copy relative path</button>
               {(h.onRenameTo || h.onRename) && <hr />}
@@ -327,7 +338,7 @@ function Tree({ nodes, depth }: { nodes: TreeNode[]; depth: number }) {
                onDragStart={(e) => { e.dataTransfer.setData("application/x-saker-path", node.path); e.dataTransfer.effectAllowed = "move"; }}
                className={`kide-tree-item ft-file ${active ? "active" : ""} ${h.focus === node.path ? "focused" : ""} ${mark ? `ft-git-${mark}` : ""}`}
                style={{ paddingLeft: 8 + depth * STEP + 16 }}
-               onClick={() => { h.setFocus(node.path); h.onOpen(node.path); }} onContextMenu={(e) => h.onMenu(e, node.path, false)}>
+               onClick={() => { h.setFocus(node.path); h.onOpen(node.path); }} onDoubleClick={() => h.onKeep?.(node.path)} onContextMenu={(e) => h.onMenu(e, node.path, false)}>
             <Guides depth={depth} />
             <FileIcon name={node.name} />
             {h.renaming === node.path ? <RenameBox path={node.path} isDir={false} /> : <span className="ft-name">{node.name}</span>}
@@ -352,12 +363,13 @@ function Dir({ node, depth }: { node: TreeNode; depth: number }) {
            draggable={!!h.onRenameTo}
            onDragStart={(e) => { e.dataTransfer.setData("application/x-saker-path", node.path); e.dataTransfer.effectAllowed = "move"; }}
            onDragOver={(e) => {
-             if (!h.onRenameTo || !e.dataTransfer.types.includes("application/x-saker-path")) return;
+             if (!h.onRenameTo || !(e.dataTransfer.types.includes("application/x-saker-path") || (h.onUpload && e.dataTransfer.types.includes("Files")))) return;
              e.preventDefault(); e.stopPropagation(); h.setDragOver(node.path);
            }}
            onDragLeave={() => h.setDragOver(null)}
            onDrop={(e) => {
              e.preventDefault(); e.stopPropagation(); h.setDragOver(null);
+             if (h.onUpload && e.dataTransfer.files.length) { h.onUpload(node.path, Array.from(e.dataTransfer.files)); h.toggle(node.path, true); return; }
              const from = e.dataTransfer.getData("application/x-saker-path");
              if (!from || from === node.path || node.path.startsWith(`${from}/`) || parentOf(from) === node.path) return;
              void h.onRenameTo?.(from, `${node.path}/${from.split("/").pop()}`);

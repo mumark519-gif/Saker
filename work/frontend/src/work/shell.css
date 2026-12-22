@@ -105,8 +105,8 @@
 .sk-artifact-body { max-height: 70vh; overflow: auto; }
 
 /* Customize */
-.sk-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
-.sk-tabs a { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; color: var(--ink-2); text-decoration: none; font-size: var(--step--1); font-weight: 600; }
+.sk-tabs { display: flex; overflow-x: auto; scrollbar-width: none; gap: 4px; margin: 0 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
+.sk-tabs a { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; color: var(--ink-2); text-decoration: none; font-size: var(--step--1); font-weight: 600; }
 .sk-tabs a:hover { background: var(--line-soft); color: var(--ink); }
 .sk-tabs a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .sk-catalog { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -160,6 +160,8 @@
 .sk-run-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--line-soft); color: var(--ink-2); font-size: var(--step--1); font-weight: 600; white-space: nowrap; }
 .sk-run-status[data-tone="needs"] { background: var(--cere-soft); color: var(--ink); }
 .sk-run-stop { gap: 6px; }
+/* On a phone the title gets the room: Share and Computer are icons (their names stay for screen readers). */
+@media (max-width: 560px) { .sk-run-head .sk-run-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .sk-spin { animation: sk-spin 1s linear infinite; }
 @keyframes sk-spin { to { transform: rotate(360deg); } }
 
@@ -352,11 +354,11 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 
 /* Settings → Memory */
 .fw-memory { list-style: none; margin: 0; padding: 0; display: grid; }
-.fw-memory li { display: flex; align-items: center; gap: 6px; padding: 9px 4px; border-bottom: 1px solid var(--line-soft); }
+.fw-memory li { display: flex; align-items: center; gap: 6px; padding: 9px 14px 9px 20px; border-bottom: 1px solid var(--line-soft); }
 .fw-memory li > span { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .fw-memory li .fw-input { flex: 1; }
-.fw-memory-empty { margin: 4px 0 10px; }
-.fw-memory-add { display: flex; gap: 8px; margin-top: 12px; }
+.fw-memory-empty { margin: 0; padding: 14px 20px 4px; }
+.fw-memory-add { display: flex; gap: 8px; padding: 10px 20px 14px; }
 .fw-memory-add .fw-input { flex: 1; }
 .fw-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
 .fw-icon:hover { background: var(--line-soft); color: var(--ink); }
@@ -378,7 +380,9 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
   .sk-home > .sk-hero { flex: 1; display: flex; flex-direction: column; padding-top: 0; gap: 12px; }
   .sk-hero > .sk-greeting { margin-block: auto; }
   .sk-hero > .sk-starters { order: 8; margin-top: 0; }
-  .sk-hero > .sk-composer-wrap { order: 9; position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); }
+  .sk-hero > .sk-composer-wrap { order: 9; position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 5; }
+  /* The + menu opens upwards, over the greeting, not behind what's below the bar. */
+  .sk-hero > .sk-composer-wrap .sk-menu { top: auto; bottom: calc(100% + 10px); }
   .sk-hero > .sk-incognito { order: -1; align-self: flex-end; }
 }
 /* Phones: plain top-bar buttons, the same as Saker Code's. */
@@ -389,7 +393,9 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 /* ---------- Your library (Artifacts.tsx), like Claude's ---------- */
 .sk-library { max-width: 1040px; }
 .sk-lib-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.sk-lib-head h1 { margin: 0; font-size: 1.9rem; letter-spacing: -.01em; }
+.sk-library .sk-lib-head { flex-wrap: wrap; }
+.sk-library .sk-lib-search { box-sizing: border-box; flex: 0 1 320px; min-width: 180px; }
+.sk-lib-head h1 { white-space: nowrap; margin: 0; font-size: 1.9rem; letter-spacing: -.01em; }
 .sk-lib-search { display: flex; align-items: center; gap: 8px; width: min(320px, 100%); height: 38px; padding: 0 10px 0 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-3); }
 .sk-lib-search:focus-within { border-color: var(--accent); }
 .sk-lib-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
@@ -421,9 +427,8 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 [data-tone="image"] { --tile-bg: rgba(214, 120, 150, .15); --tile-ink: #e08eaa; }
 
 .sk-lib-layout { display: grid; gap: 18px; }
-.sk-lib-layout[data-open] { grid-template-columns: minmax(240px, 340px) 1fr; align-items: start; }
 .sk-lib-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
-.sk-lib-layout[data-open] .sk-lib-items, .sk-lib-items[data-view="list"] { grid-template-columns: 1fr; gap: 4px; }
+.sk-lib-items[data-view="list"] { grid-template-columns: 1fr; gap: 4px; }
 .sk-lib-card { position: relative; display: flex; flex-direction: column; width: 100%; padding: 0; border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
   color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: border-color .12s, transform .12s; }
 .sk-lib-card:hover { border-color: var(--ink-3); transform: translateY(-1px); }
@@ -435,13 +440,12 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-lib-dl { position: absolute; top: 10px; right: 10px; color: var(--ink-3); opacity: 0; transition: opacity .12s; }
 .sk-lib-card:hover .sk-lib-dl { opacity: 1; }
 /* List view (and next to an open item): one row each. */
-.sk-lib-layout[data-open] .sk-lib-card, .sk-lib-items[data-view="list"] .sk-lib-card { flex-direction: row; align-items: center; border-color: transparent; background: none; transform: none; }
-.sk-lib-layout[data-open] .sk-lib-card:hover, .sk-lib-items[data-view="list"] .sk-lib-card:hover { background: var(--surface); border-color: var(--line); }
-.sk-lib-layout[data-open] .sk-lib-thumb, .sk-lib-items[data-view="list"] .sk-lib-thumb { height: 38px; width: 38px; margin: 6px 0 6px 8px; border-radius: 9px; flex: none; }
-.sk-lib-layout[data-open] .sk-lib-text, .sk-lib-items[data-view="list"] .sk-lib-text { padding: 8px 36px 8px 12px; }
+.sk-lib-items[data-view="list"] .sk-lib-card { flex-direction: row; align-items: center; border-color: transparent; background: none; transform: none; }
+.sk-lib-items[data-view="list"] .sk-lib-card:hover { background: var(--surface); border-color: var(--line); }
+.sk-lib-items[data-view="list"] .sk-lib-thumb { height: 38px; width: 38px; margin: 6px 0 6px 8px; border-radius: 9px; flex: none; }
+.sk-lib-items[data-view="list"] .sk-lib-text { padding: 8px 36px 8px 12px; }
 .sk-lib-items[data-view="list"] .sk-lib-dl { top: 50%; transform: translateY(-50%); }
 .sk-artifact-view { position: relative; }
-.sk-lib-close { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
 .sk-lib-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .sk-lib-tasks a { display: grid; gap: 3px; padding: 11px 12px; border-radius: 11px; color: var(--ink); text-decoration: none; }
 .sk-lib-tasks a:hover { background: var(--surface); }
@@ -449,9 +453,8 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-lib-tasks small { color: var(--ink-3); }
 @media (max-width: 760px) {
   .sk-lib-head { flex-direction: column; align-items: stretch; }
-  .sk-lib-search { width: 100%; }
-  .sk-lib-layout[data-open] { grid-template-columns: 1fr; }
-  .sk-lib-layout[data-open] .sk-lib-items { display: none; }
+  .sk-lib-search, .sk-library .sk-lib-search { flex: none; width: 100%; }
+  .sk-library .sk-lib-head { flex-wrap: nowrap; }
   .sk-lib-items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .sk-lib-thumb { height: 92px; }
 }

@@ -120,10 +120,12 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
       : { amount: `$${plan.monthly_price}`, unit: `${seat}/month` };
   }
 
+  const lede = <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>. One plan covers {BRAND.workName} and {BRAND.codeName}.</p>;
+
   if (inStoreApp()) {
     return (
       <div className={embedded ? "fw-plan-embedded" : "fw-page"}>
-        <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>. One plan covers {BRAND.workName} and {BRAND.codeName}.</p>
+        {lede}
         <p className="fw-plan-fine">{STORE_APP_PLAN_NOTE}</p>
       </div>
     );
@@ -132,11 +134,11 @@ export default function PlanView({ embedded = false }: { embedded?: boolean }) {
   return (
     <div className={embedded ? "fw-plan-embedded" : "fw-page"}>
       <header className="fw-page-head">
-        {embedded ? <span className="fw-page-spacer" /> : <h1>Plans</h1>}
+        {embedded ? lede : <h1>Plans</h1>}
         {current !== "free" && <button className="fw-btn" disabled={busy !== null} onClick={() => void manage()}>Card and invoices</button>}
       </header>
       {notice && <p className="fw-banner" role="status">{notice}</p>}
-      <p className="fw-lede">You're on <strong>{DESCRIBE[current]?.name ?? current}</strong>. One plan covers {BRAND.workName} and {BRAND.codeName}.</p>
+      {!embedded && lede}
       <div className="fw-cycle" role="radiogroup" aria-label="Billing">
         <button type="button" role="radio" aria-checked={!yearly} onClick={() => setYearly(false)}>Monthly</button>
         <button type="button" role="radio" aria-checked={yearly} onClick={() => setYearly(true)}>Yearly <span>2 months free</span></button>

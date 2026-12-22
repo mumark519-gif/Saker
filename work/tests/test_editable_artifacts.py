@@ -117,3 +117,16 @@ def test_editable_artifact_rejects_foreign_project_and_oversized_content(client)
         ).status_code
         == 422
     )
+
+
+def test_rename_keeps_the_version_and_is_private(client):
+    _, headers = _auth(client)
+    made = client.post("/artifacts/editable", headers=headers, json={"title": "Untitled deck", "kind": "document", "content": "Hi"}).json()
+    url = f"/artifacts/editable/{made['id']}"
+    named = client.patch(url, headers=headers, json={"title": "  Spring launch "})
+    assert named.status_code == 200 and named.json()["title"] == "Spring launch"
+    assert named.json()["current_version"] == made["current_version"]  # an open editor keeps saving
+    assert client.patch(url, headers=headers, json={"title": "   "}).status_code == 422
+    assert client.patch(url, headers=_other_auth(client), json={"title": "Mine now"}).status_code == 404
+    assert client.delete(url, headers=headers).status_code == 204
+    assert client.get(url, headers=headers).status_code == 404

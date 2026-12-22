@@ -22,7 +22,7 @@ const VERSION = 1;
 const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".cache", "target"]);
 const MAX_READ = 2_000_000;
 const MAX_OUT = 200_000;
-const MAX_TREE = 5000;
+const MAX_TREE = 20_000;
 
 // ------------------------------------------------------------------ arguments
 const argv = process.argv.slice(2);
@@ -98,7 +98,7 @@ async function* walk(dir) {
 }
 
 // ------------------------------------------------------------------ operations
-const WRITE_OPS = new Set(["write", "delete", "mkdir", "rename", "exec", "term_open", "term_write"]);
+const WRITE_OPS = new Set(["write", "write_b64", "delete", "mkdir", "rename", "exec", "term_open", "term_write"]);
 
 // ------------------------------------------------------------------ terminals (the IDE's terminal, in this folder)
 // A real terminal without extra installs: `script` gives the shell a pseudo-terminal on macOS and Linux.
@@ -149,13 +149,29 @@ const ops = {
     log("wrote", p);
     return true;
   },
-  async delete({ path: p }) {
+  async read_b64({ path: p }) {
+    const full = await safe(p);
+    const st = await fs.stat(full).catch(() => null);
+    if (!st || !st.isFile()) throw new OpError("File not found", 404);
+    if (st.size > 10_000_000) throw new OpError("File too large", 413);
+    log("read", p);
+    return (await fs.readFile(full)).toString("base64");
+  },
+  async write_b64({ path: p, data }) {
+    const full = await safe(p);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    await fs.writeFile(full, Buffer.from(String(data || ""), "base64"));
+    log("wrote", p);
+    return true;
+  },
+  async delete({ path: p, recursive = false }) {
     const full = await safe(p);
     const st = await fs.stat(full).catch(() => null);
     if (!st) throw new OpError("Path not found", 404);
     if (st.isDirectory()) {
-      if ((await fs.readdir(full)).length) throw new OpError("Directory is not empty");
-      await fs.rmdir(full);
+      if (recursive) await fs.rm(full, { recursive: true });
+      else if ((await fs.readdir(full)).length) throw new OpError("Directory is not empty");
+      else await fs.rmdir(full);
     } else await fs.unlink(full);
     log("deleted", p);
     return true;
@@ -169,7 +185,8 @@ const ops = {
     log("renamed", `${from} → ${to}`);
     return true;
   },
-  async search({ query, limit = 50 }) {
+  async search({ query, limit = 50, all = false, ...o }) {
+    if (all) return findAll(String(query || ""), Math.min(limit, 5000), o);
     const q = String(query || "").toLowerCase();
     const hits = [];
     if (!q) return hits;
@@ -241,6 +258,33 @@ const ops = {
     });
   },
 };
+
+// Every match in the folder, for the editor's search: case, whole word, regular expressions.
+async function findAll(query, limit, { case: match, word, regex }) {
+  const hits = [];
+  if (!query) return hits;
+  let pat;
+  try { pat = new RegExp(((b) => (word ? `\\b(?:${b})\\b` : b))(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), match ? "g" : "gi"); }
+  catch { throw new OpError("That isn't a valid regular expression."); }
+  for await (const e of walk(ROOT)) {
+    if (e.type !== "file") continue;
+    const st = await fs.stat(e.full).catch(() => null);
+    if (!st || st.size > 1_000_000) continue;
+    const text = await fs.readFile(e.full, "utf8").catch(() => "");
+    if (text.slice(0, 4096).includes("\0")) continue;
+    const lines = text.split(/\r?\n/);
+    for (let n = 0; n < lines.length; n++) {
+      if (lines[n].length > 5000) continue;
+      for (const m of lines[n].matchAll(pat)) {
+        if (!m[0]) continue;
+        const from = Math.max(0, m.index - 60);
+        hits.push({ path: rel(e.full), line: n + 1, col: m.index + 1, length: m[0].length, snippet: lines[n].slice(from, from + 300), at: m.index - from });
+        if (hits.length >= limit) return hits;
+      }
+    }
+  }
+  return hits;
+}
 
 function log(what, detail) { console.log(`${c.green("›")} ${what} ${c.dim(String(detail).slice(0, 160))}`); }
 

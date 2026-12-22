@@ -1,5 +1,6 @@
+import { useConfirm } from "./useConfirm";
 import { useCallback, useEffect, useState } from "react";
-import { AppWindow, Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PanelRightClose, PenLine, X } from "lucide-react";
+import { AppWindow, Check, Code2, Copy, Download, ExternalLink, Eye, History, Link2, Loader2, MessageSquare, PanelRightClose, PenLine, X, Trash2 } from "lucide-react";
 import { workApi, type EditableArtifact } from "./api";
 import Markdown from "./Markdown";
 import SheetEditor from "./SheetEditor";
@@ -16,7 +17,7 @@ const LIVE: Record<string, { label: string; downloads: { format: "xlsx" | "csv" 
 
 // An artifact opened like Claude's: a live preview (websites run for real, documents read like a page), the source,
 // and the things you do with it: copy, download, share a link anyone can open, open it in its own tab.
-export default function ArtifactViewer({ artifactId, onClose, inline = false }: { artifactId: string; onClose?: () => void; inline?: boolean }) {
+export default function ArtifactViewer({ artifactId, onClose }: { artifactId: string; onClose?: () => void }) {
   const [item, setItem] = useState<EditableArtifact | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [view, setView] = useState<"preview" | "code">("preview");
@@ -27,6 +28,7 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
   const [editing, setEditing] = useState(false);
   const [selection, setSelection] = useState("");
   const [quote, setQuote] = useState("");
+  const { confirm, element: confirmDialog } = useConfirm();
   const [saving, setSaving] = useState<string | null>(null); // a download being made (videos take a little while)
   const [revision, setRevision] = useState(0); // bumps when a change comes from elsewhere (restore, Saker), so editors reload
   const reload = useCallback(() => {
@@ -47,11 +49,17 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
     return () => { live = false; };
   }, [artifactId]);
   useEffect(() => {
-    if (!onClose || inline) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    if (!onClose) return;
+    // Escape closes one thing at a time: a slide show, a dialog, or what's being edited comes before the panel.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".sk-present, .fw-dialog-backdrop")) return;
+      // The path, not the target: a text box that Escape just closed is already off the page.
+      if (e.composedPath().some(n => n instanceof Element && n.classList.contains("sk-av-body"))) return;
+      onClose();
+    };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, [onClose, inline]);
+  }, [onClose]);
   useEffect(() => { if (!copied) return; const t = window.setTimeout(() => setCopied(null), 1600); return () => window.clearTimeout(t); }, [copied]);
 
   const live = item ? LIVE[item.kind] : undefined;
@@ -59,6 +67,18 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
   const shareUrl = item?.share_path ? `${window.location.origin}${item.share_path}` : null;
   const appUrl = item?.shared && item.share_path ? appShellUrl(item.share_path) : null;
 
+  async function rename(box: HTMLInputElement) {
+    const title = box.value.trim();
+    if (!item || title === item.title) return;
+    if (!title) { box.value = item.title; return; }
+    try { const next = await workApi.renameArtifact(item.id, title); setItem(i => (i ? { ...i, title: next.title } : i)); }
+    catch (e) { box.value = item.title; setError(e instanceof Error ? e.message : "Couldn't rename it."); }
+  }
+  async function remove() {
+    if (!item || !(await confirm(`Delete “${item.title}”?`, { body: "It goes away for good, with its history, comments and share link.", confirmLabel: "Delete", danger: true }))) return;
+    try { await workApi.deleteArtifact(item.id); onClose?.(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Couldn't delete it."); }
+  }
   async function toggleShare() {
     if (!item) return;
     setSharing(true);
@@ -82,9 +102,14 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
 
   const body = (
     <section className="sk-av" aria-label={item?.title ?? "Artifact"}>
+      {confirmDialog}
       <header className="sk-av-head">
         <div className="sk-av-title">
-          <strong>{item?.title ?? "Opening…"}</strong>
+          {item ? (
+            <input key={item.title} className="sk-av-name" defaultValue={item.title} maxLength={200} aria-label="Name" title="Rename"
+                   onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); e.currentTarget.value = item.title; e.currentTarget.blur(); } }}
+                   onBlur={e => void rename(e.currentTarget)} />
+          ) : <strong>Opening…</strong>}
           {item && <small>{live ? live.label : website ? "Website" : item.kind.charAt(0).toUpperCase() + item.kind.slice(1)} · version {item.current_version}</small>}
         </div>
         {!live && <div className="sk-av-switch" role="tablist" aria-label="View">
@@ -125,6 +150,7 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
         <button type="button" className={`fw-btn ${item?.shared ? "fw-btn-quiet" : "fw-btn-primary"}`} disabled={!item || sharing} onClick={() => void toggleShare()}>
           {sharing ? <Loader2 size={14} className="sk-spin" /> : <Link2 size={14} />}{item?.shared ? "Stop sharing" : "Share link"}
         </button>
+        <button type="button" className="sk-icon-btn sk-av-delete" aria-label="Delete" title="Delete" disabled={!item} onClick={() => void remove()}><Trash2 size={15} /></button>
       </div>
       {shareUrl && (
         <div className="sk-av-share">
@@ -156,7 +182,7 @@ export default function ArtifactViewer({ artifactId, onClose, inline = false }: 
       </div>
     </section>
   );
-  return inline ? body : <ViewerFrame onClose={onClose}>{body}</ViewerFrame>;
+  return <ViewerFrame onClose={onClose}>{body}</ViewerFrame>;
 }
 
 /** Wide screens: docked beside the chat like Claude's side panel, so you can keep talking to Saker about it.
@@ -257,6 +283,9 @@ export function ArtifactHost() {
     window.addEventListener("hashchange", away);
     return () => { window.removeEventListener("saker:open-artifact", show); window.removeEventListener("saker:open-file", showFile); window.removeEventListener("hashchange", away); };
   }, []);
+  // The library shows what is open and picks up a new title once it closes.
+  const shown = open && "artifact" in open ? open.artifact : "";
+  useEffect(() => { window.dispatchEvent(new CustomEvent("saker:artifact-shown", { detail: shown })); }, [shown]);
   if (!open) return null;
   if ("file" in open) return <FileViewer key={open.file.url} file={open.file} onClose={() => setOpen(null)} />;
   return <ArtifactViewer key={open.artifact} artifactId={open.artifact} onClose={() => setOpen(null)} />;

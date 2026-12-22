@@ -1,7 +1,5 @@
 // Bundle Monaco with the app instead of loading it from a public CDN, so the
 // editor works offline, in the desktop app, and under a strict CSP.
-import { loader } from "@monaco-editor/react";
-import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker.js?worker";
 import CssWorker from "monaco-editor/language/css/css.worker.js?worker";
@@ -17,5 +15,3 @@ self.MonacoEnvironment = {
     return new EditorWorker();
   },
 };
-
-loader.config({ monaco });

@@ -223,7 +223,14 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
     difficulty = (task or "routine").lower()
     # Everyday agent work goes to the efficient tier; frontier models (which use limits faster) when asked for.
     # Auto never picks a Max-only model (Fable, Astra), so it works the same on every plan.
-    if difficulty in {"difficult", "frontier", "complex"}:
+    if difficulty == "completion":  # suggestions as you type, commit messages: fast and light
+        candidates = (
+            "openai:gpt-6-luna",
+            "anthropic:claude-haiku-5-5",
+            "google:gemini-4-hydrogen",
+            "openai:gpt-6.2-sol",
+        )
+    elif difficulty in {"difficult", "frontier", "complex"}:
         candidates = (
             "anthropic:claude-opus-5-6",
             "google:gemini-4-carbon",
@@ -239,7 +246,9 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
     for mid in ready:
         if not is_down(mid.split(":", 1)[0]):
             return mid
-    return ready[0] if ready else default_model_id()
+    if ready:
+        return ready[0]
+    return candidates[0] if difficulty == "completion" else default_model_id()
 
 
 async def provider_health() -> dict[str, dict[str, object]]:

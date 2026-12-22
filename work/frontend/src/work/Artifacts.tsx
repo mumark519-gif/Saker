@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Clapperboard, Download, FileArchive, FileCode2, FileSpreadsheet, FileText, FileVideo, Globe, Image as ImageIcon, LayoutGrid, List, Loader2, Music, PenTool, Presentation, Search, Sheet, X } from "lucide-react";
 import { when, workApi, type EditableArtifact, type Job } from "./api";
-import ArtifactViewer from "./ArtifactViewer";
+import { openArtifact } from "./ArtifactViewer";
 import { queueTask } from "../lib/arrival";
 
 type Row =
@@ -67,8 +67,18 @@ const JUNK = /(\.pyc|\.pyo|\.ds_store|thumbs\.db|\.log|\.tmp)$|__pycache__|(^|\/
 export default function Artifacts() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
-  // #/artifacts/<id> (from "Recent artifacts" on the home screen) opens that one.
-  const [open, setOpen] = useState<string | null>(() => window.location.hash.match(/^#\/artifacts\/([\w-]+)/)?.[1] ?? null);
+  // What's open shows in the side panel (the whole screen on a phone), the same one tasks use.
+  const [open, setOpen] = useState("");
+  const [fresh, setFresh] = useState(0);
+  useEffect(() => {
+    // #/artifacts/<id> (from "Recent artifacts" on the home screen) opens that one.
+    const fromLink = () => window.setTimeout(() => { const id = window.location.hash.match(/^#\/artifacts\/([\w-]+)/)?.[1]; if (id) openArtifact(id); }, 0);
+    const shown = (e: Event) => { const id = String((e as CustomEvent).detail || ""); setOpen(id); if (!id) setFresh(n => n + 1); };
+    fromLink();
+    window.addEventListener("hashchange", fromLink);
+    window.addEventListener("saker:artifact-shown", shown);
+    return () => { window.removeEventListener("hashchange", fromLink); window.removeEventListener("saker:artifact-shown", shown); };
+  }, []);
   const [tab, setTab] = useState<Tab>("recents");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("saker_library_view") as "grid" | "list") || "grid");
@@ -92,7 +102,7 @@ export default function Artifacts() {
       const own: Row[] = editable.map(item => ({ key: item.id, kind: "editable", title: item.title, type: item.kind, at: item.updated_at, item }));
       setRows([...own, ...fromJobs].sort((a, b) => (b.at || "").localeCompare(a.at || "")));
     });
-  }, []);
+  }, [fresh]);
 
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {
@@ -105,7 +115,6 @@ export default function Artifacts() {
     .filter(j => !q || (j.title || j.goal).toLowerCase().includes(q))
     .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || "")), [jobs, q]);
 
-  const current = rows?.find(r => r.key === open);
   const [making, setMaking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,7 +123,7 @@ export default function Artifacts() {
     try {
       const item = await workApi.createArtifact({ title: n.title, kind: n.kind, ...(n.content ? { content: n.content } : {}) });
       setRows(r => [{ key: item.id, kind: "editable", title: item.title, type: item.kind, at: item.updated_at, item }, ...(r ?? [])]);
-      setOpen(item.id);
+      openArtifact(item.id);
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn't make it."); }
     finally { setMaking(null); }
   }
@@ -123,7 +132,7 @@ export default function Artifacts() {
     const look = row.kind === "editable" ? (LOOK[row.type] || LOOK.document) : fileLook(row.title, row.type);
     const Icon = look.icon;
     const meta = row.kind === "editable" ? `${look.label} · ${when(row.at)}` : `${look.label} · from a task · ${when(row.at)}`;
-    const act = () => row.kind === "editable" ? setOpen(row.key) : void workApi.downloadFile(row.url, row.title);
+    const act = () => row.kind === "editable" ? openArtifact(row.key) : void workApi.downloadFile(row.url, row.title);
     return (
       <li key={row.key}>
         <button type="button" className="sk-lib-card" aria-pressed={open === row.key} onClick={act}
@@ -149,7 +158,7 @@ export default function Artifacts() {
       <div className="sk-lib-bar">
         <nav className="sk-lib-tabs" role="tablist" aria-label="Library">
           {TABS.map(t => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setOpen(null); }}>{t.label}</button>
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); }}>{t.label}</button>
           ))}
         </nav>
         {tab !== "tasks" && (
@@ -200,14 +209,8 @@ export default function Artifacts() {
       ) : rows === null ? <p className="fw-empty">Loading…</p> : shown.length === 0 ? (
         <p className="fw-empty">{q ? "Nothing matches your search." : tab === "files" ? "Files Saker makes in tasks show up here." : "Nothing here yet. Ask Saker for a report, a deck or a sheet, or make one above."}</p>
       ) : (
-        <div className="sk-lib-layout" data-open={current?.kind === "editable" ? "" : undefined}>
+        <div className="sk-lib-layout">
           <ul className="sk-lib-items" data-view={view}>{shown.map(card)}</ul>
-          {current?.kind === "editable" && (
-            <article className="fw-card sk-artifact-view sk-artifact-view-live">
-              <button type="button" className="sk-lib-close" aria-label="Close" onClick={() => setOpen(null)}><X size={16} /></button>
-              <ArtifactViewer artifactId={current.item.id} inline />
-            </article>
-          )}
         </div>
       )}
     </div>

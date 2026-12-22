@@ -6,6 +6,7 @@
 //! So the IDE, chat and agents all work on the real files, like Cursor and Claude Code.
 //! Linked folders reconnect when the app starts, and stay linked while it runs in the tray.
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -26,8 +27,9 @@ use tungstenite::{Message, WebSocket};
 const VERSION: u32 = 1;
 const SKIP_DIRS: &[&str] = &[".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".cache", "target"];
 const MAX_READ: u64 = 2_000_000;
+const MAX_RAW: u64 = 10_000_000;
 const MAX_OUT: usize = 200_000;
-const MAX_TREE: usize = 5000;
+pub const MAX_TREE: usize = 20_000;
 
 #[derive(Clone, Serialize)]
 pub struct Linked {
@@ -374,11 +376,11 @@ fn safe(root: &Path, rel: &str) -> Result<PathBuf, (u16, String)> {
     Ok(full)
 }
 
-fn rel(root: &Path, full: &Path) -> String {
+pub fn rel(root: &Path, full: &Path) -> String {
     full.strip_prefix(root).unwrap_or(full).to_string_lossy().replace('\\', "/")
 }
 
-fn walk(root: &Path, mut each: impl FnMut(&Path, bool) -> bool) {
+pub fn walk(root: &Path, mut each: impl FnMut(&Path, bool) -> bool) {
     let mut it = walkdir::WalkDir::new(root).sort_by_file_name().min_depth(1).into_iter();
     while let Some(entry) = it.next() {
         let Ok(e) = entry else { continue };
@@ -423,12 +425,32 @@ fn handle(root: &Path, op: &str, args: &Value) -> OpResult {
             let bytes = fs::read(&full).map_err(io)?;
             Ok(Value::String(String::from_utf8_lossy(&bytes).into_owned()))
         }
+        "read_b64" => {
+            let full = safe(root, arg(args, "path"))?;
+            let meta = fs::metadata(&full).map_err(|_| (404, "File not found".to_string()))?;
+            if !meta.is_file() {
+                return Err((404, "File not found".into()));
+            }
+            if meta.len() > MAX_RAW {
+                return Err((413, "File too large".into()));
+            }
+            Ok(Value::String(base64::engine::general_purpose::STANDARD.encode(fs::read(&full).map_err(io)?)))
+        }
         "write" => {
             let full = safe(root, arg(args, "path"))?;
             if let Some(parent) = full.parent() {
                 fs::create_dir_all(parent).map_err(io)?;
             }
             fs::write(&full, arg(args, "content")).map_err(io)?;
+            Ok(Value::Bool(true))
+        }
+        "write_b64" => {
+            let full = safe(root, arg(args, "path"))?;
+            let data = base64::engine::general_purpose::STANDARD.decode(arg(args, "data")).map_err(|_| bad("The file didn't arrive whole."))?;
+            if let Some(parent) = full.parent() {
+                fs::create_dir_all(parent).map_err(io)?;
+            }
+            fs::write(&full, data).map_err(io)?;
             Ok(Value::Bool(true))
         }
         "delete" => {
@@ -457,6 +479,7 @@ fn handle(root: &Path, op: &str, args: &Value) -> OpResult {
             fs::rename(a, b).map_err(io)?;
             Ok(Value::Bool(true))
         }
+        "search" if args.get("all").and_then(Value::as_bool).unwrap_or(false) => find_all(root, args),
         "search" => {
             let q = arg(args, "query").to_lowercase();
             let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).min(500) as usize;
@@ -487,6 +510,58 @@ fn handle(root: &Path, op: &str, args: &Value) -> OpResult {
         op if op.starts_with("term_") => Err((400, "Use the terminal in Saker's editor on this computer.".into())),
         _ => Err(bad("Unknown request")),
     }
+}
+
+/// Every match in the folder, for the editor's search: case, whole word, regular expressions.
+fn find_all(root: &Path, args: &Value) -> OpResult {
+    let on = |name: &str| args.get(name).and_then(Value::as_bool).unwrap_or(false);
+    let query = arg(args, "query");
+    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(2000).min(5000) as usize;
+    let mut body = if on("regex") { query.to_string() } else { regex::escape(query) };
+    if on("word") {
+        body = format!(r"\b(?:{body})\b");
+    }
+    let pat = regex::RegexBuilder::new(&body)
+        .case_insensitive(!on("case"))
+        .size_limit(5_000_000)
+        .build()
+        .map_err(|_| bad("That isn't a valid regular expression."))?;
+    let mut hits = Vec::new();
+    if query.is_empty() {
+        return Ok(Value::Array(hits));
+    }
+    walk(root, |p, dir| {
+        if dir || fs::metadata(p).map(|m| m.len() > 1_000_000).unwrap_or(true) {
+            return true;
+        }
+        let Ok(bytes) = fs::read(p) else { return true };
+        if bytes[..bytes.len().min(4096)].contains(&0) {
+            return true; // not text
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        for (n, line) in text.lines().enumerate() {
+            if line.len() > 20_000 {
+                continue;
+            }
+            for m in pat.find_iter(line) {
+                if m.is_empty() {
+                    continue;
+                }
+                // Columns count the way the editor does: UTF-16 units.
+                let units = |s: &str| s.encode_utf16().count();
+                let before = &line[..m.start()];
+                let lead: String = before.chars().rev().take(60).collect::<Vec<_>>().into_iter().rev().collect();
+                let rest: String = line[m.start()..].chars().take(240).collect();
+                hits.push(json!({"path": rel(root, p), "line": n + 1, "col": units(before) + 1, "length": units(m.as_str()),
+                    "snippet": format!("{lead}{rest}"), "at": units(&lead)}));
+                if hits.len() >= limit {
+                    return false;
+                }
+            }
+        }
+        true
+    });
+    Ok(Value::Array(hits))
 }
 
 fn exec(root: &Path, command: &str, timeout: u64) -> Value {
@@ -569,6 +644,18 @@ mod tests {
         assert!(tree.as_array().unwrap().iter().any(|e| e["path"] == "src/a.ts"));
         let hits = handle(&root, "search", &json!({"query": "HI"})).unwrap();
         assert_eq!(hits[0]["path"], "src/a.ts");
+        handle(&root, "write", &json!({"path": "src/c.ts", "content": "User user\nsuperuser é user\n"})).unwrap();
+        let find = |extra: Value| {
+            let mut a = json!({"query": "user", "all": true});
+            a.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            handle(&root, "search", &a).unwrap().as_array().unwrap().clone()
+        };
+        assert_eq!(find(json!({})).len(), 4);
+        assert_eq!(find(json!({"case": true, "word": true})).len(), 2);
+        let last = find(json!({"word": true})).pop().unwrap();
+        assert_eq!((last["line"].as_u64(), last["col"].as_u64(), last["at"].as_u64()), (Some(2), Some(13), Some(12)));
+        assert!(handle(&root, "search", &json!({"query": "(", "regex": true, "all": true})).is_err());
+        assert_eq!(handle(&root, "read_b64", &json!({"path": "src/a.ts"})).unwrap(), json!("aGk="));
         assert!(handle(&root, "rename", &json!({"from": "src/a.ts", "to": "b.ts"})).is_ok());
         let run = handle(&root, "exec", &json!({"command": "echo saker"})).unwrap();
         assert_eq!(run["exit_code"], 0);

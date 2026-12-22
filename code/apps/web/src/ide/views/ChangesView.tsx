@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { DiffEditor } from "@monaco-editor/react";
 import { Check, ChevronRight, FileDiff, Undo2 } from "lucide-react";
 import { api } from "../../lib/api";
+import { MiniDiff } from "../DiffPane";
 import { FileIcon } from "../FileTreeView";
 
 export type FileChange = {
@@ -26,6 +26,8 @@ type Props = {
   reload: () => Promise<void>;
   onError: (msg: string) => void;
   onLog: (msg: string) => void;
+  /** Open the change as a full side-by-side view. */
+  onCompare: (c: FileChange) => void;
 };
 
 function stats(diff: string) {
@@ -125,10 +127,7 @@ export default function ChangesView(p: Props) {
             {isOpen && (
               <div className="kch-body">
                 {typeof c.before === "string" && typeof c.after === "string" ? (
-                  <div className="kch-diff">
-                    <DiffEditor height="260px" theme={p.monacoTheme} original={c.before} modified={c.after}
-                                options={{ readOnly: true, renderSideBySide: false, minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 12, lineNumbers: "off", renderOverviewRuler: false }} />
-                  </div>
+                  <MiniDiff path={c.path} before={c.before} after={c.after} theme={p.monacoTheme} />
                 ) : (
                   <pre className="kide-diff">{c.diff || "No line changes."}</pre>
                 )}
@@ -144,6 +143,7 @@ export default function ChangesView(p: Props) {
                   </div>
                 )}
                 <button type="button" className="ksc-link" onClick={() => void p.openFile(c.path)}>Open file</button>
+                {typeof c.before === "string" && typeof c.after === "string" && <button type="button" className="ksc-link" onClick={() => p.onCompare(c)}>Compare side by side</button>}
               </div>
             )}
           </div>

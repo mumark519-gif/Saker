@@ -26,6 +26,8 @@ function publicPageShells(): Plugin {
 
 export default defineConfig({
   plugins: [react(), publicPageShells()],
+  // monaco-vim asks for Monaco's files by their old addresses.
+  resolve: { alias: [{ find: /^monaco-editor\/esm\/vs\/(.*)$/, replacement: "monaco-editor/$1" }] },
   server: {
     host: "127.0.0.1",
     port: 5173,
