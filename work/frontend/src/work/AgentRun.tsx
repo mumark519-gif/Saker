@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import {
   ArrowUp, Check, ChevronRight, CircleAlert, Copy, Download, FileText, Image as ImageIcon, Presentation, Sheet, Code2, FolderOpen, Globe, Hand, Loader2, Mail,
   ArrowUpRight, AtSign, CalendarPlus, ShoppingBag, Star, ExternalLink, MessageCircleQuestion, Search, Square, HardDrive, CalendarDays, Paperclip, PenLine,
-  Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin,
+  Play, KeyRound, Lock, MousePointerClick, Monitor, Users, AlarmClock, Timer, Phone, MapPin, X,
 } from "lucide-react";
 import { inStoreApp } from "../lib/storeApp";
 import { openArtifact, openFile } from "./ArtifactViewer";
@@ -17,7 +17,8 @@ import { TERMINAL, WAITING_ON_YOU, jobCache, shareUrl, statusLabel, tone, workAp
 import { BRAND } from "./brand";
 import Markdown, { splitAnswer } from "./Markdown";
 import AnswerActions from "./AnswerActions";
-import Composer from "./Composer";
+import Composer, { type Attachment } from "./Composer";
+import { clearDraft, draftKey, loadDraft, saveDraft, useDraft } from "./drafts";
 import FollowLatest from "./FollowLatest";
 import NotifyNudge from "./NotifyNudge";
 import YouMessage from "./YouMessage";
@@ -43,7 +44,12 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const [job, setJob] = useState<Job | null>(() => jobCache.get(jobId) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState("");
+  // What you're typing here survives reloads and visits to other chats (kept on this device; never for private chats).
+  const keepDraft = !(job?.agent?.private ?? jobCache.get(jobId)?.agent?.private);
+  const [reply, setReply] = useDraft(draftKey(jobId), keepDraft);
+  // Text handed back to the box (a send that failed, or a queued message taken back to edit), added before what's there.
+  const [returned, setReturned] = useState<string | null>(null);
+  const [restore, setRestore] = useState<{ id: number; attachments: Attachment[]; research?: boolean } | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [mode, setMode] = useState<WorkMode | null>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
@@ -120,12 +126,19 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
 
   useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: "end" }); }, [job?.agent?.draft, job?.agent?.transcript.length]);
 
-  async function act(run: () => Promise<Job>) {
+  async function act(run: () => Promise<Job>): Promise<boolean> {
     setBusy(true); setError(null);
-    try { setJob(await run()); stick.current = true; setPin(n => n + 1); setPollKey(k => k + 1); }
-    catch (e) { setError(e instanceof Error ? e.message : "That didn't work."); }
+    try { setJob(await run()); stick.current = true; setPin(n => n + 1); setPollKey(k => k + 1); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : "That didn't work."); return false; }
     finally { setBusy(false); }
   }
+  useEffect(() => {
+    if (returned === null) return;
+    setReply(reply.trim() ? `${returned}\n\n${reply}` : returned);
+    setReturned(null);
+    replyInput.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returned]);
 
   const transcriptForPanel = job?.agent?.transcript;
   const panelCounts = useMemo(() => panelContent(transcriptForPanel ?? []), [transcriptForPanel]);
@@ -141,13 +154,41 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     else if (panel.open && isLive && panel.focus === null && panel.tab !== lastActivity && panel.tab !== "files" && panel.tab !== "task") setPanel(p => ({ ...p, tab: lastActivity }));
   }, [lastActivity, isLive, panel.closedByYou, panel.open, panel.focus, panel.tab]);
 
-  // Type your next message while Saker answers; it's sent the moment the answer is done.
-  const [queued, setQueued] = useState<{ text: string; model?: string } | null>(null);
+  // Type your next message while Saker answers; it's sent the moment the answer is done, with its files, style and
+  // Research. It belongs to this chat only, shows above the bar (edit or remove it), and is kept on this device until
+  // it goes: after a reload it comes back into the box instead of being lost.
+  const [queued, setQueued] = useState<Queued | null>(null);
+  const queueKey = `queued:${jobId}`;
+  const queue = (next: Omit<Queued, "jobId">) => {
+    const merged: Queued = queued && queued.jobId === jobId
+      ? { ...next, jobId, text: `${queued.text}\n\n${next.text}`, research: queued.research || next.research,
+          attachments: [...queued.attachments, ...next.attachments] }
+      : { ...next, jobId };
+    setQueued(merged);
+    if (keepDraft) saveDraft(queueKey, merged.text);
+  };
+  const unqueue = (edit: boolean) => {
+    if (!queued) return;
+    clearDraft(queueKey);
+    setQueued(null);
+    if (edit) { setReturned(queued.text); setRestore({ id: Date.now(), attachments: queued.attachments, research: queued.research }); }
+  };
   useEffect(() => {
-    if (!queued || !job || job.status === "running" || job.status === "pending" || job.status === "waiting_approval") return;
+    // Another chat: a message queued there stays kept for it. Coming back after a reload: it's back in the box.
+    setQueued(q => (q && q.jobId === jobId ? q : null));
+    const left = loadDraft(`queued:${jobId}`);
+    if (left) { clearDraft(`queued:${jobId}`); setReturned(left); }
+  }, [jobId]);
+  useEffect(() => {
+    if (!queued || !job || queued.jobId !== job.id || job.status === "running" || job.status === "pending" || job.status === "waiting_approval") return;
     const next = queued;
     setQueued(null);
-    void act(() => workApi.agentReply(job.id, next.text, { model: next.model, mode: mode ?? undefined }));
+    void act(() => workApi.agentReply(next.jobId, next.text, { model: next.model, mode: mode ?? undefined, style: next.style,
+      research: next.research, documentIds: next.attachments.flatMap(f => f.docId ? [f.docId] : []) })).then(ok => {
+      clearDraft(`queued:${next.jobId}`);
+      if (!ok && next.jobId === jobId) { setReturned(next.text); setRestore({ id: Date.now(), attachments: next.attachments, research: next.research }); }
+      else if (!ok) saveDraft(draftKey(next.jobId), next.text);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queued, job?.status]);
   // Voice mode: when Saker finishes (or asks you something), read it aloud, then listen again.
@@ -249,7 +290,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                          onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))}
                          onSecure={(values, note) => void act(() => workApi.agentSecureInput(job.id, values, note))}
                          onAsk={canReply || working ? q => {
-                           if (working) { setQueued({ text: q, model: undefined }); return; }
+                           if (working) { queue({ text: q, attachments: [] }); return; }
                            void act(() => workApi.agentReply(job.id, q, { mode: mode ?? undefined }));
                          } : undefined} />}
               {end && !(end.last && working) && (
@@ -303,21 +344,27 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
 
       <FollowLatest content={threadEl} pin={pin} />
       <div className="sk-reply">
+        {queued && queued.jobId === job.id && (
+          <QueuedMessage text={queued.text} files={queued.attachments.map(a => a.name)} onEdit={() => unqueue(true)} onRemove={() => unqueue(false)} />
+        )}
         {project ? (
           <Composer project={project} value={reply} onChange={setReply} inputRef={replyInput} busy={busy}
                     submitLabel="Send" usage={usage} plan={plan} mode={mode ?? job.mode} onMode={setMode}
                     running={working} onStop={() => void act(() => workApi.cancel(job.id))} locked={job.status === "waiting_approval"}
-                    placeholder={queued ? "Sends when this answer is done" : job.status === "waiting_approval" ? "Approve or decline above to continue"
+                    restore={restore}
+                    placeholder={queued ? "Add to your next message…" : job.status === "waiting_approval" ? "Approve or decline above to continue"
                       : agent.waiting?.kind === "secure_input" ? "Use the secure box above, or reply here instead"
                       : waitingQuestion ? `Answer ${BRAND.ai}…` : `Reply to ${BRAND.ai}…`}
                     onSubmit={(files, model, extras) => {
                       const text = reply.trim();
                       if (!text) return;
-                      if (working) { setQueued({ text, model }); setReply(""); return; }
-                      if (!canReply) return;
+                      if (working) { queue({ text, model, style: extras.style, research: extras.research, attachments: files }); setReply(""); return; }
+                      if (!canReply) return Promise.resolve(false);
                       setReply("");
-                      void act(() => workApi.agentReply(job.id, text, { model, mode: mode ?? undefined, style: extras.style,
-                        research: extras.research, documentIds: files.flatMap(f => f.docId ? [f.docId] : []) }));
+                      // If it doesn't go, your words come back into the box (and the bar keeps your files).
+                      return act(() => workApi.agentReply(job.id, text, { model, mode: mode ?? undefined, style: extras.style,
+                        research: extras.research, documentIds: files.flatMap(f => f.docId ? [f.docId] : []) }))
+                        .then(ok => { if (!ok) setReturned(text); return ok; });
                     }} />
         ) : <div className="sk-reply-loading" />}
       </div>
@@ -903,3 +950,26 @@ function settleDraft(text: string): string {
   return text.replace(/(\*\*|\*|__|`)\s*$/, "").replace(/(^|\s)(\*\*|__)(?=[^*_\n]*$)/, "$1");
 }
 
+
+type Queued = { jobId: string; text: string; model?: string; style?: string; research?: boolean; attachments: Attachment[] };
+
+// Your next message, waiting for Saker to finish this answer. Take it back to change it, or remove it.
+function QueuedMessage({ text, files, onEdit, onRemove }: { text: string; files: string[]; onEdit: () => void; onRemove: () => void }) {
+  return (
+    <section className="sk-queued" aria-label="Your next message, sent when this answer is done">
+      <div className="sk-queued-head">
+        <Timer size={13} aria-hidden /><span>Sends when {BRAND.ai} is done</span>
+        <span className="sk-queued-actions">
+          <button type="button" className="sk-action" onClick={onEdit} aria-label="Edit your next message" title="Edit"><PenLine size={14} /></button>
+          <button type="button" className="sk-action" onClick={onRemove} aria-label="Remove your next message" title="Remove"><X size={14} /></button>
+        </span>
+      </div>
+      <p>{text}</p>
+      {files.length > 0 && (
+        <ul className="sk-queued-files" aria-label="Files with it">
+          {files.map(name => <li key={name}><Paperclip size={12} aria-hidden />{name}</li>)}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -332,3 +332,19 @@
 :root[data-chat-font="mono"] .sk-md, :root[data-chat-font="mono"] .sk-turn-you { font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .94em; }
 :root[data-text-size="small"] .sk-md, :root[data-text-size="small"] .sk-turn-you { font-size: .92em; }
 :root[data-text-size="large"] .sk-md, :root[data-text-size="large"] .sk-turn-you { font-size: 1.1em; line-height: 1.7; }
+
+/* Your next message, queued while Saker answers: sits just above the message bar, can be edited or removed. */
+.sk-queued { width: 100%; margin: 0 0 8px; padding: 8px 12px 10px; border: 1px dashed color-mix(in srgb, var(--saker-accent, #20b486) 45%, var(--line, #3a3936));
+  border-radius: 14px; background: color-mix(in srgb, var(--saker-accent, #20b486) 6%, var(--paper, #262624)); box-sizing: border-box; animation: sk-queued-in .18s ease-out; }
+.sk-queued-head { display: flex; align-items: center; gap: 6px; font-size: .76rem; color: var(--ink-3); }
+.sk-queued-head > svg { color: var(--saker-accent, #20b486); flex: none; }
+.sk-queued-actions { margin-left: auto; display: flex; gap: 2px; }
+.sk-queued-actions .sk-action { width: 28px; height: 28px; }
+.sk-queued p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: .92rem; color: var(--ink);
+  max-height: 7.5em; overflow-y: auto; }
+.sk-queued-files { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; }
+.sk-queued-files li { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; padding: 2px 8px; border-radius: 999px; font-size: .74rem;
+  color: var(--ink-2, var(--ink)); background: color-mix(in srgb, var(--ink, #fff) 7%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes sk-queued-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sk-queued { animation: none; } }
+@media (hover: none) { .sk-queued-actions .sk-action { width: 36px; height: 36px; } }

@@ -30,11 +30,14 @@ const STYLES: { id: Style; label: string; hint: string }[] = [
 
 const MAIN_PROVIDERS = new Set(["auto", "anthropic", "openai"]);
 
-export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder, running, onStop, locked }: {
+export default function Composer({ project, value, onChange, onSubmit, busy, submitLabel, usage, plan, inputRef, mode, onMode, placeholder, running, onStop, locked, restore }: {
   project: Project; value: string; onChange: (v: string) => void; mode?: WorkMode; onMode?: (m: WorkMode) => void; placeholder?: string;
   /** While Saker works, the send button becomes Stop. */ running?: boolean; onStop?: () => void;
   /** Typing is paused (e.g. waiting on an approval above). */ locked?: boolean;
-  onSubmit: (attachments: Attachment[], model: string, extras: SendExtras) => void; busy: boolean; submitLabel: string;
+  /** Resolve false when the message didn't go: its files and Research come back into the bar. */
+  onSubmit: (attachments: Attachment[], model: string, extras: SendExtras) => void | Promise<boolean | void>; busy: boolean; submitLabel: string;
+  /** Files handed back to the bar (a queued message that couldn't be sent, or one taken back to edit). */
+  restore?: { id: number; attachments: Attachment[]; research?: boolean } | null;
   usage: Usage | null; plan: string | null; inputRef: React.RefObject<HTMLTextAreaElement>;
 }) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -140,10 +143,27 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
   const canSend = !!value.trim() && !busy && !uploading && !locked;
   const send = () => {
     if (!canSend) return;
-    onSubmit(attachments.filter(a => a.state === "ready"), `${current.id}:${currentEffort.id}`, { style, research });
+    const sent = attachments.filter(a => a.state === "ready");
+    const wasResearch = research;
+    const result = onSubmit(sent, `${current.id}:${currentEffort.id}`, { style, research });
     setAttachments([]);
     setResearch(false);
+    // It didn't go: nothing you added is lost.
+    if (result && typeof result.then === "function") {
+      void result.then(ok => { if (ok === false) { putBack(sent); if (wasResearch) setResearch(true); } }, () => putBack(sent));
+    }
   };
+  const putBack = (items: Attachment[]) => {
+    if (items.length) setAttachments(list => [...items.filter(a => !list.some(x => x.key === a.key)), ...list]);
+  };
+  const restored = useRef<number | null>(null);
+  useEffect(() => {
+    if (!restore || restored.current === restore.id) return;
+    restored.current = restore.id;
+    putBack(restore.attachments);
+    if (restore.research) setResearch(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restore]);
   const googleOn = google?.connected;
 
   // Voice mode: what you say goes into the box and is sent when you pause.
