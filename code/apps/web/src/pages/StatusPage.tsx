@@ -6,7 +6,7 @@ type Ready = {
   database: { ok: boolean };
   redis: { ok: boolean };
   ai: { any_provider_configured: boolean };
-  sandbox: { docker_available?: boolean; status?: string };
+  sandbox: { cloud?: boolean; docker_available?: boolean; status?: string };
 };
 
 type State = "operational" | "degraded" | "checking";
@@ -30,7 +30,7 @@ export default function StatusPage() {
     { name: `${BRAND.name} app`, detail: "Sign-in, projects and settings", state: state(ready?.database.ok) },
     { name: "Background agents", detail: "Agent queue and cloud workers", state: state(ready?.redis.ok) },
     { name: "AI models", detail: "Chat, planning and agent steps", state: state(ready?.ai.any_provider_configured) },
-    { name: "Test sandboxes", detail: "Isolated test runs for agent changes", state: state(ready?.sandbox.docker_available ?? ready?.sandbox.status === "ready") },
+    { name: "Test sandboxes", detail: "Isolated test runs for agent changes", state: state(ready?.sandbox.cloud || (ready?.sandbox.docker_available ?? ready?.sandbox.status === "ready")) },
   ];
   const allOk = services.every((s) => s.state === "operational");
   const checking = services.some((s) => s.state === "checking");
