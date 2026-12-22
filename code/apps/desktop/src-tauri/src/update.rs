@@ -209,7 +209,12 @@ pub fn check_now(app: &AppHandle) {
         if !store_package() && signed_updates(&app.config()) {
             check_and_download(&app).await;
             let ready = update_status(app.clone()).ready;
-            if !ready {
+            if ready {
+                // Asked for by hand and already downloaded: install it and reopen.
+                if let Err(e) = open_update(app.clone()) {
+                    crate::shell::notify(&app, "Couldn't install the update", &e);
+                }
+            } else {
                 let info = update_status(app.clone());
                 if !info.available {
                     crate::shell::notify(&app, "Saker is up to date", &format!("You have the newest version, {}.", info.current));

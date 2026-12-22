@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "pcbar",
+  "description": "The bar shown while Saker uses this computer, with its Stop button.",
+  "windows": [
+    "pcbar"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-pc-stop"
+  ]
+}

@@ -1,0 +1,35 @@
+name: Desktop app check
+
+# The desktop app's own tests, including that Saker Code may use the app's commands
+# (code/apps/desktop/src-tauri/src/permissions_test.rs). The release workflow only builds.
+
+on:
+  pull_request:
+    paths:
+      - "code/apps/desktop/**"
+      - ".github/workflows/desktop-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: code/apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: code/apps/desktop/src-tauri
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libxdo-dev
+      # The tests check the app, not its pages: an empty page stands in for the web build.
+      - run: mkdir -p ../../web/dist && echo '<!doctype html>' > ../../web/dist/index.html
+      - run: cargo test --locked

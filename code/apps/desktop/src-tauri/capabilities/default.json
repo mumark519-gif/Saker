@@ -1,16 +1,34 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "default",
-  "description": "Least-privilege capabilities for the bundled Saker pages (Saker Code IDE, Quick Entry and the computer-use stop bar). Saker Work loads from the web and gets no app commands.",
+  "description": "The bundled Saker pages in the main window. Saker Work loads from the web and gets no app commands.",
   "windows": [
-    "main",
-    "quick",
-    "pcbar"
+    "main"
   ],
   "permissions": [
     "core:default",
     "dialog:default",
     "fs:default",
-    "notification:default"
+    "notification:default",
+    "allow-set-workspace-root",
+    "allow-list-workspace",
+    "allow-read-workspace-file",
+    "allow-write-workspace-file",
+    "allow-pty-open",
+    "allow-pty-write",
+    "allow-pty-resize",
+    "allow-pty-close",
+    "allow-connect-folder",
+    "allow-connected-folders",
+    "allow-disconnect-folder",
+    "allow-tool-find",
+    "allow-tool-start",
+    "allow-tool-send",
+    "allow-tool-stop",
+    "allow-tool-stop-all",
+    "allow-watch-folder",
+    "allow-unwatch-folder",
+    "allow-update-status",
+    "allow-open-update"
   ]
 }
