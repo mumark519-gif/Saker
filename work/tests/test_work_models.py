@@ -81,3 +81,24 @@ def test_fable_and_astra_are_on_max_and_above(monkeypatch):
     work_models.require_plan("claude-fable-5-2", "max")
     work_models.require_plan("claude-fable-5-2", None)  # no shared billing (local development): nothing locked
     assert work_models.validate_choice("gpt-6.2-astra:high") == "gpt-6.3-astra:high"
+
+
+def test_free_gets_only_low_cost_models_and_auto_picks_the_cheapest(monkeypatch):
+    from app.services import work_models
+
+    assert work_models.plan_allows("claude-haiku-5-5", "free")
+    assert not work_models.plan_allows("claude-opus-5-5", "free")
+    assert not work_models.plan_allows("grok-4.7", "free")
+    assert work_models.plan_allows("auto", "free")
+    assert work_models.plan_allows("claude-opus-5-5", "pro")
+    assert work_models.plan_needed("claude-opus-5-5") == "pro"
+    assert work_models.plan_needed("claude-fable-5-2") == "max"
+    monkeypatch.setattr(work_models, "task_providers", lambda: ["anthropic", "openai"])
+    hard = "Research this deeply and write a long report"
+    assert work_models.auto_pick(hard, "max", research=True, plan="free") == "claude-haiku-5-5"
+    assert work_models.auto_pick(hard, "max", research=True, plan="pro") != "claude-haiku-5-5"
+    try:
+        work_models.require_plan("claude-opus-5-5:high", "free")
+        raise AssertionError("should be locked")
+    except PermissionError as exc:
+        assert "Pro plan" in str(exc)

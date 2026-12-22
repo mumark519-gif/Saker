@@ -50,7 +50,7 @@ test("the message bar picks a model and an effort level", () => {
   assert.match(menu, /<ModelLogo brand=\{m\.brand\} size=\{16\} \/>/);
   assert.match(menu, /<ModelLogo brand=\{current\?\.brand\} size=\{14\} \/>/);
   assert.match(composer, /brand: m\.provider/);
-  assert.match(composer, /tag: m\.plan_locked \? "Max" : undefined/);
+  assert.match(composer, /tag: m\.plan_locked \? \(m\.plan_needed === "pro" \? "Pro" : "Max"\) : undefined/);
   // The same menu file in Saker Code (when the whole repository is checked out).
   const codeMenu = new URL("../../../code/apps/web/src/components/ModelMenu.tsx", import.meta.url);
   if (existsSync(codeMenu)) assert.equal(menu, readFileSync(codeMenu, "utf8"));

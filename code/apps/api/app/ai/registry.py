@@ -91,7 +91,7 @@ def provider_configured(provider: str) -> bool:
 
 
 def list_models(plan: str | None = None) -> list[dict]:
-    from app.services.plans import plan_allows, usage_weight
+    from app.services.plans import MAX_ONLY_MODELS, plan_allows, usage_weight
 
     out = []
     for m in MODELS:
@@ -107,8 +107,10 @@ def list_models(plan: str | None = None) -> list[dict]:
                 "popular": m.popular,
                 "tier": m.tier,
                 "usage": usage_weight(m.id),
-                # Claude Fable and GPT Astra are on Max and above; the picker shows them locked on other plans.
+                # Claude Fable and GPT Astra are on Max and above, and Free has only the low-cost models; the picker
+                # shows the rest locked, with the plan that unlocks them.
                 "plan_locked": not plan_allows(m.id, plan),
+                "plan_needed": "max" if m.id in MAX_ONLY_MODELS else "pro",
             }
         )
     # The lineup's own order (Claude, GPT, Gemini), the ones that are set up first.
@@ -125,8 +127,12 @@ def get_model(model_id: str) -> ModelSpec | None:
 
 
 def default_model_id() -> str:
-    from app.services.plans import MAX_ONLY_MODELS
+    from app.services.plans import FREE_MODELS, MAX_ONLY_MODELS
 
+    # A low-cost model every plan includes (Free too) comes first, so the default works for everyone.
+    for m in MODELS:
+        if m.id in FREE_MODELS and provider_configured(m.provider):
+            return m.id
     for m in MODELS:
         if m.popular and m.id not in MAX_ONLY_MODELS and provider_configured(m.provider):
             return m.id
@@ -134,7 +140,7 @@ def default_model_id() -> str:
     for m in MODELS:
         if m.id not in MAX_ONLY_MODELS and provider_configured(m.provider):
             return m.id
-    return next(m.id for m in MODELS if m.popular and m.id not in MAX_ONLY_MODELS)
+    return next((m.id for m in MODELS if m.id in FREE_MODELS), next(m.id for m in MODELS if m.id not in MAX_ONLY_MODELS))
 
 
 # The same tier on the other provider, so a provider that's out of credit or failing never stops the work.
