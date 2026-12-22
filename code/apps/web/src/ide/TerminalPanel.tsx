@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Copy, Eraser, Plus, SquareTerminal, Trash2, X } from "lucide-react";
+import { SearchAddon } from "xterm-addon-search";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Copy, Eraser, Plus, Search, SquareTerminal, Trash2, X } from "lucide-react";
 import { Terminal } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "xterm-addon-web-links";
@@ -14,6 +15,10 @@ type Props = {
   localPath?: string | null;
   /** Open a new terminal in this folder of the project (changes each time it's asked). */
   openAt?: { dir: string; n: number } | null;
+  /** Run a command in its own named terminal (reused the next time the same thing runs). */
+  runAt?: { name: string; command: string; dir?: string; n: number; /** Type it, and leave pressing Enter to the person. */ typeOnly?: boolean } | null;
+  /** Changes with the colour theme, so the terminal's colours follow it. */
+  themeKey?: string;
 };
 
 type TauriBits = {
@@ -27,12 +32,28 @@ function tauri(): TauriBits | null {
 }
 const joinPath = (root: string, dir: string) => (dir ? `${root.replace(/[\\/]+$/, "")}${root.includes("\\") ? "\\" : "/"}${dir.replace(/\//g, root.includes("\\") ? "\\" : "/")}` : root);
 
-type Tab = { id: string; mode: string };
+/** The editor's colours (including installed colour themes), with terminal colours readable on light and dark. */
+function colours(el: HTMLElement) {
+  const ide = el.closest<HTMLElement>(".kide");
+  const css = getComputedStyle(ide || document.documentElement);
+  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  const light = ide?.dataset.ideTone === "light";
+  return {
+    background: v("--bg-sidebar", "#1f1e1d"), foreground: v("--text", "#faf9f5"), cursor: v("--accent", "#20b486"), selectionBackground: "rgba(32, 180, 134, 0.28)",
+    ...(light
+      ? { black: "#1f1e1d", red: "#b3382c", green: "#1f7a4d", yellow: "#8a6100", blue: "#2563b0", magenta: "#8b3fa0", cyan: "#0f7480", white: "#6b6860", brightBlack: "#75726a", brightRed: "#c9483b", brightGreen: "#1f8a56", brightYellow: "#96700c", brightBlue: "#2f74c9", brightMagenta: "#9c4db3", brightCyan: "#138290", brightWhite: "#1f1e1d" }
+      : { black: "#3a3935", red: "#e8796a", green: "#5fc795", yellow: "#e5b95c", blue: "#6fb1e8", magenta: "#c994d8", cyan: "#5fc3ce", white: "#d8d5ca", brightBlack: "#8a877d", brightRed: "#f29384", brightGreen: "#7fdcae", brightYellow: "#f2cd7c", brightBlue: "#92c7f2", brightMagenta: "#dcb0e8", brightCyan: "#82d8e1", brightWhite: "#faf9f5" }),
+  };
+}
 
-export default function TerminalPanel({ projectId, sandboxId, active, localPath, openAt }: Props) {
+type Tab = { id: string; mode: string; name?: string };
+
+export default function TerminalPanel({ projectId, sandboxId, active, localPath, openAt, runAt, themeKey }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  const findRef = useRef<SearchAddon | null>(null);
+  const [finding, setFinding] = useState<string | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -67,9 +88,6 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
 
   useEffect(() => {
     if (!hostRef.current || termRef.current) return;
-    // Match the IDE's colours (including installed colour themes).
-    const css = getComputedStyle(hostRef.current.closest(".kide") || document.documentElement);
-    const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
     const term = new Terminal({
       convertEol: true,
       cursorBlink: true,
@@ -78,18 +96,16 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
       lineHeight: 1.3,
       scrollback: 5000,
       macOptionIsMeta: true,
-      theme: {
-        background: v("--bg-sidebar", "#1f1e1d"),
-        foreground: v("--text", "#faf9f5"),
-        cursor: v("--accent", "#20b486"),
-        selectionBackground: "rgba(32, 180, 134, 0.28)",
-      },
+      theme: colours(hostRef.current),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     // Links open in a new tab; Ctrl/Cmd+C copies a selection (and is still "interrupt" when nothing is selected).
     term.loadAddon(new WebLinksAddon((_e, uri) => window.open(uri, "_blank", "noopener,noreferrer")));
     term.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { setFinding((f) => f ?? ""); return false; }
+      // The editor's own shortcuts (open the terminal, find a file with Shift, function keys) still work from here.
+      if ((e.ctrlKey || e.metaKey) && (e.code === "Backquote" || (e.shiftKey && !["c", "v"].includes(e.key.toLowerCase()))) || /^F\d+$/.test(e.key)) return false;
       if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && term.hasSelection()) {
         void navigator.clipboard?.writeText(term.getSelection());
         term.clearSelection();
@@ -97,18 +113,24 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
       }
       return true;
     });
+    const finder = new SearchAddon();
+    term.loadAddon(finder);
+    findRef.current = finder;
     term.open(hostRef.current);
     fit.fit();
     termRef.current = term;
     fitRef.current = fit;
-    const onResize = () => fit.fit();
-    window.addEventListener("resize", onResize);
+    // The panel is resized by its edge as well as with the window.
+    const onResize = new ResizeObserver(() => { if (hostRef.current?.offsetWidth) fit.fit(); });
+    onResize.observe(hostRef.current);
     return () => {
-      window.removeEventListener("resize", onResize);
+      onResize.disconnect();
       term.dispose();
       termRef.current = null;
     };
   }, []);
+
+  useEffect(() => { if (termRef.current && hostRef.current) termRef.current.options.theme = colours(hostRef.current); }, [themeKey]);
 
   const autoOpened = useRef(false);
   useEffect(() => {
@@ -116,6 +138,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
     fitRef.current?.fit();
     // Like other editors, showing the terminal opens one if none is running.
     // Terminals keep running while the panel is closed: open the ones already running here first.
+    if (runAt || openAt) autoOpened.current = true; // something else is about to open one
     if (tabs.length === 0 && !autoOpened.current) {
       autoOpened.current = true;
       void reopenOrOpen();
@@ -170,7 +193,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
   const unlisten = useRef<(() => void) | null>(null);
   useEffect(() => () => { unlisten.current?.(); }, []);
 
-  async function openDesktopPty(cols: number, rows: number, dir = "") {
+  async function openDesktopPty(cols: number, rows: number, dir = "", name?: string) {
     const t = tauri();
     if (!t || !localPath) return null;
     await listenOnce(t);
@@ -190,7 +213,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
     } as unknown as WebSocket;
     sockets.current.set(id, fake);
     if (!buffers.current.has(id)) buffers.current.set(id, "");
-    setTabs((tb) => [...tb, { id, mode: "local" }]);
+    setTabs((tb) => [...tb, { id, mode: "local", name }]);
     setActiveId(id);
     return id;
   }
@@ -208,30 +231,61 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
   }, []);
 
   // "Open in terminal" from the file tree.
+  const asked = useRef(0);
   useEffect(() => {
-    if (!openAt) return;
+    if (!openAt || asked.current === openAt.n) return;
+    asked.current = openAt.n;
     void openTab(openAt.dir);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openAt?.n]);
 
-  async function openTab(dir = "") {
+  async function openTab(dir = "", name?: string): Promise<string | null> {
     setError("");
     try {
       fitRef.current?.fit();
       const cols = termRef.current?.cols || 80;
       const rows = termRef.current?.rows || 24;
-      const desktop = await openDesktopPty(cols, rows, dir);
-      if (desktop) return;
+      const desktop = await openDesktopPty(cols, rows, dir, name);
+      if (desktop) return desktop;
       const session = await api.createPtySession({
         project_id: projectId,
         cols,
         rows,
         sandbox_id: sandboxId || undefined,
       });
-      attach(session, cols, rows);
+      attach(session, cols, rows, name);
+      return session.id;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't open a terminal.");
+      return null;
     }
+  }
+
+  // Run something in a terminal with its name on the tab.
+  const taskTabs = useRef<Map<string, string>>(new Map());
+  const ran = useRef(0);
+  useEffect(() => {
+    if (!runAt || ran.current === runAt.n) return;
+    ran.current = runAt.n;
+    autoOpened.current = true; // this is the terminal: don't open an empty one beside it
+    void (async () => {
+      const old = taskTabs.current.get(runAt.name);
+      let id = old && sockets.current.has(old) && !exited.current.has(old) ? old : null;
+      const again = !!id;
+      if (id) { setActiveId(id); sendTo(id, "\x03"); } else id = await openTab(runAt.dir, runAt.name);
+      if (!id) return;
+      taskTabs.current.set(runAt.name, id);
+      const line = `${!localPath && runAt.dir && !again ? `cd "${runAt.dir}" && ` : ""}${runAt.command}${runAt.typeOnly ? "" : "\r"}`;
+      window.setTimeout(() => sendTo(id!, line), again ? 250 : 350);
+      window.setTimeout(() => termRef.current?.focus(), 0);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runAt?.n]);
+  function sendTo(id: string, data: string, tries = 40) {
+    const ws = sockets.current.get(id);
+    if (!ws) return;
+    if (ws.readyState === undefined || ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data }));
+    else if (tries > 0) window.setTimeout(() => sendTo(id, data, tries - 1), 150);
   }
 
   async function reopenOrOpen() {
@@ -249,7 +303,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
     await openTab();
   }
 
-  function attach(session: { id: string; mode: string; ws_path: string }, cols: number, rows: number) {
+  function attach(session: { id: string; mode: string; ws_path: string }, cols: number, rows: number, name?: string) {
     if (sockets.current.has(session.id)) return;
     {
       const ws = apiWebSocket(`${session.ws_path}`);
@@ -275,7 +329,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
       ws.onerror = () => setError("Couldn't connect to the terminal. Check that the Saker Code server is running.");
       sockets.current.set(session.id, ws);
       buffers.current.set(session.id, "");
-      setTabs((t) => (t.some((x) => x.id === session.id) ? t : [...t, { id: session.id, mode: session.mode }]));
+      setTabs((t) => (t.some((x) => x.id === session.id) ? t : [...t, { id: session.id, mode: session.mode, name }]));
       setActiveId(session.id);
       ws.onopen = () => ws.send(JSON.stringify({ type: "resize", cols, rows }));
     }
@@ -293,8 +347,9 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
     buffers.current.delete(id);
     if (!exited.current.has(id) && !(localPath && tauri())) void api.deletePtySession(id).catch(() => undefined);
     exited.current.delete(id);
+    const left = tabs.filter((x) => x.id !== id);
     setTabs((t) => t.filter((x) => x.id !== id));
-    setActiveId((cur) => (cur === id ? null : cur));
+    setActiveId((cur) => (cur === id ? left.at(-1)?.id || null : cur));
   }
 
   return (
@@ -303,7 +358,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
         <div className="kide-pty-tabs" role="tablist" aria-label="Terminals">
           {tabs.map((t, i) => (
             <button key={t.id} type="button" role="tab" aria-selected={t.id === activeId} className={t.id === activeId ? "active" : ""} onClick={() => setActiveId(t.id)}>
-              <SquareTerminal size={12} />{t.mode === "local" ? (localPath ? `${localPath.split(/[\\/]/).filter(Boolean).pop()}${tabs.length > 1 ? ` ${i + 1}` : ""}` : `Terminal ${i + 1}`) : t.mode === "computer" ? `Your computer${tabs.length > 1 ? ` ${i + 1}` : ""}` : t.mode === "cloud" ? `Cloud ${i + 1}` : `Terminal ${i + 1}`}
+              <SquareTerminal size={12} />{t.name ? t.name : t.mode === "local" ? (localPath ? `${localPath.split(/[\\/]/).filter(Boolean).pop()}${tabs.length > 1 ? ` ${i + 1}` : ""}` : `Terminal ${i + 1}`) : t.mode === "computer" ? `Your computer${tabs.length > 1 ? ` ${i + 1}` : ""}` : t.mode === "cloud" ? `Cloud ${i + 1}` : `Terminal ${i + 1}`}
               <span role="button" tabIndex={0} aria-label={`Close terminal ${i + 1}`}
                     onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}
                     onKeyDown={(e) => e.key === "Enter" && closeTab(t.id)}><X size={11} /></span>
@@ -312,6 +367,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
           <span className="kpty-actions">
             <button type="button" aria-label={copied ? "Copied" : "Copy the selection"} title="Copy the selection (Ctrl+C)" onClick={() => void copySelection()}><Copy size={13} /></button>
             <button type="button" aria-label="Paste" title="Paste" onClick={() => void paste()}><ClipboardPaste size={13} /></button>
+            <button type="button" aria-label="Find in the terminal" title="Find (Ctrl+F)" onClick={() => setFinding((f) => (f === null ? "" : null))}><Search size={13} /></button>
             <button type="button" aria-label="New terminal" title="New terminal (Ctrl+Shift+`)" onClick={() => void openTab()}><Plus size={14} /></button>
             <button type="button" aria-label="Clear" title="Clear" onClick={() => { if (activeId) buffers.current.set(activeId, ""); termRef.current?.clear(); }}><Eraser size={13} /></button>
             <button type="button" aria-label="Close terminal" title="Close terminal" onClick={() => activeId && closeTab(activeId)}><Trash2 size={13} /></button>
@@ -319,6 +375,11 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
         </div>
       )}
       {error ? <p className="kide-panel-empty" style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {finding !== null && tabs.length > 0 && (
+        <div className="kpty-find"><input autoFocus value={finding} placeholder="Find" aria-label="Find in the terminal" onChange={(e) => { setFinding(e.target.value); findRef.current?.findPrevious(e.target.value, { incremental: true }); }}
+          onKeyDown={(e) => { if (e.key === "Escape") { setFinding(null); termRef.current?.focus(); } if (e.key === "Enter") { if (e.shiftKey) findRef.current?.findNext(finding); else findRef.current?.findPrevious(finding); } }} />
+          <button type="button" aria-label="Close" onClick={() => { setFinding(null); termRef.current?.focus(); }}><X size={12} /></button></div>
+      )}
       <div ref={hostRef} className="kide-pty-host" style={{ display: active && tabs.length > 0 ? "block" : "none" }} />
       {touch && tabs.length > 0 && active && (
         // Keys a phone keyboard doesn't have, like any good mobile terminal.

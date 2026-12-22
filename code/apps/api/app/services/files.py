@@ -178,6 +178,24 @@ def read_raw(project_id: uuid.UUID, rel_path: str) -> bytes:
     return target.read_bytes()
 
 
+def write_raw(project_id: uuid.UUID, rel_path: str, data: bytes) -> None:
+    """Save an uploaded file as it is, whatever kind it is."""
+    if _local(project_id):
+        try:
+            _bridge().call(project_id, "write_b64", {"path": _clean(rel_path), "data": base64.b64encode(data).decode()})
+        except HTTPException as exc:
+            if "Unknown request" not in str(exc.detail):
+                raise
+            try:  # apps before 1.4 save text only
+                write_file(project_id, rel_path, data.decode("utf-8"))
+            except UnicodeDecodeError:
+                raise HTTPException(status_code=409, detail="Update Saker for desktop to add this kind of file.") from exc
+        return
+    target = resolve_safe(project_id, rel_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+
+
 def mkdir(project_id: uuid.UUID, rel_path: str) -> None:
     if _local(project_id):
         _bridge().call(project_id, "mkdir", {"path": _clean(rel_path)})

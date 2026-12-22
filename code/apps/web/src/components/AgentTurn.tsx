@@ -159,7 +159,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         }
         if (t.error) setError(t.error);
         if (RUNNING.has(t.status)) window.setTimeout(() => alive && setReload((x) => x + 1), 1500);
-      } catch { /* keep what we have */ }
+      } catch { window.setTimeout(() => alive && setReload((x) => x + 1), 4000); /* offline for a moment: look again */ }
     }
     return () => { alive = false; es.close(); };
   }, [taskId, reload]);
@@ -348,7 +348,7 @@ function describe(steps: Step[]): string {
   const parts: string[] = [];
   const read = count(["read_file"]);
   const searched = count(["glob", "search_code", "find_relevant_code", "list_files"]);
-  const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool)).map((s) => String(s.args.path))).size;
+  const edited = new Set(steps.filter((s) => ["write_file", "edit_file"].includes(s.tool) && s.ok !== false).map((s) => String(s.args.path))).size;
   const ran = count(["run_terminal"]);
   const pages = count(["fetch_url"]);
   const looked = count(["look_at_page"]);

@@ -55,6 +55,22 @@ export function getCsrf() {
   return csrfToken;
 }
 
+/** One sentence a person can read, whatever the server sent (never JSON or an empty string). */
+export function plainError(status: number, detail: unknown): string {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail[0]?.msg) {
+    const field = String(detail[0].loc?.[detail[0].loc.length - 1] ?? "").replace(/_/g, " ");
+    return `${field && field !== "body" ? `${field[0].toUpperCase()}${field.slice(1)}: ` : ""}${String(detail[0].msg).replace(/^Value error, /, "")}`;
+  }
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") return (detail as { message: string }).message;
+  if (status === 401) return "Please sign in again.";
+  if (status === 403) return "You don't have access to that.";
+  if (status === 404) return "That couldn't be found.";
+  if (status === 413) return "That's too large.";
+  if (status === 429) return "Too many requests. Wait a moment and try again.";
+  return "Something went wrong on our side. Try again in a moment.";
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
   if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
@@ -70,14 +86,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const csrf = res.headers.get("X-CSRF-Token");
   if (csrf) setCsrf(csrf);
   if (!res.ok) {
-    let detail = res.statusText;
-    try {
-      const data = await res.json();
-      detail = data.detail || JSON.stringify(data);
-    } catch {
-      /* ignore */
-    }
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    throw new Error(plainError(res.status, await res.json().then((d) => d?.detail, () => null)));
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -225,8 +234,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ from_path, to_path }),
     }),
-  deletePath: (projectId: string, path: string) =>
-    request<{ ok: boolean }>(`/api/projects/${projectId}/files/content?path=${encodeURIComponent(path)}`, {
+  deletePath: (projectId: string, path: string, recursive = false) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/files/content?path=${encodeURIComponent(path)}${recursive ? "&recursive=true" : ""}`, {
       method: "DELETE",
     }),
   execute: (projectId: string, command: string, approved = false) =>
@@ -398,26 +407,41 @@ export const api = {
     }
     return res.json() as Promise<{ ok: boolean; path: string; name: string; bytes: number; project_id: string | null }>;
   },
-  gitStatus: (projectId: string) => request<{
-    is_repo: boolean;
-    branch: string | null;
-    staged: string[];
-    unstaged: string[];
-    untracked: string[];
-    clean: boolean;
-  }>(`/api/projects/${projectId}/git/status`),
+  findInFiles: (projectId: string, body: FindQuery) =>
+    request<{ hits: FindHit[]; truncated: boolean; first_only: boolean }>(`/api/projects/${projectId}/files/find`, { method: "POST", body: JSON.stringify(body) }),
+  replaceInFiles: (projectId: string, body: FindQuery & { replacement: string; paths: string[] }) =>
+    request<{ files: string[]; count: number }>(`/api/projects/${projectId}/files/replace`, { method: "POST", body: JSON.stringify(body) }),
+  rawFile: async (projectId: string, path: string): Promise<Blob> => {
+    const headers = new Headers();
+    authHeaders(headers);
+    const res = await fetch(`${API_BASE}/api/projects/${projectId}/files/raw?path=${encodeURIComponent(path)}`, { headers, credentials: "include" });
+    if (!res.ok) throw new Error(plainError(res.status, await res.json().then((d) => d?.detail, () => null)));
+    return res.blob();
+  },
+  gitStatus: (projectId: string) => request<GitStatus>(`/api/projects/${projectId}/git/status`),
   gitInit: (projectId: string) => request<{ ok: boolean; initialized: boolean }>(`/api/projects/${projectId}/git/init`, { method: "POST", body: "{}" }),
   gitDiff: (projectId: string, staged = false, path?: string) => {
     const qs = new URLSearchParams({ staged: String(staged) });
     if (path) qs.set("path", path);
     return request<{ diff: string; staged: boolean }>(`/api/projects/${projectId}/git/diff?${qs}`);
   },
-  gitAdd: (projectId: string, paths?: string[]) =>
-    request<{ ok: boolean }>(`/api/projects/${projectId}/git/add`, { method: "POST", body: JSON.stringify({ paths: paths || null }) }),
-  gitCommit: (projectId: string, message: string) =>
-    request<{ ok: boolean; sha: string }>(`/api/projects/${projectId}/git/commit`, { method: "POST", body: JSON.stringify({ message }) }),
-  gitLog: (projectId: string) =>
-    request<{ commits: { sha: string; author: string; when: string; subject: string }[] }>(`/api/projects/${projectId}/git/log`),
+  gitPaths: (projectId: string, action: "add" | "unstage" | "discard", paths?: string[]) =>
+    request<{ ok: boolean }>(`/api/projects/${projectId}/git/${action}`, { method: "POST", body: JSON.stringify({ paths: paths || null }) }),
+  gitCommit: (projectId: string, message: string, opts: { all?: boolean; amend?: boolean } = {}) =>
+    request<{ ok: boolean; sha: string }>(`/api/projects/${projectId}/git/commit`, { method: "POST", body: JSON.stringify({ message, ...opts }) }),
+  gitLog: (projectId: string, limit = 50, path?: string) =>
+    request<{ commits: GitCommit[] }>(`/api/projects/${projectId}/git/log?limit=${limit}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
+  gitFile: (projectId: string, path: string, ref = "HEAD") =>
+    request<{ exists: boolean; content: string }>(`/api/projects/${projectId}/git/file?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(ref)}`),
+  gitBlame: (projectId: string, path: string) =>
+    request<GitBlame>(`/api/projects/${projectId}/git/blame?path=${encodeURIComponent(path)}`),
+  gitCommitFiles: (projectId: string, sha: string) => request<{ files: { path: string; status: string }[] }>(`/api/projects/${projectId}/git/commits/${sha}`),
+  gitBranches: (projectId: string) => request<{ branches: string[]; remote: string[]; current: string | null }>(`/api/projects/${projectId}/git/branches`),
+  gitCheckout: (projectId: string, branch: string, create = false) =>
+    request<{ ok: boolean; branch: string }>(`/api/projects/${projectId}/git/checkout`, { method: "POST", body: JSON.stringify({ branch, create }) }),
+  gitStash: (projectId: string, action: "push" | "pop") => request<{ ok: boolean }>(`/api/projects/${projectId}/git/stash`, { method: "POST", body: JSON.stringify({ action }) }),
+  gitSync: (projectId: string, action: "fetch" | "pull" | "push") => request<{ ok: boolean }>(`/api/projects/${projectId}/git/sync`, { method: "POST", body: JSON.stringify({ action }) }),
+  commitMessage: (projectId: string) => request<{ message: string }>("/api/ai/commit-message", { method: "POST", body: JSON.stringify({ project_id: projectId }) }),
   agentEventsStreamUrl: (taskId: string) => `${API_BASE}/api/agent/tasks/${taskId}/events/stream`,
   inlineEdit: (body: Record<string, unknown>) =>
     request<{
@@ -643,7 +667,7 @@ export const api = {
   deletePtySession: (id: string) => request<{ ok: boolean }>(`/api/pty/sessions/${id}`, { method: "DELETE" }),
   listPtySessions: () => request<{ sessions: { id: string; mode: string; alive: boolean; project_id: string }[] }>("/api/pty/sessions"),
   lspServers: () => request<{ available: Record<string, boolean> }>("/api/lsp/servers"),
-  startLspSession: (body: { project_id: string; language_id: string; path?: string }) =>
+  startLspSession: (body: { project_id: string; language_id: string; path?: string; client_init?: boolean }) =>
     request<{ id: string; language_id: string; ws_path: string }>("/api/lsp/sessions", {
       method: "POST",
       body: JSON.stringify(body),
@@ -755,3 +779,13 @@ export const api = {
     );
   },
 };
+
+export type FindQuery = { query: string; case?: boolean; word?: boolean; regex?: boolean; include?: string; exclude?: string };
+export type FindHit = { path: string; line: number; col?: number; length?: number; snippet: string; at?: number };
+export type GitChange = { path: string; status: string; staged: boolean; from?: string };
+export type GitStatus = {
+  is_repo: boolean; branch: string | null; staged: string[]; unstaged: string[]; untracked: string[]; conflicts: string[]; changes: GitChange[];
+  upstream: string | null; ahead: number; behind: number; remote: boolean; clean: boolean;
+};
+export type GitCommit = { sha: string; author: string; when: string; subject: string };
+export type GitBlame = { lines: string[]; commits: Record<string, { sha: string; author?: string; time?: number; subject?: string }> };

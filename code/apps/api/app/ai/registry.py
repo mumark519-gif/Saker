@@ -240,7 +240,9 @@ def route_model_id(task: str = "routine", preferred: str | None = None) -> str:
     for mid in ready:
         if not is_down(mid.split(":", 1)[0]):
             return mid
-    return ready[0] if ready else default_model_id()
+    if ready:
+        return ready[0]
+    return candidates[0] if difficulty == "completion" else default_model_id()
 
 
 async def provider_health() -> dict[str, dict[str, object]]:

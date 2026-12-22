@@ -1,7 +1,5 @@
-import "../ide/monacoSetup";
 import { PanelRight, Plus } from "lucide-react";
-import { DiffEditor } from "@monaco-editor/react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type ActivityEvent } from "../components/AgentActivity";
 import AgentTurn from "../components/AgentTurn";
@@ -31,6 +29,9 @@ const STATUS_LABEL: Record<string, string> = {
   queued: "Starting", pending: "Starting", running: "Working", leased: "Working", awaiting_approval: "Needs your OK",
   paused: "Paused", completed: "Done", failed: "Didn't finish", cancelled: "Stopped",
 };
+
+// The code editor is large: it loads when there is a change to show.
+const MiniDiff = lazy(() => import("../ide/MiniDiff"));
 
 export default function AgentWorkspace() {
   const { projectId: routeProjectId } = useParams();
@@ -420,13 +421,7 @@ export default function AgentWorkspace() {
                               <strong>{c.path}</strong>
                               {typeof c.before === "string" && typeof c.after === "string" ? (
                                 <div style={{ height: 200, margin: "0.5rem 0" }}>
-                                  <DiffEditor
-                                    height="200px"
-                                    theme={theme === "dark" ? "vs-dark" : "light"}
-                                    original={c.before}
-                                    modified={c.after}
-                                    options={{ readOnly: true, renderSideBySide: true, minimap: { enabled: false } }}
-                                  />
+                                  <Suspense fallback={null}><MiniDiff path={c.path} before={c.before} after={c.after} theme={theme === "dark" ? "saker-dark" : "saker-light"} /></Suspense>
                                 </div>
                               ) : (
                                 <pre>{c.diff}</pre>

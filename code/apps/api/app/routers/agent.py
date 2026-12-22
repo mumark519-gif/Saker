@@ -173,6 +173,7 @@ async def task_events_stream(
     if not task or task.user_id != user.id:
         raise HTTPException(status_code=404, detail="Task not found")
     user_id = user.id
+    db.close()  # a run can take many minutes: give this connection back instead of holding it the whole time
 
     async def gen():
         last_count = 0
@@ -192,13 +193,14 @@ async def task_events_stream(
                 events = (
                     sdb.query(AgentEvent)
                     .filter(AgentEvent.task_id == task_id)
-                    .order_by(AgentEvent.created_at.asc())
+                    .order_by(AgentEvent.created_at.asc(), AgentEvent.id)
+                    .offset(last_count)
                     .all()
                 )
-                if len(events) > last_count:
-                    for ev in events[last_count:]:
+                if events:
+                    for ev in events:
                         yield f"data: {json.dumps({'type': 'event', 'id': str(ev.id), 'kind': ev.kind, 'payload': ev.payload or {}, 'created_at': ev.created_at.isoformat() if ev.created_at else None})}\n\n"
-                    last_count = len(events)
+                    last_count += len(events)
                 yield f"data: {json.dumps({'type': 'status', 'status': t.status.value if hasattr(t.status, 'value') else str(t.status)})}\n\n"
                 status_val = t.status.value if hasattr(t.status, "value") else str(t.status)
                 # Emit done even when the task finished with zero events (empty success / early fail)

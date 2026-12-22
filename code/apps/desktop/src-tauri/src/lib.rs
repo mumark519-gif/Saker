@@ -4,6 +4,7 @@ mod connect;
 mod update;
 mod pty;
 mod shell;
+mod tools;
 
 use serde::Serialize;
 use std::fs;
@@ -175,6 +176,8 @@ pub fn run() {
         .manage(WorkspaceRoot::default())
         .manage(pty::PtyRegistry::default())
         .manage(connect::Folders::default())
+        .manage(tools::Tools::default())
+        .manage(tools::Watches::default())
         .setup(move |app| {
             let handle = app.handle().clone();
             {
@@ -247,6 +250,13 @@ pub fn run() {
             connect::connect_folder,
             connect::connected_folders,
             connect::disconnect_folder,
+            tools::tool_find,
+            tools::tool_start,
+            tools::tool_send,
+            tools::tool_stop,
+            tools::tool_stop_all,
+            tools::watch_folder,
+            tools::unwatch_folder,
             update::update_status,
             update::open_update,
             shell::quick_submit,

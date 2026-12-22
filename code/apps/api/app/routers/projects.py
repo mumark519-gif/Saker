@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -70,10 +71,9 @@ async def import_files(
     user: User = Depends(get_current_user),
 ) -> dict:
     """Write uploaded files at their folder paths (binary-safe). Sent in batches by the web app."""
-    from app.services.files import resolve_safe
+    from app.services.files import write_raw
 
-    if owned_project(db, user, project_id).local_path:
-        raise HTTPException(status_code=400, detail="This project is already a folder on your computer.")
+    owned_project(db, user, project_id)
     if len(files) != len(paths) or len(files) > 200:
         raise HTTPException(status_code=400, detail="Send up to 200 files at a time, each with its path.")
     written, skipped, total = 0, 0, 0
@@ -87,9 +87,7 @@ async def import_files(
         if len(data) > _MAX_FILE or total > _MAX_BATCH:
             skipped += 1
             continue
-        target = resolve_safe(project_id, rel)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        await asyncio.to_thread(write_raw, project_id, rel, data)
         written += 1
     return {"written": written, "skipped": skipped}
 
