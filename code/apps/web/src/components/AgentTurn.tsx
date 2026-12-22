@@ -1,3 +1,4 @@
+import { goalText } from "../lib/goalText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
@@ -145,7 +146,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         const t = await api.agentTask(taskId);
         if (!alive) return;
         setStatus(t.status);
-        if (typeof (t as { goal?: unknown }).goal === "string") setGoal((t as { goal: string }).goal);
+        if (typeof (t as { goal?: unknown }).goal === "string") setGoal(goalText((t as { goal: string }).goal));
         const r = (t.result || {}) as { summary?: string; file_changes?: { path?: string }[] };
         if (r.summary) setSummary(r.summary);
         if (Array.isArray(r.file_changes)) {

@@ -89,7 +89,7 @@ export default function TaskTitleMenu({ job, onChange, share }: { job: Job; onCh
         </div>
       )}
       <button type="button" className="fw-btn fw-btn-quiet sk-share-btn" onClick={() => void copyLink()} title="Copy a link to a read-only copy of this task">
-        {copied ? <Check size={14} aria-hidden /> : <Link2 size={14} aria-hidden />}{copied ? "Link copied" : "Share"}
+        {copied ? <Check size={14} aria-hidden /> : <Link2 size={14} aria-hidden />}<span className="sk-run-word">{copied ? "Link copied" : "Share"}</span>
       </button>
       {element}
     </div>

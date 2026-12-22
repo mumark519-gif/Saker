@@ -92,9 +92,9 @@ export default function DownloadPage() {
     <div className="mk-page">
       <section className="mk-hero mk-hero-product">
         <div className="mk-hero-copy">
-          <h1>{BRAND.name} for desktop.</h1>
+          <h1>Saker for desktop.</h1>
           <p className="mk-lead">
-            Saker Editor, with {BRAND.ai} built in: your local folders, a terminal, Git, and agents that prove their changes with your tests.
+            Saker Editor, with {BRAND.ai} built in: your own folders, a real terminal, Git, and agents that run your tests before they hand a change back.
           </p>
         </div>
       </section>
@@ -103,7 +103,7 @@ export default function DownloadPage() {
           {platforms.map(({ os, icon: Icon, detail, choices }) => (
             <article key={os} className="mk-plan">
               <span className="mk-icon-tile"><Icon size={20} /></span>
-              <h2>{os}{os === yourOs ? <span className="mk-plan-badge"> Your system</span> : null}</h2>
+              <h2>{os}</h2>{os === yourOs ? <span className="mk-plan-badge">Your system</span> : null}
               <p className="mk-plan-line">{detail}</p>
               {!RELEASES_URL ? (
                 <span className="mk-btn mk-btn-secondary mk-btn-disabled" aria-disabled="true">Coming soon</span>

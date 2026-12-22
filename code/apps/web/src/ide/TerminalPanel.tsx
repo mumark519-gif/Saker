@@ -225,7 +225,7 @@ export default function TerminalPanel({ projectId, sandboxId, active, localPath,
     const d = term.onResize(({ cols, rows }) => {
       const id = activeIdRef.current;
       const ws = id ? sockets.current.get(id) : undefined;
-      if (ws) ws.send(JSON.stringify({ type: "resize", cols, rows }));
+      if (ws && (ws.readyState === undefined || ws.readyState === WebSocket.OPEN)) ws.send(JSON.stringify({ type: "resize", cols, rows }));
     });
     return () => d.dispose();
   }, []);

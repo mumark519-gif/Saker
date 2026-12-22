@@ -58,7 +58,7 @@ export default function ReviewsPage() {
           <div className="pg-form-row">
             <div>
               <Segmented label="How thorough" value={depth} options={DEPTHS.map((d) => ({ id: d.value, label: d.label }))} onChange={setDepth} />
-              <small className="pg-note">{DEPTH_HINT[depth]}</small>
+              <small className="pg-note" style={{ display: "block", marginTop: 6 }}>{DEPTH_HINT[depth]}</small>
             </div>
             <label className="pg-check"><input type="checkbox" checked={post} onChange={(e) => setPost(e.target.checked)} />Post the review on GitHub</label>
           </div>

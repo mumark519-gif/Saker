@@ -4,7 +4,7 @@
 import type * as Monaco from "monaco-editor";
 import { api, apiWebSocket } from "../lib/api";
 import { languageFor, modelOf, pathOf, uriOf } from "./models";
-import { findTools, startTool, type Channel } from "./native";
+import { findTools, hasNativeTools, startTool, type Channel } from "./native";
 import { toolsFor, type LanguageTools } from "./languageServers";
 
 type M = typeof Monaco;
@@ -364,6 +364,7 @@ export class LanguageServers {
     try {
       let channel: Channel, rootUri: string;
       if (this.o.localPath) {
+        if (!(await hasNativeTools())) { this.set(tools.name, "none"); return null; } // apps before 1.4
         const found = await findTools(this.o.localPath, tools.servers.map((s) => s.program));
         const server = tools.servers.find((s) => found.includes(s.program));
         if (!server) { this.set(tools.name, "missing"); return null; }

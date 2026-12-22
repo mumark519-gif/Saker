@@ -1,5 +1,5 @@
 // The debugger, over the Debug Adapter Protocol, the way VS Code does it: the adapter runs on this computer.
-import { findTools, startTool, type Channel } from "./native";
+import { findTools, hasNativeTools, startTool, type Channel } from "./native";
 
 export type LaunchConfig = {
   name: string; type?: string; request?: string; program?: string; args?: string[]; cwd?: string; env?: Record<string, string>;
@@ -85,6 +85,7 @@ export class DebugSession {
   static async start(host: DebugHost, config: LaunchConfig, file: string): Promise<DebugSession> {
     const kind = adapterFor(config);
     if (!kind) throw new Error(`Saker can't debug "${config.type || "this"}" yet. It debugs Node.js, Python, Go, C, C++ and Rust.`);
+    if (!(await hasNativeTools())) throw new Error("Update Saker for desktop to debug here.");
     const a = ADAPTERS[kind];
     const found = await findTools(host.root, a.programs.map((p) => p.program));
     const p = a.programs.find((x) => found.includes(x.program));

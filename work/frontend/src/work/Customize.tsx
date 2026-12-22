@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { showChosen } from "../lib/showChosen";
 import { BarChart3, Blocks, Briefcase, Code2, FileText, Globe, Plug, Search, Server, Sheet, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 
 // Each skill shows what it's for at a glance.
@@ -24,13 +25,15 @@ export const CUSTOMIZE_TABS: { id: CustomizeTab; label: string; hint: string; ic
 
 // One place to shape what Saker can reach and how it works.
 export default function Customize({ tab }: { tab: CustomizeTab }) {
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => { showChosen(tabs.current, '[aria-current="page"]'); }, [tab]);
   return (
     <div className="fw-page sk-customize">
       <header className="fw-page-head">
         <h1>Customize</h1>
         <p>Choose what {BRAND.ai} can reach and how it works for you.</p>
       </header>
-      <nav className="sk-tabs" aria-label="Customize sections">
+      <nav className="sk-tabs" aria-label="Customize sections" ref={tabs}>
         {CUSTOMIZE_TABS.map(t => {
           const Icon = t.icon;
           return (

@@ -278,6 +278,18 @@ export function EnterprisePage() {
 
 const CHANGES: { title: string; date: string; items: string[] }[] = [
   {
+    title: "Saker Editor, rebuilt",
+    date: "December 2026",
+    items: [
+      "Split view, tabs that come back when you reopen, and unsaved work kept until you save it.",
+      "Search and replace across the whole project, and rename or jump to a definition in any file.",
+      "Git in the editor: see changes side by side, stage, commit, switch branches, fix merge conflicts and look back through history.",
+      "A real debugger with breakpoints, variables and a call stack, and live error checking. These need Saker for desktop 1.4 or later.",
+      "The agent runs beside your code, shows each change, and can undo them.",
+      "Bring your settings, shortcuts and snippets from VS Code. Vim keys and Prettier are built in.",
+    ],
+  },
+  {
     title: "One model lineup, with GPT-6.3 Astra",
     date: "December 2026",
     items: [

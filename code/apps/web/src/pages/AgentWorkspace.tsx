@@ -1,3 +1,4 @@
+import { goalText } from "../lib/goalText";
 import { PanelRight, Plus } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -74,6 +75,8 @@ export default function AgentWorkspace() {
     try { const v = localStorage.getItem("saker_code_computer"); return v ? v !== "off" : window.innerWidth >= 1200; } catch { return true; }
   });
   useEffect(() => { try { localStorage.setItem("saker_code_computer", computerOpen ? "on" : "off"); } catch { /* storage unavailable */ } }, [computerOpen]);
+  // The cloud computer belongs to cloud projects. A folder on the person's own computer runs there instead.
+  const inCloud = Boolean(selectedProject) && !projects.find((p) => p.id === selectedProject)?.local_path;
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const { theme } = useTheme();
 
@@ -244,7 +247,7 @@ export default function AgentWorkspace() {
               <Plus size={15} aria-hidden />New task
             </button>
           )}
-          {selectedProject ? (
+          {inCloud ? (
             <button type="button" className={`ghost-link agents-computer-toggle ${computerOpen ? "on" : ""}`} aria-pressed={computerOpen}
                     onClick={() => setComputerOpen(v => !v)} title="Terminal and browser">
               <PanelRight size={15} aria-hidden />Computer
@@ -253,7 +256,7 @@ export default function AgentWorkspace() {
         </div>
       </header>
 
-      <div className={`agents-window-body ${computerOpen && selectedProject ? "with-computer" : ""}`}>
+      <div className={`agents-window-body ${computerOpen && inCloud ? "with-computer" : ""}`}>
         <aside className="agents-window-rail">
           <div className="agents-rail-section">
             <div className="agents-rail-label">Tasks</div>
@@ -267,7 +270,7 @@ export default function AgentWorkspace() {
                   className={`agents-rail-item ${activeId === t.id ? "active" : ""}`}
                   onClick={() => setActiveId(t.id)}
                 >
-                  <span className="agents-rail-item-title">{t.goal.replace(/^DEBUG MODE\. Diagnose carefully\.\n/, "").slice(0, 72)}</span>
+                  <span className="agents-rail-item-title">{goalText(t.goal).slice(0, 72)}</span>
                   <span className="agents-rail-item-meta" data-status={t.status}><i />{STATUS_LABEL[t.status] ?? "Finished"}</span>
                 </button>
               ))
@@ -348,7 +351,7 @@ export default function AgentWorkspace() {
                 <div className="agents-thread">
                   {active ? (
                     <article className="agents-task sk-thread">
-                      <YouMessage text={active.goal} />
+                      <YouMessage text={goalText(active.goal)} />
                       <AgentTurn key={active.id} taskId={active.id} project={projects.find((p) => p.id === selectedProject)} onFinished={() => void refreshTasks(selectedProject)} />
                       {Array.isArray((active.plan as { steps?: unknown[] })?.steps) && (active.plan as { steps: unknown[] }).steps.length > 0
                         && (active.plan as { mode?: string }).mode === "plan" ? (
@@ -583,7 +586,7 @@ export default function AgentWorkspace() {
             );
           })()}
         </main>
-        {computerOpen && selectedProject ? <CloudPanel projectId={selectedProject} /> : null}
+        {computerOpen && inCloud ? <CloudPanel projectId={selectedProject} /> : null}
       </div>
     </div>
   );

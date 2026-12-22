@@ -171,6 +171,17 @@ def save(
     return owned(db, username, artifact_id)
 
 
+def rename(db: Session, username: str, artifact_id: str, title: str) -> EditableArtifact:
+    """A new name only. The version stays, so an editor that is open keeps saving."""
+    if not title.strip():
+        raise HTTPException(422, "Give it a name.")
+    row = owned(db, username, artifact_id)
+    row.title = title.strip()
+    db.commit()
+    db.refresh(row)
+    return row
+
+
 def versions(db: Session, username: str, artifact_id: str) -> list[EditableArtifactVersion]:
     owned(db, username, artifact_id)
     return (

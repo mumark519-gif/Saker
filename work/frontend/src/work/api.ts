@@ -267,6 +267,9 @@ export const workApi = {
     workRequest(`/artifacts/editable/${id(artifactId)}/comments/${id(commentId)}`, { method: "DELETE" }).then(() => undefined),
   saveArtifact: (artifactId: string, body: { title: string; content: string; expected_version: number; project_id?: string | null }) =>
     json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`, { method: "PUT", body: JSON.stringify(body) }),
+  renameArtifact: (artifactId: string, title: string) =>
+    json<EditableArtifact>(`/artifacts/editable/${id(artifactId)}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  deleteArtifact: (artifactId: string) => workRequest(`/artifacts/editable/${id(artifactId)}`, { method: "DELETE" }).then(() => undefined),
   createArtifact: (body: { title: string; kind: string; content?: string; project_id?: string | null }) =>
     post<EditableArtifact>("/artifacts/editable", body),
   downloadArtifact: async (artifactId: string, format: "docx" | "md" | "html" | "xlsx" | "csv" | "pptx" | "svg" | "mp4", title: string) => {

@@ -222,8 +222,8 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
         )}
         {!panel.open && (
           <button type="button" className="fw-btn fw-btn-quiet sk-panel-toggle" onClick={() => setPanel(p => ({ ...p, open: true, closedByYou: false }))}
-                  title={`Show ${BRAND.ai}'s computer`}>
-            <Monitor size={14} aria-hidden />{working && <span className="sk-panel-dot" aria-hidden />}Computer
+                  title={`Show ${BRAND.ai}'s computer`} aria-label={`Show ${BRAND.ai}'s computer`}>
+            <Monitor size={14} aria-hidden />{working && <span className="sk-panel-dot" aria-hidden />}<span className="sk-run-word">Computer</span>
           </button>
         )}
       </header>
@@ -444,7 +444,7 @@ function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
   const n = (names: string[]) => tools.filter(t => names.includes(t.tool)).length;
   const parts: string[] = [];
   const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python", "run_command"]);
-  const docs = n(["create_document", "write_file"]); const files = n(["list_files", "read_file", "search_attachments"]);
+  const docs = tools.filter(t => ["create_document", "write_file"].includes(t.tool) && t.status !== "error").length; const files = n(["list_files", "read_file", "search_attachments"]);
   const apps = tools.filter(t => t.app || ["gmail_search", "calendar_list", "drive_search"].includes(t.tool)).length;
   const browsed = n(["browser"]);
   if (browsed) parts.push(browsed === 1 ? "used the browser" : `took ${browsed} steps in the browser`);

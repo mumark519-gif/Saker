@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { workRequest } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { resendVerification, workRequest } from "../lib/api";
+import { showChosen } from "../lib/showChosen";
 import { pushState, testPush, turnOffPush, turnOnPush, type PushState } from "./pushNotify";
 import { Bell, Brain, Check, AppWindow, MessagesSquare, Monitor, CreditCard, Gauge, KeyRound, Loader2, Palette, Pencil, Plug, Shield, Sparkles, Trash2, User, X } from "lucide-react";
 import { useConfirm } from "./useConfirm";
@@ -36,9 +37,12 @@ type Props = {
 
 export default function Settings(props: Props) {
   const current = SECTIONS.find(s => s.id === props.section) ?? SECTIONS[0];
+  // On a phone the sections scroll sideways: keep the open one in view.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => { showChosen(nav.current, '[aria-current="page"]'); }, [current.id]);
   return (
     <div className="fw-settings">
-      <nav className="fw-settings-nav" aria-label="Settings">
+      <nav className="fw-settings-nav" aria-label="Settings" ref={nav}>
         <h1>Settings</h1>
         {SECTIONS.map(s => {
           const Icon = s.icon;
@@ -318,12 +322,17 @@ function SlackSettings() {
 }
 
 function General({ account, defaultMode, onDefaultMode }: Props) {
+  const [sent, setSent] = useState("");
   return (
     <>
       <Group title="Account">
         <Row label="Username"><span className="fw-value">{account?.username ?? "…"}</span></Row>
-        <Row label="Email" hint={account?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link."}>
+        <Row label="Email" hint={sent || (account?.email_verified ? "Verified" : "Not verified yet. Check your inbox for the link.")}>
           <span className="fw-value">{account?.email ?? "Not set"}</span>
+          {account?.email && !account.email_verified && !sent && (
+            <button type="button" className="fw-btn fw-btn-small" onClick={() => void resendVerification(account.username).then(() => setSent("Sent. The link works for a short time, so open it soon."))
+              .catch(e => setSent(errorText(e, "Couldn't send it. Try again in a minute.")))}>Send again</button>
+          )}
         </Row>
         <Row label="Plan"><a className="fw-btn fw-btn-small" href="#/settings/billing">{account ? account.plan[0].toUpperCase() + account.plan.slice(1) : "…"}</a></Row>
       </Group>
