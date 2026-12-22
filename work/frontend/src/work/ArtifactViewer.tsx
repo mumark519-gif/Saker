@@ -53,7 +53,8 @@ export default function ArtifactViewer({ artifactId, onClose }: { artifactId: st
     // Escape closes one thing at a time: a slide show, a dialog, or what's being edited comes before the panel.
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".sk-present, .fw-dialog-backdrop")) return;
-      if (e.target instanceof Element && e.target.closest(".sk-av-body")) return;
+      // The path, not the target: a text box that Escape just closed is already off the page.
+      if (e.composedPath().some(n => n instanceof Element && n.classList.contains("sk-av-body"))) return;
       onClose();
     };
     document.addEventListener("keydown", esc);

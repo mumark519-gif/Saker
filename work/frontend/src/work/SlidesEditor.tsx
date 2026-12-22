@@ -87,7 +87,7 @@ export default function SlidesEditor({ item, onSaved }: { item: EditableArtifact
     const key = (e: globalThis.KeyboardEvent) => {
       if (["ArrowRight", "ArrowDown", " ", "PageDown", "Enter"].includes(e.key)) { e.preventDefault(); setAt(n => Math.min(n + 1, doc.slides.length - 1)); }
       if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); setAt(n => Math.max(n - 1, 0)); }
-      if (e.key === "Escape") setPresenting(false);
+      if (e.key === "Escape") { e.preventDefault(); setPresenting(false); }
     };
     document.addEventListener("keydown", key);
     document.documentElement.requestFullscreen?.().catch(() => undefined);
