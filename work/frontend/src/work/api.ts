@@ -139,7 +139,9 @@ export interface Guardian extends CarePlan { id: string; name: string; kind: "we
   checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number;
   /** What watched competitors changed recently, oldest first. */ competitor_moves?: { at: string; who: string; text: string }[] }
 export interface IdeaResult { verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: { what: string; before: number; after: number; better: boolean }[] }
-export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "auto" | "undone" | "rolled_back"; note: string | null; job_id: string | null; created_at: string | null }
+export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: { title: string; url: string }[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "later" | "auto" | "undone" | "rolled_back"; note: string | null; job_id: string | null; created_at: string | null }
+/** Why an idea isn't for now, in one tap: "later" lets it come back in a month. */
+export type NotNowWhy = "later" | "not_for_us" | "done_already" | "too_much";
 export interface FileEntry { path: string; type: "file" | "directory"; size_bytes: number }
 
 const json = async <T>(path: string, init?: RequestInit) => (await workRequest(path, init)).json() as Promise<T>;
@@ -176,7 +178,8 @@ export const workApi = {
   careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
   approveIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null }),
   undoIdea: (ideaId: string) => post<CareIdea & { job_id: string }>(`/work/care/ideas/${id(ideaId)}/undo`),
-  dismissIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null }),
+  dismissIdea: (ideaId: string, note?: string, why?: NotNowWhy) =>
+    post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null, ...(why ? { why } : {}) }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
   memory: () => json<{ enabled: boolean; items: { id: number; text: string; updated_at: string | null }[] }>("/work/memory"),
   addMemory: (text: string) => post<{ id: number; text: string }>("/work/memory", { text }),

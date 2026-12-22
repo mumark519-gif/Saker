@@ -204,3 +204,67 @@ def test_ideas_only_carry_sources_saker_opened(client, monkeypatch):
     [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
     # The same page, spelled differently (http, www., trailing slash), counts as opened.
     assert idea["title"] == "Add a cake-builder page" and idea["evidence"][0]["url"] == "http://www.example.com/study/"
+
+
+def _run_with(client, headers, pid, monkeypatch, steps):
+    model = FakeModel(steps)
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job_id = client.post(f"/work/care/projects/{pid}/run", headers=headers).json()["job_id"]
+    assert client.post(f"/work/jobs/{job_id}/run", headers=headers).json()["status"] == "completed"
+    return model
+
+
+def test_not_now_with_why_in_one_tap_teaches_the_next_check(client, monkeypatch):
+    """"Not now" says why in one tap. "Maybe later" can come back in a month; the other answers steer later ideas."""
+    from app.database import SessionLocal
+    from app.models import CareIdea
+
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery website with online orders"})
+    _run_with(client, headers, pid, monkeypatch, [
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Add a loyalty card page", safe=False), "a")],
+        [_tool("propose_idea", _idea("Start a weekly email newsletter", safe=False), "b")],
+        [_tool("propose_idea", _idea("Rebuild the menu as a photo gallery", safe=False), "c")],
+        [_tool("propose_idea", _idea("Show opening hours on Google", safe=False), "d")],
+        [{"type": "text", "text": "Four ideas."}],
+    ])
+    ideas = {i["title"]: i for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()}
+    url = "/work/care/ideas/{}/dismiss"
+    later = client.post(url.format(ideas["Add a loyalty card page"]["id"]), headers=headers, json={"why": "later"}).json()
+    assert later["status"] == "later" and later["note"] == "Maybe later"
+    much = client.post(url.format(ideas["Start a weekly email newsletter"]["id"]), headers=headers,
+                       json={"why": "too_much", "note": "We're two people"}).json()
+    assert much["status"] == "dismissed" and much["note"] == "Too much work: We're two people"
+    client.post(url.format(ideas["Rebuild the menu as a photo gallery"]["id"]), headers=headers, json={"why": "too_much"})
+    client.post(url.format(ideas["Show opening hours on Google"]["id"]), headers=headers, json={"why": "done_already"})
+    bad = client.post(url.format(ideas["Add a loyalty card page"]["id"]), headers=headers, json={"why": "later"})
+    assert bad.status_code == 409  # already answered
+    unknown = client.post("/work/care/ideas/x/dismiss", headers=headers, json={"why": "whatever"})
+    assert unknown.status_code == 422
+
+    # The next check hears why: smaller ideas, check what they already have, and "later" isn't back yet.
+    model = _run_with(client, headers, pid, monkeypatch, [
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Add a loyalty card page", safe=False), "e")],  # too soon
+        [{"type": "text", "text": "Nothing new."}],
+    ])
+    goal = model.calls[0]["messages"][0]["content"]
+    assert "too much work: prefer small, quick changes" in goal
+    assert "had already done: check their site" in goal
+    assert "maybe later on" in goal and "don't bring it again yet" in goal
+    assert "they said maybe later" in str(model.calls[1]["messages"][-1])  # the repeat was refused
+
+    # A month on, "maybe later" may come back, freshly researched, and can be done from the list any time.
+    with SessionLocal() as db:
+        row = db.get(CareIdea, later["id"])
+        row.decided_at = datetime.now(timezone.utc) - timedelta(days=31)
+        db.commit()
+    model = _run_with(client, headers, pid, monkeypatch, [
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Add a loyalty card page", safe=False), "f")],
+        [{"type": "text", "text": "One idea back."}],
+    ])
+    assert "bring it back only if it is still worth it" in model.calls[0]["messages"][0]["content"]
+    titles = [i["title"] for i in client.get(f"/work/care/ideas?project_id={pid}&status=new", headers=headers).json()]
+    assert titles == ["Add a loyalty card page"]
+    done_now = client.post(f"/work/care/ideas/{later['id']}/approve", headers=headers)
+    assert done_now.status_code == 200 and done_now.json()["job_id"]

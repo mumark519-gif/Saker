@@ -32,6 +32,14 @@ IMPACT = {"high", "medium", "low"}
 MIN_WHY = 40  # a real reason, not a slogan
 MIN_EXAMPLE = 40  # a real draft, before/after or exact change, not "improve the copy"
 SAME_IDEA = 0.8  # titles this close are the same idea said differently
+LATER_DAYS = 30  # "maybe later": the idea may come back, freshly researched, after this long
+# Why they said no, in one tap. Each one teaches the next check something different.
+NOT_NOW = {
+    "later": "Maybe later",
+    "not_for_us": "Not right for us",
+    "done_already": "Already done",
+    "too_much": "Too much work",
+}
 _FILLER = {"a", "an", "the", "to", "of", "for", "on", "in", "and", "your", "their", "our", "with", "page", "pages"}
 
 
@@ -105,12 +113,37 @@ def save_plan(db: Session, username: str, project_id: str, *, enabled: bool, abo
 
 # ------------------------------------------------------------------ research runs
 
+def _history_line(idea: CareIdea, now: datetime) -> str:
+    if idea.status == "later":
+        decided = _utc(idea.decided_at) or _utc(idea.created_at) or now
+        state = ("they said maybe later; it's been a while, so bring it back only if it is still worth it, "
+                 "freshly researched" if now - decided >= timedelta(days=LATER_DAYS)
+                 else f"they said maybe later on {decided:%b %d}; don't bring it again yet")
+    else:
+        state = idea.status + (f": {idea.note[:160]}" if idea.note else "")
+    return (f"- {idea.title} [{state}]"
+            + (f" Result measured: {(idea.result_json or {}).get('verdict')}" if idea.result_json else ""))
+
+
+def _learned(past: list[CareIdea]) -> str:
+    """What their answers say about the next ideas, in plain words for the check."""
+    said = [i.note or "" for i in past if i.status in {"dismissed", "later"}]
+    lines = []
+    if sum(1 for n in said if n.startswith(NOT_NOW["too_much"])) >= 2:
+        lines.append("They turned down several ideas as too much work: prefer small, quick changes Saker can finish for them.")
+    if sum(1 for n in said if n.startswith(NOT_NOW["not_for_us"])) >= 2:
+        lines.append("Several ideas weren't right for them: stick closely to what this project is and what better means to them.")
+    if any(n.startswith(NOT_NOW["done_already"]) for n in said):
+        lines.append("Some ideas were things they had already done: check their site and pages first, and don't suggest what "
+                     "they already have.")
+    return ("\n\nWhat their answers so far tell you:\n" + "\n".join(f"- {line}" for line in lines)) if lines else ""
+
+
 def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
     past = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(25).all())
-    history = "\n".join(
-        f"- {i.title} [{i.status}{': ' + i.note[:160] if i.note else ''}]"
-        + (f" Result measured: {(i.result_json or {}).get('verdict')}" if i.result_json else "") for i in past
-    ) or "- (none yet)"
+    now = _now()
+    history = "\n".join(_history_line(i, now) for i in past) or "- (none yet)"
+    history += _learned(past)
     checks = plan.checks_json or []
     measured = ""
     if checks:
@@ -415,7 +448,8 @@ def _checked_evidence(job: WorkJob, plan: CarePlan, items: Any) -> list[dict]:
     return links
 
 
-_STATUS_WORDS = {"new": "waiting for their OK", "dismissed": "they dismissed it", "approved": "already done",
+_STATUS_WORDS = {"new": "waiting for their OK", "dismissed": "they dismissed it", "later": "they said maybe later",
+                 "approved": "already done",
                  "auto": "already done", "undone": "they undid it", "rolled_back": "undone because it made things worse"}
 
 
@@ -427,7 +461,10 @@ def _same_idea(db: Session, plan: CarePlan, title: str) -> CareIdea | None:
     """An earlier idea for this plan that is the same idea, even if it's worded a little differently."""
     mine = _words(title)
     flat = " ".join(sorted(mine))
+    now = _now()
     for earlier in db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(500):
+        if earlier.status == "later" and now - (_utc(earlier.decided_at) or now) >= timedelta(days=LATER_DAYS):
+            continue  # "maybe later", a month on: it may come back, freshly researched
         theirs = _words(earlier.title or "")
         if not mine or not theirs:
             if (earlier.title or "").strip().lower() == title.lower():
@@ -474,7 +511,7 @@ def approve(db: Session, username: str, idea_id: str, note: str | None = None) -
     from app.services import work_usage
 
     idea = _idea(db, username, idea_id)
-    if idea.status not in {"new", "dismissed"}:
+    if idea.status not in {"new", "dismissed", "later"}:
         raise HTTPException(409, "This idea is already being worked on.")
     try:
         work_usage.require_task_available(db, username)
@@ -485,11 +522,17 @@ def approve(db: Session, username: str, idea_id: str, note: str | None = None) -
     return {**idea_out(idea), "job_id": job.id}
 
 
-def dismiss(db: Session, username: str, idea_id: str, reason: str | None = None) -> dict[str, Any]:
+def dismiss(db: Session, username: str, idea_id: str, reason: str | None = None, why: str | None = None) -> dict[str, Any]:
+    """Not now. `why` is the one-tap answer (NOT_NOW); "later" lets the idea come back after a month. `reason` is
+    anything they wrote. Both go into the next check, so the ideas get better."""
     idea = _idea(db, username, idea_id)
     if idea.status != "new":
         raise HTTPException(409, "Only new ideas can be dismissed.")
-    idea.status, idea.note, idea.decided_at = "dismissed", (reason or "").strip()[:500] or None, _now()
+    if why is not None and why not in NOT_NOW:
+        raise HTTPException(422, "Pick one of the reasons offered.")
+    written = (reason or "").strip()
+    note = ": ".join(part for part in (NOT_NOW.get(why or ""), written) if part)[:500] or None
+    idea.status, idea.note, idea.decided_at = ("later" if why == "later" else "dismissed"), note, _now()
     db.commit()
     return idea_out(idea)
 

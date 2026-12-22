@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, Check, ExternalLink, Loader2, Pause, Pencil, Play, Plus, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
+import { Activity, AlertTriangle, Check, ExternalLink, Loader2, Pause, Pencil, Play, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { workApi, type CareIdea, type CarePlan, type Guardian, type Project } from "./api";
 import { useConfirm } from "./useConfirm";
 import Markdown from "./Markdown";
+import CareNotNow, { notNowReason, notNowWritten } from "./CareNotNow";
 import { Switch } from "./Settings";
 
 const CADENCES: { id: CarePlan["cadence"]; label: string }[] = [
@@ -233,14 +234,21 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
           {showDone && (
             <ul>{done.map(i => (
               <li key={i.id}>
-                <span className={`sk-idea-status is-${i.status}`}>{{ approved: "Approved", auto: "Done automatically", dismissed: "Not now", new: "", undone: "Undone", rolled_back: "Undone automatically" }[i.status]}</span>
+                <span className={`sk-idea-status is-${i.status}`}>{notNowReason(i) ?? { approved: "Approved", auto: "Done automatically", dismissed: "Not now", later: "Maybe later", new: "", undone: "Undone", rolled_back: "Undone automatically" }[i.status]}</span>
                 {i.job_id ? <a href={`#/run/${i.job_id}`}>{i.title}</a> : <span>{i.title}</span>}
                 {i.result?.verdict && (
                   <span className="sk-idea-result" data-better={(i.result.changes ?? []).length > 0 && (i.result.changes ?? []).every(c => c.better) || undefined}>
                     {i.result.verdict}{(i.result.changes ?? []).length > 0 && ` (${(i.result.changes ?? []).map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}
                   </span>
                 )}
+                {(i.status === "dismissed" || i.status === "later") && notNowWritten(i) && <span className="sk-idea-result">{notNowWritten(i)}</span>}
                 {i.result?.undo_job_id && <a className="sk-idea-result" href={`#/run/${i.result.undo_job_id}`}>See what was put back</a>}
+                {(i.status === "dismissed" || i.status === "later") && (
+                  <button type="button" className="fw-btn fw-btn-small" disabled={busy !== null}
+                          onClick={() => void act(i.id, async () => { const r = await workApi.approveIdea(i.id); if (r.job_id) location.hash = `#/run/${r.job_id}`; })}>
+                    {busy === i.id ? <Loader2 size={14} className="sk-spin" aria-hidden /> : <Check size={14} aria-hidden />}Do it now
+                  </button>
+                )}
                 {(i.status === "approved" || i.status === "auto") && i.job_id && !i.result?.undo_job_id && (
                   <button type="button" className="fw-btn fw-btn-small" disabled={busy !== null} onClick={() => onUndo(i)}>Undo change</button>
                 )}
@@ -354,8 +362,8 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
           {busy === idea.id ? <Loader2 size={14} className="sk-spin" aria-hidden /> : <Check size={14} aria-hidden />}{changing ? "Do it with my changes" : "Do it"}
         </button>
         {!changing && <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" onClick={() => setChanging(true)}>Change it</button>}
-        <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" disabled={busy !== null}
-                onClick={() => void act(idea.id, () => workApi.dismissIdea(idea.id, note.trim()))}><X size={14} aria-hidden />Not now</button>
+        <CareNotNow title={idea.title} busy={busy === `no-${idea.id}`} disabled={busy !== null}
+                    onPick={why => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id, note.trim(), why))} />
       </div>
     </li>
   );

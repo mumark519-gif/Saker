@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Activity, Check, ExternalLink, HeartPulse, Loader2, RefreshCw, Sparkles, Undo2, X } from "lucide-react";
+import { Activity, Check, ExternalLink, HeartPulse, Loader2, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
 import Markdown from "./Markdown";
+import CareNotNow from "./CareNotNow";
 
 type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null };
 type Overview = {
@@ -90,8 +91,8 @@ export default function CareHome() {
                                 onClick={() => void act(`ok-${idea.id}`, () => workApi.approveIdea(idea.id))}>
                           {busy === `ok-${idea.id}` ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} aria-hidden />}Do it
                         </button>
-                        <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" disabled={busy !== null}
-                                onClick={() => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id))}><X size={14} aria-hidden />Not now</button>
+                        <CareNotNow title={idea.title} busy={busy === `no-${idea.id}`} disabled={busy !== null}
+                                    onPick={why => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id, undefined, why))} />
                       </div>
                     </li>
                   );

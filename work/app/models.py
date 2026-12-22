@@ -1254,7 +1254,7 @@ class CareIdea(Base):
     impact = Column(String(16), nullable=False, default="medium")
     effort = Column(String(16), nullable=False, default="medium")
     safe = Column(Boolean, nullable=False, default=False, server_default=sa_false())
-    status = Column(String(16), nullable=False, default="new", index=True)  # new | approved | dismissed | auto | undone | rolled_back
+    status = Column(String(16), nullable=False, default="new", index=True)  # new | approved | dismissed | later | auto | undone | rolled_back
     note = Column(Text, nullable=True)  # the person's changes or reason
     job_id = Column(String(64), nullable=True)
     source_job_id = Column(String(64), nullable=True)
