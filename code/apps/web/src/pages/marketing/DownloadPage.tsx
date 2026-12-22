@@ -19,9 +19,10 @@ export const PLATFORMS: Platform[] = [
   {
     os: "Windows",
     icon: Monitor,
-    detail: "Windows 10 (1809) or later, x64",
+    detail: "Windows 10 (1809) or later",
     choices: [
       { label: "Download for Windows", pattern: /x64-setup\.exe$/i },
+      { label: "Windows on ARM", pattern: /arm64-setup\.exe$/i },
       { label: ".msi installer", pattern: /x64.*\.msi$/i },
     ],
   },
@@ -37,11 +38,12 @@ export const PLATFORMS: Platform[] = [
   {
     os: "Linux",
     icon: Terminal,
-    detail: "x64. AppImage runs on any distribution",
+    detail: "x64 and ARM64. AppImage runs on any distribution",
     choices: [
-      { label: "Download AppImage", pattern: /\.AppImage$/i },
-      { label: ".deb (Ubuntu, Debian)", pattern: /\.deb$/i },
-      { label: ".rpm (Fedora, RHEL)", pattern: /\.rpm$/i },
+      { label: "Download AppImage", pattern: /(amd64|x86_64)\.AppImage$/i },
+      { label: ".deb (Ubuntu, Debian)", pattern: /amd64\.deb$/i },
+      { label: ".rpm (Fedora, RHEL)", pattern: /x86_64\.rpm$/i },
+      { label: "ARM64 AppImage", pattern: /(aarch64|arm64)\.AppImage$/i },
     ],
   },
 ];
@@ -92,7 +94,7 @@ export default function DownloadPage() {
         <div className="mk-hero-copy">
           <h1>{BRAND.name} for desktop.</h1>
           <p className="mk-lead">
-            The full IDE with {BRAND.ai} built in: your local folders, a terminal, Git, and agents that prove their changes with your tests.
+            Saker Editor, with {BRAND.ai} built in: your local folders, a terminal, Git, and agents that prove their changes with your tests.
           </p>
         </div>
       </section>
@@ -134,7 +136,7 @@ export default function DownloadPage() {
               right-click the app and choose <strong>Open</strong> the first time. <a href={RELEASES_URL}>All files and release notes</a>
             </>
           ) : (
-            "Desktop releases are on the way. Until then, chat, background agents and Saker Work run in your browser; the IDE itself is desktop only."
+            "Desktop releases are on the way. Until then, chat, background agents and Saker Work run in your browser; Saker Editor itself is desktop only."
           )}
         </p>
       </section>

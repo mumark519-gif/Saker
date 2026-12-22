@@ -8,8 +8,8 @@ WEEKS_PER_MONTH = 4.35
 
 def test_one_credit_is_a_ten_thousandth_of_a_dollar():
     assert CREDITS_PER_DOLLAR == 10_000
-    # Claude Sonnet 5.5 list price is $2 in / $10 out per 1M tokens.
-    assert estimate_credits("anthropic:claude-sonnet-5-5", 1_000_000, 1_000_000) == 120_000  # $12
+    # Claude Sonnet 5.6 list price is $2 in / $10 out per 1M tokens.
+    assert estimate_credits("anthropic:claude-sonnet-5-6", 1_000_000, 1_000_000) == 120_000  # $12
     # Claude Haiku 5.5 is $0.50 / $2.50.
     assert estimate_credits("anthropic:claude-haiku-5-5", 1_000_000, 1_000_000) == 30_000  # $3
     # Unknown models are billed at least like a frontier model.

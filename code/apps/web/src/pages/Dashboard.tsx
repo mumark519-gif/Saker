@@ -19,7 +19,7 @@ export default function Dashboard() {
   return (
     <div className="page">
       <h1>Welcome, {user?.name || user?.email}</h1>
-      <p className="muted">Choose Saker Code Agent for autonomous tasks, or Saker Code IDE for editor-first work. Same engine underneath.</p>
+      <p className="muted">Choose Saker Code Agent for autonomous tasks, or Saker Editor for editor-first work. Same engine underneath.</p>
       <div className="card-grid" style={{ padding: 0, marginTop: "1.5rem" }}>
         <div className="card">
           <h3>Saker Code Agent</h3>
@@ -27,7 +27,7 @@ export default function Dashboard() {
           <Link to="/agent"><button className="primary">Open Agent</button></Link>
         </div>
         <div className="card">
-          <h3>Saker Code IDE</h3>
+          <h3>Saker Editor</h3>
           <p className="muted">A full editor with a terminal, Git and Saker built in.</p>
           <Link to="/projects"><button className="primary">Open projects</button></Link>
         </div>
@@ -54,7 +54,7 @@ export default function Dashboard() {
               <strong>{p.name}</strong>
               <p className="muted">{p.description || "No description"}</p>
               <div className="cta-row">
-                <Link to={`/ide/${p.id}`}><button className="primary">IDE</button></Link>
+                <Link to={`/ide/${p.id}`}><button className="primary">Editor</button></Link>
                 <Link to={`/agent/${p.id}`}><button>Agent</button></Link>
               </div>
             </div>

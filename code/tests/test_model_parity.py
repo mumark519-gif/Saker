@@ -38,3 +38,14 @@ def test_gemini_shows_only_googles_three_newest():
 
     assert [m.id for m in MODELS if m.provider == "google"] == [
         "google:gemini-4-carbon", "google:gemini-4-neon", "google:gemini-4-hydrogen"]
+
+
+def test_saved_claude_5_5_choices_move_to_5_6():
+    from app.ai import registry
+    from app.services.plans import estimate_credits
+
+    ids = {m.id for m in registry.MODELS}
+    for old, new in (("opus-5-5", "opus-5-6"), ("sonnet-5-5", "sonnet-5-6")):
+        assert registry.RENAMED[f"anthropic:claude-{old}"] == f"anthropic:claude-{new}"
+        assert f"anthropic:claude-{new}" in ids and f"anthropic:claude-{old}" not in ids
+        assert estimate_credits(f"anthropic:claude-{old}", 1000, 1000) == estimate_credits(f"anthropic:claude-{new}", 1000, 1000)

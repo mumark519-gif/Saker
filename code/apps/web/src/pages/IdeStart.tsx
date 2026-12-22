@@ -23,7 +23,7 @@ function recentIds(): string[] {
 type Panel = null | "clone" | "new";
 
 export default function IdeStart() {
-  usePageTitle("/app/ide", "Open a project · Saker Code");
+  usePageTitle("/app/ide", "Open a project · Saker Editor");
   const nav = useNavigate();
   const desktop = isDesktopShell();
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -106,7 +106,7 @@ export default function IdeStart() {
     <div className="ide-start">
       <header className="ide-start-bar">
         <button type="button" className="ide-start-back" onClick={() => nav("/app/chat")}><ArrowLeft size={15} />Back to chat</button>
-        <span className="ide-start-title"><SakerMark size={16} />Saker Code</span>
+        <span className="ide-start-title"><SakerMark size={16} />Saker Editor</span>
         <span />
       </header>
       <main className="ide-start-main">

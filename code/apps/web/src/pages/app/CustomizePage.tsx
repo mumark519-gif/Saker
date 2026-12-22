@@ -220,7 +220,7 @@ export default function CustomizePage() {
   return (
     <Page>
       {dialog}
-      <PageHeader title="Customize" description="Teach Saker how your team works and give agents the tools they need. Everything here applies to chats, agents and the IDE." />
+      <PageHeader title="Customize" description="Teach Saker how your team works and give agents the tools they need. Everything here applies to chats, agents and Saker Editor." />
       <div className="pg-toolbar">
         <Segmented label="Section" value={section} options={SECTIONS} onChange={(s) => navigate(`/app/customize/${s}`)} />
         {(section === "extensions" || section === "rules" || (section === "skills" && adding)) && projects.length > 0 && projectPicker(section === "extensions" ? "Add to" : "Project")}
@@ -229,7 +229,7 @@ export default function CustomizePage() {
       {note && <div className="pg-alert is-ok" role="status">{note}</div>}
 
       {section === "extensions" && (
-        <Group title="Made by Saker" note="Only reviewed extensions can be installed. Colour themes, snippets and language packs live in the IDE's Extensions view.">
+        <Group title="Made by Saker" note="Only reviewed extensions can be installed. Colour themes, snippets and language packs live in Saker Editor's Extensions view.">
           {catalog.length === 0 && <Empty title="Nothing to install yet" />}
           {catalog.map((item) => {
             const id = String(item.id);

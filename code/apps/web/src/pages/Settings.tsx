@@ -356,7 +356,7 @@ export default function Settings() {
             <Group title="Where you work">
               <Row label="Chats" hint="Ask Saker about code, plan changes, review diffs."><Link className="set-btn" to="/app/chat">Open</Link></Row>
               <Row label="Background agents" hint="Agents that work on a branch and hand back a diff for you to review."><Link className="set-btn" to="/app/agents">Open</Link></Row>
-              {BRAND.desktopApp ? <Row label="Desktop IDE" hint="The full editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row> : null}
+              {BRAND.desktopApp ? <Row label="Saker Editor" hint="The desktop editor with Saker built in."><Link className="set-btn" to="/download">Download</Link></Row> : null}
               <Row label={BRAND.workName} hint="Hand Saker work beyond code: research, email, calendar and documents."><button type="button" className="set-btn" onClick={() => void openWork()}>Open</button></Row>
             </Group>
           </>

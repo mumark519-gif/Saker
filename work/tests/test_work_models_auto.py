@@ -40,6 +40,6 @@ def test_only_the_providers_you_pay_for_are_used(monkeypatch):
     monkeypatch.setenv("SAKER_MODEL_PROVIDERS", "openai")
     assert work_models.task_providers() == ["openai"]
     assert work_models.auto_pick("Go to daraz.pk and find earbuds", "medium") == "gpt-6.2-sol"
-    assert work_models.auto_pick("hi", "medium") == "gpt-6.2-sol"
+    assert work_models.auto_pick("hi", "medium") == "gpt-6-luna"  # quick replies take the lightest model
     monkeypatch.delenv("SAKER_MODEL_PROVIDERS")
     assert set(work_models.task_providers()) == {"openai", "anthropic", "gemini", "xai"}

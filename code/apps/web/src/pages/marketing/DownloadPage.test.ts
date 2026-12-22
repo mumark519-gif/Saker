@@ -27,3 +27,21 @@ describe("download buttons", () => {
     });
   });
 });
+
+describe("the 1.3.0 release files", () => {
+  const names = [
+    "Linux-arm64-Saker_1.3.0_aarch64.AppImage", "Linux-arm64-Saker_1.3.0_arm64.deb", "Linux-arm64-Saker-1.3.0-1.aarch64.rpm",
+    "Linux-x64-Saker_1.3.0_amd64.AppImage", "Linux-x64-Saker_1.3.0_amd64.deb", "Linux-x64-Saker-1.3.0-1.x86_64.rpm",
+    "Windows-arm64-Saker_1.3.0_arm64-setup.exe", "Windows-x64-Saker_1.3.0_x64-setup.exe", "Windows-x64-Saker_1.3.0_x64_en-US.msi",
+    "macOS-Apple-silicon-Saker_1.3.0_aarch64.dmg", "macOS-Intel-Saker_1.3.0_x64.dmg",
+  ];
+  const assets = names.map((name) => ({ name, browser_download_url: name, size: 1 }));
+  it("gives each button the right computer's installer", () => {
+    const pick = (os: string, label: string) => pickAsset(assets, PLATFORMS.find((p) => p.os === os)!.choices.find((c) => c.label === label)!.pattern)?.name;
+    expect(pick("Linux", "Download AppImage")).toBe("Linux-x64-Saker_1.3.0_amd64.AppImage");
+    expect(pick("Linux", ".deb (Ubuntu, Debian)")).toBe("Linux-x64-Saker_1.3.0_amd64.deb");
+    expect(pick("Linux", "ARM64 AppImage")).toBe("Linux-arm64-Saker_1.3.0_aarch64.AppImage");
+    expect(pick("Windows", "Windows on ARM")).toBe("Windows-arm64-Saker_1.3.0_arm64-setup.exe");
+    expect(pick("macOS", "Intel Mac")).toBe("macOS-Intel-Saker_1.3.0_x64.dmg");
+  });
+});

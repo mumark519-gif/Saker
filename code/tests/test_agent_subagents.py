@@ -20,7 +20,7 @@ def _task(goal: str, mode: str):
         db.refresh(project)
         ensure_seed_files(project.id, "Helpers")
         task = AgentTask(user_id=user.id, project_id=project.id, surface=AgentSurface.agent, goal=goal,
-                         status=AgentTaskStatus.queued, model_id="anthropic:claude-sonnet-5-5", context={"mode": mode}, cloud=True)
+                         status=AgentTaskStatus.queued, model_id="anthropic:claude-sonnet-5-6", context={"mode": mode}, cloud=True)
         db.add(task)
         db.commit()
         return task.id

@@ -21,7 +21,7 @@ def test_max_only_models_are_locked_below_max():
             with pytest.raises(PermissionError, match="Max plan"):
                 credits.require_usage(db, user, model)
         credits.require_usage(db, user, "openai:gpt-6.2-sol")  # Sol stays on Pro
-        credits.require_usage(db, user, "anthropic:claude-opus-5-5")
+        credits.require_usage(db, user, "anthropic:claude-opus-5-6")
 
     pro = {m["id"]: m for m in list_models("pro")}
     assert pro[FABLE]["plan_locked"] is True and pro[ASTRA]["plan_locked"] is True
@@ -41,7 +41,7 @@ def test_auto_and_stand_ins_never_pick_a_max_only_model(monkeypatch):
     for task in ("routine", "agent", "difficult"):
         assert registry.route_model_id(task) not in {FABLE, ASTRA}
     assert registry.default_model_id() not in {FABLE, ASTRA}
-    for model in ("anthropic:claude-opus-5-5", "anthropic:claude-sonnet-5-5", "openai:gpt-6.2-sol"):
+    for model in ("anthropic:claude-opus-5-6", "anthropic:claude-sonnet-5-6", "openai:gpt-6.2-sol"):
         assert not {FABLE, ASTRA} & set(registry.fallback_model_ids(model))
     assert registry.resolve_model_id("openai:gpt-6.2-astra") == ASTRA
     # With no provider set up (or only Anthropic), Auto and the default still aren't Max-only.

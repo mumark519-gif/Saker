@@ -16,6 +16,15 @@ def _idea(title, safe, impact="high"):
             "action": f"Do it: {title}", "impact": impact, "effort": "small", "safe": safe}
 
 
+STUDY = "https://example.com/study"
+
+
+def _reading(monkeypatch):
+    """Saker opens the study it cites (each idea's source must be a page it read in the check)."""
+    monkeypatch.setattr(agent_loop, "read_page", lambda url: (url, "Case study", "Sign-ups rose 18% after… " * 20))
+    return _tool("web_fetch", {"url": STUDY}, "read")
+
+
 def _setup(client):
     from billing_support import grant_paid_code
 
@@ -37,7 +46,7 @@ def test_care_brings_ideas_and_does_them_once_approved(client, monkeypatch):
     assert plan["enabled"] and plan["auto_apply"] and plan["next_run_at"]
 
     model = FakeModel([
-        [_tool("propose_idea", _idea("Add online ordering button to the home page", safe=False), "a")],
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Add online ordering button to the home page", safe=False), "a")],
         [_tool("propose_idea", _idea("Draft a month of Instagram captions", safe=True, impact="medium"), "b")],
         [_tool("propose_idea", _idea("Add online ordering button to the home page", safe=False), "c")],  # repeat refused
         [{"type": "text", "text": "Two ideas this week."}],
@@ -78,7 +87,7 @@ def test_auto_apply_is_off_by_default_and_never_for_unsafe_ideas(client, monkeyp
     pid = project["id"]
     client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "An online store selling candles"})
     model = FakeModel([
-        [_tool("propose_idea", _idea("Rewrite product descriptions", safe=True), "a")],
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Rewrite product descriptions", safe=True), "a")],
         [{"type": "text", "text": "One idea."}],
     ])
     monkeypatch.setattr(agent_loop, "call_model", model)
@@ -125,7 +134,7 @@ def test_ideas_must_be_new_and_concrete(client, monkeypatch):
     client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery website with online orders"})
     vague = {**_idea("Improve the website copy", safe=False), "example": "Make it better."}
     model = FakeModel([
-        [_tool("propose_idea", _idea("Add an online ordering button to the home page", safe=False), "a")],
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Add an online ordering button to the home page", safe=False), "a")],
         [_tool("propose_idea", _idea("Add online-ordering button on the homepage", safe=False), "b")],  # same idea
         [_tool("propose_idea", vague, "c")],  # no real example
         [_tool("propose_idea", _idea("Show opening hours in Google Business Profile", safe=False), "d")],
@@ -157,7 +166,7 @@ def test_safe_ideas_never_start_past_the_usage_limit(client, monkeypatch):
             raise work_usage.LimitReached("You've reached your usage limit for now.")
 
     model = FakeModel([
-        [_tool("propose_idea", _idea("Draft product descriptions for the new range", safe=True), "a")],
+        [_reading(monkeypatch), _tool("propose_idea", _idea("Draft product descriptions for the new range", safe=True), "a")],
         [{"type": "text", "text": "One idea."}],
     ])
     monkeypatch.setattr(agent_loop, "call_model", model)
@@ -167,3 +176,31 @@ def test_safe_ideas_never_start_past_the_usage_limit(client, monkeypatch):
     assert idea["status"] == "new" and idea["job_id"] is None and "usage limit" in idea["note"]
     items = client.get("/notifications", headers=headers).json()["notifications"]
     assert any("usage limit" in n["message"] for n in items if n["title"].startswith("Saker has ideas"))
+
+
+def test_ideas_only_carry_sources_saker_opened(client, monkeypatch):
+    """An idea's sources must be pages Saker read in the check, never links from memory or only a search snippet."""
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery website with online orders"})
+    made_up = {**_idea("Add a cake-builder page", safe=False), "evidence": [{"url": "https://made-up.example/report"}]}
+    unsourced = {**_idea("Offer next-day pickup slots", safe=False), "evidence": []}
+    monkeypatch.setattr(agent_loop, "search_web", lambda q, **o: [
+        {"title": "Snippet only", "url": "https://snippet.example/post", "content": "Pickup slots…"}])
+    from_snippet = {**_idea("Offer next-day pickup slots", safe=False), "evidence": [{"url": "https://snippet.example/post"}]}
+    model = FakeModel([
+        [_tool("propose_idea", made_up, "a")],  # never opened: refused
+        [_tool("propose_idea", unsourced, "b")],  # no source: refused
+        [_tool("web_search", {"query": "bakery pickup slots"}, "s"), _tool("propose_idea", from_snippet, "c")],  # snippet only
+        [_reading(monkeypatch), _tool("propose_idea", {**made_up, "evidence": [{"url": "http://www.example.com/study/"}]}, "d")],
+        [{"type": "text", "text": "One idea."}],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job_id = client.post(f"/work/care/projects/{pid}/run", headers=headers).json()["job_id"]
+    assert client.post(f"/work/jobs/{job_id}/run", headers=headers).json()["status"] == "completed"
+    assert "didn't open these" in str(model.calls[1]["messages"][-1]) and "made-up.example" in str(model.calls[1]["messages"][-1])
+    assert "1-3 sources you opened" in str(model.calls[2]["messages"][-1])
+    assert "snippet.example" in str(model.calls[3]["messages"][-1])
+    [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
+    # The same page, spelled differently (http, www., trailing slash), counts as opened.
+    assert idea["title"] == "Add a cake-builder page" and idea["evidence"][0]["url"] == "http://www.example.com/study/"

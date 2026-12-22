@@ -325,7 +325,7 @@ async def chat(
     if body.open_files:
         context_bits.append("Open files: " + ", ".join(body.open_files))
     system = (
-        "You are Saker Code, the coding assistant made by Falcon, used in chat, the Agent and the IDE. "
+        "You are Saker Code, the coding assistant made by Falcon, used in chat, the Agent and Saker Editor. "
         "Be warm, direct and expert. For greetings and small talk, just reply naturally in a sentence or two. "
         "Lead with the answer, then the detail; use code blocks with the language and file path when you show code. "
         "Match length to the question. Never claim edits succeeded unless confirmed. "
@@ -462,7 +462,7 @@ async def chat_stream(
         .all()
     )
     system = (
-        "You are Saker Code, the coding assistant made by Falcon, used in chat, the Agent and the IDE. "
+        "You are Saker Code, the coding assistant made by Falcon, used in chat, the Agent and Saker Editor. "
         "Be warm, direct and expert. For greetings and small talk, just reply naturally in a sentence or two. "
         "Lead with the answer, then the detail; use code blocks with the language and file path when you show code. "
         "Match length to the question. Never claim edits succeeded unless confirmed. "

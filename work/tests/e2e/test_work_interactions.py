@@ -154,6 +154,9 @@ def test_every_interaction_feels_finished(stack, answering_worker, viewport, tmp
             expect(page.get_by_role("menuitem", name="Rename")).to_be_visible()
             page.keyboard.press("Escape")
             expect(page.get_by_role("menuitem", name="Rename")).to_have_count(0)
+            if mobile:  # Escape closes the small menu only, not the drawer it sits in
+                page.wait_for_timeout(100)
+                assert page.get_by_role("button", name="Close navigation").count() == 1, "Escape closed the drawer too"
             more.click(force=mobile)
             page.get_by_role("menuitem", name="Rename").click(force=mobile)
             box = page.get_by_label("Chat name")

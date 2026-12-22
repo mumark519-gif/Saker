@@ -48,3 +48,19 @@ source quality, corroboration or full-page verification. Those deeper research
 requirements and live-provider acceptance remain unfinished. User cancellation
 and disconnection retain the existing partial-response behavior; no guarantee
 that an abandoned stream was durably finalized is added here.
+
+## Tasks: numbered citations must be pages Saker got
+
+In Saker tasks (the agent loop), a numbered citation in the answer
+(`[2](https://…)`) stays only when its page came back from a tool in that
+conversation (search results, a page read with `web_fetch`, the browser, a
+helper's findings) or the person wrote the link themselves. Any other numbered
+citation is taken out when the answer is finished (`app/services/citations.py`,
+called from `agent_loop._finish`), so a person never clicks a link the model
+made up. Ordinary links that aren't citations are left alone. Pages are matched
+ignoring scheme, `www.`, trailing slash, fragment and tracking parameters.
+
+Saker Care ideas are stricter: each idea needs 1-3 sources that Saker opened in
+that check (`web_fetch`, the browser or Chrome, or a site the Guardian
+measures). A source seen only as a search snippet, or never seen, is refused
+and the model is told to open it or leave it out.
