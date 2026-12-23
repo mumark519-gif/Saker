@@ -754,12 +754,16 @@ def _app_catalog(db: Session, job: WorkJob) -> list[dict]:
         servers = mcp_bridge.servers(db, job.username)
     except Exception:  # noqa: BLE001 - apps are optional; the task carries on without them
         return []
+    # A Saker Care check runs on its own and only looks: it reads apps, it never changes anything in them.
+    read_only = bool((job.plan_json or {}).get("care_plan_id"))
     catalog: list[dict] = []
     seen: set[str] = set()
     for server in servers:
         name = str(server.get("name") or "")
         for tool in server.get("tools") or []:
             if not isinstance(tool, dict) or not tool.get("name") or len(catalog) >= MAX_APP_CATALOG:
+                continue
+            if read_only and not tool.get("read_only"):
                 continue
             alias = _alias(name, str(tool["name"]))
             if alias in seen:
