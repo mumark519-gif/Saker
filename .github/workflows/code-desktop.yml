@@ -91,6 +91,13 @@ jobs:
           find "$bundle" -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} ../dist-installers/ \;
           cd ../dist-installers
           for f in *; do mv "$f" "${{ matrix.label }}-$f"; done
+          # The files people download from saker.llc/download have plain names. The long names stay for the updater.
+          case "${{ matrix.label }}" in
+            Windows-x64) cp *-setup.exe Saker-Setup.exe ;;
+            Windows-arm64) cp *-setup.exe Saker-Setup-arm64.exe ;;
+            macOS-Apple-silicon) cp *.dmg Saker.dmg ;;
+            macOS-Intel) cp *.dmg Saker-Intel.dmg ;;
+          esac
           ls -la
       - uses: actions/upload-artifact@v4
         with:
