@@ -64,7 +64,7 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="$(node -p "require('$GITHUB_WORKSPACE/code/apps/desktop/src-tauri/tauri.conf.json').version")"; fi
+          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"; fi
           echo "MSIX_VERSION=$v.0" >> "$GITHUB_ENV"
       - name: Pack the MSIX
         shell: pwsh
@@ -93,7 +93,7 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="$(node -p "require('$GITHUB_WORKSPACE/code/apps/desktop/src-tauri/tauri.conf.json').version")"; fi
+          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="$(node -p "require('./code/apps/desktop/src-tauri/tauri.conf.json').version")"; fi
           echo "MSIX_VERSION=$v.0" >> "$GITHUB_ENV"
       - name: Join x64 and arm64 into one bundle
         shell: pwsh
