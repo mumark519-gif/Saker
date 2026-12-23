@@ -621,7 +621,7 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
     case "phone_action":
       return <PhoneActionCard entry={entry} />;
     case "connect":
-      return <ConnectCard entry={entry} />;
+      return isReconnect(entry) ? <ReconnectCard entry={entry} /> : <ConnectCard entry={entry} />;
     case "note":
       return <p className="sk-note">{entry.text}</p>;
     case "error":
@@ -887,7 +887,11 @@ function MediaResult({ entry }: { entry: { id: string; title: string; kind?: str
 /** Something to do on the person's phone (alarm, timer, calendar event, call, map). In the Android app the button
  *  opens the phone's own app; elsewhere events download for any calendar, calls and maps open their web links. */
 /** Like Claude suggesting a connector: one click to connect Google, then back to this task. */
-function ConnectCard({ entry }: { entry: Extract<AgentEntry, { type: "connect" }> }) {
+type ConnectEntry = Extract<AgentEntry, { type: "connect" }>;
+type ReconnectEntry = Extract<ConnectEntry, { reason: "reconnect" }>;
+const isReconnect = (entry: ConnectEntry): entry is ReconnectEntry => entry.reason === "reconnect" && typeof entry.name === "string";
+
+function ConnectCard({ entry }: { entry: ConnectEntry }) {
   const [state, setState] = useState<"idle" | "busy" | "connected" | "error">("idle");
   const [account, setAccount] = useState<string | null>(null);
   useEffect(() => {
@@ -911,6 +915,58 @@ function ConnectCard({ entry }: { entry: Extract<AgentEntry, { type: "connect" }
         <button type="button" className="fw-btn fw-btn-primary" disabled={state === "busy"} onClick={() => void connect()}>
           {state === "busy" ? "Opening Google…" : state === "error" ? "Try again" : "Connect"}</button>
       )}
+    </div>
+  );
+}
+
+/** A connected app's sign-in expired mid-task. Signing in again happens in Saker Code (which keeps the keys), in a
+ *  new tab so this task stays put; when the person comes back, the card checks and says whether it worked. */
+function ReconnectCard({ entry }: { entry: ReconnectEntry }) {
+  const [state, setState] = useState<"idle" | "opening" | "waiting" | "connected" | "error">("idle");
+  const known = connectorApp(entry.app);
+  const check = useCallback(() => {
+    workApi.toolServers()
+      .then(r => { if (r.servers.some(s => s.name === entry.app)) setState("connected"); else setState(s => (s === "opening" ? "waiting" : s)); })
+      .catch(() => undefined);
+  }, [entry.app]);
+  useEffect(() => {
+    if (state !== "waiting" && state !== "opening") return;
+    const onFocus = () => { if (document.visibilityState === "visible") check(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => { window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); };
+  }, [state, check]);
+  async function reconnect() {
+    setState("opening");
+    const path = known ? `/app/customize/tools?connect=${encodeURIComponent(known.id)}&from=saker` : "/app/customize/tools";
+    const tab = window.open("", "_blank");
+    try {
+      const url = await handoffToCode(path);
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.assign(url);
+      setState("waiting");
+    } catch {
+      const url = `${BRAND.codeUrl.replace(/\/$/, "")}${path}`;
+      if (tab) { tab.opener = null; tab.location.href = url; setState("waiting"); } else setState("error");
+    }
+  }
+  const done = state === "connected";
+  return (
+    <div className="sk-card sk-connect-card" data-state={state} role="group" aria-label={`Reconnect ${entry.name}`}>
+      <BrandIcon brand={known?.brand ?? ""} size={22} />
+      <div>
+        <strong>{done ? `${entry.name} is connected again` : `Reconnect ${entry.name}`}</strong>
+        <small aria-live="polite">{done ? "Ask Saker to continue and it picks up where it stopped."
+          : state === "waiting" ? `Sign in on the tab that opened, then come back here.`
+          : state === "error" ? "Couldn't open the sign-in page. Check your connection and try again."
+          : `${entry.name}'s sign-in expired, so Saker stopped before using it. Nothing was changed.`}</small>
+      </div>
+      {!done && (
+        <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={state === "opening"} onClick={() => void reconnect()}>
+          {state === "opening" ? <Loader2 size={14} className="sk-spin" aria-hidden /> : null}
+          {state === "waiting" ? "Open again" : state === "error" ? "Try again" : "Reconnect"}
+        </button>
+      )}
+      {done && <Check size={18} className="sk-connect-ok" aria-hidden />}
     </div>
   );
 }
