@@ -9,9 +9,8 @@ def _read(name: str) -> str:
 
 
 def test_required_release_documents_exist_and_deny_false_completion():
-    assert (ROOT.parent / "LAUNCH.md").exists()
-    # Operational documents that stay with the code. Launch steps that need
-    # accounts and approvals are in LAUNCH.md at the repository root.
+    # Operational documents that stay with the code. Business and
+    # launch notes are kept outside this public repository.
     required = ["RUNBOOK.md", "SECURITY.md"]
     for name in required:
         content = _read(name)

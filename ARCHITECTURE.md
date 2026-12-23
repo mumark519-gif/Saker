@@ -63,6 +63,5 @@ saker/
 ├── deploy/          One-command production stack for both products
 ├── .github/         CI per product, desktop release workflow, Dependabot
 ├── ARCHITECTURE.md  This document
-├── LAUNCH.md        Company, payments, Google verification and launch steps
 └── README.md        Overview, local development, deploy and tests
 ```

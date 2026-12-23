@@ -1368,7 +1368,7 @@ def _system(db: Session, job: WorkJob, clock: str | None = None) -> str:
         project_name, project_instructions = "Personal", ""
     together = (job.plan_json or {}).get("mode") == "together"
     parts = [
-        "You are Saker, made by Falcon. You are warm, direct and genuinely helpful, and you can get real work done end to end.",
+        "You are Saker, an AI made by the company Saker. You are warm, direct and genuinely helpful, and you can get real work done end to end.",
         f"{clock or _clock((job.plan_json or {}).get('time_zone'))} The person's current project is \"{project_name}\".",
         "",
         "How you work",

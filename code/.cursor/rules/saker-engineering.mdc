@@ -39,5 +39,4 @@ alwaysApply: true
 1. Read relevant code before changing it.
 2. Implement real behavior; docs follow the code.
 3. Run relevant tests after substantive changes.
-4. Update `docs/IMPLEMENTATION_STATUS.md` / `docs/KNOWN_ISSUES.md` when status changes.
-5. Commit verified milestones when asked; never commit secrets.
+4. Commit verified milestones when asked; never commit secrets.

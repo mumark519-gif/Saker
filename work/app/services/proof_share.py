@@ -96,5 +96,5 @@ def public_receipt(db: Session, job: WorkJob) -> dict:
         "outcome_review": (proof.get("outcome_review") or {}).get("status"),
         "accepted_by_owner": ((job.criterion_json or {}).get("user_review") or {}).get("verdict") == "accepted",
         "digest": proof_digest(proof),
-        "issuer": "Saker Work by Falcon",
+        "issuer": "Saker",
     }

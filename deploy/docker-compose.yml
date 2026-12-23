@@ -254,7 +254,7 @@ services:
       args:
         VITE_SAKER_WORK_URL: https://${SAKER_WORK_DOMAIN}
         VITE_SAKER_WORK_API_URL: https://${SAKER_WORK_DOMAIN}/api/v1
-        VITE_SAKER_LEGAL_NAME: ${SAKER_LEGAL_NAME:-Falcon}
+        VITE_SAKER_LEGAL_NAME: ${SAKER_LEGAL_NAME:-Saker}
         VITE_SAKER_SUPPORT_EMAIL: ${SAKER_SUPPORT_EMAIL:-support@saker.llc}
         VITE_SAKER_PRIVACY_EMAIL: ${SAKER_PRIVACY_EMAIL:-privacy@saker.llc}
         VITE_SAKER_SECURITY_EMAIL: ${SAKER_SECURITY_EMAIL:-security@saker.llc}

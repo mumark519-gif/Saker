@@ -103,4 +103,4 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 
 ## Before going live
 
-Work through [`LAUNCH.md`](../LAUNCH.md): legal review, Google verification, payments (Paddle), email, backups, and publishing the desktop installers.
+Finish legal review, Google verification, payments (Paddle), email, backups, and publishing the desktop installers.

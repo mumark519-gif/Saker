@@ -2,7 +2,7 @@
 name = "saker"
 version = "1.4.2"
 description = "Saker for desktop: Saker Work and Saker Code in one app"
-authors = ["Falcon"]
+authors = ["Saker"]
 edition = "2021"
 
 [lib]
