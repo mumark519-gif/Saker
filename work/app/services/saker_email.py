@@ -91,7 +91,7 @@ def render(email: Email, *, site: str, footer: str = "") -> tuple[str, str]:
 {''.join(parts)}
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:{MUTED};text-align:center;">
-{_esc(footer)}<br>Saker by Falcon · <a href="{_esc(site)}" style="color:{MUTED};">{_esc(site.split('://')[-1])}</a>
+{_esc(footer)}<br>Saker · <a href="{_esc(site)}" style="color:{MUTED};">{_esc(site.split('://')[-1])}</a>
 </td></tr></table></td></tr></table></body></html>"""
 
     text = [email.title, "", email.lead]
@@ -104,7 +104,7 @@ def render(email: Email, *, site: str, footer: str = "") -> tuple[str, str]:
         text += ["", f"{email.button[0]}: {email.button[1]}"]
     if email.note:
         text += ["", email.note]
-    text += ["", "—", footer, f"Saker by Falcon · {site}"]
+    text += ["", "—", footer, f"Saker · {site}"]
     return page, "\n".join(text)
 
 

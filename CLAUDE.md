@@ -1,11 +1,11 @@
 # Saker
 
-Saker is built by Falcon. One account and one plan cover two products:
+One account and one plan cover two products:
 
 - **Saker Work** (`work/`): hand off a task (research, email, docs, files) and get it back done, with a proof receipt. Modes: Work (Saker finishes on its own) and Cowork (approve each step).
 - **Saker Code** (`code/`): AI coding with background agents, Saker Editor (the desktop editor) and the marketing website.
 
-Read `ARCHITECTURE.md` for the full picture and `LAUNCH.md` / `deploy/README.md` for going live.
+Read `ARCHITECTURE.md` for the full picture and `deploy/README.md` for going live.
 
 ## Layout
 

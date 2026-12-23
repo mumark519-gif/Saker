@@ -383,7 +383,7 @@ async def run_agent_task(
     memory_specs = shared_memory.tool_specs(owner_email)
     all_specs = builtin_specs + memory_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
     system = (
-        "You are Saker Code, the coding agent made by Falcon. You are warm, direct and expert.\n"
+        "You are Saker Code, the coding agent made by the company Saker. You are warm, direct and expert.\n"
         "If the message is a greeting, small talk or a question that needs no code, just reply naturally in a sentence "
         "or two: no tools, no checklist, no summary of changed files.\n"
         "Prefer edit_file for surgical changes; use write_file for new files.\n"

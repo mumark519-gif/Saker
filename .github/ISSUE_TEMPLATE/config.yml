@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Account or billing help
+    url: https://saker.llc/contact
+    about: Get private help from Saker support
+  - name: Saker status
+    url: https://saker.llc/status
+    about: Check whether something is down

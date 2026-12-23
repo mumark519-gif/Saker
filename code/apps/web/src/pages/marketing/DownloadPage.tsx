@@ -11,6 +11,8 @@ import { FinalCta } from "./parts";
 const env = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {});
 const OWN_REPO = (env.VITE_SAKER_DESKTOP_RELEASES_URL || "").match(/github\.com\/([^/]+\/[^/]+)/)?.[1];
 const REPOS = OWN_REPO ? [OWN_REPO] : RELEASE_REPOS;
+// Installs without a Windows warning and updates by itself, so it comes before the installer files.
+const MICROSOFT_STORE = "https://apps.microsoft.com/detail/9P2877MR4C63";
 
 type Asset = { name: string; browser_download_url: string; size: number };
 /** `file` is the plain-named download; `pattern` finds the same installer in older releases. */
@@ -105,9 +107,14 @@ export default function DownloadPage() {
               <span className="mk-icon-tile"><Icon size={20} /></span>
               <h2>{os}</h2>{os === yourOs ? <span className="mk-plan-badge">Your system</span> : null}
               <p className="mk-plan-line">{detail}</p>
+              {os === "Windows" ? (
+                <a className="mk-btn mk-btn-primary" href={MICROSOFT_STORE} target="_blank" rel="noreferrer">
+                  <Download size={16} />Get it from Microsoft Store
+                </a>
+              ) : null}
               {choices.map((choice, index) => {
                   const asset = assets ? pickAsset(assets, choice.pattern, choice.file) : undefined;
-                  const primary = index === 0 || (os === "macOS" && index === 1);
+                  const primary = os !== "Windows" && (index === 0 || (os === "macOS" && index === 1));
                   return (
                     <a
                       key={choice.label}
@@ -126,8 +133,8 @@ export default function DownloadPage() {
         </div>
         <p className="mk-pricing-note">
           {version ? `Version ${version}. ` : ""}
-          Saker isn't code-signed yet, so your computer asks before opening it. On Windows, choose <strong>More info</strong>, then{" "}
-          <strong>Run anyway</strong>. On a Mac, right-click Saker and choose <strong>Open</strong> the first time. <a href={page}>All files and release notes</a>
+          The installer files aren't code-signed yet. On Windows, get Saker from Microsoft Store to avoid a warning. On a Mac,
+          right-click Saker and choose <strong>Open</strong> the first time. <a href={page}>All files and release notes</a>
         </p>
       </section>
       <section className="mk-section mk-split">
