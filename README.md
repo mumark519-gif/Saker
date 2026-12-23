@@ -70,4 +70,4 @@ To deploy, see [`deploy/README.md`](deploy/README.md).
 
 ## License
 
-Licensing differs by folder: see [`work/LICENSE`](work/LICENSE) and the license section of [`code/README.md`](code/README.md#license).
+Proprietary, all rights reserved: see [`LICENSE`](LICENSE).

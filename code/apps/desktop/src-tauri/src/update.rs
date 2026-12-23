@@ -12,7 +12,11 @@ use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
-const LATEST: &str = "https://api.github.com/repos/mumark519-gif/Saker/releases/latest";
+/// Installers have a public repository of their own; the main one is where releases up to 1.4 are.
+const LATEST: [&str; 2] = [
+    "https://api.github.com/repos/mumark519-gif/saker-releases/releases/latest",
+    "https://api.github.com/repos/mumark519-gif/Saker/releases/latest",
+];
 const DOWNLOAD: &str = "https://saker.llc/download";
 const STORE_UPDATES: &str = "ms-windows-store://downloadsandupdates";
 const EVERY: Duration = Duration::from_secs(4 * 3600);
@@ -170,7 +174,11 @@ async fn notify_only(app: &AppHandle, current: &str) {
 }
 
 fn fetch_latest() -> Option<String> {
-    let res = ureq::get(LATEST)
+    LATEST.iter().find_map(|url| fetch_from(url))
+}
+
+fn fetch_from(url: &str) -> Option<String> {
+    let res = ureq::get(url)
         .set("User-Agent", "Saker-desktop")
         .set("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(20))

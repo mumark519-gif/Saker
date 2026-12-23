@@ -8,6 +8,10 @@ name: Saker Desktop Release
 #     Review it, then publish, and set VITE_SAKER_DESKTOP_RELEASES_URL on the website.
 # Set the repository variable SAKER_API_URL (Settings → Secrets and variables → Actions →
 # Variables) to Saker Code's public address, e.g. https://code.saker.llc, so the app knows its API.
+# Installers go to a public repository of their own, <owner>/saker-releases, so this one can be private: create it
+# with a README, and add the secret RELEASES_TOKEN (a fine-grained token with Contents: read and write on that
+# repository only). There the release starts as a pre-release; set it to Latest once it's tested. Without the
+# secret, installers are attached to a draft release here.
 # Builds are unsigned until signing certificates are added (see code/apps/desktop/README.md):
 # Windows shows a SmartScreen warning and macOS needs right-click → Open the first time.
 
@@ -22,6 +26,9 @@ permissions:
 
 jobs:
   desktop:
+    env:
+      RELEASES_REPO: ${{ secrets.RELEASES_TOKEN != '' && format('{0}/saker-releases', github.repository_owner) || github.repository }}
+      SEPARATE: ${{ secrets.RELEASES_TOKEN != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -107,7 +114,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ secrets.RELEASES_TOKEN || github.token }}
+          name: Saker ${{ github.ref_name }}
+          draft: ${{ env.SEPARATE != 'true' }}
+          prerelease: ${{ env.SEPARATE == 'true' }}
           files: dist-installers/*
 
   # latest.json tells installed apps where the new version is (signed builds only).
@@ -117,6 +128,8 @@ jobs:
     # platforms that did build still update; a later re-run adds the rest.
     if: ${{ always() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    env:
+      RELEASES_REPO: ${{ secrets.RELEASES_TOKEN != '' && format('{0}/saker-releases', github.repository_owner) || github.repository }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -125,13 +138,13 @@ jobs:
       - name: Add what's already on the release
         # A re-run only builds the missing platforms: fetch the signed installers attached before.
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}" --dir all --pattern '*.sig' --pattern '*-setup.exe' --pattern '*.app.tar.gz' --pattern '*.AppImage' --skip-existing || true
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+        run: gh release download "${{ github.ref_name }}" --repo "$RELEASES_REPO" --dir all --pattern '*.sig' --pattern '*-setup.exe' --pattern '*.app.tar.gz' --pattern '*.AppImage' --skip-existing || true
       - name: Write latest.json
         id: manifest
         env:
           TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
+          REPO: ${{ env.RELEASES_REPO }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, datetime
@@ -162,4 +175,6 @@ jobs:
         if: hashFiles('all/latest.json') != ''
         uses: softprops/action-gh-release@v2
         with:
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ secrets.RELEASES_TOKEN || github.token }}
           files: all/latest.json

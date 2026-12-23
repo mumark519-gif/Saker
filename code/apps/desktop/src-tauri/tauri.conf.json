@@ -63,6 +63,7 @@
     },
     "updater": {
       "endpoints": [
+        "https://github.com/mumark519-gif/saker-releases/releases/latest/download/latest.json",
         "https://github.com/mumark519-gif/Saker/releases/latest/download/latest.json"
       ],
       "pubkey": "",

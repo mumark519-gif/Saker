@@ -127,7 +127,7 @@ export default function ArtifactViewer({ artifactId, onClose }: { artifactId: st
             finally { setSaving(null); }
           }}>{saving === d.format ? <Loader2 size={14} className="sk-spin" /> : <Download size={14} />}{saving === d.format && d.format === "mp4" ? "Making video…" : d.label}</button>
         )) : <>
-        <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} onClick={async () => {
+        <button type="button" className="fw-btn fw-btn-quiet sk-av-fold" title="Copy" disabled={!item} onClick={async () => {
           if (!item) return;
           try { await navigator.clipboard.writeText(item.content); setCopied("text"); } catch { /* blocked */ }
         }}>{copied === "text" ? <Check size={14} /> : <Copy size={14} />}{copied === "text" ? "Copied" : "Copy"}</button>
@@ -135,18 +135,18 @@ export default function ArtifactViewer({ artifactId, onClose }: { artifactId: st
         {item && !website && <button type="button" className="fw-btn fw-btn-quiet" onClick={() => void workApi.downloadArtifact(item.id, "docx", item.title)}><Download size={14} />Word</button>}
         </>}
         {item && !live && !website && view === "preview" && (
-          <button type="button" className="fw-btn fw-btn-quiet" aria-pressed={editing} onClick={() => setEditing(e => !e)}>
+          <button type="button" className="fw-btn fw-btn-quiet sk-av-fold" title={editing ? "Done editing" : "Edit"} aria-pressed={editing} onClick={() => setEditing(e => !e)}>
             {editing ? <Eye size={14} /> : <PenLine size={14} />}{editing ? "Done editing" : "Edit"}</button>
         )}
         {selection && !editing && (
           <button type="button" className="fw-btn fw-btn-quiet" onMouseDown={e => e.preventDefault()}
                   onClick={() => { setQuote(selection); setSelection(""); setPanel("comments"); }}><MessageSquare size={14} />Comment on selection</button>
         )}
-        <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} aria-pressed={panel === "comments"}
+        <button type="button" className="fw-btn fw-btn-quiet sk-av-fold" title="Comments" disabled={!item} aria-pressed={panel === "comments"}
                 onClick={() => setPanel(p => (p === "comments" ? null : "comments"))}><MessageSquare size={14} />Comments</button>
-        <button type="button" className="fw-btn fw-btn-quiet" disabled={!item} aria-pressed={panel === "history"}
+        <button type="button" className="fw-btn fw-btn-quiet sk-av-fold" title="History" disabled={!item} aria-pressed={panel === "history"}
                 onClick={() => setPanel(p => (p === "history" ? null : "history"))}><History size={14} />History</button>
-        {preview && <a className="fw-btn fw-btn-quiet" href={preview} target="_blank" rel="noopener"><ExternalLink size={14} />Open</a>}
+        {preview && <a className="fw-btn fw-btn-quiet sk-av-fold" title="Open on its own page" href={preview} target="_blank" rel="noopener"><ExternalLink size={14} />Open</a>}
         <button type="button" className={`fw-btn ${item?.shared ? "fw-btn-quiet" : "fw-btn-primary"}`} disabled={!item || sharing} onClick={() => void toggleShare()}>
           {sharing ? <Loader2 size={14} className="sk-spin" /> : <Link2 size={14} />}{item?.shared ? "Stop sharing" : "Share link"}
         </button>
