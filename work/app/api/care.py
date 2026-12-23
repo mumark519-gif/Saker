@@ -56,6 +56,8 @@ class GuardianChange(BaseModel):
 class DecisionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     note: str | None = Field(default=None, max_length=2000)
+    # For "Not now": why, in one tap. "later" lets the idea come back after a month.
+    why: Literal["later", "not_for_us", "done_already", "too_much"] | None = None
 
 
 @router.get("/projects/{project_id}")
@@ -98,7 +100,7 @@ def approve(idea_id: str, body: DecisionBody | None = None, current_user: str = 
 @router.post("/ideas/{idea_id}/dismiss")
 def dismiss(idea_id: str, body: DecisionBody | None = None, current_user: str = Depends(get_current_user),
             db: Session = Depends(get_db)):
-    return care.dismiss(db, current_user, idea_id, body.note if body else None)
+    return care.dismiss(db, current_user, idea_id, body.note if body else None, body.why if body else None)
 
 
 @router.post("/ideas/{idea_id}/undo")

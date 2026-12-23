@@ -1509,3 +1509,20 @@ body.sk-av-docked .sk-reply { left: calc(var(--rail-w, 248px) + (100vw - var(--r
 .fw-plan { min-width: 0; overflow-wrap: anywhere; }
 .fw-plan > * { min-width: 0; }
 .fw-plan .fw-plan-price { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }
+
+/* Saker Care: "Not now", with why in one tap. */
+@media (min-width: 641px) {
+  .sk-care-done li { flex-wrap: wrap; row-gap: 4px; align-items: center; }
+  .sk-care-done li > :nth-child(2) { flex: 1 1 180px; min-width: 0; }
+  .sk-care-done li > .sk-idea-status { flex: none; display: inline-block; min-width: 104px; white-space: nowrap; }
+}
+@media (max-width: 640px) { .sk-care-done li { align-items: flex-start; } .sk-care-done li > .fw-btn { margin-top: 4px; } }
+.sk-notnow { display: inline-flex; }
+.sk-notnow > button svg:last-child { opacity: .6; margin-left: -2px; }
+.sk-notnow-menu { width: min(272px, calc(100vw - 32px)); left: 0; }
+.sk-notnow-menu .sk-menu-head { white-space: normal; line-height: 1.35; }
+/* Phones: a sheet along the bottom of the screen, easy to reach with a thumb. */
+@media (max-width: 640px) {
+  .sk-notnow-menu { position: fixed; left: 10px; right: 10px; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; z-index: 60; padding: 8px; }
+  .sk-notnow-menu [role="menuitem"] { padding: 12px 10px; }
+}
