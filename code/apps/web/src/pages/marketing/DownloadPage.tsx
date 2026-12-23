@@ -9,6 +9,8 @@ import { FinalCta } from "./parts";
 // The buttons download the installer straight from the newest release; the page is the fallback.
 const env = ((import.meta as { env?: Record<string, string | undefined> }).env ?? {});
 const RELEASES_URL = env.VITE_SAKER_DESKTOP_RELEASES_URL || "https://github.com/mumark519-gif/Saker/releases/latest";
+// Installs without a Windows warning and updates by itself, so it comes before the installer files.
+const MICROSOFT_STORE = "https://apps.microsoft.com/detail/9P2877MR4C63";
 const REPO = RELEASES_URL.match(/github\.com\/([^/]+\/[^/]+)/)?.[1] ?? "";
 
 type Asset = { name: string; browser_download_url: string; size: number };
@@ -106,12 +108,17 @@ export default function DownloadPage() {
               <span className="mk-icon-tile"><Icon size={20} /></span>
               <h2>{os}</h2>{os === yourOs ? <span className="mk-plan-badge">Your system</span> : null}
               <p className="mk-plan-line">{detail}</p>
+              {os === "Windows" ? (
+                <a className="mk-btn mk-btn-primary" href={MICROSOFT_STORE} target="_blank" rel="noreferrer">
+                  <Download size={16} />Get it from Microsoft Store
+                </a>
+              ) : null}
               {!RELEASES_URL ? (
                 <span className="mk-btn mk-btn-secondary mk-btn-disabled" aria-disabled="true">Coming soon</span>
               ) : (
                 choices.map((choice, index) => {
                   const asset = assets ? pickAsset(assets, choice.pattern, choice.file) : undefined;
-                  const primary = index === 0 || (os === "macOS" && index === 1);
+                  const primary = os !== "Windows" && (index === 0 || (os === "macOS" && index === 1));
                   return (
                     <a
                       key={choice.label}
@@ -133,7 +140,7 @@ export default function DownloadPage() {
           {RELEASES_URL ? (
             <>
               {version ? `Version ${version}. ` : ""}
-              These early builds aren't code-signed yet. On Windows, choose <strong>More info → Run anyway</strong>; on a Mac,
+              The installer files aren't code-signed yet. On Windows, get Saker from Microsoft Store to avoid a warning; on a Mac,
               right-click the app and choose <strong>Open</strong> the first time. <a href={RELEASES_URL}>All files and release notes</a>
             </>
           ) : (
