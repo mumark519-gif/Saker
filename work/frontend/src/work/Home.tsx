@@ -10,6 +10,7 @@ import { statusLabel, tone, when, workApi, type Decision, type Job, type Project
 import { go } from "./WorkApp";
 import { SakerMark } from "../components/SakerMark";
 import YouMessage from "./YouMessage";
+import { draftKey, useDraft } from "./drafts";
 import { displayName, greeting } from "./greeting";
 import { RecentArtifacts } from "./Artifacts";
 
@@ -23,9 +24,11 @@ const STARTERS = [
 export default function Home({ project, mode, onMode, onStarted, plan, username, name }: {
   project: Project; mode: WorkMode; onMode: (m: WorkMode) => void; onStarted: () => void; plan: string | null; username: string | null; name?: string | null;
 }) {
-  const [goal, setGoal] = useState(() => takeTask() ?? "");
   // Like Claude's incognito chats: not in your history, not used for memory, and deleted after a day.
   const [incognito, setIncognito] = useState(false);
+  // What you were writing stays here after a reload or a visit elsewhere (never in a private chat).
+  const [arrived] = useState(() => takeTask());
+  const [goal, setGoal] = useDraft(draftKey(), !incognito, arrived ?? undefined);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,12 +56,14 @@ export default function Home({ project, mode, onMode, onStarted, plan, username,
     setBusy(true); setError(null); setSending(text);
     try {
       const job = await workApi.create(project.id, text, mode, docs, model, "agent", { ...extras, incognito });
+      setGoal("");
       onStarted();
       go(`/run/${job.id}`);
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
       setError(message || "Saker could not start this task.");
       setBusy(false); setSending(null);
+      return false; // your text and files stay in the box
     }
   }
 
@@ -109,7 +114,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username,
             <span><strong>Saker needs your OK</strong> on “{waiting.step_title}”{decisions.length > 1 ? ` and ${decisions.length - 1} more` : ""}</span>
           </a>
         )}
-        <Composer project={project} value={goal} onChange={setGoal} onSubmit={(a, m, x) => void start(a, m, x)} busy={busy}
+        <Composer project={project} value={goal} onChange={setGoal} onSubmit={(a, m, x) => start(a, m, x)} busy={busy}
                   submitLabel="Start" usage={usage} plan={plan} inputRef={input} mode={mode} onMode={onMode}
                   placeholder="What should Saker do?" />
         {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}

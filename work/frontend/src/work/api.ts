@@ -62,7 +62,8 @@ export interface FoundApp { source: "saker" | "directory"; id: string; name: str
 export interface AgentView { transcript: AgentEntry[]; draft: string; waiting: { kind: "approval" | "question" | "secure_input"; entry: string } | null;
   model_choice?: string; feedback?: Record<string, "up" | "down">; shared?: boolean; desktop?: string | null;
   /** Earlier answers to the last request, after an edit or retry. */ versions?: { entry: number; current: number; count: number } | null;
-  /** This task waits because this many of your other tasks are running (your plan's limit). */ waiting_turn?: number | null }
+  /** This task waits because this many of your other tasks are running (your plan's limit). */ waiting_turn?: number | null;
+  /** A private chat: nothing about it is kept on this device (not even an unsent draft). */ private?: boolean }
 export interface SharedTask { title: string; created_at: string | null;
   transcript: ({ type: "user" | "text"; text: string } | { type: "tool"; label: string; sources: Source[] } | { type: "artifact"; title: string })[] }
 export interface OutcomeReview { status: "passed" | "gaps" | "unavailable"; missing: string[]; summary: string; reviewed_at: string;

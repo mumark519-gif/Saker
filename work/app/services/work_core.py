@@ -2757,6 +2757,7 @@ def serialize_job(db: Session, job: WorkJob, *, detail: bool = True) -> dict[str
 
         data["plan"] = {"mode": (job.plan_json or {}).get("mode"), "model_choice": (job.plan_json or {}).get("model_choice")}
         data["agent"] = agent_loop.view(job)
+        data["agent"]["private"] = bool((job.plan_json or {}).get("incognito"))
         if detail and job.status == "pending":
             data["agent"]["waiting_turn"] = agent_loop.waiting_turn(db, job)
     if not detail:

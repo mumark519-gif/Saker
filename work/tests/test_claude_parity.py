@@ -45,6 +45,7 @@ def test_project_instructions_style_and_research_reach_saker(client, monkeypatch
     assert saved.status_code == 200 and saved.json()["instructions"] == "Prices in rupees. Warm tone."
     model = Model()
     done = _run(client, headers, project, monkeypatch, model, style="concise", research=True)
+    assert client.get(f"/work/jobs/{done['id']}", headers=headers).json()["agent"]["private"] is False
     system = model.calls[0]["system"]
     assert "Prices in rupees. Warm tone." in system and "Style: concise" in system and "Research mode is on" in system
     # The next message without Research is a normal one again; the style stays for the chat.
@@ -61,7 +62,9 @@ def test_private_chats_stay_out_of_history_and_memory_and_are_deleted(client, mo
     names = [t["name"] for t in model.calls[0]["tools"]]
     assert "remember" not in names and "search_past_chats" not in names
     assert done["id"] not in [j["id"] for j in client.get("/work/jobs", headers=headers).json()["jobs"]]
-    assert client.get(f"/work/jobs/{done['id']}", headers=headers).status_code == 200  # still open while in use
+    opened = client.get(f"/work/jobs/{done['id']}", headers=headers)
+    assert opened.status_code == 200  # still open while in use
+    assert opened.json()["agent"]["private"] is True  # the app keeps no unsent draft of it on the device
     with SessionLocal() as db:
         db.get(WorkJob, done["id"]).updated_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=25)
         db.commit()
