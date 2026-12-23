@@ -30,9 +30,77 @@ const svg = (path, size = 14) => {
 const ICON = {
   check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>', open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
-  chevron: '<path d="m9 18 6-6-6-6"/>', hand: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z"/>',
+  tabs: '<rect x="3" y="8" width="14" height="12" rx="2"/><path d="M7 8V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/>', tab: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>', pause: '<path d="M9 5v14M15 5v14"/>', play: '<path d="M7 5v14l11-7Z"/>',
+  out: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 16l4-4-4-4M19 12H9"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/>', arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
 };
+
+const mark = (size) => { const n = document.querySelector(".hello .mark").cloneNode(true); n.setAttribute("width", size); n.setAttribute("height", size); return n; };
+const site = (s) => (s.server || "https://work.saker.llc").replace(/\/$/, "") + "/";
+
+// What the message box is set to (remembered between chats).
+const MODES = [
+  { id: "act", label: "Act", detail: "Works on its own and asks before anything important" },
+  { id: "plan", label: "Plan first", detail: "Shows you the plan before it starts" },
+  { id: "ask", label: "Ask first", detail: "Asks before every step" },
+];
+const SCOPES = [
+  { id: "tab", label: "This tab", detail: "The page you're on", icon: "tab" },
+  { id: "window", label: "All tabs in this window", detail: "Up to 12 tabs", icon: "tabs" },
+  { id: "none", label: "No tab", detail: "Saker opens its own", icon: "globe" },
+];
+const choice = { mode: "act", scope: "tab", model: "auto" };
+let models = [{ id: "auto", label: "Auto", description: "Picks the right model for each task", available: true }];
+
+// ---------------------------------------------------------------- menus
+
+let popFor = null;
+function closePop(focus = false) {
+  if (!popFor) return;
+  $("pop").hidden = true; popFor.setAttribute("aria-expanded", "false");
+  if (focus) popFor.focus();
+  popFor = null;
+}
+
+/** Opens a menu at a button. Items: { label, detail, icon, on, locked, href, run }, or null for a line. */
+function openPop(button, items) {
+  if (popFor === button) { closePop(); return; }
+  closePop();
+  const box = $("pop");
+  box.replaceChildren(...items.map((item) => {
+    if (!item) return el("hr");
+    const row = el(item.href ? "a" : "button", item.locked ? "locked" : "");
+    if (item.href) { row.href = item.href; row.target = "_blank"; row.rel = "noopener"; } else row.type = "button";
+    row.setAttribute("role", item.on === undefined ? "menuitem" : "menuitemradio");
+    if (item.on !== undefined) row.setAttribute("aria-checked", String(!!item.on));
+    if (item.icon) row.append(svg(ICON[item.icon], 16));
+    const label = el("span", "label", item.label);
+    if (item.detail) label.append(el("small", null, item.detail));
+    row.append(label);
+    if (item.on) { const tick = svg(ICON.check, 16); tick.classList.add("on"); row.append(tick); }
+    if (item.locked) row.append(svg(ICON.lock, 15));
+    row.addEventListener("click", () => { closePop(true); item.run?.(); });
+    return row;
+  }));
+  box.hidden = false; popFor = button; button.setAttribute("aria-expanded", "true");
+  const at = button.getBoundingClientRect(); const size = box.getBoundingClientRect(); const wide = document.documentElement.clientWidth;
+  box.style.left = `${Math.max(12, Math.min(at.left, wide - size.width - 12))}px`;
+  box.style.top = at.top > innerHeight / 2 ? `${Math.max(12, at.top - size.height - 6)}px` : `${at.bottom + 4}px`;
+  (box.querySelector('[aria-checked="true"]') || box.querySelector("button, a"))?.focus();
+}
+$("pop").addEventListener("keydown", (e) => {
+  const rows = [...$("pop").querySelectorAll("button, a")];
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) { e.preventDefault(); rows[(rows.indexOf(document.activeElement) + step + rows.length) % rows.length].focus(); }
+  else if (e.key === "Tab") closePop();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePop(true); hideSlash(); } });
+document.addEventListener("click", (e) => { if (popFor && !$("pop").contains(e.target) && !popFor.contains(e.target)) closePop(); });
+window.addEventListener("resize", () => closePop());
 
 // ---------------------------------------------------------------- linking and views
 
@@ -40,16 +108,13 @@ async function render() {
   const s = await stored();
   const linked = !!s.token;
   $("unlinked").hidden = linked;
-  for (const id of ["menuBtn", "shortcutsBtn", "historyBtn", "newChat"]) $(id).hidden = !linked;
+  $("top").hidden = !linked;
+  $("pausedBar").hidden = !linked || !s.paused;
   $("server").value = s.server || "";
-  $("state").textContent = !linked ? "Not linked yet" : s.paused ? "Paused" : "Ready in this Chrome";
-  $("pause").textContent = s.paused ? "Resume" : "Pause Saker in this Chrome";
-  $("notifyToggle").textContent = s.notify === false ? "Turn on notifications" : "Turn off notifications";
-  $("openSaker").href = (s.server || "https://work.saker.llc").replace(/\/$/, "") + "/";
   show(linked ? "chat" : "none");
   if (linked) {
     applyPrefs(s.prefs || {});
-    await Promise.all([showTab(), loadModels(s.prefs || {}), showRecording(), takeDraft()]);
+    await Promise.all([showTab(), loadModels(), showRecording(), takeDraft()]);
     await refresh(true);
   }
 }
@@ -62,19 +127,19 @@ function show(view) {
 }
 
 // Like Claude in Chrome: sign in on Saker's site, which links this Chrome for you. No code to copy.
+function signInWaiting(on) {
+  $("signIn").textContent = on ? "Open the sign-in page again" : "Sign in to Saker";
+  $("signInWait").hidden = !on; $("signInHint").hidden = on;
+}
 $("signIn").addEventListener("click", async () => {
   $("pairError").hidden = true;
   const reply = await send({ type: "sign-in", server: $("server").value.trim() || undefined });
-  if (!reply?.ok) { $("pairError").textContent = reply?.error || "Couldn't open Saker."; $("pairError").hidden = false; return; }
-  $("signIn").disabled = true;
-  $("signIn").textContent = "Waiting for Saker…";
-  $("signInWait").hidden = false;
+  if (!reply?.ok) { $("pairError").textContent = reply?.error || "Couldn't open Saker. Check your connection and try again."; $("pairError").hidden = false; return; }
+  signInWaiting(true);
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.token) {
-    $("signIn").disabled = false;
-    $("signIn").textContent = "Sign in to Saker";
-    $("signInWait").hidden = true;
+    signInWaiting(false);
     void render();
   }
 });
@@ -92,29 +157,25 @@ $("pair").addEventListener("submit", async (e) => {
 
 // ---------------------------------------------------------------- menu
 
-function closeMenu() { $("menu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); }
-$("menuBtn").addEventListener("click", () => {
-  const open = $("menu").hidden;
-  $("menu").hidden = !open; $("menuBtn").setAttribute("aria-expanded", String(open));
+$("menuBtn").addEventListener("click", async () => {
+  const s = await stored();
+  openPop($("menuBtn"), [
+    { label: "Shortcuts and schedules", icon: "bolt", run: () => void openShortcuts() },
+    { label: s.notify === false ? "Turn on notifications" : "Turn off notifications", icon: "bell", run: () => void chrome.storage.local.set({ notify: s.notify === false }) },
+    { label: s.paused ? "Resume Saker" : "Pause Saker in this Chrome", icon: s.paused ? "play" : "pause", run: () => void pause(!s.paused) },
+    { label: "Open Saker", icon: "open", href: site(s) },
+    null,
+    { label: "Sign out", icon: "out", run: () => $("outDialog").showModal() },
+  ]);
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); hideSlash(); } });
-document.addEventListener("click", (e) => { if (!$("menu").contains(e.target) && e.target !== $("menuBtn") && !$("menuBtn").contains(e.target)) closeMenu(); });
-$("pause").addEventListener("click", async () => {
-  const { paused } = await stored();
-  await chrome.storage.local.set({ paused: !paused });
-  closeMenu(); await render();
-});
-$("notifyToggle").addEventListener("click", async () => {
-  const { notify } = await stored();
-  await chrome.storage.local.set({ notify: notify === false });
-  closeMenu(); await render();
-});
+const pause = (paused) => chrome.storage.local.set({ paused }); // the change redraws the panel
+$("resume").addEventListener("click", () => void pause(false));
+$("outCancel").addEventListener("click", () => $("outDialog").close());
 $("unlink").addEventListener("click", async () => {
   await chrome.storage.local.remove(["token", "tabs", "group", "panelTasks", "watched", "current"]);
-  closeMenu(); await render();
+  $("outDialog").close();
+  await render();
 });
-$("menuShortcuts").addEventListener("click", () => { closeMenu(); void openShortcuts(); });
-$("shortcutsBtn").addEventListener("click", () => { if ($("shortcutsView").hidden) void openShortcuts(); else show("chat"); });
 $("historyBtn").addEventListener("click", () => { if ($("historyView").hidden) void openHistory(); else show("chat"); });
 $("historyBack").addEventListener("click", () => show("chat"));
 $("newChat").addEventListener("click", () => void newChat());
@@ -130,29 +191,41 @@ async function newChat() {
 // ---------------------------------------------------------------- choices (remembered)
 
 function applyPrefs(prefs) {
-  $("mode").value = prefs.mode || "act";
-  $("scope").value = prefs.scope || "tab";
+  for (const key of ["mode", "scope", "model"]) if (prefs[key]) choice[key] = prefs[key];
+  showChoices();
+}
+function showChoices() {
+  $("modeBtn").firstElementChild.textContent = (MODES.find((m) => m.id === choice.mode) || MODES[0]).label;
+  $("modelBtn").firstElementChild.textContent = (models.find((m) => m.id === choice.model) || models[0]).label;
+}
+async function choose(key, value) {
+  choice[key] = value;
+  showChoices();
+  if (key === "scope") void showTab();
+  await chrome.storage.local.set({ prefs: { ...choice } });
 }
 
-async function savePrefs() {
-  const { prefs = {} } = await stored();
-  await chrome.storage.local.set({ prefs: { ...prefs, mode: $("mode").value, scope: $("scope").value, model: $("model").value } });
-}
-for (const id of ["mode", "scope", "model"]) $(id).addEventListener("change", () => { void savePrefs(); if (id === "scope") void showTab(); });
+$("modeBtn").addEventListener("click", () => openPop($("modeBtn"), MODES.map((m) => ({ ...m, on: m.id === choice.mode, run: () => void choose("mode", m.id) }))));
+$("scopeBtn").addEventListener("click", () => openPop($("scopeBtn"), SCOPES.map((m) => ({ ...m, on: m.id === choice.scope, run: () => void choose("scope", m.id) }))));
+$("modelBtn").addEventListener("click", async () => {
+  const { server } = await stored();
+  // Models a bigger plan opens are shown with a lock; ones this server can't run are left out.
+  openPop($("modelBtn"), models.filter((m) => m.available || m.plan_locked).map((m) => (m.available
+    ? { label: m.label, detail: m.description, on: m.id === choice.model, run: () => void choose("model", m.id) }
+    : { label: m.label, detail: m.reason || "On a bigger plan", locked: true, href: `${site({ server })}#/settings/billing` })));
+});
+$("plusBtn").addEventListener("click", () => openPop($("plusBtn"), [
+  { label: "Use a shortcut", detail: "Prompts you saved", icon: "bolt", run: () => { $("goal").value = "/"; $("goal").focus(); void updateSlash(); sendButton(); } },
+  { label: "Record a workflow", detail: "Do it once and Saker can repeat it", icon: "record", run: () => void record() },
+  { label: "Manage shortcuts and schedules", icon: "tabs", run: () => void openShortcuts() },
+]));
 
-async function loadModels(prefs) {
+async function loadModels() {
   const reply = await send({ type: "models" });
-  const select = $("model");
-  if (!reply?.ok) return;
-  const models = (reply.models.models || []).filter((m) => m.available);
-  select.replaceChildren(...models.map((m) => {
-    const o = document.createElement("option");
-    o.value = m.id; o.textContent = m.id === "auto" ? "Auto" : m.label;
-    o.title = m.description || "";
-    return o;
-  }));
-  if (!select.options.length) { const o = document.createElement("option"); o.value = "auto"; o.textContent = "Auto"; select.append(o); }
-  select.value = [...select.options].some((o) => o.value === prefs.model) ? prefs.model : "auto";
+  const list = reply?.ok ? reply.models.models || [] : [];
+  if (list.length) models = list;
+  if (!models.some((m) => m.id === choice.model && m.available)) choice.model = "auto";
+  showChoices();
 }
 
 // ---------------------------------------------------------------- the tab(s) you're on
@@ -168,14 +241,17 @@ async function windowTabs() {
 }
 
 async function showTab() {
-  const scope = $("scope").value;
   const icon = $("tabFavicon");
-  icon.replaceChildren();
-  if (scope === "none") { $("tabTitle").textContent = "Saker uses its own tabs"; void suggest(null); return; }
-  if (scope === "window") { const n = (await windowTabs()).length; $("tabTitle").textContent = n ? `${n} tab${n === 1 ? "" : "s"}` : "no web pages open"; void suggest(null); return; }
+  const say = (text, kind) => { $("tabTitle").textContent = text; icon.replaceChildren(svg(ICON[kind], 14)); };
+  if (choice.scope === "none") { say("No tab", "globe"); void suggest(null); return; }
+  if (choice.scope === "window") { const n = (await windowTabs()).length; say(n ? `${n} tab${n === 1 ? "" : "s"} in this window` : "No web pages open", "tabs"); void suggest(null); return; }
   const tab = await currentTab();
-  $("tabTitle").textContent = tab ? (tab.title || new URL(tab.url).hostname) : "not available on this page";
-  if (tab?.favIconUrl && /^https?:|^data:image\//.test(tab.favIconUrl)) { const img = el("img"); img.src = tab.favIconUrl; img.alt = ""; icon.append(img); }
+  say(tab ? (tab.title || new URL(tab.url).hostname) : "This page can't be shared", "tab");
+  if (tab?.favIconUrl && /^https?:|^data:image\//.test(tab.favIconUrl)) {
+    const img = el("img"); img.alt = "";
+    img.addEventListener("load", () => { if ($("tabTitle").textContent === (tab.title || new URL(tab.url).hostname)) icon.replaceChildren(img); });
+    img.src = tab.favIconUrl;
+  }
   void suggest(tab);
 }
 chrome.tabs.onActivated.addListener(() => void showTab());
@@ -194,8 +270,8 @@ async function suggest(tab) {
   else if (tab) ideas = ["Summarize this page", "Explain this simply", "Find what I need on this site"];
   else ideas = ["Research a topic and give me sources", "Plan a trip for next weekend", "Compare three laptops under $800"];
   $("suggestions").replaceChildren(...ideas.map((text) => {
-    const b = el("button", "chip", text); b.type = "button";
-    b.addEventListener("click", () => { $("goal").value = text; grow(); $("goal").focus(); });
+    const b = el("button", "chip"); b.type = "button"; b.append(svg(ICON.arrow, 15), el("span", null, text));
+    b.addEventListener("click", () => { $("goal").value = text; grow(); sendButton(); $("goal").focus(); });
     return b;
   }));
   const hour = new Date().getHours();
@@ -207,7 +283,7 @@ async function takeDraft() {
   const { draft } = await chrome.storage.session.get("draft");
   if (!draft) return;
   await chrome.storage.session.remove("draft");
-  $("goal").value = draft; grow(); $("goal").focus();
+  $("goal").value = draft; grow(); sendButton(); $("goal").focus();
 }
 chrome.storage.session.onChanged?.addListener((changes) => { if (changes.draft?.newValue) void takeDraft(); });
 
@@ -223,7 +299,7 @@ $("goal").addEventListener("keydown", (e) => {
   }
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
 });
-$("goal").addEventListener("input", () => { grow(); void updateSlash(); });
+$("goal").addEventListener("input", () => { grow(); sendButton(); void updateSlash(); });
 
 async function sharedTabs(scope) {
   let tab = null; let tabs = [];
@@ -243,10 +319,11 @@ function working(t) { return t && !DONE.has(t.status) && !t.waiting; }
 function sendButton() {
   const busy = working(chat);
   $("send").dataset.mode = busy ? "stop" : "send";
+  $("send").dataset.empty = String(!$("goal").value.trim());
   $("send").setAttribute("aria-label", busy ? "Stop" : "Send");
   $("send").title = busy ? "Stop Saker" : "Send";
-  $("goal").placeholder = !chat ? "Tell Saker what to do…  (/ for shortcuts)"
-    : chat.waiting?.kind === "question" ? "Answer Saker…" : busy ? "Saker is working…" : "Reply to Saker…";
+  $("goal").placeholder = !chat ? "How can I help?"
+    : chat.waiting?.kind === "question" ? "Answer Saker…" : busy ? "Saker is working…" : "Reply…";
 }
 
 $("composer").addEventListener("submit", async (e) => {
@@ -261,19 +338,19 @@ $("composer").addEventListener("submit", async (e) => {
   const text = $("goal").value.trim();
   if (!text) return;
   $("sendError").hidden = true; $("send").disabled = true;
-  const scope = $("scope").value;
+  const { scope } = choice;
   let reply;
   if (chat && !working(chat)) {
     const { tab } = await sharedTabs(scope === "none" ? "none" : "tab");
-    reply = await send({ type: "reply", id: chat.id, text, tab, model: $("model").value });
+    reply = await send({ type: "reply", id: chat.id, text, tab, model: choice.model });
   } else {
     const { tab, tabs } = await sharedTabs(scope);
-    reply = await send({ type: "start", goal: text, tab, tabs, mode: $("mode").value, model: $("model").value });
+    reply = await send({ type: "start", goal: text, tab, tabs, mode: choice.mode, model: choice.model });
     if (reply?.ok) await chrome.storage.local.set({ current: reply.task.id });
   }
   $("send").disabled = false;
-  if (!reply?.ok) { $("sendError").textContent = reply?.error || "Saker couldn't do that."; $("sendError").hidden = false; return; }
-  $("goal").value = ""; grow(); hideSlash();
+  if (!reply?.ok) { $("sendError").textContent = reply?.error || "That didn't send. Check your connection and try again."; $("sendError").hidden = false; return; }
+  $("goal").value = ""; grow(); sendButton(); hideSlash();
   await refresh(true);
   scrollDown(true);
 });
@@ -289,7 +366,7 @@ function stepIcon(status) {
   const span = el("span", "step-icon");
   span.dataset.status = status || "done";
   if (status === "running" || status === "waiting") span.append(el("span", "spin"));
-  else span.append(svg(status === "declined" || status === "failed" ? ICON.x : ICON.check, 11));
+  else span.append(svg(status === "declined" || status === "failed" ? ICON.x : ICON.check, 14));
   return span;
 }
 
@@ -300,10 +377,10 @@ function stepsBlock(turn, index, live) {
   box.open = live || openSteps.has(key);
   box.addEventListener("toggle", () => { if (box.open) openSteps.add(key); else openSteps.delete(key); });
   const summary = el("summary");
-  summary.append(svg(ICON.chevron, 13));
   const last = turn.steps[turn.steps.length - 1];
-  if (live) { summary.append(el("span", "shimmer", last ? last.label : "Getting started…")); }
-  else summary.append(el("span", null, `${turn.steps.length} step${turn.steps.length === 1 ? "" : "s"}`));
+  if (live) { summary.classList.add("live-row"); summary.append(mark(15), el("span", "shimmer", last ? last.label : "Getting started…")); }
+  else summary.append(el("span", null, `Did ${turn.steps.length} step${turn.steps.length === 1 ? "" : "s"}`));
+  if (turn.steps.length) summary.append(svg(ICON.chevron, 13));
   box.append(summary);
   const list = el("ol");
   for (const step of turn.steps) {
@@ -324,10 +401,11 @@ function sourcesOf(turn) {
 function sourcesBlock(list) {
   if (!list.length) return null;
   const box = el("div", "sources");
-  list.forEach((s, i) => {
+  list.forEach((s) => {
     const a = el("a", "source"); a.href = s.url; a.target = "_blank"; a.rel = "noopener";
     let host = ""; try { host = new URL(s.url).hostname.replace(/^www\./, ""); } catch { /* bad url */ }
-    a.append(el("span", "n", String(i + 1)), el("span", "src-title", s.title || host), el("span", "src-host", host));
+    a.append(el("span", "src-title", s.title || host));
+    if (s.title && s.title !== host) a.append(el("span", "src-host", host));
     a.title = s.url;
     box.append(a);
   });
@@ -358,33 +436,47 @@ function answerActions(t, turn, last) {
   return row;
 }
 
+function askCard(title, text, ...buttons) {
+  const card = el("div", "ask");
+  card.append(el("b", null, title), el("p", null, text));
+  if (buttons.length) { const row = el("div", "ask-actions"); row.append(...buttons); card.append(row); }
+  return card;
+}
+function askButton(label, cls, onClick) { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", onClick); return b; }
+function openLink(t, label) { const a = el("a", "ghost", label); a.href = t.url; a.target = "_blank"; a.rel = "noopener"; return a; }
+function fail(reply) { if (reply?.ok) return; $("sendError").textContent = reply?.error || "That didn't work. Try again."; $("sendError").hidden = false; }
+
 function waitingCard(t) {
-  const card = el("div", "waiting");
-  card.dataset.kind = t.waiting.kind;
-  const head = el("div", "waiting-head");
-  head.append(svg(ICON.hand, 15), el("strong", null, t.waiting.kind === "approval" ? "Saker needs your OK" : t.waiting.kind === "question" ? "Saker has a question" : "Saker needs something from you"));
-  card.append(head, el("p", null, t.waiting.text || "Open the chat in Saker to answer."));
   if (t.waiting.kind === "approval") {
-    const row = el("div", "waiting-actions");
-    const allow = el("button", null, "Allow"); allow.type = "button";
-    const deny = el("button", "ghost", "Decline"); deny.type = "button";
     const decide = async (approve) => {
       allow.disabled = deny.disabled = true;
-      const r = await send({ type: "decide", id: t.id, approve });
-      if (!r?.ok) { $("sendError").textContent = r?.error || "That didn't work."; $("sendError").hidden = false; }
+      fail(await send({ type: "decide", id: t.id, approve }));
       await refresh(true);
     };
-    allow.addEventListener("click", () => void decide(true));
-    deny.addEventListener("click", () => void decide(false));
-    row.append(allow, deny);
-    card.append(row);
-  } else if (t.waiting.kind === "question") {
-    card.append(el("p", "quiet", "Answer in the box below."));
-  } else {
-    const a = el("a", "link", "Open in Saker"); a.href = t.url; a.target = "_blank"; a.rel = "noopener";
-    card.append(a);
+    const allow = askButton("Allow", "primary", () => void decide(true));
+    const deny = askButton("Don't allow", "ghost", () => void decide(false));
+    return askCard("Saker needs your OK", t.waiting.text || "Saker wants to go on with the next step.", allow, deny);
   }
-  return card;
+  if (t.waiting.kind === "question") return askCard("Saker has a question", t.waiting.text || "Answer in the message box.");
+  return askCard("Saker needs something from you", t.waiting.text || "Open the chat in Saker to go on.", openLink(t, "Open in Saker"));
+}
+
+function failedCard(t, turn) {
+  const again = askButton("Try again", "primary", async () => {
+    again.disabled = true;
+    const { tab } = await sharedTabs(choice.scope === "none" ? "none" : "tab");
+    fail(await send({ type: "reply", id: t.id, text: "Try again.", tab, model: choice.model }));
+    await refresh(true);
+  });
+  return askCard("That didn't work", t.error || "Saker couldn't finish this.", ...(turn.user ? [again] : []), openLink(t, "Open in Saker"));
+}
+
+function filesBlock(t, files) {
+  return files.map((name) => {
+    const a = el("a", "file"); a.href = t.url; a.target = "_blank"; a.rel = "noopener"; a.title = "Open in Saker";
+    a.append(svg(ICON.file, 17), el("span", null, name), svg(ICON.open, 14));
+    return a;
+  });
 }
 
 function draw(t) {
@@ -407,15 +499,14 @@ function draw(t) {
       answer.innerHTML = markdown(text); // markdown() escapes everything and only allows http(s) links
       if (live) answer.classList.add("streaming");
       saker.append(answer);
-    } else if (live && !turn.steps.length) {
-      saker.append(el("div", "thinking", "Thinking"));
     }
+    if (turn.files?.length) saker.append(...filesBlock(t, [...new Set(turn.files)]));
     if (last && t.waiting) saker.append(waitingCard(t));
-    if (last && t.status === "failed") saker.append(el("p", "error", t.error ? `That didn't work: ${t.error}` : "That didn't work. Try again, or open the chat in Saker for details."));
-    if (last && t.status === "cancelled" && !text) saker.append(el("p", "quiet", "Stopped."));
+    if (last && t.status === "failed") saker.append(failedCard(t, turn));
+    if (last && t.status === "cancelled" && !text) saker.append(el("p", "quiet", "You stopped this."));
     const sources = sourcesBlock(sourcesOf(turn));
     if (sources && text) saker.append(sources);
-    if (turn.answer && !live) saker.append(answerActions(t, turn, last));
+    if (turn.answer && !live && !(last && t.waiting)) saker.append(answerActions(t, turn, last));
     nodes.push(saker);
   });
   box.replaceChildren(...nodes);
@@ -445,13 +536,10 @@ async function refresh(force = false) {
 
 // ---------------------------------------------------------------- recent chats
 
-const ago = (ms) => {
-  const m = Math.round(ms / 60000);
-  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
-};
-
 async function openHistory() {
   show("history");
+  $("noHistory").hidden = true;
+  $("historyList").replaceChildren(...[1, 2, 3].map(() => el("div", "skeleton")));
   const { panelTasks = [], current } = await stored();
   const results = await Promise.all(panelTasks.slice(0, HISTORY).map((id) => send({ type: "status", id })));
   const tasks = results.filter((r) => r?.ok).map((r) => r.task);
@@ -459,10 +547,12 @@ async function openHistory() {
   $("historyList").replaceChildren(...tasks.map((t) => {
     const b = el("button", "history-item"); b.type = "button";
     if (t.id === current) b.setAttribute("aria-current", "true");
-    const dot = el("span", "dot"); dot.dataset.state = t.waiting ? "waiting" : DONE.has(t.status) ? t.status : "running";
-    const main = el("span", "history-main");
-    main.append(el("strong", null, t.title), el("span", "quiet", (t.turns?.[t.turns.length - 1]?.answer || t.answer || "").replace(/[#*`>|_-]/g, "").slice(0, 90) || (DONE.has(t.status) ? t.status : "working…")));
-    b.append(dot, main);
+    const state = t.waiting ? "Needs you" : t.status === "failed" ? "Didn't finish" : t.status === "cancelled" ? "Stopped" : DONE.has(t.status) ? "" : "Working";
+    const line = el("span", "quiet");
+    if (state) { const tag = el("span", "state", state); tag.dataset.state = t.status; line.append(tag); }
+    const text = (t.turns?.[t.turns.length - 1]?.answer || t.answer || "").replace(/[#*`>|_]|-{2,}/g, "").replace(/\s+/g, " ").trim().slice(0, 90);
+    if (text) line.append(state ? ` · ${text}` : text);
+    b.append(el("strong", null, t.title), line);
     b.addEventListener("click", async () => { await chrome.storage.local.set({ current: t.id }); openSteps.clear(); show("chat"); await refresh(true); });
     return b;
   }));
@@ -481,7 +571,7 @@ async function updateSlash() {
   const found = shortcuts.filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 8);
   const box = $("slash");
   if (!found.length) {
-    const empty = el("p", "quiet pad-x", shortcuts.length ? "No shortcut by that name." : "No shortcuts yet. Save one from a finished chat.");
+    const empty = el("p", "quiet", shortcuts.length ? "No shortcut by that name." : "No shortcuts yet. Save one from a finished chat, or record a workflow.");
     box.replaceChildren(empty); box.hidden = false; return;
   }
   slashIndex = 0;
@@ -490,8 +580,8 @@ async function updateSlash() {
     b.append(`/${s.name}`);
     b.append(el("span", null, s.prompt.split("\n")[0]));
     b.addEventListener("click", () => {
-      $("goal").value = s.prompt; if (s.mode) $("mode").value = s.mode;
-      hideSlash(); grow(); $("goal").focus();
+      $("goal").value = s.prompt; if (s.mode) void choose("mode", s.mode);
+      hideSlash(); grow(); sendButton(); $("goal").focus();
     });
     return b;
   }));
@@ -513,6 +603,7 @@ async function openShortcuts() {
   show("shortcuts");
   const { shortcuts = [] } = await stored();
   $("noShortcuts").hidden = shortcuts.length > 0;
+  $("shortcutsHelp").hidden = !shortcuts.length;
   $("shortcutList").replaceChildren(...shortcuts.map((s) => {
     const node = $("scTpl").content.firstElementChild.cloneNode(true);
     node.querySelector(".sc-name").textContent = s.name;
@@ -521,7 +612,8 @@ async function openShortcuts() {
       e.target.disabled = true;
       const reply = await send({ type: "run-shortcut", goal: s.prompt, mode: s.mode || "act", model: s.model || null });
       e.target.disabled = false;
-      if (reply?.ok) { if (reply.task?.id) await chrome.storage.local.set({ current: reply.task.id }); show("chat"); await refresh(true); }
+      if (!reply?.ok) { show("chat"); fail(reply); return; }
+      { if (reply.task?.id) await chrome.storage.local.set({ current: reply.task.id }); show("chat"); await refresh(true); }
     });
     node.querySelector(".sc-edit").addEventListener("click", () => editShortcut(s));
     return node;
@@ -529,7 +621,7 @@ async function openShortcuts() {
 }
 
 $("backBtn").addEventListener("click", () => show("chat"));
-$("newShortcut").addEventListener("click", () => editShortcut({ id: null, name: "", prompt: $("goal").value.trim(), mode: $("mode").value, schedule: null }));
+$("newShortcut").addEventListener("click", () => editShortcut({ id: null, name: "", prompt: $("goal").value.trim(), mode: choice.mode, schedule: null }));
 
 let editing = null;
 function editShortcut(s) {
@@ -585,24 +677,23 @@ async function showRecording() {
   const reply = await send({ type: "rec-state" });
   const rec = reply?.recording;
   $("recBanner").hidden = !rec;
-  $("recBtn").hidden = !!rec;
   if (rec) $("recText").textContent = `Recording: ${rec.steps.length} step${rec.steps.length === 1 ? "" : "s"}. Do the steps in this tab.`;
 }
 chrome.storage.session.onChanged?.addListener((changes) => { if (changes.recording) void showRecording(); });
 
-$("recBtn").addEventListener("click", async () => {
+async function record() {
   const tab = await currentTab();
-  if (!tab) { $("sendError").textContent = "Open the web page where the workflow starts, then press record."; $("sendError").hidden = false; return; }
+  if (!tab) { $("sendError").textContent = "Open the web page where the workflow starts, then start recording."; $("sendError").hidden = false; return; }
   $("sendError").hidden = true;
   await send({ type: "rec-start", tab: { id: tab.id, url: tab.url } });
   await showRecording();
-});
+}
 
 $("recStop").addEventListener("click", async () => {
   const reply = await send({ type: "rec-stop" });
   await showRecording();
   const steps = reply?.steps || [];
-  if (steps.length < 2) { $("sendError").textContent = "Nothing was recorded. Press record and do the steps in the page."; $("sendError").hidden = false; return; }
+  if (steps.length < 2) { $("sendError").textContent = "Nothing was recorded. Start recording, then do the steps in the page."; $("sendError").hidden = false; return; }
   const prompt = `Repeat this workflow I recorded, step by step, in my Chrome. If a page looks different, find the matching button or field. Ask me before anything that sends, posts, buys or deletes.\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
   let host = "";
   try { host = new URL(steps[0].replace(/^Go to /, "")).hostname.replace(/^www\./, ""); } catch { /* not a URL */ }

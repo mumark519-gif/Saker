@@ -45,8 +45,18 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install -r requirements.txt
           python -m pip install pip-audit==2.10.1
+      # Two advisories are ignored until an upgrade exists, because neither reaches
+      # code Saker runs. Remove each line once its fix can be installed.
+      # - CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), Pillow: crash in ImageMath integer
+      #   divide/modulo. No fixed release yet, and Saker never calls ImageMath.
+      # - CVE-2026-141598 (GHSA-5fhc-4v76-7q52), wcmatch: slow "**" glob matching.
+      #   Fixed in 13.0, but e2b (latest 2.68.0) requires wcmatch<13 and only uses
+      #   it to glob local files when building an E2B template, which Saker never does.
       - name: Audit installed Python dependencies
-        run: python -m pip_audit --local --skip-editable
+        run: >
+          python -m pip_audit --local --skip-editable
+          --ignore-vuln CVE-2026-137940
+          --ignore-vuln CVE-2026-141598
       - name: Compile runtime source
         run: python -m compileall -q app scripts
       - name: Reject undefined names and import-order regressions

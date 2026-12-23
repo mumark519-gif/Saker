@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_work_journey import stack  # noqa: F401 - fixture
 
 from app.database import SessionLocal
@@ -85,5 +85,27 @@ def test_the_extension_links_and_runs_steps_in_chrome(stack, tmp_path, monkeypat
             assert [t["id"] for t in tabs["tabs"]] == [opened["tab"]]
             with pytest.raises(chrome_link.ChromeError, match="isn't one of Saker's tabs"):
                 chrome_link.run(db, username, {"action": "read", "tab": 999999}, wait=30)
+
+        # The side panel itself: choices are remembered, a chat can be started, and signing out asks first.
+        panel = context.new_page()
+        problems = []
+        panel.on("pageerror", lambda e: problems.append(str(e)))
+        panel.set_viewport_size({"width": 360, "height": 640})
+        panel.goto(f"chrome-extension://{worker.url.split('/')[2]}/panel.html")
+        panel.locator("#modeBtn").click()
+        panel.get_by_role("menuitemradio", name="Plan first").click()
+        panel.reload()
+        expect(panel.locator("#modeBtn")).to_have_text("Plan first")
+        panel.locator("#scopeBtn").click()
+        panel.get_by_role("menuitemradio", name="No tab").click()
+        panel.get_by_role("textbox", name="Message Saker").fill("Say hello")
+        panel.keyboard.press("Enter")
+        expect(panel.locator(".bubble")).to_have_text("Say hello", timeout=20000)
+        panel.locator("#menuBtn").click()
+        panel.get_by_role("menuitem", name="Sign out").click()
+        panel.locator("#outDialog").get_by_role("button", name="Sign out").click()
+        expect(panel.get_by_role("button", name="Sign in to Saker")).to_be_visible()
+        assert panel.evaluate("document.documentElement.scrollWidth") <= 360
+        assert problems == []
         context.close()
     shop.shutdown()
