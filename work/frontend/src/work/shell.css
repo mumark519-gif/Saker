@@ -131,6 +131,8 @@
   .fw-nav.is-open { box-shadow: none; }
   .sk-hero { padding-top: 6vh; }
   .sk-greeting { gap: 10px; }
+  /* On a phone a long greeting wraps, so the mark goes above it. */
+  @media (max-width: 560px) { .sk-greeting:not(.sk-greeting-private) { flex-direction: column; gap: 14px; } }
   .sk-greeting .saker-mark { width: 30px; height: 30px; }
   .sk-artifacts-layout[data-open] { grid-template-columns: 1fr; }
   .sk-servers-empty { flex-direction: column; align-items: flex-start; }

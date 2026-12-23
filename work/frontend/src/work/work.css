@@ -175,7 +175,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .fw-reliability-label { font-size: 0.6875rem; line-height: 1.15; color: var(--ink-3); }
 
 /* ---------- Common ---------- */
-.fw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: var(--radius-m); border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; text-decoration: none; }
+.fw-btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: var(--radius-m); border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; text-decoration: none; }
 .fw-btn:hover:not(:disabled) { border-color: var(--ink-3); }
 .fw-btn:disabled { opacity: .45; cursor: not-allowed; }
 .fw-btn-primary { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
@@ -1092,7 +1092,7 @@ body.sk-resizing .sk-panel { transition: none; }
 /* Artifact viewer: live preview, code, share, like Claude's artifacts. */
 .sk-av-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(10, 10, 9, .45); display: flex; justify-content: flex-end; animation: fw-pop .16s ease; }
 .sk-av-sheet { width: min(980px, 100%); height: 100%; background: var(--paper); border-left: 1px solid var(--line); box-shadow: -30px 0 80px -30px rgba(0,0,0,.5); display: flex; }
-.sk-av { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+.sk-av { display: flex; flex-direction: column; width: 100%; min-height: 0; container: sk-av / inline-size; }
 .sk-av-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line-soft); }
 .sk-av-title { flex: 1; min-width: 0; display: grid; }
 .sk-av-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1105,6 +1105,12 @@ body.sk-resizing .sk-panel { transition: none; }
 .sk-av-switch button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .sk-av-switch button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .sk-av-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; }
+/* A narrow viewer keeps its buttons on one row: the ones whose icon says enough lose their words. */
+@container sk-av (max-width: 660px) {
+  .sk-av-actions { flex-wrap: nowrap; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .sk-av-actions > * { flex: none; }
+  .sk-av-actions .sk-av-fold { gap: 0; padding: 9px; font-size: 0; }
+}
 .sk-av-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px 10px; padding: 10px 12px; border-radius: 12px; background: var(--proof-soft); font-size: var(--step--1); }
 .sk-av-share input { flex: 1; min-width: 200px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 .sk-av-body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line-soft); }

@@ -108,4 +108,4 @@ This repository combines two earlier repositories with their full commit history
 
 ## License
 
-Each product keeps its own license: see [`work/LICENSE`](work/LICENSE) (MIT) and the license section of [`code/README.md`](code/README.md#license).
+Proprietary, all rights reserved: see [`LICENSE`](LICENSE).

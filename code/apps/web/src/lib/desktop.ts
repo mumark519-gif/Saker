@@ -1,5 +1,7 @@
 /** Saker Code IDE is the desktop product surface. Web is Agents Window. */
 
+import { latestRelease } from "./releases";
+
 type TauriInvoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 function tauriInvoke(): TauriInvoke | null {
@@ -108,8 +110,7 @@ export async function desktopUpdate(): Promise<UpdateStatus | null> {
 async function blockedUpdate(): Promise<UpdateStatus | null> {
   const current = (window as unknown as { __SAKER_DESKTOP__?: { version?: string } }).__SAKER_DESKTOP__?.version || "";
   try {
-    const r = await fetch("https://api.github.com/repos/mumark519-gif/Saker/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
-    const latest = String(((await r.json()) as { tag_name?: string }).tag_name || "").replace(/^v/, "");
+    const latest = String((await latestRelease())?.tag_name || "").replace(/^v/, "");
     return latest && isNewer(latest, current) ? { current, latest, available: true, store: false } : null;
   } catch { return null; }
 }

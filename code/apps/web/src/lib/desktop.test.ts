@@ -11,7 +11,7 @@ describe("an app that refuses Saker Code's commands", () => {
   });
   it("still offers a newer release, and nothing when there is none", async () => {
     vi.stubGlobal("window", { __TAURI__: { core: { invoke: blocked } }, __SAKER_DESKTOP__: { version: "1.3.0" } });
-    const release = (tag: string) => vi.stubGlobal("fetch", async () => ({ json: async () => ({ tag_name: tag }) }));
+    const release = (tag: string) => vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ tag_name: tag }) }));
     release("v1.4.1");
     expect(await desktopUpdate()).toMatchObject({ available: true, latest: "1.4.1" });
     release("v1.3.0");

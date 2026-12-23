@@ -278,6 +278,16 @@ export function EnterprisePage() {
 
 const CHANGES: { title: string; date: string; items: string[] }[] = [
   {
+    title: "Desktop 1.4 and a new Chrome side panel",
+    date: "December 2026",
+    items: [
+      "Saker for Windows installs in one step: open the file and Saker opens when it's ready.",
+      "Signing in to the desktop app through your browser finishes by itself.",
+      "Saker for Chrome has a new side panel, with the page you're on, the model and how Saker works in the message box.",
+      "In Chrome, sign in with one button, and press Try again when a task doesn't work out.",
+    ],
+  },
+  {
     title: "Saker Editor, rebuilt",
     date: "December 2026",
     items: [
