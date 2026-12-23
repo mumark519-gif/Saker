@@ -128,6 +128,7 @@ LABELS = {
     "run_command": "Used the terminal",
     "my_computer": "Used your computer",
     "find_app": "Looked for an app",
+    "find_app_tools": "Looked through your apps",
     "my_chrome": "Used your Chrome",
     "control_computer": "Used your computer",
     "remember": "Updated memory",
@@ -691,7 +692,13 @@ def can_act(db: Session, job: WorkJob) -> bool:
 
 
 MCP_PREFIX = "app__"
-MAX_APP_TOOLS = 60
+MAX_APP_TOOLS = 40       # app tools offered to the model at once; the rest load on demand with find_app_tools
+MAX_APP_CATALOG = 400    # every connected tool Saker can run in this task (loaded or not)
+MAX_APP_LOADED = 40      # tools find_app_tools may add to a task
+FIND_APP_TOOLS = "find_app_tools"
+_STOP = frozenset("a an and are as at be by can do for from get go has have how i if in into is it its me my of on or "
+                  "our please so that the their them then there these this to up us use using want was we what when "
+                  "where which who will with you your".split())
 
 
 def _alias(server: str, tool: str) -> str:
@@ -699,8 +706,46 @@ def _alias(server: str, tool: str) -> str:
     return raw[:64]
 
 
-def _app_tool_specs(db: Session, job: WorkJob) -> list[dict]:
-    """Tools from apps the person connected (Notion, Linear, ...), via Saker Code."""
+def _words(text: str) -> set[str]:
+    out = set()
+    for word in re.findall(r"[a-z0-9]+", str(text or "").lower()):
+        if len(word) > 2 and word not in _STOP:
+            out.add(word)
+            if len(word) > 4 and word.endswith("s"):
+                out.add(word[:-1])  # "invoices" also finds "invoice"
+    return out
+
+
+def _latest_ask(job: WorkJob) -> str:
+    """What the person asked: the task, plus their latest message in this conversation."""
+    latest = ""
+    for message in reversed(state(job).get("messages") or []):
+        if message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, str) and not content.startswith("[Saker:"):
+            latest = content
+            break
+        if isinstance(content, list):
+            texts = [b.get("text") or "" for b in content if isinstance(b, dict) and b.get("type") == "text"]
+            if texts and not any(b.get("type") == "tool_result" for b in content if isinstance(b, dict)):
+                latest = " ".join(texts)
+                break
+    return f"{job.goal or ''} {latest}"[:4000]
+
+
+def _tool_score(entry: dict, words: set[str], mentioned: set[str]) -> float:
+    name_words = _words(entry["tool"].replace("_", " ").replace("-", " "))
+    body_words = _words(entry.get("description") or "")
+    score = 3.0 * len(words & name_words) + 1.0 * len(words & body_words)
+    if entry["server"] in mentioned:
+        score += 10
+    if entry.get("read_only"):
+        score += 0.25  # look before changing: on a tie, offer the read
+    return score
+
+
+def _app_catalog(db: Session, job: WorkJob) -> list[dict]:
     try:
         from app.services import mcp_bridge
 
@@ -709,24 +754,127 @@ def _app_tool_specs(db: Session, job: WorkJob) -> list[dict]:
         servers = mcp_bridge.servers(db, job.username)
     except Exception:  # noqa: BLE001 - apps are optional; the task carries on without them
         return []
-    specs, mapping = [], {}
+    catalog: list[dict] = []
+    seen: set[str] = set()
     for server in servers:
         name = str(server.get("name") or "")
         for tool in server.get("tools") or []:
-            if not isinstance(tool, dict) or not tool.get("name") or len(specs) >= MAX_APP_TOOLS:
+            if not isinstance(tool, dict) or not tool.get("name") or len(catalog) >= MAX_APP_CATALOG:
                 continue
             alias = _alias(name, str(tool["name"]))
+            if alias in seen:
+                continue
+            seen.add(alias)
             schema = tool.get("inputSchema") if isinstance(tool.get("inputSchema"), dict) else {"type": "object", "properties": {}}
-            mapping[alias] = {"server": name, "tool": str(tool["name"]), "read_only": bool(tool.get("read_only"))}
-            specs.append({"name": alias, "description": f"[{name}] {str(tool.get('description') or tool['name'])[:900]}",
-                          "input_schema": {"type": "object", **schema}})
+            catalog.append({"alias": alias, "server": name, "tool": str(tool["name"]), "read_only": bool(tool.get("read_only")),
+                            "description": str(tool.get("description") or tool["name"])[:900], "schema": schema})
+    return catalog
+
+
+def _offered(job: WorkJob, catalog: list[dict]) -> list[dict]:
+    """Which app tools the model sees this step. All of them when they fit; otherwise the ones that matter for
+    this request: tools it loaded or already used, tools of apps the person named, then the best word matches,
+    with at least a couple from every app so it knows each one is there."""
+    if len(catalog) <= MAX_APP_TOOLS:
+        return catalog
+    from app.services import mcp_bridge
+
+    agent = state(job)
+    keep = set(agent.get("app_loaded") or []) | set(job.tools_used_json or [])
+    ask = _latest_ask(job)
+    servers = list(dict.fromkeys(e["server"] for e in catalog))
+    named = set(mcp_bridge.mentioned(ask, servers))
+    named |= {s for s in servers if mcp_bridge.mentioned(ask, [mcp_bridge.display_name(s)])}
+    words = _words(ask)
+    ranked = sorted(catalog, key=lambda e: (-(1000 if e["alias"] in keep else 0) - _tool_score(e, words, named)))
+    chosen: list[str] = []
+    for server in servers:  # every app keeps its two best tools in view
+        chosen += [e["alias"] for e in ranked if e["server"] == server][:2]
+    for entry in ranked:
+        if len(chosen) >= MAX_APP_TOOLS:
+            break
+        if entry["alias"] not in chosen:
+            chosen.append(entry["alias"])
+    picked = set(chosen[:max(MAX_APP_TOOLS, len(keep & {e["alias"] for e in catalog}))])
+    return [e for e in catalog if e["alias"] in picked]  # catalog order: the tool list stays stable between steps
+
+
+def _find_app_tools_spec(catalog: list[dict], offered: list[dict]) -> dict:
+    from app.services import mcp_bridge
+
+    shown = {e["alias"] for e in offered}
+    hidden: dict[str, int] = {}
+    for entry in catalog:
+        if entry["alias"] not in shown:
+            hidden[entry["server"]] = hidden.get(entry["server"], 0) + 1
+    more = ", ".join(f"{mcp_bridge.display_name(s)} ({n} more)" for s, n in hidden.items())
+    return {
+        "name": FIND_APP_TOOLS,
+        "description": (
+            "The person's connected apps have more tools than are loaded right now. Not loaded yet: " + more + ". "
+            "Before saying a connected app can't do something, search here with a few plain words (\"create issue\", "
+            "\"list invoices\", \"update page\"), optionally naming the app. Matching tools are ready on your next step."),
+        "input_schema": _schema({"query": {"type": "string"},
+                                 "app": {"type": "string", "enum": sorted(hidden) or sorted({e['server'] for e in catalog})}},
+                                ["query"]),
+    }
+
+
+def _app_tool_specs(db: Session, job: WorkJob) -> list[dict]:
+    """Tools from apps the person connected (Notion, Linear, ...), via Saker Code."""
+    from app.services import mcp_bridge
+
+    catalog = _app_catalog(db, job)
+    offered = _offered(job, catalog)
+    specs = [{"name": e["alias"], "description": f"[{mcp_bridge.display_name(e['server'])}] {e['description']}",
+              "input_schema": {"type": "object", **e["schema"]}} for e in offered]
+    if len(offered) < len(catalog):
+        specs.append(_find_app_tools_spec(catalog, offered))
     plan = dict(job.plan_json or {})
     agent = dict(plan.get("agent") or {})
-    agent["app_tools"] = mapping
+    # Every connected tool can run (a loaded one must not fail), but only the offered ones are in the model's list.
+    agent["app_tools"] = {e["alias"]: {"server": e["server"], "tool": e["tool"], "read_only": e["read_only"]} for e in catalog}
     plan["agent"] = agent
     job.plan_json = plan
     flag_modified(job, "plan_json")
     return specs
+
+
+def find_app_tools(db: Session, job: WorkJob, query: str, app: str | None = None) -> tuple[str, dict]:
+    """Load the connected-app tools that match a few words, for the next step."""
+    from app.services import mcp_bridge
+
+    catalog = _app_catalog(db, job)
+    if app:
+        catalog = [e for e in catalog if e["server"] == app] or catalog
+    words = _words(query)
+    named = set(mcp_bridge.mentioned(query, list({e["server"] for e in catalog})))
+    scored = [(s, e) for e in catalog if (s := _tool_score(e, words, named)) >= 1]
+    scored.sort(key=lambda pair: -pair[0])
+    found = [e for _, e in scored[:8]]
+    if not found:
+        apps = ", ".join(sorted({mcp_bridge.display_name(e["server"]) for e in _app_catalog(db, job)})) or "none"
+        return (f"No connected-app tool matched \"{query}\". Connected apps: {apps}. Try other words (the action and "
+                "the thing, e.g. \"create issue\"), or use find_app if a different app is needed.",
+                {"summary": f"Nothing for \"{query[:60]}\""})
+    plan = dict(job.plan_json or {})
+    agent = dict(plan.get("agent") or {})
+    loaded = [a for a in agent.get("app_loaded") or [] if a not in {e["alias"] for e in found}]
+    agent["app_loaded"] = (loaded + [e["alias"] for e in found])[-MAX_APP_LOADED:]
+    plan["agent"] = agent
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
+    lines = [f"- {e['alias']} ({mcp_bridge.display_name(e['server'])}{'' if e['read_only'] else ', changes data: waits for the OK'}): "
+             f"{e['description'][:200]}" for e in found]
+    apps = sorted({mcp_bridge.display_name(e["server"]) for e in found})
+    return ("These tools are loaded and ready to call on your next step:\n" + "\n".join(lines),
+            {"summary": f"{len(found)} {' and '.join(apps)} tool{'s' if len(found) != 1 else ''} ready"})
+
+
+def _app_name(server: str) -> str:
+    from app.services import mcp_bridge
+
+    return mcp_bridge.display_name(server)
 
 
 def app_tool(job: WorkJob, name: str) -> dict | None:
@@ -1153,13 +1301,23 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         items = result.get("items") or []
         sources = [{"title": i.get("name") or "", "url": i["link"]} for i in items if isinstance(i, dict) and i.get("link")][:8]
         return _clip(result), {"summary": f"{len(items)} found", "sources": sources}
+    if name == FIND_APP_TOOLS:
+        return find_app_tools(db, job, str(args.get("query") or ""), str(args.get("app") or "") or None)
     target = app_tool(job, name)
     if target:
         from app.services import mcp_bridge
 
-        out = mcp_bridge.call(db, job.username, target["server"], target["tool"], args,
-                              allow_write=not target["read_only"])
-        return _clip(out.get("result")), {"summary": target["tool"].replace("_", " ")}
+        try:
+            out = mcp_bridge.call(db, job.username, target["server"], target["tool"], args,
+                                  allow_write=not target["read_only"])
+        except mcp_bridge.McpSignInNeeded as exc:
+            app_name = mcp_bridge.display_name(exc.server)
+            return (f"Not run: {app_name}'s sign-in has expired, so nothing was read or changed. The person now sees a "
+                    f"Reconnect {app_name} card. Say in one line that they need to reconnect {app_name}, then stop; "
+                    "continue when they reply.",
+                    {"summary": f"{app_name} needs you to sign in again",
+                     "connect": {"app": exc.server, "name": app_name, "reason": "reconnect"}})
+        return _clip(out.get("text") or mcp_bridge.result_text(out.get("result"))), {"summary": target["tool"].replace("_", " ")}
     raise ValueError(f"Saker doesn't have a tool called {name}.")
 
 
@@ -2276,7 +2434,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                 except ValueError as exc:
                     results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
                     continue
-                label = (f"Use {target['server']}: {target['tool'].replace('_', ' ')}" if app_write and target
+                label = (f"Use {_app_name(target['server'])}: {target['tool'].replace('_', ' ')}" if app_write and target
                          else _computer_label(args) if on_their_computer
                          else f"Let Saker use {new_site} in your Chrome" if new_site
                          else "Let Saker use your computer's screen, mouse and keyboard for this task" if pc_first
@@ -2297,6 +2455,9 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             else:
                 results.append(_execute(db, job, agent, use))
             _save(db, job, agent)
+        if any(use["name"] == FIND_APP_TOOLS for use in uses):  # the tools it just loaded are usable on the next step
+            tools = tool_specs(db, job)
+            agent["app_tools"] = state(job).get("app_tools") or agent.get("app_tools") or {}
         agent["messages"].append({"role": "user", "content": results})
         _save(db, job, agent)
 
@@ -2418,7 +2579,7 @@ def _begin(db: Session, job: WorkJob, agent: dict, use: dict) -> dict:
     """Show the step as running and count it."""
     name, args = use["name"], dict(use.get("input") or {})
     target = app_tool(job, name)
-    entry = _add(agent, {"type": "tool", "tool": name, "label": f"Used {target['server']}" if target else LABELS.get(name, name),
+    entry = _add(agent, {"type": "tool", "tool": name, "label": f"Used {_app_name(target['server'])}" if target else LABELS.get(name, name),
                          "app": target["server"] if target else None, "status": "running",
                          "summary": str(args.get("query") or args.get("command") or args.get("url") or args.get("path") or args.get("title") or "")[:200]})
     consumed = dict(job.consumed_json or {})
@@ -2473,6 +2634,8 @@ def _finish_step(job: WorkJob, agent: dict, use: dict, entry: dict, outcome: "tu
     text, shown = outcome
     if name in {"run_python", "run_command"}:  # the tool saved the sandbox id on the job; keep it in this copy too
         agent["sandbox_id"] = state(job).get("sandbox_id")
+    if name == FIND_APP_TOOLS:  # the tools it loaded are kept on the job; keep them in this copy too
+        agent["app_loaded"] = state(job).get("app_loaded") or []
     if name == "computer":  # the same for the desktop and its live view
         for key in ("desktop_id", "desktop_view"):
             if state(job).get(key):

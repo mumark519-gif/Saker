@@ -1490,6 +1490,8 @@ body.sk-av-docked .sk-reply { left: calc(var(--rail-w, 248px) + (100vw - var(--r
 .sk-connect-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 8px 0; }
 .sk-connect-card > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .sk-connect-card small { color: var(--ink-3); }
+.sk-connect-card .sk-connect-ok { flex: none; color: var(--saker-accent, #20b486); }
+@media (max-width: 560px) { .sk-connect-card { flex-wrap: wrap; } .sk-connect-card > .fw-btn { margin-left: 36px; } }
 
 
 /* "Get a notification when Saker is done" (shown once, while a task runs) */

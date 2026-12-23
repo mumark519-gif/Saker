@@ -54,7 +54,9 @@ export type AgentEntry = { id: string; at: string } & (
   | { type: "file"; title: string; kind: string; url: string; size: number }
   | { type: "note"; text: string }
   | { type: "error"; text: string }
-  | { type: "connect"; id: string; app: "google"; reason: string }
+  | { type: "connect"; id: string; app: "google"; reason: string; name?: undefined }
+  /** A connected app whose sign-in expired: one click to sign in again in Saker Code. */
+  | { type: "connect"; id: string; app: string; name: string; reason: "reconnect" }
   | { type: "phone_action"; action: "alarm" | "timer" | "calendar_event" | "call" | "map"; title: string; summary: string; link: string;
       button: string; ics?: string; tel?: string; web?: string }
 );

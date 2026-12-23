@@ -242,7 +242,7 @@ def test_connected_apps_become_tools_and_reads_run_on_their_own(client, monkeypa
     assert "app__notion__search" in model.calls[0]["tools"] and "app__notion__create_page" in model.calls[0]["tools"]
     assert calls == [("notion", "search", {"query": "roadmap"}, False)]
     tool = next(e for e in job["agent"]["transcript"] if e["type"] == "tool")
-    assert tool["label"] == "Used notion" and tool["app"] == "notion"
+    assert tool["label"] == "Used Notion" and tool["app"] == "notion"
 
 
 def test_app_changes_wait_for_approval(client, monkeypatch):
@@ -256,7 +256,7 @@ def test_app_changes_wait_for_approval(client, monkeypatch):
     job = _start(client, headers, "Make a Notion page for launch notes")
     assert job["status"] == "waiting_approval" and calls == []
     approval = job["agent"]["transcript"][-1]
-    assert approval["label"] == "Use notion: create page" and approval["params"] == {"title": "Launch notes"}
+    assert approval["label"] == "Use Notion: create page" and approval["params"] == {"title": "Launch notes"}
     done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
     assert done["status"] == "completed"
     assert calls == [("notion", "create_page", {"title": "Launch notes"}, True)]
