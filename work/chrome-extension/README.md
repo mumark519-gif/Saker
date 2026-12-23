@@ -8,6 +8,13 @@ A Manifest V3 extension that puts Saker in Chrome's side panel, like Claude in C
 - It only touches tabs it opened (kept in a green "Saker" tab group). Saker asks the person before each new website in a task, never types passwords or card numbers, and asks before sending, posting, buying or deleting.
 - Server: `app/services/chrome_link.py`, `app/api/chrome.py`. Agent tool: `my_chrome` (steps: tabs, open, read, click, type, scroll, screenshot, back, close, console).
 
+## What's in 1.5
+
+A redesigned side panel. The page Saker can use sits inside the message box, and **+** holds shortcuts and "Record a
+workflow". How Saker works, the model and the tabs are menus that explain each choice (models on a bigger plan show a lock).
+Approvals, questions and failures share one calm card, failures have **Try again**, files a task made are listed, and
+signing out asks first.
+
 ## What's in 1.2 (like Claude in Chrome)
 
 - **Which tabs**: This tab, All tabs in this window (up to 12, sent as `tabs`), or No tab.
