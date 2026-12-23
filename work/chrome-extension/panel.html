@@ -2,126 +2,99 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Saker</title><link rel="stylesheet" href="panel.css"></head>
 <body>
-  <header>
-    <img src="icons/icon-32.png" alt="" width="22" height="22">
-    <div class="who"><strong id="headTitle">Saker</strong><span id="state" class="quiet"></span></div>
-    <button id="newChat" class="icon" type="button" aria-label="New chat" title="New chat" hidden>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+  <header id="top" hidden>
+    <svg class="mark" width="18" height="18" viewBox="5 5 22 22" fill="currentColor" aria-hidden="true"><path d="M16 6.5A9.5 9.5 0 0 0 6.5 16h4.7a4.8 4.8 0 0 1 4.8-4.8h9.5V6.5z"/><path d="M16 25.5A9.5 9.5 0 0 0 25.5 16h-4.7a4.8 4.8 0 0 1-4.8 4.8H6.5v4.7z"/></svg>
+    <strong id="headTitle">Saker</strong>
+    <button id="newChat" class="icon" type="button" aria-label="New chat" title="New chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 3.6a2 2 0 0 1 2.9 2.9L13 14.7l-3.8.9.9-3.8Z"/></svg></button>
+    <button id="historyBtn" class="icon" type="button" aria-label="Recent chats" title="Recent chats"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+    <button id="menuBtn" class="icon" type="button" aria-label="Options" title="Options" aria-haspopup="menu" aria-expanded="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
     </button>
-    <button id="historyBtn" class="icon" type="button" aria-label="Recent chats" title="Recent chats" hidden>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-    </button>
-    <button id="shortcutsBtn" class="icon" type="button" aria-label="Shortcuts" title="Shortcuts" hidden>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-    </button>
-    <button id="menuBtn" class="icon" type="button" aria-label="Options" aria-haspopup="true" aria-expanded="false" hidden>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-    </button>
-    <div id="menu" class="menu" role="menu" hidden>
-      <button id="menuShortcuts" type="button" role="menuitem">Shortcuts and schedules</button>
-      <button id="notifyToggle" type="button" role="menuitem"></button>
-      <button id="pause" type="button" role="menuitem"></button>
-      <a id="openSaker" role="menuitem" target="_blank" rel="noopener">Open Saker</a>
-      <button id="unlink" type="button" role="menuitem">Unlink this Chrome</button>
-    </div>
   </header>
 
-  <section id="unlinked" class="pad" hidden>
-    <div class="hero">
-      <img src="icons/icon-128.png" alt="" width="56" height="56">
-      <h1>Saker, in your Chrome</h1>
-      <p class="quiet">Ask Saker to do things on the page you're on, or across the web, where you're already signed in. It only uses tabs you share or it opens, and asks before each new website.</p>
+  <section id="unlinked" class="welcome" hidden>
+    <div class="welcome-main">
+      <img src="icons/icon-128.png" alt="" width="60" height="60">
+      <h1>Saker in your Chrome</h1>
+      <p class="lead">Say what you need. Saker does it in your browser, on the sites you already use.</p>
+      <ul class="points">
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3z"/><path d="M3 9h18"/></svg><span><b>Works on the page you're on</b>Compare, fill in, look up and summarize.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6Z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Asks before it matters</b>New sites, sending, buying and posting need your OK.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg><span><b>Shows every step</b>Watch it work, and stop it any time.</span></li>
+      </ul>
+      <button id="signIn" class="primary wide" type="button">Sign in to Saker</button>
+      <p id="signInWait" class="quiet center" hidden role="status">Finish in the tab that opened. This panel updates by itself.</p>
+      <p class="quiet center" id="signInHint">New to Saker? Create a free account on the next page.</p>
+      <p id="pairError" class="error center" role="alert" hidden></p>
     </div>
-    <button id="signIn" class="signin" type="button">Sign in to Saker</button>
-    <p id="signInWait" class="quiet center" hidden role="status">Finish in the tab that opened. This panel updates by itself.</p>
-    <p class="quiet center small-print">No account? You can create one on the next page.</p>
     <details class="code-way">
       <summary>Use a code instead</summary>
-      <ol class="steps-list">
-        <li>Open Saker → Settings → <b>Saker for Chrome</b> and press <b>Get a code</b>.</li>
-        <li>Type the code here.</li>
-      </ol>
+      <p class="quiet">In Saker, open Settings, then <b>Saker for Chrome</b>, and press <b>Get a code</b>.</p>
       <form id="pair">
         <input id="code" autocomplete="off" spellcheck="false" placeholder="ABCD-1234-EF56" aria-label="Code from Saker" required>
-        <button type="submit">Link</button>
+        <button type="submit" class="primary">Link</button>
       </form>
-      <label class="server-row">Server<input id="server" aria-label="Saker address" placeholder="https://work.saker.llc"></label>
+      <label class="server-row">Saker address<input id="server" placeholder="https://work.saker.llc"></label>
     </details>
-    <p id="pairError" class="error" role="alert" hidden></p>
   </section>
+
+  <div id="pausedBar" class="notice" hidden role="status"><span>Saker is paused in this Chrome.</span><button id="resume" class="small ghost" type="button">Resume</button></div>
 
   <main id="linked" hidden>
     <div id="chat" aria-live="polite"></div>
-    <div id="empty" class="pad empty">
-      <h1 id="greeting">What should Saker do?</h1>
-      <p class="quiet">Saker works on the page you're on and asks before it sends, buys or posts anything.</p>
+    <div id="empty" class="empty">
+      <div class="hello"><svg class="mark" width="30" height="30" viewBox="5 5 22 22" fill="currentColor" aria-hidden="true"><path d="M16 6.5A9.5 9.5 0 0 0 6.5 16h4.7a4.8 4.8 0 0 1 4.8-4.8h9.5V6.5z"/><path d="M16 25.5A9.5 9.5 0 0 0 25.5 16h-4.7a4.8 4.8 0 0 1-4.8 4.8H6.5v4.7z"/></svg><h1 id="greeting">How can I help?</h1></div>
       <div id="suggestions" class="suggestions"></div>
-      <div class="tips">
-        <p><kbd>/</kbd> runs a saved shortcut. <b>Plan first</b> shows you the plan before Saker starts.</p>
-        <p><span class="recdot inline"></span> Record a workflow once and Saker can repeat it, even on a schedule.</p>
-      </div>
     </div>
   </main>
 
   <section id="historyView" class="view" hidden>
     <div class="view-head">
-      <button id="historyBack" class="link" type="button">← Back</button>
+      <button id="historyBack" class="icon" type="button" aria-label="Back to the chat" title="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
       <strong>Recent chats</strong>
-      <span></span>
     </div>
     <div id="historyList"></div>
-    <p id="noHistory" class="quiet pad-x" hidden>No chats yet.</p>
+    <div id="noHistory" class="blank" hidden><b>No chats yet</b><p class="quiet">Tasks you start here show up in this list.</p></div>
   </section>
 
   <section id="shortcutsView" class="view" hidden>
     <div class="view-head">
-      <button id="backBtn" class="link" type="button">← Back</button>
+      <button id="backBtn" class="icon" type="button" aria-label="Back to the chat" title="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
       <strong>Shortcuts</strong>
-      <button id="newShortcut" class="small" type="button">New</button>
+      <button id="newShortcut" class="small ghost" type="button">New shortcut</button>
     </div>
-    <p class="quiet pad-x">Save prompts that work well and run them with <b>/</b>. Scheduled shortcuts run while Chrome is open.</p>
+    <p id="shortcutsHelp" class="quiet pad-x">Type <kbd>/</kbd> in the message box to use one. Scheduled shortcuts run while Chrome is open.</p>
     <div id="shortcutList"></div>
-    <p id="noShortcuts" class="quiet pad-x" hidden>No shortcuts yet. Save one from a finished chat, record a workflow, or press New.</p>
+    <div id="noShortcuts" class="blank" hidden><b>No shortcuts yet</b><p class="quiet">Save a prompt you use often, or record the steps once and let Saker repeat them.</p></div>
   </section>
 
   <form id="composer" hidden>
-    <div id="recBanner" class="rec" hidden role="status">
+    <div id="recBanner" class="notice rec" hidden role="status">
       <span class="recdot"></span><span id="recText">Recording. Do the steps in this tab.</span>
-      <button id="recStop" type="button" class="small">Stop</button>
+      <button id="recStop" type="button" class="small ghost">Finish</button>
     </div>
-    <div class="scope">
-      <label class="visually-hidden" for="scope">What Saker can use</label>
-      <select id="scope">
-        <option value="tab">This tab</option>
-        <option value="window">All tabs in this window</option>
-        <option value="none">No tab</option>
-      </select>
-      <span id="tabFavicon" class="favicon" aria-hidden="true"></span>
-      <span id="tabTitle" class="quiet"></span>
-    </div>
+    <p id="sendError" class="error" role="alert" hidden></p>
     <div class="bar">
-      <div id="slash" class="slash" role="listbox" aria-label="Shortcuts" hidden></div>
-      <textarea id="goal" rows="1" placeholder="Tell Saker what to do…" aria-label="Message Saker"></textarea>
+      <div id="slash" class="pop slash" role="listbox" aria-label="Shortcuts" hidden></div>
+      <button id="scopeBtn" class="context" type="button" aria-haspopup="menu" aria-expanded="false" title="What Saker can use">
+        <span id="tabFavicon" class="favicon" aria-hidden="true"></span><span id="tabTitle"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <textarea id="goal" rows="1" placeholder="How can I help?" aria-label="Message Saker"></textarea>
       <div class="tools">
-        <label class="visually-hidden" for="mode">How Saker works</label>
-        <select id="mode" title="How Saker works">
-          <option value="act">Act</option>
-          <option value="plan">Plan first</option>
-          <option value="ask">Ask first</option>
-        </select>
-        <label class="visually-hidden" for="model">Model</label>
-        <select id="model" title="Model"><option value="auto">Auto</option></select>
+        <button id="plusBtn" class="icon" type="button" aria-label="More" title="Shortcuts and recording" aria-haspopup="menu" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button id="modeBtn" class="pick" type="button" aria-haspopup="menu" aria-expanded="false" title="How Saker works"><span></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <span class="grow"></span>
-        <button id="recBtn" class="icon small-icon" type="button" title="Record a workflow" aria-label="Record a workflow"><span class="recdot"></span></button>
+        <button id="modelBtn" class="pick" type="button" aria-haspopup="menu" aria-expanded="false" title="Model"><span></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <button id="send" type="submit" aria-label="Send" title="Send">
-          <svg class="i-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          <svg class="i-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+          <svg class="i-send" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+          <svg class="i-stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>
         </button>
       </div>
     </div>
-    <p id="sendError" class="error" role="alert" hidden></p>
-    <p class="fine quiet">Saker can make mistakes. Check what matters.</p>
+    <p class="fine">Saker can make mistakes. Check what matters.</p>
   </form>
+
+  <div id="pop" class="pop" role="menu" hidden></div>
 
   <dialog id="scDialog">
     <form id="scForm" method="dialog">
@@ -140,21 +113,22 @@
         <button id="scDelete" type="button" class="danger" hidden>Delete</button>
         <span class="grow"></span>
         <button value="cancel" type="button" id="scCancel" class="ghost">Cancel</button>
-        <button id="scSave" type="submit">Save</button>
+        <button id="scSave" type="submit" class="primary">Save</button>
       </div>
     </form>
   </dialog>
 
+  <dialog id="outDialog">
+    <h2>Sign out of this Chrome?</h2>
+    <p class="quiet">Saker stops working here and scheduled shortcuts stop running. Your chats stay in your Saker account.</p>
+    <div class="actions"><span class="grow"></span><button id="outCancel" type="button" class="ghost">Cancel</button><button id="unlink" type="button" class="primary">Sign out</button></div>
+  </dialog>
+
   <template id="scTpl">
     <article class="sc">
-      <div class="sc-main">
-        <strong class="sc-name"></strong>
-        <span class="sc-when quiet"></span>
-      </div>
-      <div class="sc-actions">
-        <button class="sc-run small" type="button">Run</button>
-        <button class="sc-edit link" type="button">Edit</button>
-      </div>
+      <div class="sc-main"><strong class="sc-name"></strong><span class="sc-when quiet"></span></div>
+      <button class="sc-edit icon" type="button" aria-label="Edit" title="Edit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+      <button class="sc-run small ghost" type="button">Run</button>
     </article>
   </template>
   <script src="panel.js" type="module"></script>
