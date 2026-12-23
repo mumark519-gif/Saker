@@ -126,17 +126,17 @@ function ChromeLink() {
     <>
       <Group title="Use Saker in your own Chrome">
         <p className="fw-group-note fw-group-intro">
-          With the extension, {BRAND.ai} can work in your own Chrome, where you're already signed in: your email, socials, shop admin.
-          It only uses tabs it opens (in a green "Saker" group), asks you before each new website, never types passwords or card numbers,
-          and asks before it sends, posts, buys or deletes anything.
+          Saker opens in Chrome's side panel and works on the sites you're already signed in to. It asks before each new website and before
+          it sends, buys or deletes anything, and it never types passwords or card numbers.
         </p>
-        <Row label="1. Install the extension" hint="From the Chrome Web Store.">
-          <a className="fw-btn fw-btn-quiet" href={CHROME_STORE} target="_blank" rel="noopener noreferrer">Open the Chrome Web Store</a>
+        <Row label="1. Add Saker to Chrome" hint="Free, from the Chrome Web Store.">
+          <a className="fw-btn" href={CHROME_STORE} target="_blank" rel="noopener noreferrer">Open the store</a>
         </Row>
-        <Row label="2. Link it" hint={code ? "Type this code in the extension (click the Saker icon in Chrome). It works for 10 minutes." : "Get a one-time code, then type it in the extension."}>
+        <Row label="2. Sign in" hint="Click the Saker icon in Chrome, then Sign in to Saker. It links by itself."><span /></Row>
+        <Row label="Use a code instead" hint={code ? "In the Saker panel, choose Use a code instead and type this. It works for 10 minutes." : "If signing in doesn't open, link with a one-time code."}>
           {code
             ? <code className="sk-chrome-code" aria-live="polite">{code.code}</code>
-            : <button type="button" className="fw-btn fw-btn-primary" disabled={busy} onClick={async () => {
+            : <button type="button" className="fw-btn" disabled={busy} onClick={async () => {
                 setBusy(true); setError(null);
                 try { const r = await workApi.chromeCode(); setCode({ code: r.code, until: Date.now() + r.minutes * 60_000 }); }
                 catch (e) { setError(errorText(e, "Couldn't make a code.")); }
@@ -147,7 +147,7 @@ function ChromeLink() {
       {error && <Notice tone="error">{error}</Notice>}
       <Group title="Linked browsers">
         {devices === null ? <Row label="Loading…"><span /></Row>
-          : devices.length === 0 ? <Row label="None yet" hint="Link Chrome above to let tasks use it."><span /></Row>
+          : devices.length === 0 ? <Row label="None yet" hint="Sign in from the Saker panel in Chrome and it shows here."><span /></Row>
           : devices.map(d => (
             <Row key={d.id} label={d.name} hint={d.online ? "Online now" : d.last_seen_at ? `Last seen ${when(d.last_seen_at)}` : "Not seen yet"}>
               <button type="button" className="fw-btn fw-btn-quiet" onClick={async () => {

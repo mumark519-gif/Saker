@@ -5,7 +5,8 @@ name: Saker for Windows (Microsoft Store)
 # certification, so no code-signing certificate is needed.
 #   - Run it by hand (Actions → Saker for Windows → Run workflow): download saker-windows-msixbundle
 #     from the run's Artifacts and upload Saker.msixbundle in Partner Center (Saker AI → Packages).
-#   - Push a tag like windows-v1.0.1 to build that version.
+#     The version is the desktop app's own (tauri.conf.json).
+#   - Push a tag like windows-v1.0.1 to build that version instead.
 # Repository variables (Settings → Secrets and variables → Actions → Variables), from Partner Center →
 # your app → Product identity:
 #   MSSTORE_IDENTITY_NAME       e.g. Saker.llc.SakerAI
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "code/apps/desktop/**"
+      - "code/apps/desktop/msix/**"
       - ".github/workflows/windows-store.yml"
   push:
     tags:
@@ -63,7 +64,7 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="1.0.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="$(node -p "require('$GITHUB_WORKSPACE/code/apps/desktop/src-tauri/tauri.conf.json').version")"; fi
           echo "MSIX_VERSION=$v.0" >> "$GITHUB_ENV"
       - name: Pack the MSIX
         shell: pwsh
@@ -92,7 +93,7 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="1.0.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF_NAME" == windows-v* ]]; then v="${GITHUB_REF_NAME#windows-v}"; else v="$(node -p "require('$GITHUB_WORKSPACE/code/apps/desktop/src-tauri/tauri.conf.json').version")"; fi
           echo "MSIX_VERSION=$v.0" >> "$GITHUB_ENV"
       - name: Join x64 and arm64 into one bundle
         shell: pwsh

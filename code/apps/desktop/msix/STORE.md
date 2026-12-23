@@ -10,7 +10,7 @@ Everything for Partner Center (partner.microsoft.com/dashboard) → Apps and gam
    - `MSSTORE_IDENTITY_NAME` = Package/Identity/Name
    - `MSSTORE_PUBLISHER` = Package/Identity/Publisher (starts with `CN=`)
    - `MSSTORE_PUBLISHER_NAME` = Package/Properties/PublisherDisplayName
-3. Build: push a tag `windows-v1.2.0` (or Actions → *Saker for Windows (Microsoft Store)* → Run workflow) and download
+3. Build: Actions → *Saker for Windows (Microsoft Store)* → Run workflow and download
    **saker-windows-msixbundle** from the run. The Store signs the package after certification: no certificate needed.
 
 ## Packages
@@ -52,10 +52,9 @@ Made for Windows
 
 One Saker account works on Windows, the web, Android and in Chrome. Free to start; paid plans add more usage.
 
-**What's new in this version (1.2):**
-Research now searches several angles at once, reads scholarly papers and checks every key number in a second source.
-Saker's browser is faster and can do much more on pages. Sign in with an emailed code. Saker Care adds Lighthouse
-scores, Core Web Vitals and security checks.
+**What's new in this version (1.4):**
+Saker Editor is rebuilt: open a folder on your PC and work with split view, search and replace, Git, a real terminal and a
+debugger, with Saker beside your code. Signing in through your browser finishes by itself. Fixes across Saker Work and Saker Code.
 
 **Product features (one per line, up to 20):**
 - Hand off research, writing, files and web tasks and get them back done
@@ -105,5 +104,5 @@ scores, Core Web Vitals and security checks.
 
 ## After submission
 
-Certification usually takes 1-3 business days. Each later release: push a new `windows-vX.Y.Z` tag, upload the new
+Certification usually takes 1-3 business days. Each later release: run the workflow again after the desktop version goes up, upload the new
 bundle in a new submission and fill in *What's new*.
