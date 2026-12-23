@@ -780,6 +780,8 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-idea-sources { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .sk-idea-sources a { display: inline-flex; align-items: center; gap: 4px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-soft); color: var(--ink-2); text-decoration: none; }
 .sk-idea-sources a:hover { color: var(--ink); border-color: var(--line); }
+/* The person's own numbers, read from a connected app in the check: not a link, but the strongest evidence */
+.sk-idea-app-source { display: inline-flex; align-items: center; gap: 5px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--saker-proof, #4fbf8a) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--saker-proof, #4fbf8a) 35%, transparent); color: var(--ink); }
 .sk-idea-note { margin-top: 12px; }
 .sk-idea-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
 .sk-care-done { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 4px; }

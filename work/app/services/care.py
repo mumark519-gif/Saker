@@ -139,6 +139,26 @@ def _learned(past: list[CareIdea]) -> str:
     return ("\n\nWhat their answers so far tell you:\n" + "\n".join(f"- {line}" for line in lines)) if lines else ""
 
 
+def _apps_brief(db: Session, plan: CarePlan) -> str:
+    """The person's connected apps Care may read in a check (Shopify, Stripe, analytics…): their own numbers are the
+    best evidence an idea can have. Read only: a check never changes anything in an app."""
+    try:
+        from app.services import mcp_bridge
+
+        servers = [s for s in mcp_bridge.servers(db, plan.username)
+                   if any(isinstance(t, dict) and t.get("read_only") for t in s.get("tools") or [])]
+    except Exception:  # noqa: BLE001 - apps are optional
+        return ""
+    if not servers:
+        return ""
+    names = ", ".join(f"{mcp_bridge.display_name(s['name'])} (app id \"{s['name']}\")" for s in servers[:12])
+    return ("\n\nApps they connected that you can read in this check (read only, nothing is changed): " + names + ".\n"
+            "Start with the ones that bear on this project: read their own recent numbers there (sales, orders, top and "
+            "falling products, traffic, sign-ups, reviews, open issues) and build ideas on what you find. Cite a reading as "
+            "evidence with {\"app\": \"<app id>\", \"title\": \"what you read, e.g. Orders, last 30 days\"}. Quote the "
+            "real numbers in why and example; never invent them.")
+
+
 def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
     past = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(25).all())
     now = _now()
@@ -164,6 +184,7 @@ def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
         measured += f"\n\nCompetitors they asked Saker to watch: {rivals}"
         measured += ("\nWhat those competitors changed recently (measured, use it):\n" + "\n".join(f"- {m}" for m in moves[-10:])
                      if moves else "\nNo competitor changes measured recently.")
+    measured += _apps_brief(db, plan)
     return f"""{plan.name or 'Saker Care'} check for "{project.name}".
 Sites and pages it looks after: {assets}{measured}
 
@@ -179,7 +200,8 @@ performing well right now, and problems you can check yourself: open their site 
 
 Then call propose_idea for at most {MAX_IDEAS_PER_RUN} ideas, best first. Only ideas that are:
 - specific to them (not generic advice), and worth their time: clear benefit, evidence it works;
-- backed by 1-3 sources you opened and read in this check (web_fetch or the browser; search snippets alone don't count);
+- backed by 1-3 sources you opened and read in this check (web_fetch or the browser; search snippets alone don't count),
+  or readings you made from their connected apps in this check (their own numbers beat anyone else's);
 - shown with a concrete example (a draft post, new copy, a before/after, the exact change);
 - doable by Saker when approved: "action" is the full instruction for the task that does it, including which site or
   account to use. Saker can use a real browser (sign-ins typed by the person), their connected apps, documents and code.
@@ -427,25 +449,44 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
     return idea
 
 
-def _checked_evidence(job: WorkJob, plan: CarePlan, items: Any) -> list[dict]:
-    """The idea's sources, only if Saker opened each one in this check (or it's a site this Guardian measures).
-    A source Saker never read can't back an idea: the model is told to open it or leave it out."""
-    from app.services import citations
+def _app_readings(job: WorkJob) -> set[str]:
+    """Connected apps Saker read successfully in this check."""
+    agent = dict((job.plan_json or {}).get("agent") or {})
+    return {str(e["app"]) for e in agent.get("transcript") or []
+            if isinstance(e, dict) and e.get("type") == "tool" and e.get("app") and e.get("status") == "done"}
 
-    links = []
+
+def _checked_evidence(job: WorkJob, plan: CarePlan, items: Any) -> list[dict]:
+    """The idea's sources, only if Saker opened each one in this check (or it's a site this Guardian measures), or
+    read that connected app in this check. A source Saker never read can't back an idea: the model is told to open it
+    or leave it out."""
+    from app.services import citations, mcp_bridge
+
+    links: list[dict] = []
+    apps: list[dict] = []
     for item in (items if isinstance(items, list) else [])[:3]:
-        if isinstance(item, dict) and str(item.get("url") or "").startswith(("http://", "https://")):
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("url") or "").startswith(("http://", "https://")):
             links.append({"title": str(item.get("title") or item["url"])[:160], "url": str(item["url"])[:500]})
-    if not links:
-        raise ValueError("Back the idea with 1-3 sources you opened in this check (web_fetch or the browser), "
-                         "so they can see why it works.")
+        elif str(item.get("app") or "").strip():
+            app = str(item["app"]).strip()[:120]
+            apps.append({"title": str(item.get("title") or "Your data")[:160], "app": app, "app_name": mcp_bridge.display_name(app)})
+    if not links and not apps:
+        raise ValueError("Back the idea with 1-3 sources you opened in this check (web_fetch or the browser), or readings "
+                         "from their connected apps, so they can see why it works.")
     opened = citations.opened_in_conversation(dict((job.plan_json or {}).get("agent") or {}))
     opened.add(a.get("url", "") for a in plan.assets_json or [])
     unread = [link["url"] for link in links if link["url"] not in opened]
     if unread:
         raise ValueError("You didn't open these in this check: " + ", ".join(unread[:3]) + ". Open each with web_fetch "
                          "and make sure it says what the idea claims, or leave it out. Bring only sources you read.")
-    return links
+    read = _app_readings(job)
+    unread_apps = sorted({a["app_name"] for a in apps if a["app"] not in read})
+    if unread_apps:
+        raise ValueError("You didn't read " + ", ".join(unread_apps) + " in this check. Read the numbers with that app's "
+                         "tools first, or leave it out. Bring only what you read.")
+    return links + apps
 
 
 _STATUS_WORDS = {"new": "waiting for their OK", "dismissed": "they dismissed it", "later": "they said maybe later",
@@ -585,9 +626,14 @@ PROPOSE_IDEA_SPEC = {
             "title": {"type": "string", "description": "Short and specific, e.g. 'Add a pricing FAQ to cut support emails'"},
             "why": {"type": "string", "description": "The benefit for them and the evidence, in 2-4 sentences"},
             "example": {"type": "string", "description": "A concrete example: draft post, new copy, before/after, the exact change (Markdown)"},
-            "evidence": {"type": "array", "description": "1-3 pages you opened in this check (web_fetch or the browser) that show it works",
-                         "items": {"type": "object", "properties": {"title": {"type": "string"}, "url": {"type": "string"}},
-                                   "required": ["url"]}},
+            "evidence": {"type": "array", "description": (
+                "1-3 sources that show it works: pages you opened in this check (web_fetch or the browser) as {title, url}, "
+                "or readings from their connected apps in this check as {title, app}"),
+                         "items": {"type": "object", "properties": {
+                             "title": {"type": "string", "description": "What it shows, e.g. 'Orders, last 30 days'"},
+                             "url": {"type": "string", "description": "A page you opened"},
+                             "app": {"type": "string", "description": "The app id you read, e.g. shopify"}},
+                                   "required": ["title"]}},
             "action": {"type": "string", "description": "Full instruction for the Saker task that does it once approved"},
             "impact": {"type": "string", "enum": ["high", "medium", "low"]},
             "effort": {"type": "string", "enum": ["small", "medium", "large"]},

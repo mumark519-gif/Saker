@@ -80,8 +80,9 @@ export default function CareHome() {
                           {idea.note && <p className="sk-idea-note" role="note">{idea.note}</p>}
                           {idea.example && <div className="sk-idea-example"><b>Example</b><Markdown text={idea.example} /></div>}
                           {idea.evidence.length > 0 && (
-                            <p className="sk-care-evidence"><b>Evidence:</b> {idea.evidence.slice(0, 4).map(e => (
-                              <a key={e.url} href={e.url} target="_blank" rel="noreferrer">{e.title || new URL(e.url).hostname}<ExternalLink size={11} aria-hidden /></a>
+                            <p className="sk-care-evidence"><b>Evidence:</b> {idea.evidence.slice(0, 4).map(e => (e.app !== undefined
+                              ? <span key={`app-${e.app}-${e.title}`} className="sk-care-app-source">Your {e.app_name}: {e.title}</span>
+                              : <a key={e.url} href={e.url} target="_blank" rel="noreferrer">{e.title || new URL(e.url).hostname}<ExternalLink size={11} aria-hidden /></a>
                             ))}</p>
                           )}
                         </div>

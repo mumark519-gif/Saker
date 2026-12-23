@@ -3,6 +3,8 @@ import { Activity, AlertTriangle, Check, ExternalLink, Loader2, Pause, Pencil, P
 import { workApi, type CareIdea, type CarePlan, type Guardian, type Project } from "./api";
 import { useConfirm } from "./useConfirm";
 import Markdown from "./Markdown";
+import BrandIcon from "../components/BrandIcon";
+import { connectorApp } from "../lib/connectors";
 import CareNotNow, { notNowReason, notNowWritten } from "./CareNotNow";
 import { Switch } from "./Settings";
 
@@ -349,8 +351,10 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
         </>
       )}
       {idea.evidence.length > 0 && (
-        <ul className="sk-idea-sources">{idea.evidence.map(e => (
-          <li key={e.url}><a href={e.url} target="_blank" rel="noreferrer noopener">{e.title}<ExternalLink size={12} aria-hidden /></a></li>
+        <ul className="sk-idea-sources" aria-label="Why it works">{idea.evidence.map(e => (e.app !== undefined
+          ? <li key={`app-${e.app}-${e.title}`}><span className="sk-idea-app-source" title={`Read from your ${e.app_name} in this check`}>
+              <BrandIcon brand={connectorApp(e.app)?.brand ?? ""} size={12} />Your {e.app_name}: {e.title}</span></li>
+          : <li key={e.url}><a href={e.url} target="_blank" rel="noreferrer noopener">{e.title}<ExternalLink size={12} aria-hidden /></a></li>
         ))}</ul>
       )}
       {changing && (

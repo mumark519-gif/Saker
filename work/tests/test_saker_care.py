@@ -268,3 +268,61 @@ def test_not_now_with_why_in_one_tap_teaches_the_next_check(client, monkeypatch)
     assert titles == ["Add a loyalty card page"]
     done_now = client.post(f"/work/care/ideas/{later['id']}/approve", headers=headers)
     assert done_now.status_code == 200 and done_now.json()["job_id"]
+
+
+SHOP = {"name": "shopify", "tools": [
+    {"name": "list_orders", "description": "List orders", "read_only": True, "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "update_product", "description": "Change a product", "read_only": False, "inputSchema": {"type": "object", "properties": {}}},
+]}
+
+
+def test_care_reads_their_connected_apps_and_backs_ideas_with_their_own_numbers(client, monkeypatch):
+    """A check reads the person's own data (read only) and can cite it; it never changes anything in an app."""
+    from app.services import mcp_bridge
+
+    calls = []
+    monkeypatch.setattr(mcp_bridge, "enabled", lambda: True)
+    monkeypatch.setattr(mcp_bridge, "servers", lambda db, user, **_: [SHOP])
+    monkeypatch.setattr(mcp_bridge, "call", lambda db, user, server, tool, args, *, allow_write:
+                        calls.append((server, tool, allow_write)) or {"result": {"content": [
+                            {"type": "text", "text": "Last 30 days: 212 orders; sourdough 38% of sales, down 12%"}]}})
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery shop on Shopify with online orders"})
+    numbers = {**_idea("Bundle sourdough with a weekend box", safe=False),
+               "evidence": [{"app": "shopify", "title": "Orders, last 30 days"}]}
+    model = FakeModel([
+        [_tool("propose_idea", numbers, "a")],  # cites Shopify before reading it: refused
+        [_tool("app__shopify__list_orders", {}, "r"), _tool("propose_idea", numbers, "b")],
+        [{"type": "text", "text": "One idea from your own sales."}],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job_id = client.post(f"/work/care/projects/{pid}/run", headers=headers).json()["job_id"]
+    assert client.post(f"/work/jobs/{job_id}/run", headers=headers).json()["status"] == "completed"
+
+    brief = model.calls[0]["messages"][0]["content"]
+    assert "Shopify (app id \"shopify\")" in brief and "read only" in brief
+    offered = model.calls[0]["tools"]
+    assert "app__shopify__list_orders" in offered and "app__shopify__update_product" not in offered  # look, never change
+    assert "didn't read Shopify" in str(model.calls[1]["messages"][-1])
+    assert calls == [("shopify", "list_orders", False)]
+    [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
+    assert idea["evidence"] == [{"title": "Orders, last 30 days", "app": "shopify", "app_name": "Shopify"}]
+
+
+def test_a_site_care_measures_counts_as_read(client, monkeypatch):
+    """The person's own sites, which Care measures every day, back an idea without re-opening them."""
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery website with online orders"})
+    from app.database import SessionLocal
+    from app.models import CarePlan
+
+    with SessionLocal() as db:
+        plan = db.query(CarePlan).filter(CarePlan.project_id == pid).one()
+        plan.assets_json = [{"url": "https://bakery.example", "kind": "site"}]
+        db.commit()
+    own = {**_idea("Show today's bakes on the home page", safe=False), "evidence": [{"title": "Your site", "url": "https://bakery.example"}]}
+    _run_with(client, headers, pid, monkeypatch, [[_tool("propose_idea", own, "a")], [{"type": "text", "text": "One."}]])
+    [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
+    assert idea["evidence"][0]["url"] == "https://bakery.example"
