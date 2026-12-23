@@ -424,13 +424,13 @@ export function workingOverlay(job, label) {
       .bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;
         background:#262624;color:#f2f0ea;border:1px solid #3d3c38;border-radius:999px;box-shadow:0 8px 28px rgba(0,0,0,.35);
         font:500 13px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;pointer-events:auto;transition:opacity .4s;max-width:min(560px,92vw)}
-      .dot{width:8px;height:8px;border-radius:50%;background:#20b486;flex:none;animation:p 1.2s ease-in-out infinite}
-      @keyframes p{50%{opacity:.35}}
+      .mark{flex:none;animation:p 2.6s cubic-bezier(.6,0,.3,1) infinite}
+      @keyframes p{60%,100%{transform:rotate(180deg)}}
       .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       button{font:600 12.5px system-ui,sans-serif;border:0;border-radius:999px;padding:6px 12px;background:#3d3c38;color:#f2f0ea;cursor:pointer}
       button:hover{background:#c0532b}
-      @media (prefers-reduced-motion:reduce){.glow,.dot{animation:none}}
-    </style><div class="glow"></div><div class="bar" role="status"><span class="dot"></span><span class="txt"></span><button type="button">Stop</button></div>`;
+      @media (prefers-reduced-motion:reduce){.glow,.mark{animation:none}}
+    </style><div class="glow"></div><div class="bar" role="status"><svg class="mark" width="15" height="15" viewBox="5 5 22 22" fill="#20b486" aria-hidden="true"><path d="M16 6.5A9.5 9.5 0 0 0 6.5 16h4.7a4.8 4.8 0 0 1 4.8-4.8h9.5V6.5z"/><path d="M16 25.5A9.5 9.5 0 0 0 25.5 16h-4.7a4.8 4.8 0 0 1-4.8 4.8H6.5v4.7z"/></svg><span class="txt"></span><button type="button">Stop</button></div>`;
     root.querySelector("button").addEventListener("click", () => {
       try { chrome.runtime.sendMessage({ type: "page-stop", job: host.dataset.job || null }); } catch { /* extension reloaded */ }
       host.remove();
