@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.agent import loop_guard, subagents
+from app.agent import loop_guard, parallel_reads, subagents
 from app.agent.proof import MAX_REPAIR_CYCLES, repair_prompt, verify_completion
 from app.agent.tools import execute_tool, tool_specs
 from app.ai.adapters import ProviderError, complete_with_fallback, stream_complete
@@ -278,6 +278,24 @@ def _finish(db: Session, task: AgentTask) -> None:
         phone_notify.send(db, task, "code_done")
     elif task.status == AgentTaskStatus.failed:
         phone_notify.send(db, task, "code_failed", detail=str(task.error or ""))
+
+
+class _LeaseKeeper:
+    """Renews the task's lease every 15 seconds from a background thread until stopped. It also stops by itself once
+    the lease is gone (the task finished, was paused or cancelled, or another worker owns it)."""
+
+    def __init__(self, heartbeat: "HeartbeatFn | None", task_id: Any) -> None:
+        self._stop = threading.Event()
+        if heartbeat:
+            def beat() -> None:
+                while not self._stop.wait(15):
+                    if not heartbeat():
+                        return
+
+            threading.Thread(target=beat, daemon=True, name=f"saker-lease-{task_id}").start()
+
+    def stop(self) -> None:
+        self._stop.set()
 
 
 async def run_agent_task(
@@ -719,7 +737,16 @@ async def run_agent_task(
                     _finish(db, task)
                     _emit(db, task, "failed", {"error": task.error, "credits": True})
                     return task
-            for call in calls:
+            # Tools can run for minutes (commands, tests, helpers). Keep the task's lease alive meanwhile, so another
+            # worker (a second replica, or the new one during a deploy) doesn't think it was abandoned and run it twice.
+            lease_keeper = _LeaseKeeper(heartbeat, task.id)
+            # Reads at the start of the round run together; the loop below uses their results in order.
+            early = await parallel_reads.prefetch(
+                calls,
+                parallel_reads.leading_reads(calls, allowed_tools),
+                lambda n, a: execute_tool(task.project_id, n, a, approve_dangerous=approve_dangerous, task_id=task.id),
+            )
+            for index, call in enumerate(calls):
                 name = str(call.get("name") or "")
                 args = call.get("args") or {}
                 _emit(db, task, "tool_call", {"name": name, "args": args})
@@ -779,6 +806,7 @@ async def run_agent_task(
                         from app.services import phone_notify
 
                         phone_notify.send(db, task, "code_needs_you", detail=cmd)
+                        lease_keeper.stop()
                         return task
 
                 pre_hooks = run_hook_phase(
@@ -797,7 +825,7 @@ async def run_agent_task(
                 if name in {"remember", "forget"}:
                     out = shared_memory.run(owner_email, name, args if isinstance(args, dict) else {})
                 else:
-                    out = execute_tool(
+                    out = early.pop(index, None) or execute_tool(
                         task.project_id,
                         name,
                         args,
@@ -860,6 +888,7 @@ async def run_agent_task(
                         f"{name} failed: {out.get('reason') or out.get('error') or out.get('stderr')}"
                     )
                 tool_feedback.append({"name": name, "result": out})
+            lease_keeper.stop()
 
             # Stuck on one step: the same call with the same result, again and again. Nudge once, then stop.
             verdicts = [(str(c.get("name") or ""), repeats.record(str(c.get("name") or ""), c.get("args") or {}, fb.get("result")))
