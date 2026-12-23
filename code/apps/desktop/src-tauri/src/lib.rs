@@ -154,16 +154,16 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // One Saker at a time: opening it again (or a saker:// link) brings the window forward.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(link) = argv.iter().find(|a| a.starts_with("saker://")) {
-                shell::handle_link(app, link);
-            } else {
+            // A link reaches on_open_url below by itself (the plugin's deep-link feature). Handling it here
+            // too would run it twice, and a sign-in only works once.
+            if !argv.iter().any(|a| a.starts_with("saker://")) {
                 shell::show_main(app);
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&["quick"])
+                .with_denylist(&["quick", "pcbar"])
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(

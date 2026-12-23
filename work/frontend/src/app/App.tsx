@@ -19,6 +19,9 @@ const sharedToken = () => window.location.hash.match(/^#\/shared\/([\w.-]+)$/)?.
 
 // Read once, before anything rewrites the address.
 const incoming = readIncoming();
+// The desktop app hands a finished sign-in to the page that is already open: only the part after # changes,
+// so nothing loads. Load again, and the line above picks it up.
+window.addEventListener("hashchange", () => { if (readIncoming()) window.location.reload(); });
 
 export default function App() {
   const [receipt, setReceipt] = useState(receiptToken);
