@@ -12,7 +12,8 @@ const RELEASES_URL = env.VITE_SAKER_DESKTOP_RELEASES_URL || "https://github.com/
 const REPO = RELEASES_URL.match(/github\.com\/([^/]+\/[^/]+)/)?.[1] ?? "";
 
 type Asset = { name: string; browser_download_url: string; size: number };
-type Choice = { label: string; pattern: RegExp };
+/** `file` is the plain-named download; `pattern` finds the same installer in older releases. */
+type Choice = { label: string; file?: string; pattern: RegExp };
 type Platform = { os: "Windows" | "macOS" | "Linux"; icon: typeof Monitor; detail: string; choices: Choice[] };
 
 export const PLATFORMS: Platform[] = [
@@ -21,8 +22,8 @@ export const PLATFORMS: Platform[] = [
     icon: Monitor,
     detail: "Windows 10 (1809) or later",
     choices: [
-      { label: "Download for Windows", pattern: /x64-setup\.exe$/i },
-      { label: "Windows on ARM", pattern: /arm64-setup\.exe$/i },
+      { label: "Download for Windows", file: "Saker-Setup.exe", pattern: /x64-setup\.exe$/i },
+      { label: "Windows on ARM", file: "Saker-Setup-arm64.exe", pattern: /arm64-setup\.exe$/i },
       { label: ".msi installer", pattern: /x64.*\.msi$/i },
     ],
   },
@@ -31,8 +32,8 @@ export const PLATFORMS: Platform[] = [
     icon: Apple,
     detail: "macOS 13 or later",
     choices: [
-      { label: "Apple silicon (M1 and later)", pattern: /aarch64\.dmg$/i },
-      { label: "Intel Mac", pattern: /x64\.dmg$/i },
+      { label: "Apple silicon (M1 and later)", file: "Saker.dmg", pattern: /aarch64\.dmg$/i },
+      { label: "Intel Mac", file: "Saker-Intel.dmg", pattern: /x64\.dmg$/i },
     ],
   },
   {
@@ -49,8 +50,8 @@ export const PLATFORMS: Platform[] = [
 ];
 
 /** Picks the installer for a choice from the release's files. */
-export function pickAsset(assets: Asset[], pattern: RegExp): Asset | undefined {
-  return assets.find((asset) => pattern.test(asset.name));
+export function pickAsset(assets: Asset[], pattern: RegExp, file?: string): Asset | undefined {
+  return assets.find((asset) => asset.name === file) ?? assets.find((asset) => pattern.test(asset.name));
 }
 
 function detectOs(): Platform["os"] | null {
@@ -109,7 +110,7 @@ export default function DownloadPage() {
                 <span className="mk-btn mk-btn-secondary mk-btn-disabled" aria-disabled="true">Coming soon</span>
               ) : (
                 choices.map((choice, index) => {
-                  const asset = assets ? pickAsset(assets, choice.pattern) : undefined;
+                  const asset = assets ? pickAsset(assets, choice.pattern, choice.file) : undefined;
                   const primary = index === 0 || (os === "macOS" && index === 1);
                   return (
                     <a

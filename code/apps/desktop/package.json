@@ -1,7 +1,7 @@
 {
   "name": "saker-code-desktop",
   "private": true,
-  "version": "1.4.1",
+  "version": "1.4.2",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
@@ -9,7 +9,7 @@
     "tauri": "tauri"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.1.0"
+    "@tauri-apps/cli": "2.12.6"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

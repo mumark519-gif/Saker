@@ -44,4 +44,9 @@ describe("the 1.3.0 release files", () => {
     expect(pick("Windows", "Windows on ARM")).toBe("Windows-arm64-Saker_1.3.0_arm64-setup.exe");
     expect(pick("macOS", "Intel Mac")).toBe("macOS-Intel-Saker_1.3.0_x64.dmg");
   });
+  it("prefers the plain-named installers when a release has them", () => {
+    const plain = ["Saker-Setup.exe", "Saker-Setup-arm64.exe", "Saker.dmg", "Saker-Intel.dmg"].map((name) => ({ name, browser_download_url: name, size: 1 }));
+    const picked = PLATFORMS.flatMap((p) => p.choices).filter((c) => c.file).map((c) => pickAsset([...assets, ...plain], c.pattern, c.file)?.name);
+    expect(picked).toEqual(plain.map((asset) => asset.name));
+  });
 });
