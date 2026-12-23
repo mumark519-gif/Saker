@@ -15,22 +15,22 @@ from test_work_journey import stack  # noqa: F401 - fixture
 SHOTS = Path(os.getenv("E2E_SHOTS", "")) if os.getenv("E2E_SHOTS") else None
 
 
-def _api(stack, method, path, body=None):
-    request = urllib.request.Request(stack["url"] + "/api/v1" + path, method=method,
+def _api(live, method, path, body=None):
+    request = urllib.request.Request(live["url"] + "/api/v1" + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None)
-    request.add_header("Authorization", f"Bearer {stack['token']}")
+    request.add_header("Authorization", f"Bearer {live['token']}")
     request.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read() or b"null")
 
 
-def _seed(stack):
+def _seed(live):
     """A project with Care on and two ideas waiting, as if a check had just brought them."""
     from app.database import SessionLocal
     from app.models import CareIdea, CarePlan
 
-    project = _api(stack, "POST", "/projects", {"name": "Bakery site", "description": "Our bakery's website"})
-    _api(stack, "PUT", f"/work/care/projects/{project['id']}", {"about": "A local bakery website with online orders",
+    project = _api(live, "POST", "/projects", {"name": "Bakery site", "description": "Our bakery's website"})
+    _api(live, "PUT", f"/work/care/projects/{project['id']}", {"about": "A local bakery website with online orders",
                                                                 "goals": "More online orders"})
     with SessionLocal() as db:
         plan = db.query(CarePlan).filter(CarePlan.project_id == project["id"]).one()
