@@ -15,7 +15,7 @@ from test_work_journey import stack  # noqa: F401 - fixture
 SHOTS = Path(os.getenv("E2E_SHOTS", "")) if os.getenv("E2E_SHOTS") else None
 
 
-def _api(stack, method, path, body=None):
+def _api(stack, method, path, body=None):  # noqa: F811
     request = urllib.request.Request(stack["url"] + "/api/v1" + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None)
     request.add_header("Authorization", f"Bearer {stack['token']}")
@@ -24,7 +24,7 @@ def _api(stack, method, path, body=None):
         return json.loads(response.read() or b"null")
 
 
-def _seed(stack):
+def _seed(stack):  # noqa: F811
     """A project with Care on and two ideas waiting, as if a check had just brought them."""
     from app.database import SessionLocal
     from app.models import CareIdea, CarePlan
