@@ -15,6 +15,7 @@ const SUBPROCESSORS: { name: string; purpose: string }[] = [
   { name: "Tavily", purpose: "Web search for tasks that look things up online" },
   { name: "Paddle (merchant of record)", purpose: "Checkout, invoices, sales tax and VAT" },
   { name: "Resend", purpose: "Account and notification email" },
+  { name: "Zoho Mail", purpose: "Mail you send to our support, privacy and security addresses" },
   { name: "Google Ads", purpose: "Measures which of our ads lead to sign-ups (cookies on saker.llc and the sign-in page)" },
 ];
 
