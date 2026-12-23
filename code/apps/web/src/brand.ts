@@ -13,7 +13,7 @@ export const BRAND = {
   supportEmail: env.VITE_SAKER_SUPPORT_EMAIL || "support@saker.llc",
   privacyEmail: env.VITE_SAKER_PRIVACY_EMAIL || "privacy@saker.llc",
   securityEmail: env.VITE_SAKER_SECURITY_EMAIL || "security@saker.llc",
-  legalUpdated: env.VITE_SAKER_LEGAL_UPDATED || "December 21, 2026",
+  legalUpdated: env.VITE_SAKER_LEGAL_UPDATED || "December 23, 2026",
   // Saker for desktop is published: downloads and "open in the desktop app" show unless VITE_SAKER_DESKTOP=off.
   desktopApp: env.VITE_SAKER_DESKTOP !== "off",
   // Off where Saker Code can't run tests in a sandbox (e.g. Railway): hides proof labels on agent runs.
