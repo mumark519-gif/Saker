@@ -29,14 +29,20 @@ const QUICK_SHORTCUT_LABEL: &str = "⌥Space";
 const QUICK_SHORTCUT_LABEL: &str = "Ctrl+Alt+Space";
 
 static TOLD_ABOUT_TRAY: AtomicBool = AtomicBool::new(false);
-/// The browser sign-in in progress: its random state and when it started (10 minutes to finish).
-static SIGN_IN: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+/// Browser sign-ins in progress: each one's random state and when it started (10 minutes to finish).
+/// More than one, because "Open the browser again" leaves the first tab open and either may be finished.
+static SIGN_IN: std::sync::Mutex<Vec<(String, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+const SIGN_IN_TIME: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Like Claude's desktop app: sign in (or sign up and confirm the account) in the browser, then come back.
 fn start_browser_sign_in(app: &AppHandle) {
     let state = uuid::Uuid::new_v4().simple().to_string();
     if let Ok(mut g) = SIGN_IN.lock() {
-        *g = Some((state.clone(), std::time::Instant::now()));
+        g.retain(|(_, at)| at.elapsed() < SIGN_IN_TIME);
+        if g.len() >= 5 {
+            g.remove(0);
+        }
+        g.push((state.clone(), std::time::Instant::now()));
     }
     open_in_browser(app, &format!("https://work.saker.llc/#/desktop-signin?state={state}"));
 }
@@ -46,8 +52,13 @@ fn finish_browser_sign_in(app: &AppHandle, token: &str, state: &str) {
     let ok = SIGN_IN
         .lock()
         .ok()
-        .and_then(|mut g| g.take())
-        .map(|(s, at)| s == state && at.elapsed() < std::time::Duration::from_secs(600))
+        .map(|mut g| {
+            let known = g.iter().any(|(s, at)| s == state && at.elapsed() < SIGN_IN_TIME);
+            if known {
+                g.clear();
+            }
+            known
+        })
         .unwrap_or(false);
     let clean = token.len() <= 4000 && token.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
     if !ok || !clean {
