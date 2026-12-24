@@ -106,6 +106,7 @@ LABELS = {
     "look_at_image": "Looked at an image",
     "computer": "Used Saker's computer",
     "propose_idea": "Brought an idea",
+    "record_result": "Measured a result",
     "browser": "Used the browser",
     "ask_person_to_type": "Asked you to type something",
     "web_search": "Searched the web",
@@ -389,8 +390,12 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
     if agent_desktop.available():
         specs.append(agent_desktop.DESKTOP_SPEC)
     if (job.plan_json or {}).get("care_plan_id"):
-        from app.services.care import PROPOSE_IDEA_SPEC
+        from app.models import CarePlan
+        from app.services.care import PROPOSE_IDEA_SPEC, RECORD_RESULT_SPEC, _due_app_results
         specs.append(PROPOSE_IDEA_SPEC)
+        care_plan = db.get(CarePlan, (job.plan_json or {}).get("care_plan_id"))
+        if care_plan is not None and _due_app_results(db, care_plan):
+            specs.append(RECORD_RESULT_SPEC)
     from app.services import agent_memory
     if agent_memory.enabled(db, job.username) and not (job.plan_json or {}).get("incognito"):
         specs += [
@@ -1118,6 +1123,19 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             return agent_browser.act(db, job, args, approved_target=target, upload=upload)
         except agent_browser.BrowserError as exc:
             raise ValueError(str(exc)) from exc
+    if name == "record_result":
+        from app.services import care
+
+        try:
+            idea = care.record_result(db, job, args)
+        except ValueError as exc:
+            return str(exc), {"summary": "Result not recorded"}
+        app_result = (idea.result_json or {}).get("app")
+        if not app_result:
+            return f"Noted: too early to tell for \"{idea.title}\". It's checked again next time.", {"summary": f"Too early: {idea.title}"[:120]}
+        return (f"Recorded for \"{idea.title}\": {app_result['verdict']}."
+                + (" It made things worse, so " + ("Saker is undoing it." if idea.status == "rolled_back" else "the person was asked whether to undo it.")
+                   if app_result["outcome"] == "worse" else ""), {"summary": f"{app_result['verdict']}: {idea.title}"[:120]})
     if name == "propose_idea":
         from app.services import care
 
@@ -1321,10 +1339,13 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
                     "continue when they reply.",
                     {"summary": f"{app_name} needs you to sign in again",
                      "connect": {"app": exc.server, "name": app_name, "reason": "reconnect"}})
+        text = out.get("text") or mcp_bridge.result_text(out.get("result"))
         shown_app: dict = {"summary": target["tool"].replace("_", " ")}
         if out.get("image"):  # a chart, a design frame, a screenshot: the agent looks at it
             shown_app["image"] = out["image"]
-        return _clip(out.get("text") or mcp_bridge.result_text(out.get("result"))), shown_app
+        if (job.plan_json or {}).get("care_plan_id") and target["read_only"]:
+            shown_app["read"] = text[:700]  # a Care check keeps what it read, so an idea can show its numbers
+        return _clip(text), shown_app
     raise ValueError(f"Saker doesn't have a tool called {name}.")
 
 
