@@ -131,7 +131,7 @@ jobs:
     env:
       RELEASES_REPO: ${{ secrets.RELEASES_TOKEN != '' && format('{0}/saker-releases', github.repository_owner) || github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: all
           merge-multiple: true
