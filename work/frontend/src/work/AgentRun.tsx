@@ -42,7 +42,9 @@ const TOOL_BRANDS: Record<string, string> = {
 // A task with Saker's autonomous agent: a conversation where each step shows as it happens.
 export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onChange: () => void; plan: string | null }) {
   const [job, setJob] = useState<Job | null>(() => jobCache.get(jobId) ?? null);
+  // Why something you did failed. It stays until your next action: background refreshes only clear their own trouble.
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // What you're typing here survives reloads and visits to other chats (kept on this device; never for private chats).
   const keepDraft = !(job?.agent?.private ?? jobCache.get(jobId)?.agent?.private);
@@ -76,10 +78,10 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const load = useCallback(async () => {
     try {
       const next = await workApi.job(jobId);
-      if (live.current) { setJob(next); setError(null); }
+      if (live.current) { setJob(next); setLoadError(null); }
       return next;
     } catch (e) {
-      if (live.current) setError(e instanceof Error ? e.message : "Couldn't load this task.");
+      if (live.current) setLoadError(e instanceof Error ? e.message : "Couldn't load this task.");
       return null;
     }
   }, [jobId]);
@@ -207,7 +209,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     voice.speak(said || (job.status === "failed" ? "Sorry, that didn't work. Try again?" : "Done."));
   }, [job?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
+  if (!job) return loadError ? <div className="fw-loading">{loadError}</div> : <RunSkeleton />;
   const agent = job.agent ?? { transcript: [], draft: "", waiting: null };
   const working = job.status === "running" || job.status === "pending";
   const waitingQuestion = job.status === "waiting_input";
@@ -336,7 +338,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                        onClose={() => setPanel(p => ({ ...p, open: false, max: false, closedByYou: true }))} />
       )}
 
-      {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+      {(error ?? loadError) && <p className="fw-banner fw-banner-error" role="alert">{error ?? loadError}</p>}
       {job.status === "pending" && agent.waiting_turn ? (
         <p className="fw-banner" role="status">
           {`You have ${agent.waiting_turn} tasks working right now. This one starts as soon as one of them finishes.`}

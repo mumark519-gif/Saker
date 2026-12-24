@@ -72,5 +72,14 @@ def test_connections_tell_the_truth_and_replies_show_what_they_answer(stack, vie
         if SHOTS:
             page.wait_for_timeout(300)
             page.screenshot(path=str(SHOTS / f"reply-{tag}.png"))
+
+        # Approving fails: the reason stays, even though the page keeps refreshing the task in the background.
+        page.route("**/agent/decision", lambda route: route.fulfill(status=503, content_type="application/json",
+                                                                     body=json.dumps({"detail": "Google isn't answering. Try again in a moment."})))
+        page.get_by_role("button", name="Approve").click()
+        failed = page.get_by_role("alert").filter(has_text="Google isn't answering")
+        expect(failed).to_be_visible(timeout=5000)
+        page.wait_for_timeout(5000)
+        expect(failed).to_be_visible()
         assert not errors, errors
         browser.close()
