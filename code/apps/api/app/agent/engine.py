@@ -106,7 +106,7 @@ def _mcp_allowed_for(db: Session, user_id: uuid.UUID) -> bool:
 
 def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     from app.models import McpServer
-    from app.services.mcp_policy import SERVER_NAME_RE
+    from app.services.mcp_policy import SERVER_NAME_RE, is_read_only
 
     if not _mcp_allowed_for(db, user_id):
         return []
@@ -132,9 +132,10 @@ def _mcp_tool_specs(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                     "parameters": tool.get("inputSchema") or {"type": "object"},
                     "mcp_server_id": str(row.id),
                     "mcp_tool": name,
+                    "mcp_read_only": is_read_only(tool),
                 }
             )
-    return specs[:40]
+    return specs[:400]  # every connected tool can run; agent.app_tools picks which the model sees each step
 
 
 def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -160,15 +161,18 @@ def _execute_mcp_tool(db: Session, user_id: uuid.UUID, name: str, args: dict[str
     out = mcp_access.call_tool(db, row, tool_name, args)
     if out.get("auth_required"):
         out["error"] = f"The {server_name} tool server needs the user to sign in again in Skills and tools → Tools."
+        return out
+    from app.agent import app_tools
+
+    result = out.get("result")
+    if out.get("ok") and isinstance(result, dict) and result.get("isError"):
+        # The server's own words ("teamId is required"), so the agent can fix the call and try again.
+        return {"ok": False, "error": f"{server_name} said: {app_tools.result_text(result)[:1500]}"}
     if out.get("ok"):
-        text = json.dumps(out.get("result"), default=str)
+        text = app_tools.result_text(result)
+        out = {"ok": True, "result": text}
         if len(text) > MCP_RESULT_MAX_CHARS:
-            out = {
-                "ok": True,
-                "result": text[:MCP_RESULT_MAX_CHARS],
-                "truncated": True,
-                "note": f"Result cut to {MCP_RESULT_MAX_CHARS} characters.",
-            }
+            out.update(truncated=True, note=f"Result cut to {MCP_RESULT_MAX_CHARS} characters.")
     return out
 
 
@@ -339,6 +343,7 @@ async def run_agent_task(
     if ide_context.get("approve_dangerous") or ide_context.get("permission_mode") in {"yolo", "bypass"}:
         approve_dangerous = True
     approved_command = str(ide_context.get("approved_command") or "").strip()
+    approved_app = ide_context.get("approved_app") if isinstance(ide_context.get("approved_app"), dict) else None
     permission_mode = str(ide_context.get("permission_mode") or ("yolo" if approve_dangerous else "default"))
     selection = ide_context.get("selection")
     open_files = ide_context.get("open_files") or []
@@ -381,7 +386,17 @@ async def run_agent_task(
     from app.services import shared_memory
     owner_email = (db.get(User, task.user_id).email if db.get(User, task.user_id) else None)
     memory_specs = shared_memory.tool_specs(owner_email)
-    all_specs = builtin_specs + memory_specs + [{k: v for k, v in s.items() if k != "mcp_server_id"} for s in mcp_specs]
+    from app.agent import app_tools
+
+    def _with_mcp() -> list[dict[str, Any]]:
+        """Built-in tools, then the tool-server tools that matter for this task (the rest via find_mcp_tools)."""
+        keep = set((task.context or {}).get("mcp_loaded") or [])
+        shown = app_tools.offered(mcp_specs, task.goal or "", keep)
+        extra = [app_tools.find_spec(mcp_specs, shown)] if len(shown) < len(mcp_specs) else []
+        return builtin_specs + memory_specs + [{k: v for k, v in s.items() if k not in {"mcp_server_id", "mcp_read_only"}}
+                                               for s in shown] + extra
+
+    all_specs = _with_mcp()
     system = (
         "You are Saker Code, the coding agent made by the company Saker. You are warm, direct and expert.\n"
         "If the message is a greeting, small talk or a question that needs no code, just reply naturally in a sentence "
@@ -478,6 +493,11 @@ async def run_agent_task(
     )
     if mention_bits:
         user_msg += "\nMentioned files:\n" + "\n\n".join(mention_bits) + "\n"
+    if approved_app:
+        import json as _json
+
+        user_msg += (f"\nUser approved this app action, which was waiting for their OK: call {approved_app.get('name')} with "
+                     f"{_json.dumps(approved_app.get('args') or {}, default=str)[:2000]}\n")
     if approved_command:
         user_msg += (
             f"\nUser approved this previously blocked command — run it via run_terminal with approved=true:\n"
@@ -765,6 +785,25 @@ async def run_agent_task(
                     incomplete.append(f"{name} blocked by mode")
                     tool_feedback.append({"name": name, "result": out})
                     continue
+                if name == app_tools.FIND:
+                    found = app_tools.find(mcp_specs, str((args or {}).get("query") or ""), (args or {}).get("server") or None)
+                    if found:
+                        ctx = dict(task.context or {})
+                        loaded = [n for n in ctx.get("mcp_loaded") or [] if n not in {f["name"] for f in found}]
+                        ctx["mcp_loaded"] = (loaded + [f["name"] for f in found])[-app_tools.MAX_LOADED:]
+                        task.context = ctx
+                        db.commit()
+                        all_specs = _with_mcp()  # ready on the next step
+                        out = {"ok": True, "loaded": [{"name": f["name"], "description": str(f.get("description") or "")[:200]}
+                                                      for f in found]}
+                    else:
+                        servers = sorted({app_tools.server_of(x) for x in mcp_specs})
+                        out = {"ok": False, "error": f"No tool matched \"{(args or {}).get('query')}\". Connected servers: "
+                                                     f"{', '.join(servers) or 'none'}. Try other words."}
+                    _emit(db, task, "tool_result", {"name": name, "result": out})
+                    completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": out})
+                    tool_feedback.append({"name": name, "result": out})
+                    continue
                 if name.startswith("mcp:"):
                     if allowed_tools is not None:
                         out = {"ok": False, "reason": "MCP tools blocked in this mode"}
@@ -773,7 +812,36 @@ async def run_agent_task(
                         incomplete.append(f"{name} blocked by mode")
                         tool_feedback.append({"name": name, "result": out})
                         continue
-                    out = _execute_mcp_tool(db, task.user_id, name, args if isinstance(args, dict) else {})
+                    call_args = args if isinstance(args, dict) else {}
+                    spec = next((x for x in mcp_specs if x["name"] == name), None)
+                    changes_things = not (spec and spec.get("mcp_read_only"))
+                    if approved_app and approved_app.get("name") == name and approved_app.get("args") == call_args:
+                        approved_app = None  # one-shot: exactly the call they approved
+                        ctx = dict(task.context or {})
+                        ctx.pop("approved_app", None)
+                        task.context = ctx
+                        db.commit()
+                    elif changes_things and not approve_dangerous:
+                        # Like Saker Work and Claude: an app action that can change something waits for the person's OK.
+                        server, tool = name.split(":", 2)[1:]
+                        label = f"{server}: {tool.replace('_', ' ')}"
+                        task.status = AgentTaskStatus.awaiting_approval
+                        task.result = {
+                            "pending_command": label,
+                            "pending_app": {"name": name, "args": call_args, "server": server, "tool": tool},
+                            "operations": completed_ops,
+                            "file_changes": file_changes,
+                            "todos": (task.result or {}).get("todos") or [],
+                        }
+                        release_lease(db, task)
+                        _emit(db, task, "awaiting_approval", {"command": label, "kind": "app", "server": server, "tool": tool,
+                                                              "args": call_args})
+                        from app.services import phone_notify
+
+                        phone_notify.send(db, task, "code_needs_you", detail=label)
+                        lease_keeper.stop()
+                        return task
+                    out = _execute_mcp_tool(db, task.user_id, name, call_args)
                     _emit(db, task, "tool_result", {"name": name, "result": out})
                     completed_ops.append({"tool": name, "ok": bool(out.get("ok")), "result": out})
                     if not out.get("ok"):

@@ -324,7 +324,13 @@ def approve_task(
         db.refresh(task)
         return task
     pending = (task.result or {}).get("pending_command")
-    if pending:
+    pending_app = (task.result or {}).get("pending_app")
+    if isinstance(pending_app, dict) and pending_app.get("name"):
+        # An app action: approve exactly this call, once. Other changes still ask.
+        task.context = {**(task.context or {}), "approved_app": {"name": pending_app["name"], "args": pending_app.get("args") or {}},
+                        "approval_note": body.note}
+        enqueue_task(db, task)
+    elif pending:
         task.context = {
             **(task.context or {}),
             "approved_command": pending,
