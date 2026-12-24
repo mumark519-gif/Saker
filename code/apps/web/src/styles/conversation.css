@@ -60,6 +60,12 @@
 .sk-approval-cmd { margin: 0; padding: 10px 12px; border-radius: 8px; background: #1a1918; color: #e8e6e1; font-size: .8rem; line-height: 1.55;
   white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 .sk-approval-cmd span { color: #8a877f; user-select: none; }
+/* An app action (a tool server) waiting for your OK: what it would send, as plain fields */
+.sk-approval-args { margin: 0; display: grid; gap: 4px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 5%, transparent); font-size: .8rem; }
+.sk-approval-args > div { display: grid; grid-template-columns: minmax(80px, max-content) 1fr; gap: 10px; }
+.sk-approval-args dt { color: var(--muted); }
+.sk-approval-args dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sk-approval-note { margin: 0; font-size: .78rem; color: var(--muted); }
 .sk-approval-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .sk-approval-btn { height: 30px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: .82rem; font-weight: 500; cursor: pointer;
   color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
