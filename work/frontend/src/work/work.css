@@ -782,11 +782,21 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-idea-sources a:hover { color: var(--ink); border-color: var(--line); }
 /* The person's own numbers, read from a connected app in the check: not a link, but the strongest evidence */
 .sk-idea-app-source { display: inline-flex; align-items: center; gap: 5px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--saker-proof, #4fbf8a) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--saker-proof, #4fbf8a) 35%, transparent); color: var(--ink); }
+button.sk-idea-app-source { font: inherit; font-size: 12px; cursor: pointer; }
+button.sk-idea-app-source:hover { border-color: color-mix(in srgb, var(--saker-proof, #4fbf8a) 60%, transparent); }
+button.sk-idea-app-source:focus-visible { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 2px; }
+.sk-idea-reading { margin: 8px 0 0; padding: 10px 12px; border-left: 3px solid var(--saker-proof, #4fbf8a); border-radius: 0 10px 10px 0; background: var(--surface); color: var(--ink-2); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sk-idea-result[data-worse] { color: var(--danger, #e5484d); }
 .sk-idea-note { margin-top: 12px; }
 .sk-idea-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
 .sk-care-done { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 4px; }
 .sk-care-done ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
 .sk-care-done li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--ink); }
+/* Earlier ideas in a project: status, title, then results on their own line (not squeezed into columns) */
+.sk-care-done ul li { flex-wrap: wrap; row-gap: 4px; }
+.sk-care-done ul li > span { flex: none; display: inline; }
+.sk-care-done ul li > a, .sk-care-done ul li > span:not(.sk-idea-status):not(.sk-idea-result) { flex: 1 1 200px; min-width: 0; }
+.sk-care-done ul li > .sk-idea-result { flex-basis: 100%; }
 .sk-care-done li a { color: var(--ink); }
 .sk-idea-status { flex: none; font-size: 12px; color: var(--ink-2); min-width: 120px; }
 .sk-idea-status.is-auto, .sk-idea-status.is-approved { color: var(--proof); }

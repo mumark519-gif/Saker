@@ -243,6 +243,11 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
                     {i.result.verdict}{(i.result.changes ?? []).length > 0 && ` (${(i.result.changes ?? []).map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}
                   </span>
                 )}
+                {i.result?.app && (
+                  <span className="sk-idea-result" data-better={i.result.app.outcome === "better" || undefined} data-worse={i.result.app.outcome === "worse" || undefined}>
+                    Your {i.result.app.app_name}: {i.result.app.verdict.toLowerCase()}{i.result.app.changes.length > 0 && ` (${i.result.app.changes.map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}
+                  </span>
+                )}
                 {(i.status === "dismissed" || i.status === "later") && notNowWritten(i) && <span className="sk-idea-result">{notNowWritten(i)}</span>}
                 {i.result?.undo_job_id && <a className="sk-idea-result" href={`#/run/${i.result.undo_job_id}`}>See what was put back</a>}
                 {(i.status === "dismissed" || i.status === "later") && (
@@ -254,9 +259,11 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
                 {(i.status === "approved" || i.status === "auto") && i.job_id && !i.result?.undo_job_id && (
                   <button type="button" className="fw-btn fw-btn-small" disabled={busy !== null} onClick={() => onUndo(i)}>Undo change</button>
                 )}
-                {(i.status === "approved" || i.status === "auto") && !i.result && g.assets.length > 0 && (
-                  <span className="sk-idea-result">Results are measured at the next check after it's done.</span>
-                )}
+                {(i.status === "approved" || i.status === "auto") && !i.result?.verdict && !i.result?.undo_job_id && (() => {
+                  const app = i.evidence.find(e => e.app !== undefined);
+                  if (app && app.app !== undefined && !i.result?.app) return <span className="sk-idea-result">Measured with your {app.app_name} numbers a week after it's done.</span>;
+                  return g.assets.length > 0 ? <span className="sk-idea-result">Results are measured at the next check after it's done.</span> : null;
+                })()}
               </li>
             ))}</ul>
           )}
@@ -333,6 +340,7 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const [note, setNote] = useState("");
+  const [reading, setReading] = useState<number | null>(null);
   const approve = () => act(idea.id, async () => { const r = await workApi.approveIdea(idea.id, note.trim()); if (r.job_id) location.hash = `#/run/${r.job_id}`; });
   return (
     <li className="sk-idea">
@@ -351,11 +359,22 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
         </>
       )}
       {idea.evidence.length > 0 && (
-        <ul className="sk-idea-sources" aria-label="Why it works">{idea.evidence.map(e => (e.app !== undefined
-          ? <li key={`app-${e.app}-${e.title}`}><span className="sk-idea-app-source" title={`Read from your ${e.app_name} in this check`}>
-              <BrandIcon brand={connectorApp(e.app)?.brand ?? ""} size={12} />Your {e.app_name}: {e.title}</span></li>
-          : <li key={e.url}><a href={e.url} target="_blank" rel="noreferrer noopener">{e.title}<ExternalLink size={12} aria-hidden /></a></li>
-        ))}</ul>
+        <>
+          <ul className="sk-idea-sources" aria-label="Why it works">{idea.evidence.map((e, n) => (e.app !== undefined
+            ? <li key={`app-${e.app}-${e.title}`}>{e.excerpt
+                ? <button type="button" className="sk-idea-app-source" aria-expanded={reading === n} onClick={() => setReading(reading === n ? null : n)}
+                          title={`What Saker read in your ${e.app_name}`}>
+                    <BrandIcon brand={connectorApp(e.app)?.brand ?? ""} size={12} />Your {e.app_name}: {e.title}</button>
+                : <span className="sk-idea-app-source" title={`Read from your ${e.app_name} in this check`}>
+                    <BrandIcon brand={connectorApp(e.app)?.brand ?? ""} size={12} />Your {e.app_name}: {e.title}</span>}</li>
+            : <li key={e.url}><a href={e.url} target="_blank" rel="noreferrer noopener">{e.title}<ExternalLink size={12} aria-hidden /></a></li>
+          ))}</ul>
+          {reading !== null && idea.evidence[reading]?.app !== undefined && (
+            <blockquote className="sk-idea-reading" aria-label={`What Saker read in your ${(idea.evidence[reading] as { app_name: string }).app_name}`}>
+              {(idea.evidence[reading] as { excerpt?: string }).excerpt}
+            </blockquote>
+          )}
+        </>
       )}
       {changing && (
         <textarea className="sk-idea-note" rows={2} autoFocus maxLength={2000} value={note} onChange={e => setNote(e.target.value)}
