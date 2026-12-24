@@ -29,10 +29,19 @@ def _seed(live):
                         why="Sourdough is 38% of your sales but fell 12% this month, while weekend orders grew. "
                             "Bakeries that bundle a best-seller into a weekend box lift average order value.",
                         example="**Weekend box, $24:** a sourdough loaf, 4 croissants and a jar of jam",
-                        evidence_json=[{"title": "Orders, last 30 days", "app": "shopify", "app_name": "Shopify"},
+                        evidence_json=[{"title": "Orders, last 30 days", "app": "shopify", "app_name": "Shopify",
+                                        "excerpt": "212 orders in the last 30 days. Sourdough: 38% of sales, down 12% on the month before. "
+                                                   "Saturday and Sunday: 46% of orders."},
                                        {"title": "Bundling lifts order value", "url": "https://example.com/bundles"}],
                         action="Create the Weekend box product in Shopify as a draft", impact="high", effort="small",
                         safe=False, status="new"))
+        db.add(CareIdea(id=uuid4().hex, plan_id=plan.id, username=plan.username, project_id=plan.project_id,
+                        title="Add a pre-order button for Saturday bakes", why="w" * 50, example="e" * 50,
+                        evidence_json=[{"title": "Orders by day", "app": "shopify", "app_name": "Shopify"}],
+                        action="Add the button", impact="medium", effort="small", safe=False, status="approved",
+                        result_json={"app": {"app": "shopify", "app_name": "Shopify", "outcome": "better", "verdict": "Better",
+                                             "changes": [{"what": "Saturday orders a week", "before": "41", "after": "58", "better": True}],
+                                             "checked_at": "2026-12-20T09:00:00+00:00"}}))
         db.commit()
     return project
 
@@ -57,6 +66,20 @@ def test_ideas_show_their_own_numbers_as_evidence(stack, viewport):  # noqa: F81
         expect(sources).to_contain_text("Your Shopify: Orders, last 30 days")
         expect(sources.get_by_role("link", name="Bundling lifts order value")).to_be_visible()
         expect(sources.get_by_role("link")).to_have_count(1)  # their own numbers aren't a link to somewhere else
+
+        # Tap their numbers to see exactly what Saker read.
+        chip = sources.get_by_role("button", name="Your Shopify: Orders, last 30 days")
+        chip.click()
+        expect(chip).to_have_attribute("aria-expanded", "true")
+        expect(page.get_by_label("What Saker read in your Shopify")).to_contain_text("Sourdough: 38% of sales")
+
+        # Earlier ideas: how one did, measured with the same Shopify numbers a week later.
+        page.get_by_role("button", name="Show earlier ideas and results (1)").click()
+        expect(page.get_by_text("Your Shopify: better (Saturday orders a week 41 → 58)")).to_be_visible()
+        if SHOTS:
+            chip.scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(SHOTS / f"care-reading-{tag}.png"), full_page=not mobile)
         if SHOTS:
             sources.scroll_into_view_if_needed()
             page.wait_for_timeout(300)

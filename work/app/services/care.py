@@ -122,7 +122,7 @@ def _history_line(idea: CareIdea, now: datetime) -> str:
     else:
         state = idea.status + (f": {idea.note[:160]}" if idea.note else "")
     return (f"- {idea.title} [{state}]"
-            + (f" Result measured: {(idea.result_json or {}).get('verdict')}" if idea.result_json else ""))
+            + (f" Result measured: {result_summary(idea.result_json)}" if result_summary(idea.result_json) else ""))
 
 
 def _learned(past: list[CareIdea]) -> str:
@@ -159,6 +159,120 @@ def _apps_brief(db: Session, plan: CarePlan) -> str:
             "real numbers in why and example; never invent them.")
 
 
+def result_summary(result: dict | None) -> str:
+    """One line for how an idea did: the site checks and/or the person's own app numbers."""
+    result = result or {}
+    parts = []
+    if result.get("verdict"):
+        parts.append(str(result["verdict"]).rstrip("."))
+    app = result.get("app") or {}
+    if app.get("verdict"):
+        numbers = ", ".join(f"{c['what']} {c['before']} → {c['after']}" for c in app.get("changes") or [])
+        parts.append(f"your {app.get('app_name') or 'app'}: {str(app['verdict']).lower()}" + (f" ({numbers})" if numbers else ""))
+    return "; ".join(parts)
+
+
+APP_RESULT_AFTER_DAYS = 7    # sales and sign-ups need time: measure a week after the change was done
+APP_RESULT_UNTIL_DAYS = 45   # after this, stop asking: too much else has changed to tell
+APP_OUTCOMES = {"better", "same", "worse", "too_early"}
+
+
+def _app_backed(idea: CareIdea) -> list[dict]:
+    return [e for e in idea.evidence_json or [] if isinstance(e, dict) and e.get("app")]
+
+
+def _due_app_results(db: Session, plan: CarePlan, now: datetime | None = None) -> list[tuple[CareIdea, WorkJob]]:
+    """Ideas backed by the person's app numbers, done at least a week ago and not measured yet with those numbers."""
+    now = now or _now()
+    due = []
+    for idea in (db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status.in_(("approved", "auto")),
+                                           CareIdea.job_id.is_not(None)).all()):
+        if not _app_backed(idea) or (idea.result_json or {}).get("app") or (idea.result_json or {}).get("undo_job_id"):
+            continue
+        job = db.get(WorkJob, idea.job_id)
+        done_at = _utc(job.completed_at) if job is not None and job.status == "completed" else None
+        if done_at and timedelta(days=APP_RESULT_AFTER_DAYS) <= now - done_at <= timedelta(days=APP_RESULT_UNTIL_DAYS):
+            due.append((idea, job))
+    return due[:5]
+
+
+def _results_brief(db: Session, plan: CarePlan) -> str:
+    due = _due_app_results(db, plan)
+    if not due:
+        return ""
+    lines = []
+    for idea, job in due:
+        read = "; ".join(f"{e.get('app_name') or e['app']}: {e.get('title')}"
+                         + (f" (then: {str(e.get('excerpt'))[:240]})" if e.get("excerpt") else "") for e in _app_backed(idea))
+        lines.append(f"- idea id {idea.id}: \"{idea.title}\", done {(_utc(job.completed_at) or _now()).date().isoformat()}. "
+                     f"Backed by {read}")
+    return ("\n\nCheck how these went, with the same numbers in their apps (read only). For each, read the same figures "
+            "for a comparable period before and after it was done, then call record_result once with what changed. Say "
+            "too_early if it's too soon or too noisy to tell; never guess numbers:\n" + "\n".join(lines))
+
+
+def record_result(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
+    """Called by the record_result tool in a Care check: how an idea did, measured with the person's app numbers."""
+    from app.services import mcp_bridge
+
+    plan = db.get(CarePlan, care_plan_id(job) or "")
+    if plan is None:
+        raise ValueError("record_result is only for Saker Care checks.")
+    idea = db.get(CareIdea, str(args.get("idea_id") or ""))
+    if idea is None or idea.plan_id != plan.id:
+        raise ValueError("That idea isn't one of the ideas to check. Use an idea id from the list.")
+    if idea.id not in {i.id for i, _ in _due_app_results(db, plan)}:
+        raise ValueError("That idea isn't waiting for a result.")
+    outcome = str(args.get("outcome") or "").lower()
+    if outcome not in APP_OUTCOMES:
+        raise ValueError("outcome must be better, same, worse or too_early.")
+    apps = {e["app"] for e in _app_backed(idea)}
+    read = _app_readings(job) & apps
+    if not read:
+        names = ", ".join(sorted(mcp_bridge.display_name(a) for a in apps))
+        raise ValueError(f"Read the numbers in {names} in this check first, then record what changed.")
+    if outcome == "too_early":
+        return idea  # asked again at the next check, until it can be told
+    changes = []
+    for change in (args.get("changes") if isinstance(args.get("changes"), list) else [])[:4]:
+        if not isinstance(change, dict) or not str(change.get("what") or "").strip():
+            continue
+        changes.append({"what": str(change["what"]).strip()[:80], "before": str(change.get("before") or "")[:40],
+                        "after": str(change.get("after") or "")[:40], "better": bool(change.get("better"))})
+    if not changes and outcome != "same":
+        raise ValueError("Give the numbers you compared: what, before, after and whether that's better.")
+    app = sorted(read)[0]
+    verdict = {"better": "Better", "same": "No clear change", "worse": "Worse"}[outcome]
+    idea.result_json = {**(idea.result_json or {}), "app": {
+        "app": app, "app_name": mcp_bridge.display_name(app), "outcome": outcome, "verdict": verdict,
+        "changes": changes, "note": str(args.get("note") or "").strip()[:300], "checked_at": _now().isoformat()}}
+    flag_modified(idea, "result_json")
+    idea.measured_at = _now()
+    if outcome == "worse":
+        _regressed(db, plan, idea)
+    return idea
+
+
+RECORD_RESULT_SPEC = {
+    "name": "record_result",
+    "description": ("Saker Care: record how an idea that was done went, measured with the person's own numbers in their "
+                    "connected apps (read the same figures before and after first)."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "idea_id": {"type": "string"},
+            "outcome": {"type": "string", "enum": sorted(APP_OUTCOMES)},
+            "changes": {"type": "array", "items": {"type": "object", "properties": {
+                "what": {"type": "string", "description": "e.g. 'Weekend orders per week'"},
+                "before": {"type": "string"}, "after": {"type": "string"}, "better": {"type": "boolean"}},
+                "required": ["what", "before", "after", "better"]}},
+            "note": {"type": "string", "description": "One line on what else might explain it, if anything"},
+        },
+        "required": ["idea_id", "outcome"],
+    },
+}
+
+
 def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
     past = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id).order_by(CareIdea.created_at.desc()).limit(25).all())
     now = _now()
@@ -185,6 +299,7 @@ def _research_goal(db: Session, plan: CarePlan, project: Project) -> str:
         measured += ("\nWhat those competitors changed recently (measured, use it):\n" + "\n".join(f"- {m}" for m in moves[-10:])
                      if moves else "\nNo competitor changes measured recently.")
     measured += _apps_brief(db, plan)
+    measured += _results_brief(db, plan)
     return f"""{plan.name or 'Saker Care'} check for "{project.name}".
 Sites and pages it looks after: {assets}{measured}
 
@@ -449,6 +564,20 @@ def propose(db: Session, job: WorkJob, args: dict[str, Any]) -> CareIdea:
     return idea
 
 
+MAX_EXCERPT = 600
+
+
+def _app_excerpt(job: WorkJob, app: str) -> str:
+    """What Saker last read from this app in the check (kept on the step), so the idea can show it."""
+    agent = dict((job.plan_json or {}).get("agent") or {})
+    latest = ""
+    for entry in agent.get("transcript") or []:
+        if isinstance(entry, dict) and entry.get("type") == "tool" and entry.get("app") == app and entry.get("read"):
+            latest = str(entry["read"]).strip()
+    latest = re.sub(r"\n{3,}", "\n\n", latest)
+    return latest if len(latest) <= MAX_EXCERPT else latest[:MAX_EXCERPT].rsplit(" ", 1)[0] + "…"
+
+
 def _app_readings(job: WorkJob) -> set[str]:
     """Connected apps Saker read successfully in this check."""
     agent = dict((job.plan_json or {}).get("agent") or {})
@@ -486,6 +615,9 @@ def _checked_evidence(job: WorkJob, plan: CarePlan, items: Any) -> list[dict]:
     if unread_apps:
         raise ValueError("You didn't read " + ", ".join(unread_apps) + " in this check. Read the numbers with that app's "
                          "tools first, or leave it out. Bring only what you read.")
+    for item in apps:
+        if excerpt := _app_excerpt(job, item["app"]):
+            item["excerpt"] = excerpt
     return links + apps
 
 
@@ -850,8 +982,7 @@ def weekly_report(db: Session, plan: CarePlan, snapshot: dict) -> str:
     measured = (db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.measured_at.isnot(None),
                                           CareIdea.measured_at >= week_ago).all())
     for idea in measured[:3]:
-        verdict = str((idea.result_json or {}).get("verdict") or "measured").rstrip(".")
-        lines.append(f"Result of \"{idea.title}\": {verdict}.")
+        lines.append(f"Result of \"{idea.title}\": {result_summary(idea.result_json) or 'measured'}.")
     return " ".join(lines) or "All quiet this week."
 
 
@@ -940,7 +1071,10 @@ def _alert(db: Session, plan: CarePlan, previous: dict | None, snapshot: dict) -
 def _measure_results(db: Session, plan: CarePlan, snapshot: dict) -> None:
     """For approved ideas whose task has finished: compare today's check with the one from when it was approved."""
     for idea in (db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status.in_(("approved", "auto")),
-                                           CareIdea.result_json.is_(None), CareIdea.job_id.is_not(None)).all()):
+                                           CareIdea.job_id.is_not(None)).all()):
+        earlier = idea.result_json or {}
+        if earlier.get("checked_at") or earlier.get("undo_job_id"):  # measured on the site already, or put back
+            continue
         job = db.get(WorkJob, idea.job_id)
         if job is None:
             continue
@@ -950,7 +1084,8 @@ def _measure_results(db: Session, plan: CarePlan, snapshot: dict) -> None:
             continue
         if job.status != "completed":
             continue
-        idea.result_json = {**guardian_checks.compare(idea.baseline_json, snapshot), "checked_at": snapshot["at"]}
+        idea.result_json = {**earlier, **guardian_checks.compare(idea.baseline_json, snapshot), "checked_at": snapshot["at"]}
+        flag_modified(idea, "result_json")
         idea.measured_at = _now()
         if _worse(idea.result_json):
             _regressed(db, plan, idea)
@@ -964,7 +1099,8 @@ def _worse(result: dict | None) -> bool:
 
 def _undo_goal(idea: CareIdea, job: WorkJob | None) -> str:
     result = idea.result_json or {}
-    measured = "; ".join(f"{c['what']}: {c['before']} → {c['after']}" for c in result.get("changes") or [])
+    measured = "; ".join(f"{c['what']}: {c['before']} → {c['after']}"
+                         for c in [*(result.get("changes") or []), *((result.get("app") or {}).get("changes") or [])])
     return (f"Undo the change Saker made for \"{idea.title}\" and put the project back the way it was before it.\n\n"
             f"That change was: {idea.action}\n\n"
             + (f"It was done in the task \"{job.title}\". Read what that task changed first, then reverse exactly that, nothing else.\n\n"
@@ -994,10 +1130,10 @@ def _regressed(db: Session, plan: CarePlan, idea: CareIdea) -> None:
         _start_undo(db, idea, status="rolled_back")
         title = "Saker undid a change that made things worse"
         message = (f"\"{idea.title}\" was applied automatically, and the next check measured worse "
-                   f"({(idea.result_json or {}).get('verdict', '')}). Saker is putting it back as it was.")
+                   f"({result_summary(idea.result_json)}). Saker is putting it back as it was.")
     else:
         title = "A change you approved made things worse"
-        message = (f"After \"{idea.title}\", the checks measured worse. Open the project to undo it with one tap, "
+        message = (f"After \"{idea.title}\", the checks measured worse ({result_summary(idea.result_json)}). Open the project to undo it with one tap, "
                    "or keep it if you expected this.")
     if not work_enabled(db, plan.username):
         return
@@ -1069,7 +1205,7 @@ def brief_text(db: Session, username: str, since: datetime) -> str | None:
         for i in ideas:
             measured = _utc(i.measured_at)
             if measured and measured >= since and i.result_json:
-                items.append(f"\"{i.title}\": {i.result_json.get('verdict', 'measured')}")
+                items.append(f"\"{i.title}\": {result_summary(i.result_json) or 'measured'}")
             decided = _utc(i.decided_at)
             if i.status == "auto" and decided and decided >= since:
                 items.append(f"Done automatically: \"{i.title}\"")

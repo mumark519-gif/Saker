@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from auth_support import _auth
 from test_media_editing import FakeModel, _tool
@@ -307,7 +308,8 @@ def test_care_reads_their_connected_apps_and_backs_ideas_with_their_own_numbers(
     assert "didn't read Shopify" in str(model.calls[1]["messages"][-1])
     assert calls == [("shopify", "list_orders", False)]
     [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
-    assert idea["evidence"] == [{"title": "Orders, last 30 days", "app": "shopify", "app_name": "Shopify"}]
+    assert idea["evidence"] == [{"title": "Orders, last 30 days", "app": "shopify", "app_name": "Shopify",
+                                 "excerpt": "Last 30 days: 212 orders; sourdough 38% of sales, down 12%"}]
 
 
 def test_a_site_care_measures_counts_as_read(client, monkeypatch):
@@ -326,3 +328,97 @@ def test_a_site_care_measures_counts_as_read(client, monkeypatch):
     _run_with(client, headers, pid, monkeypatch, [[_tool("propose_idea", own, "a")], [{"type": "text", "text": "One."}]])
     [idea] = client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json()
     assert idea["evidence"][0]["url"] == "https://bakery.example"
+
+
+def _done_idea(pid, *, status="approved", days_ago=8):
+    """An idea backed by Shopify numbers whose task finished some days ago."""
+    from app.database import SessionLocal
+    from app.models import CareIdea, CarePlan, WorkJob
+
+    with SessionLocal() as db:
+        plan = db.query(CarePlan).filter(CarePlan.project_id == pid).one()
+        job = db.query(WorkJob).filter(WorkJob.project_id == pid).first()
+        idea = CareIdea(id=uuid4().hex, plan_id=plan.id, username=plan.username, project_id=pid,
+                        title="Bundle sourdough into a weekend box", why="w" * 50, example="e" * 50,
+                        evidence_json=[{"title": "Orders, last 30 days", "app": "shopify", "app_name": "Shopify",
+                                        "excerpt": "Weekend orders: 41 a week"}],
+                        action="Create the weekend box", impact="high", effort="small", safe=status == "auto",
+                        status=status, job_id=job.id, created_at=datetime.now(timezone.utc) - timedelta(days=days_ago + 1))
+        job.status, job.completed_at = "completed", datetime.now(timezone.utc) - timedelta(days=days_ago)
+        db.add(idea)
+        db.commit()
+        return idea.id
+
+
+def _shop(monkeypatch, calls):
+    from app.services import mcp_bridge
+
+    monkeypatch.setattr(mcp_bridge, "enabled", lambda: True)
+    monkeypatch.setattr(mcp_bridge, "servers", lambda db, user, **_: [SHOP])
+    monkeypatch.setattr(mcp_bridge, "call", lambda db, user, server, tool, args, *, allow_write:
+                        calls.append(tool) or {"result": {"content": [{"type": "text", "text": "Weekend orders: 58 a week"}]}})
+
+
+def _care_project(client, monkeypatch):
+    headers, project = _setup(client)
+    pid = project["id"]
+    client.put(f"/work/care/projects/{pid}", headers=headers, json={"about": "A bakery shop on Shopify with online orders"})
+    # a finished task in the project, standing in for the one that did the idea
+    _run_with(client, headers, pid, monkeypatch, [[{"type": "text", "text": "Nothing new."}]])
+    return headers, pid
+
+
+def test_care_measures_done_ideas_with_the_same_app_numbers(client, monkeypatch):
+    calls = []
+    _shop(monkeypatch, calls)
+    headers, pid = _care_project(client, monkeypatch)
+    idea_id = _done_idea(pid)
+    model = _run_with(client, headers, pid, monkeypatch, [
+        [_tool("record_result", {"idea_id": idea_id, "outcome": "better", "changes": [
+            {"what": "Weekend orders a week", "before": "41", "after": "58", "better": True}]}, "early")],  # not read yet
+        [_tool("app__shopify__list_orders", {}, "r"), _tool("record_result", {"idea_id": idea_id, "outcome": "better", "changes": [
+            {"what": "Weekend orders a week", "before": "41", "after": "58", "better": True}]}, "ok")],
+        [{"type": "text", "text": "The weekend box worked."}],
+    ])
+    brief = model.calls[0]["messages"][0]["content"]
+    assert f"idea id {idea_id}" in brief and "Weekend orders: 41 a week" in brief
+    assert "record_result" in model.calls[0]["tools"]
+    assert "Read the numbers in Shopify" in str(model.calls[1]["messages"][-1])
+    idea = next(i for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json() if i["id"] == idea_id)
+    assert idea["result"]["app"]["outcome"] == "better" and idea["result"]["app"]["app_name"] == "Shopify"
+    assert idea["result"]["app"]["changes"] == [{"what": "Weekend orders a week", "before": "41", "after": "58", "better": True}]
+    assert idea["status"] == "approved"
+    # Measured once: the next check doesn't ask again.
+    later = _run_with(client, headers, pid, monkeypatch, [[{"type": "text", "text": "Quiet."}]])
+    assert "record_result" not in later.calls[0]["tools"]
+
+
+def test_an_automatic_change_that_hurt_sales_is_undone(client, monkeypatch):
+    calls = []
+    _shop(monkeypatch, calls)
+    headers, pid = _care_project(client, monkeypatch)
+    idea_id = _done_idea(pid, status="auto")
+    _run_with(client, headers, pid, monkeypatch, [
+        [_tool("app__shopify__list_orders", {}, "r"), _tool("record_result", {"idea_id": idea_id, "outcome": "worse", "changes": [
+            {"what": "Weekend orders a week", "before": "41", "after": "30", "better": False}]}, "w")],
+        [{"type": "text", "text": "It hurt."}],
+        [{"type": "text", "text": "Put it back."}],  # the undo task, if it runs here
+    ])
+    idea = next(i for i in client.get(f"/work/care/ideas?project_id={pid}", headers=headers).json() if i["id"] == idea_id)
+    assert idea["status"] == "rolled_back" and idea["result"]["undo_job_id"]
+
+
+def test_too_early_asks_again_and_fresh_ideas_wait_a_week(client, monkeypatch):
+    calls = []
+    _shop(monkeypatch, calls)
+    headers, pid = _care_project(client, monkeypatch)
+    fresh = _done_idea(pid, days_ago=2)
+    model = _run_with(client, headers, pid, monkeypatch, [[{"type": "text", "text": "Quiet."}]])
+    assert "record_result" not in model.calls[0]["tools"] and fresh not in model.calls[0]["messages"][0]["content"]
+    due = _done_idea(pid, days_ago=9)
+    _run_with(client, headers, pid, monkeypatch, [
+        [_tool("app__shopify__list_orders", {}, "r"), _tool("record_result", {"idea_id": due, "outcome": "too_early"}, "t")],
+        [{"type": "text", "text": "Too soon."}],
+    ])
+    again = _run_with(client, headers, pid, monkeypatch, [[{"type": "text", "text": "Quiet."}]])
+    assert f"idea id {due}" in again.calls[0]["messages"][0]["content"]

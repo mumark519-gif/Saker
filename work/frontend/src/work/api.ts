@@ -141,9 +141,12 @@ export interface Guardian extends CarePlan { id: string; name: string; kind: "we
   assets: { url: string; label: string; role?: "mine" | "competitor" }[]; last_check: GuardianCheck | null; last_check_at: string | null;
   checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number;
   /** What watched competitors changed recently, oldest first. */ competitor_moves?: { at: string; who: string; text: string }[] }
-export interface IdeaResult { verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: { what: string; before: number; after: number; better: boolean }[] }
+export interface ResultChange { what: string; before: number | string; after: number | string; better: boolean }
+/** How an idea did. verdict/changes: the site checks. app: the person's own numbers in a connected app, a week or more after. */
+export interface IdeaResult { verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: ResultChange[];
+  app?: { app: string; app_name: string; outcome: "better" | "same" | "worse"; verdict: string; changes: ResultChange[]; note?: string; checked_at: string } }
 /** Why an idea works: a page Saker read, or the person's own numbers read from a connected app (Shopify, Stripe…). */
-export type CareEvidence = { title: string; url: string; app?: undefined } | { title: string; app: string; app_name: string; url?: undefined };
+export type CareEvidence = { title: string; url: string; app?: undefined } | { title: string; app: string; app_name: string; excerpt?: string; url?: undefined };
 export interface CareIdea { plan_id?: string; result?: IdeaResult | null; measured_at?: string | null; id: string; project_id: string; title: string; why: string; example: string; evidence: CareEvidence[]; action: string; impact: "high" | "medium" | "low"; effort: string; safe: boolean; status: "new" | "approved" | "dismissed" | "later" | "auto" | "undone" | "rolled_back"; note: string | null; job_id: string | null; created_at: string | null }
 /** Why an idea isn't for now, in one tap: "later" lets it come back in a month. */
 export type NotNowWhy = "later" | "not_for_us" | "done_already" | "too_much";
