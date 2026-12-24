@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Copy, Pencil } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, FileCode, FileSpreadsheet, FileText, Film, Image as ImageIcon, Music, Pencil, Presentation } from "lucide-react";
 
 // Your message in a conversation. The latest one can be edited, which asks again. Same in Saker and Saker Code.
 // After an edit or a retry, the earlier answers stay: flip between them with ‹ 1 / 2 ›, like Claude.
@@ -33,7 +33,7 @@ export default function YouMessage({ text, onEdit, note, images, files, versions
       {((images && images.length > 0) || (files && files.length > 0)) && (
         <div className="sk-you-attach">
           {images?.map((src) => <img key={src} src={src} alt="Attached image" />)}
-          {files?.map((f) => <span key={f} className="sk-you-file">{f}</span>)}
+          {files?.map((f) => <span key={f} className="sk-you-file" title={f}><FileKindIcon name={f} /><span>{f}</span></span>)}
         </div>
       )}
       <div className="sk-turn sk-turn-you"><p>{text}</p></div>
@@ -64,4 +64,15 @@ export default function YouMessage({ text, onEdit, note, images, files, versions
       </div>
     </div>
   );
+}
+
+// The icon for an attached file, from its name: a sheet for tables, slides for decks, a frame for photos and videos.
+function FileKindIcon({ name }: { name: string }) {
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const Icon = ["xlsx", "csv", "tsv"].includes(ext) ? FileSpreadsheet : ext === "pptx" ? Presentation
+    : ["png", "jpg", "jpeg", "webp"].includes(ext) ? ImageIcon : ["mp4", "mov", "m4v", "webm", "mkv", "avi", "gif"].includes(ext) ? Film
+    : ["mp3", "wav", "m4a", "aac", "ogg", "flac"].includes(ext) ? Music
+    : ["json", "html", "htm", "xml", "yaml", "yml", "py", "js", "jsx", "ts", "tsx", "css", "sql", "sh", "go", "rs", "java"].includes(ext) ? FileCode
+    : FileText;
+  return <Icon size={14} aria-hidden />;
 }

@@ -256,7 +256,9 @@
 /* Images and files you attached, above your message */
 .sk-you-attach { justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 80%; }
 .sk-you-attach img { width: 120px; height: 90px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); }
-.sk-you-file { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); }
+.sk-you-file { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); }
+.sk-you-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-you-file svg { flex: none; color: var(--ink-3, var(--ink-2)); }
 /* Pull request checks */
 .sk-checks-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sk-checks { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; text-decoration: none; border: 1px solid var(--line); color: var(--ink-2); }

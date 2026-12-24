@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -14,19 +15,37 @@ from app.core.config import settings
 from app.documents.csv_loader import load_csv
 from app.documents.docx_loader import load_docx
 from app.documents.pdf_loader import load_pdf
+from app.documents.pptx_loader import load_pptx
 from app.documents.txt_loader import load_txt
+from app.documents.xlsx_loader import load_xlsx
 from app.models import AuditLogRecord, Chat, ChatDocumentAttachment, DocumentFile, Project
 from app.services.vector_service import add_document, delete_document_index
+
+log = logging.getLogger(__name__)
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 # Videos, audio and GIFs are kept as they are (no text to index); Saker edits them on its cloud computer.
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | {".gif"}
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".csv", ".md"} | IMAGE_EXTENSIONS | MEDIA_EXTENSIONS
+# Plain-text files read as they are: notes, data, web pages and code.
+TEXT_EXTENSIONS = {
+    ".txt", ".md", ".json", ".html", ".htm", ".xml", ".yaml", ".yml", ".log", ".ini", ".toml", ".rtf",
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".css", ".scss", ".sql", ".sh", ".java", ".kt", ".swift", ".go", ".rs",
+    ".rb", ".php", ".c", ".h", ".cpp", ".hpp", ".cs", ".r", ".ipynb", ".svg",
+}
+TABLE_EXTENSIONS = {".csv", ".tsv"}
+OFFICE_EXTENSIONS = {".docx", ".xlsx", ".pptx"}
+SUPPORTED_EXTENSIONS = ({".pdf"} | OFFICE_EXTENSIONS | TABLE_EXTENSIONS | TEXT_EXTENSIONS | IMAGE_EXTENSIONS
+                        | MEDIA_EXTENSIONS)
 SUPPORTED_CONTENT_TYPES = {
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/json", "application/xml", "application/x-yaml", "application/yaml", "application/javascript",
+    "application/x-javascript", "application/typescript", "application/x-sh", "application/sql", "application/rtf",
+    "application/x-ipynb+json", "application/toml", "image/svg+xml", "text/tab-separated-values",
     "text/plain",
     "text/csv",
     "application/csv",
@@ -209,10 +228,15 @@ def validate_upload(file: UploadFile) -> str:
     if extension not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail="Saker can't open that kind of file yet. Upload a document (PDF, Word, text, CSV, Markdown), a photo (PNG, JPEG, WebP, GIF), a video (MP4, MOV, WebM, MKV) or audio (MP3, WAV, M4A).",
+            detail=("Saker can't open that kind of file yet. Attach a document (PDF, Word, Excel, PowerPoint, CSV, "
+                    "text, Markdown, JSON, HTML or code), a photo (PNG, JPEG, WebP, GIF), a video (MP4, MOV, WebM, MKV) "
+                    "or audio (MP3, WAV, M4A)."),
         )
 
-    if file.content_type and file.content_type not in SUPPORTED_CONTENT_TYPES:
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if extension in TEXT_EXTENSIONS | TABLE_EXTENSIONS and content_type.startswith("text/"):
+        return extension  # browsers label code and data files many ways (text/x-python, text/x-go, ...)
+    if content_type and content_type not in SUPPORTED_CONTENT_TYPES:
         raise HTTPException(
             status_code=400,
             detail="Unsupported content type for this file.",
@@ -237,13 +261,15 @@ def _describe_image(filepath: str) -> str:
 def _extract(filepath: str, extension: str) -> Any:
     if extension in IMAGE_EXTENSIONS:
         return _describe_image(filepath)
-    if extension == ".md":
+    if extension in TEXT_EXTENSIONS:
         return load_txt(filepath)
     loaders = {
         ".pdf": load_pdf,
         ".docx": load_docx,
-        ".txt": load_txt,
+        ".xlsx": load_xlsx,
+        ".pptx": load_pptx,
         ".csv": load_csv,
+        ".tsv": load_csv,
     }
     return loaders[extension](filepath)
 
@@ -289,6 +315,8 @@ def _page_count(document: dict[str, Any]) -> int | None:
         return int(document.get("page_count") or 0)
     if document.get("type") == "docx":
         return int(document.get("paragraph_count") or 0)
+    if document.get("type") == "pptx":
+        return int(document.get("page_count") or 0)
     if document.get("type") == "csv":
         metadata = document.get("metadata") or {}
         return int(metadata.get("row_count") or 0)
@@ -350,11 +378,47 @@ def upload_document_file(
             db.commit()
             db.refresh(record)
             return record
+        if extension in IMAGE_EXTENSIONS:
+            # The agent looks at the photo itself; a description only makes it findable in search. Without a
+            # vision model (or if it fails) the photo is still attached.
+            try:
+                description = _describe_image(stored.path)
+            except Exception:  # noqa: BLE001
+                log.info("no description for photo %s; attaching it anyway", document_id, exc_info=True)
+                description = ""
+            indexed = bool(description.strip()) and add_document(
+                username=username, document_id=document_id, document=description, session=db).get("success")
+            record.storage_key = stored.key
+            record.size_bytes = stored.size_bytes
+            record.text_content = description.strip() or f"[photo: {original}]"
+            record.extracted_characters = len(description.strip())
+            record.metadata_json = {"photo": True, "sha256": stored.sha256, "described": bool(indexed)}
+            record.status = "processed"
+            record.indexed_at = datetime.now(timezone.utc)
+            record.error = None
+            db.commit()
+            db.refresh(record)
+            return record
         extracted = _extract(stored.path, extension)
         text = normalize_document_text(extracted)
 
+        if not text.strip() and extension == ".pdf" and int(extracted.get("page_count") or 0) > 0:
+            # A scanned PDF (photos of pages, no text layer): keep it; Saker reads its pages as pictures in a task.
+            pages = int(extracted.get("page_count") or 0)
+            record.storage_key = stored.key
+            record.size_bytes = stored.size_bytes
+            record.text_content = f"[scanned PDF, {pages} page{'s' if pages != 1 else ''}: {original}]"
+            record.extracted_characters = 0
+            record.page_count = pages
+            record.metadata_json = {**_metadata(extracted, sha256=stored.sha256), "scanned": True}
+            record.status = "processed"
+            record.indexed_at = datetime.now(timezone.utc)
+            record.error = None
+            db.commit()
+            db.refresh(record)
+            return record
         if not text.strip():
-            raise ValueError("Document contains no extractable text.")
+            raise ValueError("This file has no text Saker can read.")
 
         index_result = add_document(
             username=username,

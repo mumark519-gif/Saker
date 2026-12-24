@@ -641,7 +641,10 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "ss01", "cv11
 .sk-attachments li[data-state="error"] { border-color: var(--error-line); background: var(--alert-soft); }
 .sk-att-icon { display: grid; color: var(--ink-2); }
 .sk-att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-att-error { color: var(--error-ink); white-space: nowrap; }
+.sk-att-error { color: var(--error-ink); line-height: 1.3; }
+/* A file that can't go keeps its name visible next to the reason, so you know which one to fix. */
+.sk-attachments li[data-state="error"] { max-width: min(100%, 440px); }
+.sk-attachments li[data-state="error"] .sk-att-name { flex: none; max-width: 45%; }
 .sk-attachments button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; }
 .sk-attachments button:hover { background: var(--line-soft); color: var(--ink); }
 
