@@ -39,12 +39,15 @@ export default function Settings(props: Props) {
   const current = SECTIONS.find(s => s.id === props.section) ?? SECTIONS[0];
   // On a phone the sections scroll sideways: keep the open one in view.
   const nav = useRef<HTMLElement>(null);
+  // Slack only shows when this server has it: no menu entry that leads to "not available".
+  const [slack, setSlack] = useState(false);
+  useEffect(() => { workApi.slack().then(s => setSlack(s.available || s.workspaces.length > 0)).catch(() => undefined); }, []);
   useEffect(() => { showChosen(nav.current, '[aria-current="page"]'); }, [current.id]);
   return (
     <div className="fw-settings">
       <nav className="fw-settings-nav" aria-label="Settings" ref={nav}>
         <h1>Settings</h1>
-        {SECTIONS.map(s => {
+        {SECTIONS.filter(s => s.id !== "slack" || slack || current.id === "slack").map(s => {
           const Icon = s.icon;
           return (
             <a key={s.id} href={`#/settings/${s.id}`} aria-current={s.id === current.id ? "page" : undefined}>
@@ -594,7 +597,7 @@ function PhoneGroup() {
     catch (e) { setNote({ tone: "error", text: errorText(e, "That didn't work.") }); }
     finally { setBusy(false); }
   }
-  if (!status) return null;
+  if (!status || (status.channels.length === 0 && !status.contact)) return null; // not set up on this server: nothing to offer
   const contact = status.contact;
   const label = (c: "whatsapp" | "sms") => (c === "whatsapp" ? "WhatsApp" : "Text message");
   return (
@@ -785,7 +788,7 @@ function ConnectionsLink() {
           : "Not connected. Gmail, Google Calendar and Google Drive; anything that sends or creates something waits for your approval."}>
         <a className={`fw-btn fw-btn-small${google && !google.connected ? " fw-btn-primary" : ""}`} href="#/connections">{google?.connected ? "Manage" : "Connect"}</a>
       </Row>
-      <Row label="More apps" hint="Slack, Notion, GitHub and other apps Saker can work in, plus your own tool servers.">
+      <Row label="More apps" hint="Notion, Shopify, Linear and other apps Saker can work in, plus your own tool servers.">
         <a className="fw-btn fw-btn-small" href="#/customize/connectors">Browse</a>
       </Row>
       <Row label="Your own Chrome" hint="Let Saker work in your browser, where you're already signed in.">

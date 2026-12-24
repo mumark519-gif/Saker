@@ -109,6 +109,7 @@ export interface BillingStatus { organization_id: string; plan: string; status: 
 export interface GoogleStatus {
   connector: string; name: string; configured: boolean; connected: boolean;
   account: string | null; capabilities: string[]; connected_at: string | null;
+  /** What connecting (again) allows on this server. */ available?: string[];
 }
 
 export interface Account { username: string; display_name?: string | null; email: string | null; email_verified: boolean; mfa_enabled: boolean; plan: string }

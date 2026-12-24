@@ -31,18 +31,20 @@ import { handoffToCode } from "../lib/api";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
   run_helpers: Users, web_search: Search, search_x: AtSign, show_products: ShoppingBag, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
-  create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
+  create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, read_email: Mail, read_drive_file: FileText, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
   run_python: Code2, browser: MousePointerClick, ask_person_to_type: KeyRound,
 };
 const TOOL_BRANDS: Record<string, string> = {
-  gmail_search: "gmail", send_email: "gmail", calendar_list: "calendar", create_calendar_event: "calendar", drive_search: "drive",
+  gmail_search: "gmail", read_email: "gmail", read_drive_file: "drive", send_email: "gmail", calendar_list: "calendar", create_calendar_event: "calendar", drive_search: "drive",
 };
 
 // A task with Saker's autonomous agent: a conversation where each step shows as it happens.
 export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onChange: () => void; plan: string | null }) {
   const [job, setJob] = useState<Job | null>(() => jobCache.get(jobId) ?? null);
+  // Why something you did failed. It stays until your next action: background refreshes only clear their own trouble.
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // What you're typing here survives reloads and visits to other chats (kept on this device; never for private chats).
   const keepDraft = !(job?.agent?.private ?? jobCache.get(jobId)?.agent?.private);
@@ -76,10 +78,10 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
   const load = useCallback(async () => {
     try {
       const next = await workApi.job(jobId);
-      if (live.current) { setJob(next); setError(null); }
+      if (live.current) { setJob(next); setLoadError(null); }
       return next;
     } catch (e) {
-      if (live.current) setError(e instanceof Error ? e.message : "Couldn't load this task.");
+      if (live.current) setLoadError(e instanceof Error ? e.message : "Couldn't load this task.");
       return null;
     }
   }, [jobId]);
@@ -207,7 +209,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
     voice.speak(said || (job.status === "failed" ? "Sorry, that didn't work. Try again?" : "Done."));
   }, [job?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!job) return error ? <div className="fw-loading">{error}</div> : <RunSkeleton />;
+  if (!job) return loadError ? <div className="fw-loading">{loadError}</div> : <RunSkeleton />;
   const agent = job.agent ?? { transcript: [], draft: "", waiting: null };
   const working = job.status === "running" || job.status === "pending";
   const waitingQuestion = job.status === "waiting_input";
@@ -336,7 +338,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                        onClose={() => setPanel(p => ({ ...p, open: false, max: false, closedByYou: true }))} />
       )}
 
-      {error && <p className="fw-banner fw-banner-error" role="alert">{error}</p>}
+      {(error ?? loadError) && <p className="fw-banner fw-banner-error" role="alert">{error ?? loadError}</p>}
       {job.status === "pending" && agent.waiting_turn ? (
         <p className="fw-banner" role="status">
           {`You have ${agent.waiting_turn} tasks working right now. This one starts as soon as one of them finishes.`}
@@ -493,7 +495,7 @@ function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
   const parts: string[] = [];
   const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python", "run_command"]);
   const docs = tools.filter(t => ["create_document", "write_file"].includes(t.tool) && t.status !== "error").length; const files = n(["list_files", "read_file", "search_attachments"]);
-  const apps = tools.filter(t => t.app || ["gmail_search", "calendar_list", "drive_search"].includes(t.tool)).length;
+  const apps = tools.filter(t => t.app || ["gmail_search", "read_email", "calendar_list", "drive_search", "read_drive_file"].includes(t.tool)).length;
   const browsed = n(["browser"]);
   if (browsed) parts.push(browsed === 1 ? "used the browser" : `took ${browsed} steps in the browser`);
   if (searches) parts.push(searches === 1 ? "searched the web" : `searched the web ${searches} times`);
@@ -712,7 +714,9 @@ function ApprovalCard({ entry, waiting, busy, onDecide, jobId, shotStamp, shotSi
       <p className="sk-approval-title">{entry.app && connectorApp(entry.app) ? <BrandIcon brand={connectorApp(entry.app)!.brand} size={15} /> : <Hand size={15} aria-hidden />}{waiting ? `${BRAND.ai} wants to ${entry.label.charAt(0).toLowerCase()}${entry.label.slice(1)}` : entry.label}</p>
       {entry.tool === "send_email" && (
         <dl className="sk-approval-body">
+          {p.replying_to ? <><dt>Replying to</dt><dd>{String(p.replying_to)}</dd></> : null}
           <dt>To</dt><dd>{list(p.to)}</dd>
+          {list(p.cc) && <><dt>Cc</dt><dd>{list(p.cc)}</dd></>}
           <dt>Subject</dt><dd>{String(p.subject ?? "")}</dd>
           <dt>Message</dt><dd className="sk-pre">{String(p.body ?? "")}</dd>
         </dl>

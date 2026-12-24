@@ -163,6 +163,14 @@
 .sk-run-status[data-tone="needs"] { background: var(--cere-soft); color: var(--ink); }
 .sk-run-stop { gap: 6px; }
 /* On a phone the title gets the room: Share and Computer are icons (their names stay for screen readers). */
+/* Phones: the title keeps its line; "Needs your OK" and End task go under it instead of squeezing it away */
+@media (max-width: 560px) {
+  .sk-run-head { flex-wrap: wrap; row-gap: 6px; }
+  .sk-run-head .sk-title-menu { flex: 1 1 calc(100% - 64px); }
+  .sk-run-head .sk-panel-toggle { order: 1; }
+  .sk-run-head .sk-run-status { order: 2; }
+  .sk-run-head .sk-run-stop { order: 3; margin-left: auto; }
+}
 @media (max-width: 560px) { .sk-run-head .sk-run-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .sk-spin { animation: sk-spin 1s linear infinite; }
 @keyframes sk-spin { to { transform: rotate(360deg); } }
