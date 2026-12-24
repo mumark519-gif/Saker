@@ -1341,6 +1341,8 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
                      "connect": {"app": exc.server, "name": app_name, "reason": "reconnect"}})
         text = out.get("text") or mcp_bridge.result_text(out.get("result"))
         shown_app: dict = {"summary": target["tool"].replace("_", " ")}
+        if out.get("image"):  # a chart, a design frame, a screenshot: the agent looks at it
+            shown_app["image"] = out["image"]
         if (job.plan_json or {}).get("care_plan_id") and target["read_only"]:
             shown_app["read"] = text[:700]  # a Care check keeps what it read, so an idea can show its numbers
         return _clip(text), shown_app

@@ -222,7 +222,7 @@ def test_a_brief_outage_keeps_the_last_list_that_worked(bridge):
 def test_results_read_as_text():
     assert mcp_bridge.result_text({"content": [{"type": "text", "text": "Two issues"},
                                                {"type": "image", "data": "x", "mimeType": "image/png"}]}) == \
-        "Two issues\n\n[image returned by the app]"
+        "Two issues\n\n[image returned by the app: attached below when it's a picture you can see]"
     assert '"count": 2' in mcp_bridge.result_text({"content": [], "structuredContent": {"count": 2}})
     assert mcp_bridge.result_text({"content": []}) == "The tool ran and returned nothing."
     long = mcp_bridge.result_text({"content": [{"type": "text", "text": "x" * 30_000}]})
@@ -234,3 +234,25 @@ def test_app_names_read_well():
     assert mcp_bridge.display_name("atlassian") == "Jira and Confluence"
     assert mcp_bridge.display_name("my-crm") == "My crm"
     assert mcp_bridge.display_name("HubSpot") == "HubSpot"
+
+
+def test_a_picture_from_an_app_reaches_the_agent(client, monkeypatch):
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    _connect(monkeypatch, [{"name": "figma", "tools": [{"name": "get_frame", "description": "Get a frame", "read_only": True,
+                                                         "inputSchema": {"type": "object", "properties": {}}}]}])
+    monkeypatch.setattr(mcp_bridge, "call", lambda db, user, server, tool, args, *, allow_write: {
+        "text": "Frame: Home", "image": mcp_bridge.result_image({"content": [{"type": "image", "mimeType": "image/png", "data": png}]})})
+    model = FakeModel([[_tool("app__figma__get_frame", {})], [_text("The hero is too tall.")]])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    _, headers = _auth(client)
+    _start(client, headers, "Review my Figma home frame")
+    sent = model.calls[1]["messages"][-1]["content"][0]["content"]
+    assert sent[0] == {"type": "text", "text": "Frame: Home"}
+    assert sent[1]["type"] == "image" and sent[1]["source"]["media_type"] == "image/png"
+
+
+def test_only_real_pictures_are_passed_on():
+    assert mcp_bridge.result_image({"content": [{"type": "image", "mimeType": "image/svg+xml", "data": "PHN2Zz4="}]}) is None
+    assert mcp_bridge.result_image({"content": [{"type": "image", "mimeType": "image/png", "data": "not base64!"}]}) is None
+    assert mcp_bridge.result_image({"content": [{"type": "image", "mimeType": "image/png", "data": "x" * 5_000_000}]}) is None
+    assert mcp_bridge.result_image({"content": [{"type": "text", "text": "hi"}]}) is None
