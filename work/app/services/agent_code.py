@@ -75,7 +75,7 @@ def _box(agent: dict):
 
 
 def _put_inputs(box, agent: dict, inputs: list[tuple[str, str]]) -> bool:
-    """Copy the person's attached photos, videos and audio to the computer once. Returns True if any are media."""
+    """Copy the person's attached files to the computer once. Returns True if any are media (videos, audio)."""
     done = set(agent.get("inputs_ready") or [])
     has_media = bool(agent.get("ffmpeg_ready"))
     for name, path in inputs:
@@ -234,15 +234,19 @@ im.convert("RGB").save(out, quality=82)
 """
 
 
-def look_at(agent: dict, path: str, page: int = 1) -> tuple[str, str]:
+def look_at(agent: dict, path: str, page: int = 1, inputs: list[tuple[str, str]] | None = None) -> tuple[str, str]:
     """An image, video frame or PDF page on the computer, made small enough for the model to look at.
-    Returns (media type, base64)."""
+    ``inputs`` (the person's attachments) are copied first, so an attached photo or scan can be looked at
+    before any code ran. Returns (media type, base64)."""
     import base64
     import shlex
 
     if not path.startswith(WORK_DIR + "/") or ".." in path:
         raise CodeRunError(f"Give a path under {WORK_DIR}, like {OUTPUT_DIR}/frame_01.jpg.")
     box = _box(agent)
+    if inputs and path.startswith(INPUT_DIR + "/"):
+        box.commands.run(f"mkdir -p {INPUT_DIR}", timeout=30)
+        _put_inputs(box, agent, [item for item in inputs if item[0] == Path(path).name])
     # Fresh helper files in the person's own folder each time: a shared /tmp file can belong to another user.
     stem = f"{WORK_DIR}/.saker/look_{uuid.uuid4().hex[:8]}"
     helper, preview = f"{stem}.py", f"{stem}.jpg"

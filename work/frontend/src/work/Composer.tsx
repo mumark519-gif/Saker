@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp, AudioLines, CalendarClock, Camera, Check, ChevronDown, ChevronRight, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
-  Blocks, Brain, Film, Layers, Music, PenLine, Sparkles, Telescope,
+  ArrowUp, AudioLines, CalendarClock, Camera, Check, ChevronDown, ChevronRight, FileCode, FileSpreadsheet, FileText, FolderOpen, Hand, Image as ImageIcon, Loader2, Mic, Paperclip, Plug, Plus, SlidersHorizontal, Square, X, Zap,
+  Blocks, Brain, Film, Layers, Music, PenLine, Presentation, Sparkles, Telescope,
 } from "lucide-react";
 import UsageDial from "./UsageDial";
 import { workApi, type FileEntry, type GoogleStatus, type ModelCatalog, type Project, type Usage, type WorkMode } from "./api";
 import { useDictation } from "./useDictation";
+import { ACCEPT, canAttach, cantAttachReason, fileLook } from "./fileTypes";
 import { voice, voiceSupported, useVoiceListener } from "./voice";
 import { takeAttach, takeSharedFiles } from "../lib/arrival";
 import ModelMenu, { type MenuModel } from "../components/ModelMenu";
 
 export type Attachment = { key: string; name: string; kind: "photo" | "video" | "audio" | "file" | "project"; docId?: string; state: "uploading" | "ready" | "error"; error?: string; progress?: number; thumb?: string };
 
-const ACCEPT = ".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a";
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 500 * 1024 * 1024; // videos and audio
 const isMedia = (f: File) => f.type.startsWith("video/") || f.type.startsWith("audio/") || /\.(mp4|mov|m4v|webm|mkv|mp3|wav|m4a|gif)$/i.test(f.name);
@@ -112,6 +112,10 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
       const kind = file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name) ? "video"
         : file.type.startsWith("audio/") || /\.(mp3|wav|m4a)$/i.test(file.name) ? "audio"
         : file.type.startsWith("image/") ? "photo" : "file";
+      if (!canAttach(file.name)) {  // say so at once, instead of after an upload the server would refuse
+        setAttachments(a => [...a, { key, name: file.name, kind, state: "error", error: cantAttachReason(file.name) }]);
+        continue;
+      }
       const cap = isMedia(file) ? MAX_MEDIA_BYTES : MAX_BYTES;
       if (file.size > cap) {
         setAttachments(a => [...a, { key, name: file.name, kind, state: "error", error: `Larger than ${cap / (1024 * 1024)} MB` }]);
@@ -203,7 +207,7 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
                 : (
                 <span className="sk-att-icon" aria-hidden>
                   {a.state === "uploading" ? <Loader2 size={14} className="sk-spin" /> : a.kind === "photo" ? <ImageIcon size={14} />
-                    : a.kind === "video" ? <Film size={14} /> : a.kind === "audio" ? <Music size={14} /> : a.kind === "project" ? <FolderOpen size={14} /> : <FileText size={14} />}
+                    : a.kind === "video" ? <Film size={14} /> : a.kind === "audio" ? <Music size={14} /> : a.kind === "project" ? <FolderOpen size={14} /> : <FileIcon name={a.name} />}
                 </span>
               )}
               <span className="sk-att-name">{a.name}{a.state === "uploading" && typeof a.progress === "number" && a.progress < 1
@@ -338,4 +342,10 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
 
 function stored(key: string, fallback: string) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+}
+
+function FileIcon({ name }: { name: string }) {
+  const look = fileLook(name);
+  return look === "sheet" ? <FileSpreadsheet size={14} /> : look === "slides" ? <Presentation size={14} />
+    : look === "code" ? <FileCode size={14} /> : <FileText size={14} />;
 }

@@ -37,6 +37,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import WorkJob
 from app.services import private_guard, work_usage
+from app.services.attachments import own_text, with_text
 from app.services.work_models import THINKING_ROOM, claude_effort, effort_of
 
 log = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ The person attached: {files}. They are on your cloud computer. Edit them like a 
 6. Tell them what you changed in a short list, the final length and format, and offer one or two concrete next tweaks.
 Long encodes: make one quick low-res preview first if the edit is complex, then the final."""
 MAX_TOOL_TEXT = 12_000
+PART_LIMIT = 32_000  # read_attachment returns a whole part (attachments.PART_CHARS) at once
 MAX_COST_USD = 4.0  # safety cap per message you send; the shared usage limits are the everyday control
 MAX_CONVERSATION_COST_USD = 40.0  # safety cap for one conversation, across all its messages
 IMAGE_TOKENS = 1_600  # what one screenshot costs the model, roughly
@@ -224,10 +226,13 @@ def create(db: Session, username: str, project_id: str, goal: str, *, mode: str 
     if not goal:
         raise ValueError("Tell Saker what to do.")
     choice = validate_choice(model_choice) if model_choice and model_choice != "auto" else f"{DEFAULT_MODEL}:{DEFAULT_EFFORT}"
-    agent = {"version": 1, "model_choice": choice, "messages": [{"role": "user", "content": goal}],
+    from app.services import agent_code, attachments
+
+    first = attachments.message_content(db, username, goal, list(document_ids or []), on_computer=agent_code.enabled())
+    agent = {"version": 1, "model_choice": choice, "messages": [{"role": "user", "content": first}],
              "transcript": [], "draft": "", "pending": None, "document_ids": list(document_ids or [])[:100],
              "research": bool(research)}
-    _add(agent, {"type": "user", "text": goal})
+    _add(agent, {"type": "user", "text": goal, **attachments.chips(db, username, list(document_ids or []))})
     job = WorkJob(
         id=uuid4().hex, username=username, project_id=project_id, goal=goal,
         title=(title or goal.splitlines()[0])[:160], kind=KIND, status="pending",
@@ -415,8 +420,17 @@ def tool_specs(db: Session, job: WorkJob) -> list[dict]:
              "input_schema": _schema({"about": {"type": "string", "description": "A few words naming what to forget."}}, ["about"])},
         ]
     if state(job).get("document_ids"):
-        specs.append({"name": "search_attachments", "description": "Search the files the person attached to this task.",
-                      "input_schema": _schema({"query": {"type": "string"}}, ["query"])})
+        specs += [
+            {"name": "read_attachment", "description": (
+                "Read a file the person attached, in parts of about 30,000 characters (PDF pages, sheets and slides are "
+                "marked). The first part already came with their message; read the other parts before answering anything "
+                "that depends on the whole file."),
+             "input_schema": _schema({"name": {"type": "string", "description": "The file name, as attached."},
+                                      "part": {"type": "integer", "minimum": 1}}, ["name"])},
+            {"name": "search_attachments", "description": (
+                "Find passages about something in the files the person attached (useful in very long files)."),
+             "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
+        ]
     granted = _google_capabilities(db, job.username)
     google = [
         ("gmail.search", {"name": "gmail_search", "description": (
@@ -1224,7 +1238,9 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         from app.services import agent_code
 
         agent = state(job)
-        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""), int(args.get("page") or 1))
+        media_type, data = agent_code.look_at(agent, str(args.get("path") or ""), int(args.get("page") or 1),
+                                              inputs=_attached_files(db, job))
+        _keep_computer(job, agent)
         return f"Here is {args.get('path')}.", {"summary": str(args.get("path") or "")[-80:], "image": {"media_type": media_type, "data": data}}
     if name in {"create_image", "create_video"}:
         from app.services import media_generation, work_usage
@@ -1269,15 +1285,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
 
         agent = state(job)
         text, files = agent_code.run_python(agent, job.username, str(args.get("code") or ""), inputs=_attached_files(db, job))
-        plan_agent = dict((job.plan_json or {}).get("agent") or {})
-        for key in ("inputs_ready", "ffmpeg_ready"):
-            if key in agent:
-                plan_agent[key] = agent[key]
-        plan = dict(job.plan_json or {})
-        plan["agent"] = {**plan.get("agent", {}), **{k: plan_agent[k] for k in ("inputs_ready", "ffmpeg_ready") if k in plan_agent},
-                         "sandbox_id": agent.get("sandbox_id")}
-        job.plan_json = plan
-        flag_modified(job, "plan_json")
+        _keep_computer(job, agent)
         if files:
             job.artifacts_json = _replace_same_name(job, files)
         code = str(args.get("code") or "")
@@ -1357,6 +1365,13 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
             shown["files"] = files
         note = "\n\nFiles saved for the person: " + ", ".join(f["title"] for f in files) if files else ""
         return _clip(text + note), shown
+    if name == "read_attachment":
+        from app.services import attachments
+
+        part = int(args.get("part") or 1)
+        text = attachments.read_part(db, job.username, list(state(job).get("document_ids") or []),
+                                     str(args.get("name") or ""), part)
+        return _clip(text, PART_LIMIT), {"summary": f"{str(args.get('name') or '')[:80]}, part {part}"}
     if name == "search_attachments":
         from app.tools.tool_manager import execute_tool
 
@@ -1533,24 +1548,27 @@ def _extract(url: str) -> str:
 
 # --------------------------------------------------------------------------- model
 
-def _attached_files(db: Session, job: WorkJob) -> list[tuple[str, str]]:
-    """The photos, videos and audio attached to this task, as (name, local path), for the cloud computer."""
-    from app.models import DocumentFile
-    from app.services.document_service import IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, get_storage
+def _keep_computer(job: WorkJob, agent: dict) -> None:
+    """Save what the cloud computer now has (its id, the files copied to it, ffmpeg) on the job."""
+    plan = dict(job.plan_json or {})
+    plan["agent"] = {**plan.get("agent", {}), **{k: agent[k] for k in ("inputs_ready", "ffmpeg_ready") if k in agent},
+                     "sandbox_id": agent.get("sandbox_id")}
+    job.plan_json = plan
+    flag_modified(job, "plan_json")
 
-    ids = list((state(job).get("document_ids") or []))[:20]
+
+def _attached_files(db: Session, job: WorkJob) -> list[tuple[str, str]]:
+    """Every file attached to this task (documents, spreadsheets, photos, videos, audio), as (name, local path),
+    for the cloud computer's /home/user/input/. Names match the ones the model was shown with the message."""
+    from app.services import attachments
+    from app.services.document_service import get_storage
+
+    ids = list((state(job).get("document_ids") or []))[:40]
     if not ids:
         return []
-    rows = db.query(DocumentFile).filter(DocumentFile.id.in_(ids), DocumentFile.username == job.username).all()
     storage = get_storage()
-    out, used = [], set()
-    for row in rows:
-        if (row.extension or "").lower() not in MEDIA_EXTENSIONS | IMAGE_EXTENSIONS:
-            continue
-        name = row.original_filename or f"{row.id}{row.extension}"
-        if name in used:
-            name = f"{row.id[:6]}_{name}"
-        used.add(name)
+    out = []
+    for name, row in attachments.names(attachments.rows(db, job.username, ids)):
         try:
             out.append((name, storage.local_path(row.storage_key)))
         except Exception:  # noqa: BLE001 - a missing file shouldn't stop the task
@@ -1559,7 +1577,13 @@ def _attached_files(db: Session, job: WorkJob) -> list[tuple[str, str]]:
 
 
 def _media_names(db: Session, job: WorkJob) -> list[str]:
-    return [name for name, _ in _attached_files(db, job)] if state(job).get("document_ids") else []
+    """The attached photos, videos and audio (what the editing playbook is for)."""
+    from app.services import attachments
+    from app.services.document_service import IMAGE_EXTENSIONS, MEDIA_EXTENSIONS
+
+    ids = list((state(job).get("document_ids") or []))[:40]
+    return [name for name, row in attachments.names(attachments.rows(db, job.username, ids))
+            if (row.extension or "").lower() in MEDIA_EXTENSIONS | IMAGE_EXTENSIONS] if ids else []
 
 
 KNOWLEDGE_CHARS = 24_000
@@ -1739,8 +1763,9 @@ class ModelUnavailable(RuntimeError):
 def _task_text(job: WorkJob) -> str:
     """Everything the person has written in this task, oldest first (what Auto reads to pick a model). A short
     follow-up like "yes, go on" is read with what came before, so it doesn't switch a coding task to a quick model."""
-    asks = [m["content"] for m in state(job).get("messages") or []
-            if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    from app.services.attachments import own_text
+
+    asks = [t for m in state(job).get("messages") or [] if (t := own_text(m)) is not None]
     return "\n\n".join(asks) or job.goal or ""
 
 
@@ -2962,25 +2987,30 @@ def reply(db: Session, job: WorkJob, text: str, *, model_choice: str | None = No
         job.plan_json = {**(job.plan_json or {}), "style": style}
     if model_choice:
         agent["model_choice"] = model_choice
+    earlier = set(agent.get("document_ids") or [])
+    new_ids = [i for i in dict.fromkeys(document_ids or []) if i not in earlier]
     if document_ids:
         agent["document_ids"] = list(dict.fromkeys([*(agent.get("document_ids") or []), *document_ids]))[:100]
+    from app.services import agent_code, attachments
+    content = attachments.message_content(db, job.username, text, new_ids, on_computer=agent_code.enabled())
+    files = content[1:] if isinstance(content, list) else []  # the attached files' blocks, after the words
     pending = agent.get("pending") or {}
-    _add(agent, {"type": "user", "text": text})
+    _add(agent, {"type": "user", "text": text, **attachments.chips(db, job.username, new_ids)})
     if job.status == "waiting_input" and pending.get("kind") == "question":
         results = list(pending.get("results") or [])
         results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "content": text})
         _update_entry(agent, pending["entry"], status="answered")
-        agent["messages"].append({"role": "user", "content": results})
+        agent["messages"].append({"role": "user", "content": [*results, *files]})
     elif job.status == "waiting_input" and pending.get("kind") == "secure_input":
         results = list(pending.get("results") or [])
         results.append({"type": "tool_result", "tool_use_id": pending["tool_use_id"], "is_error": True,
                         "content": f"The person didn't type into the secure box. They wrote instead: {text}"})
         _update_entry(agent, pending["entry"], status="skipped")
-        agent["messages"].append({"role": "user", "content": results})
+        agent["messages"].append({"role": "user", "content": [*results, *files]})
     elif job.status == "waiting_approval":
         raise ValueError("Approve or decline the waiting action first.")
     else:
-        agent["messages"].append({"role": "user", "content": text})
+        agent["messages"].append({"role": "user", "content": content})
     agent["pending"] = None
     _save(db, job, agent, status="pending", completed_at=None, cancel_requested=0)
     return job
@@ -3155,8 +3185,7 @@ def retry(db: Session, job: WorkJob, text: str | None = None) -> WorkJob:
     agent = state(job)
     messages = agent.get("messages") or []
     # The person's last own message (not a tool result).
-    cut = next((i for i in range(len(messages) - 1, -1, -1)
-                if messages[i].get("role") == "user" and isinstance(messages[i].get("content"), str)), None)
+    cut = next((i for i in range(len(messages) - 1, -1, -1) if own_text(messages[i]) is not None), None)
     transcript = agent.get("transcript") or []
     last_user = next((i for i in range(len(transcript) - 1, -1, -1) if transcript[i].get("type") == "user"), None)
     if cut is None or last_user is None:
@@ -3165,7 +3194,7 @@ def retry(db: Session, job: WorkJob, text: str | None = None) -> WorkJob:
     agent["messages"] = messages[: cut + 1]
     agent["transcript"] = transcript[: last_user + 1]
     if text and text.strip():
-        agent["messages"][cut] = {"role": "user", "content": text.strip()}
+        agent["messages"][cut] = with_text(agent["messages"][cut], text.strip())  # files attached to it stay
         agent["transcript"][last_user] = {**agent["transcript"][last_user], "text": text.strip()}
     agent["pending"] = None
     agent["draft"] = ""
@@ -3199,8 +3228,7 @@ def _keep_version(agent: dict, cut: int, last_user: int) -> None:
 def _last_turn(agent: dict) -> tuple[int | None, int | None]:
     messages = agent.get("messages") or []
     transcript = agent.get("transcript") or []
-    cut = next((i for i in range(len(messages) - 1, -1, -1)
-                if messages[i].get("role") == "user" and isinstance(messages[i].get("content"), str)), None)
+    cut = next((i for i in range(len(messages) - 1, -1, -1) if own_text(messages[i]) is not None), None)
     last_user = next((i for i in range(len(transcript) - 1, -1, -1) if transcript[i].get("type") == "user"), None)
     return cut, last_user
 

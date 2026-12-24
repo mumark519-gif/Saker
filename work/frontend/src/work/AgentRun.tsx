@@ -281,7 +281,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
               {block.kind === "steps"
                 ? <><Steps entries={block.entries} live={working && block.indexes.includes(agent.transcript.length - 1)} /><FoundApps entries={block.entries} /><ProductCards entries={block.entries} /><SearchImages entries={block.entries} /></>
                 : block.entries[0].type === "user"
-                ? <YouMessage text={block.entries[0].text}
+                ? <YouMessage text={block.entries[0].text} files={block.entries[0].files}
                               onEdit={block.indexes[0] === lastUserIndex && TERMINAL.has(job.status)
                                 ? text => void act(() => workApi.agentRetry(job.id, text)) : undefined}
                               versions={agent.versions && agent.versions.entry === block.indexes[0]

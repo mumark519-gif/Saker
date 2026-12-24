@@ -39,7 +39,7 @@ export interface Source { title: string; url: string }
 export type Product = { name: string; url: string; store: string; price?: string; image?: string; rating?: number; reviews?: number;
   pros: string[]; cons: string[]; best_for?: string; top_pick: boolean };
 export type AgentEntry = { id: string; at: string } & (
-  | { type: "user"; text: string }
+  | { type: "user"; text: string; files?: string[] }
   | { type: "text"; text: string }
   | { type: "tool"; tool: string; label: string; status: "running" | "done" | "error"; summary?: string; detail?: string; sources?: Source[]; app?: string | null; url?: string; browser?: boolean; shot?: boolean; code?: string; output?: string;
       /** Apps find_app found, shown as cards with a Connect button. */ apps?: FoundApp[];
