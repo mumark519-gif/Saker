@@ -208,6 +208,30 @@ EFFORTS = {
     "max": {"label": "Max", "description": "Deepest work · uses your limits fastest", "max_tokens": 16000, "complexity": "complex"},
 }
 DEFAULT_EFFORT = "medium"
+
+# What each effort level means to Claude (output_config.effort), and how much room it leaves for thinking, which counts
+# toward max_tokens. "Max" asks for xhigh: Anthropic recommends it for the hardest work and says its own "max" level
+# often costs much more for little gain.
+CLAUDE_EFFORT = {"low": "low", "medium": "medium", "high": "high", "max": "xhigh"}
+THINKING_ROOM = {"low": 8_000, "medium": 8_000, "high": 24_000, "max": 48_000}
+
+
+def effort_of(choice: str | None) -> str:
+    """The effort level in a stored choice: "claude-opus-5-6:high" -> "high"."""
+    if choice == "fast":
+        return "low"
+    if choice == "thorough":
+        return "high"
+    level = str(choice or "").rpartition(":")[2]
+    return level if level in EFFORTS else DEFAULT_EFFORT
+
+
+def claude_effort(model: str, effort: str) -> str | None:
+    """The effort to send to a Claude model; None keeps the model's own default. Fable is built to run at high, so
+    the everyday setting leaves it there instead of turning it down."""
+    if effort == DEFAULT_EFFORT and model.startswith("claude-fable"):
+        return None
+    return CLAUDE_EFFORT.get(effort)
 LEGACY = {"auto", "fast", "thorough"}
 
 

@@ -25,6 +25,7 @@ import re
 import threading
 import time
 import uuid
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -36,6 +37,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import WorkJob
 from app.services import work_usage
+from app.services.work_models import THINKING_ROOM, claude_effort, effort_of
 
 log = logging.getLogger(__name__)
 
@@ -1728,6 +1730,11 @@ def _outage(exc: Exception) -> float | None:
     return None
 
 
+# How hard the person asked Saker to think in the task running on this thread. None (helpers, titles, small calls)
+# keeps each model's own default.
+EFFORT: ContextVar[str | None] = ContextVar("saker_work_effort", default=None)
+
+
 def call_model(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
                on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
     """One model turn. If the model's provider is out of credit or failing, the same turn runs on the other provider
@@ -1770,6 +1777,15 @@ def call_model(*, system: str, messages: list[dict], tools: list[dict], model: s
     return reply
 
 
+def _think(effort: str, **turn: Any) -> dict:
+    """One turn of the person's own task, at the effort they picked."""
+    token = EFFORT.set(effort)
+    try:
+        return call_model(**turn)
+    finally:
+        EFFORT.reset(token)
+
+
 def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
               on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
     """One streamed model turn. Returns {"content": [...blocks], "stop_reason", "input_tokens", "output_tokens"}."""
@@ -1790,8 +1806,12 @@ def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: st
         raise RuntimeError("No model is connected on this server yet.")
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=180, max_retries=2)
     # Claude always thinks first, and that counts toward max_tokens: leave room so the answer isn't cut short.
-    request: dict = {"model": model, "max_tokens": max_tokens + 8000, "messages": prepare_messages(messages),
+    effort = EFFORT.get()
+    request: dict = {"model": model, "max_tokens": max_tokens + THINKING_ROOM.get(effort or "", 8000),
+                     "messages": prepare_messages(messages),
                      "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]}
+    if effort and (level := claude_effort(model, effort)):
+        request["output_config"] = {"effort": level}
     if tools:
         request["tools"] = [*tools[:-1], {**tools[-1], "cache_control": {"type": "ephemeral"}}]
         if tool_choice:
@@ -2271,6 +2291,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
     if agent.get("resume"):
         _resume(db, job, agent)
     model, max_tokens = _routing(job, db)
+    effort = effort_of(agent.get("model_choice"))
     rate_in, rate_out = _rates(model)
     tools = tool_specs(db, job)
     db.commit()  # keep the app tool list (agent.app_tools) through the refreshes below
@@ -2326,10 +2347,10 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                 messages[-1] = {**last, "content": f"{last['content']}\n\n{note}"}
             else:
                 messages.append({"role": "user", "content": note})
-            reply = call_model(system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
+            reply = _think(effort, system=system, messages=messages, tools=tools, model=model, max_tokens=max_tokens,
                                on_text=on_text, tool_choice={"type": "none"})
         else:
-            reply = call_model(system=system, messages=agent["messages"], tools=tools, model=model,
+            reply = _think(effort, system=system, messages=agent["messages"], tools=tools, model=model,
                                max_tokens=max_tokens, on_text=on_text)
         db.refresh(job)
         agent = state(job)
