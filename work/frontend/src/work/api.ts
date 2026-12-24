@@ -185,7 +185,8 @@ export const workApi = {
   checkGuardian: (guardianId: string) => post<Guardian>(`/work/care/guardians/${id(guardianId)}/check`),
   careOverview: () => json<unknown>("/work/care/overview"),
   careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
-  approveIdea: (ideaId: string, note?: string) => post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null }),
+  approveIdea: (ideaId: string, note?: string, example?: string) =>
+    post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null, ...(example ? { example } : {}) }),
   undoIdea: (ideaId: string) => post<CareIdea & { job_id: string }>(`/work/care/ideas/${id(ideaId)}/undo`),
   dismissIdea: (ideaId: string, note?: string, why?: NotNowWhy) =>
     post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null, ...(why ? { why } : {}) }),

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Activity, Check, ExternalLink, HeartPulse, Loader2, RefreshCw, Sparkles, Undo2 } from "lucide-react";
+import { Activity, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
 import Markdown from "./Markdown";
 import CareNotNow from "./CareNotNow";
+import CareChange, { editedExample } from "./CareChange";
 
 type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null };
 type Overview = {
@@ -66,38 +67,10 @@ export default function CareHome() {
             <section className="sk-care-sec" aria-labelledby="care-waiting">
               <h2 id="care-waiting">Waiting for your OK</h2>
               <ul className="sk-care-ideas">
-                {data.waiting.map(idea => {
-                  const expanded = openIdea === idea.id;
-                  return (
-                    <li key={idea.id} className="sk-care-idea">
-                      <button type="button" className="sk-care-idea-top" aria-expanded={expanded} onClick={() => setOpenIdea(expanded ? null : idea.id)}>
-                        <Sparkles size={16} aria-hidden />
-                        <span><strong>{idea.title}</strong><small>{idea.project_name} · {IMPACT_LABEL[idea.impact]}{idea.effort ? ` · ${idea.effort}` : ""}{idea.safe ? " · safe to undo" : ""}</small></span>
-                      </button>
-                      {expanded && (
-                        <div className="sk-care-idea-body">
-                          {idea.why && <p><b>Why:</b> {idea.why}</p>}
-                          {idea.note && <p className="sk-idea-note" role="note">{idea.note}</p>}
-                          {idea.example && <div className="sk-idea-example"><b>Example</b><Markdown text={idea.example} /></div>}
-                          {idea.evidence.length > 0 && (
-                            <p className="sk-care-evidence"><b>Evidence:</b> {idea.evidence.slice(0, 4).map(e => (e.app !== undefined
-                              ? <span key={`app-${e.app}-${e.title}`} className="sk-care-app-source">Your {e.app_name}: {e.title}</span>
-                              : <a key={e.url} href={e.url} target="_blank" rel="noreferrer">{e.title || new URL(e.url).hostname}<ExternalLink size={11} aria-hidden /></a>
-                            ))}</p>
-                          )}
-                        </div>
-                      )}
-                      <div className="sk-care-idea-actions">
-                        <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={busy !== null}
-                                onClick={() => void act(`ok-${idea.id}`, () => workApi.approveIdea(idea.id))}>
-                          {busy === `ok-${idea.id}` ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} aria-hidden />}Do it
-                        </button>
-                        <CareNotNow title={idea.title} busy={busy === `no-${idea.id}`} disabled={busy !== null}
-                                    onPick={why => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id, undefined, why))} />
-                      </div>
-                    </li>
-                  );
-                })}
+                {data.waiting.map(idea => (
+                  <WaitingIdea key={idea.id} idea={idea} expanded={openIdea === idea.id} busy={busy} act={act}
+                               onToggle={() => setOpenIdea(openIdea === idea.id ? null : idea.id)} />
+                ))}
               </ul>
             </section>
           )}
@@ -162,5 +135,52 @@ export default function CareHome() {
         </>
       )}
     </div>
+  );
+}
+
+// One idea waiting for your OK. "Change it" lets you edit the exact draft Saker will use before saying yes.
+function WaitingIdea({ idea, expanded, onToggle, busy, act }: {
+  idea: Overview["waiting"][number]; expanded: boolean; onToggle: () => void; busy: string | null;
+  act: (key: string, fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [changing, setChanging] = useState(false);
+  const [draft, setDraft] = useState(idea.example ?? "");
+  const [note, setNote] = useState("");
+  const emptyDraft = changing && !!idea.example && !draft.trim();
+  return (
+    <li className="sk-care-idea">
+      <button type="button" className="sk-care-idea-top" aria-expanded={expanded || changing} onClick={onToggle}>
+        <Sparkles size={16} aria-hidden />
+        <span><strong>{idea.title}</strong><small>{idea.project_name} · {IMPACT_LABEL[idea.impact]}{idea.effort ? ` · ${idea.effort}` : ""}{idea.safe ? " · safe to undo" : ""}</small></span>
+      </button>
+      {(expanded || changing) && (
+        <div className="sk-care-idea-body">
+          {idea.why && <p><b>Why:</b> {idea.why}</p>}
+          {idea.note && <p className="sk-idea-note" role="note">{idea.note}</p>}
+          {idea.example && !changing && <div className="sk-idea-example"><b>Example</b><Markdown text={idea.example} /></div>}
+          {changing && <CareChange id={idea.id} example={idea.example ?? ""} draft={draft} onDraft={setDraft} note={note} onNote={setNote} />}
+          {idea.evidence.length > 0 && (
+            <p className="sk-care-evidence"><b>Evidence:</b> {idea.evidence.slice(0, 4).map(e => (e.app !== undefined
+              ? <span key={`app-${e.app}-${e.title}`} className="sk-care-app-source">Your {e.app_name}: {e.title}</span>
+              : <a key={e.url} href={e.url} target="_blank" rel="noreferrer">{e.title || new URL(e.url).hostname}<ExternalLink size={11} aria-hidden /></a>
+            ))}</p>
+          )}
+        </div>
+      )}
+      <div className="sk-care-idea-actions">
+        <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={busy !== null || emptyDraft}
+                title={emptyDraft ? "Write the version Saker should use, or undo your edits" : undefined}
+                onClick={() => void act(`ok-${idea.id}`, () => workApi.approveIdea(idea.id, changing ? note.trim() : "",
+                                                                                 changing ? editedExample(idea.example ?? "", draft) : undefined))}>
+          {busy === `ok-${idea.id}` ? <Loader2 size={14} className="sk-spin" /> : <Check size={14} aria-hidden />}{changing ? "Do it with my changes" : "Do it"}
+        </button>
+        {changing
+          ? <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" onClick={() => { setChanging(false); setDraft(idea.example ?? ""); setNote(""); }}>Cancel</button>
+          : <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" aria-label={`Change it: ${idea.title}`} onClick={() => setChanging(true)}>
+              <Pencil size={14} aria-hidden />Change it</button>}
+        {!changing && <CareNotNow title={idea.title} busy={busy === `no-${idea.id}`} disabled={busy !== null}
+                                  onPick={why => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id, undefined, why))} />}
+      </div>
+    </li>
   );
 }

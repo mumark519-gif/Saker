@@ -542,7 +542,7 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-care-idea-body p { margin: 0 0 6px; }
 .sk-care-evidence a { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; color: var(--ink-2); }
 .sk-care-app-source { margin-right: 10px; color: var(--ink); }
-.sk-care-idea-actions { display: flex; gap: 6px; margin: 10px 0 0 26px; }
+.sk-care-idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0 26px; }
 .sk-care-guardians { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .sk-care-guardian { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
 .sk-care-guardian[data-paused] { opacity: .65; }

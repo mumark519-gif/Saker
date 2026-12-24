@@ -120,7 +120,8 @@ def _history_line(idea: CareIdea, now: datetime) -> str:
                  "freshly researched" if now - decided >= timedelta(days=LATER_DAYS)
                  else f"they said maybe later on {decided:%b %d}; don't bring it again yet")
     else:
-        state = idea.status + (f": {idea.note[:160]}" if idea.note else "")
+        note = (idea.note or "").replace(EDITED_NOTE, "they rewrote your example before approving it.").strip()
+        state = idea.status + (f": {note[:160]}" if note else "")
     return (f"- {idea.title} [{state}]"
             + (f" Result measured: {result_summary(idea.result_json)}" if result_summary(idea.result_json) else ""))
 
@@ -136,6 +137,11 @@ def _learned(past: list[CareIdea]) -> str:
     if any(n.startswith(NOT_NOW["done_already"]) for n in said):
         lines.append("Some ideas were things they had already done: check their site and pages first, and don't suggest what "
                      "they already have.")
+    edited = [i for i in past if (i.note or "").startswith(EDITED_NOTE) and i.example][:2]
+    if edited:
+        samples = "\n".join(f"  \"{i.title}\", their version: {' '.join(i.example.split())[:400]}" for i in edited)
+        lines.append("They rewrote your drafts before approving them. Their versions show the voice, length and detail "
+                     f"they want; write new examples like these, not like your first drafts:\n{samples}")
     return ("\n\nWhat their answers so far tell you:\n" + "\n".join(f"- {line}" for line in lines)) if lines else ""
 
 
@@ -659,12 +665,35 @@ def _usage_left(db: Session, username: str) -> bool:
         return False
 
 
-def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str) -> WorkJob:
+EDITED_NOTE = "You edited the example before approving it."
+
+
+def apply_goal(idea: CareIdea, note: str | None, *, edited: bool = False) -> str:
+    """The task that carries out an idea. What the person saw and approved (the example) goes in word for word, so
+    the change made is the change they approved, not a fresh rewrite of it."""
+    parts = [idea.action]
+    if idea.example:
+        whose = "the person's own edited version" if edited else "what the person saw and approved"
+        parts.append(
+            f"This is {whose}. Make the result match it: use its exact wording, numbers and design (for a before/after, "
+            "the after). Don't rewrite, shorten or restyle it. Only change something that truly can't work (a broken "
+            "link, a size the platform rejects), and then say exactly what you changed and why.\n"
+            f"<approved>\n{idea.example}\n</approved>")
+    parts.append(f"Why: {idea.why}")
+    if note:
+        parts.append(f"The person also asked for these changes, which come before the approved version: {note}")
+    parts.append("When it's done, open the live result (the page, post, email or file) and compare it with what was "
+                 "approved. End with one line: matches what you approved, or what differs and why.")
+    return "\n\n".join(parts)
+
+
+def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str, edited: bool = False) -> WorkJob:
     from app.services import agent_loop
 
-    goal = f"{idea.action}\n\nWhy: {idea.why}" + (f"\n\nThe person asked for these changes: {note}" if note else "")
+    goal = apply_goal(idea, note, edited=edited)
     job = agent_loop.create(db, idea.username, idea.project_id, goal, title=idea.title, persist=False)
-    idea.status, idea.job_id, idea.note, idea.decided_at = status, job.id, note, _now()
+    idea.status, idea.job_id, idea.decided_at = status, job.id, _now()
+    idea.note = " ".join(part for part in (EDITED_NOTE if edited else "", note or "") if part)[:2000] or None
     plan = db.get(CarePlan, idea.plan_id)
     if plan is not None and plan.checks_json and not idea.baseline_json:
         # What the project measured before this change, so its result is measured (and a bad automatic change
@@ -680,17 +709,24 @@ def _idea(db: Session, username: str, idea_id: str) -> CareIdea:
     return idea
 
 
-def approve(db: Session, username: str, idea_id: str, note: str | None = None) -> dict[str, Any]:
+def approve(db: Session, username: str, idea_id: str, note: str | None = None, example: str | None = None) -> dict[str, Any]:
+    """Do the idea. ``example`` is the person's own edit of the draft Saker showed: that version is what gets done."""
     from app.services import work_usage
 
     idea = _idea(db, username, idea_id)
     if idea.status not in {"new", "dismissed", "later"}:
         raise HTTPException(409, "This idea is already being worked on.")
+    edited_text = (example or "").strip()
+    edited = bool(edited_text) and edited_text != (idea.example or "").strip()
+    if example is not None and not edited_text:
+        raise HTTPException(422, "The example can't be empty. Undo your edit, or write what Saker should use.")
     try:
         work_usage.require_task_available(db, username)
     except PermissionError as exc:
         raise HTTPException(402, str(exc)) from exc
-    job = _apply(db, idea, note=(note or "").strip()[:2000] or None, status="approved")
+    if edited:
+        idea.example = edited_text[:8000]
+    job = _apply(db, idea, note=(note or "").strip()[:2000] or None, status="approved", edited=edited)
     db.commit()
     return {**idea_out(idea), "job_id": job.id}
 
