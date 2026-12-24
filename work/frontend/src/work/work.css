@@ -793,6 +793,17 @@ button.sk-idea-app-source:focus-visible { outline: 2px solid var(--saker-accent,
 .sk-idea-result[data-worse] { color: var(--danger, #e5484d); }
 .sk-idea-note { margin-top: 12px; }
 .sk-idea-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+/* "Change it": edit the exact draft Saker will use, plus anything else to change. */
+.sk-idea-change { display: grid; gap: 12px; margin-top: 12px; }
+.sk-care-idea-body .sk-idea-change { margin-bottom: 12px; }
+.sk-idea-field { display: grid; gap: 6px; }
+.sk-idea-field > span { font-size: 13px; font-weight: 600; color: var(--ink); }
+.sk-idea-field > span em { font-style: normal; font-weight: 500; color: var(--cere); }
+.sk-idea-field small { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--ink-3); font-size: 12px; }
+.sk-idea-field .sk-idea-note { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.5; }
+.sk-link-btn { padding: 0; border: 0; background: none; color: var(--cere); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.sk-link-btn:hover { color: var(--ink); }
+.sk-link-btn:focus-visible { outline: 2px solid var(--cere); outline-offset: 2px; border-radius: 3px; }
 .sk-care-done { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 4px; }
 .sk-care-done ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
 .sk-care-done li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--ink); }

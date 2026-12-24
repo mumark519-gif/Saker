@@ -6,6 +6,7 @@ import Markdown from "./Markdown";
 import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
 import CareNotNow, { notNowReason, notNowWritten } from "./CareNotNow";
+import CareChange, { editedExample } from "./CareChange";
 import { Switch } from "./Settings";
 
 const CADENCES: { id: CarePlan["cadence"]; label: string }[] = [
@@ -340,8 +341,13 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const [note, setNote] = useState("");
+  const [draft, setDraft] = useState(idea.example ?? "");
   const [reading, setReading] = useState<number | null>(null);
-  const approve = () => act(idea.id, async () => { const r = await workApi.approveIdea(idea.id, note.trim()); if (r.job_id) location.hash = `#/run/${r.job_id}`; });
+  const emptyDraft = changing && !!idea.example && !draft.trim();
+  const approve = () => act(idea.id, async () => {
+    const r = await workApi.approveIdea(idea.id, changing ? note.trim() : "", changing ? editedExample(idea.example ?? "", draft) : undefined);
+    if (r.job_id) location.hash = `#/run/${r.job_id}`;
+  });
   return (
     <li className="sk-idea">
       <div className="sk-idea-top">
@@ -352,7 +358,7 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
       <h3>{idea.title}</h3>
       <p className="sk-idea-why">{idea.why}</p>
       {idea.status === "new" && idea.note && <p className="sk-idea-note" role="note">{idea.note}</p>}
-      {idea.example && (
+      {idea.example && !changing && (
         <>
           <button type="button" className="sk-care-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide example" : "See the example"}</button>
           {open && <div className="sk-idea-example"><Markdown text={idea.example} /></div>}
@@ -376,15 +382,15 @@ function IdeaCard({ idea, busy, act }: { idea: CareIdea; busy: string | null; ac
           )}
         </>
       )}
-      {changing && (
-        <textarea className="sk-idea-note" rows={2} autoFocus maxLength={2000} value={note} onChange={e => setNote(e.target.value)}
-                  placeholder="What should Saker do differently? e.g. Use our brand colors, keep it under 100 words" />
-      )}
+      {changing && <CareChange id={idea.id} example={idea.example ?? ""} draft={draft} onDraft={setDraft} note={note} onNote={setNote} />}
       <div className="sk-idea-buttons">
-        <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={busy !== null} onClick={() => void approve()}>
+        <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={busy !== null || emptyDraft} onClick={() => void approve()}
+                title={emptyDraft ? "Write the version Saker should use, or undo your edits" : undefined}>
           {busy === idea.id ? <Loader2 size={14} className="sk-spin" aria-hidden /> : <Check size={14} aria-hidden />}{changing ? "Do it with my changes" : "Do it"}
         </button>
-        {!changing && <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" onClick={() => setChanging(true)}>Change it</button>}
+        {changing
+          ? <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" onClick={() => { setChanging(false); setDraft(idea.example ?? ""); setNote(""); }}>Cancel</button>
+          : <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" aria-label={`Change it: ${idea.title}`} onClick={() => setChanging(true)}><Pencil size={14} aria-hidden />Change it</button>}
         <CareNotNow title={idea.title} busy={busy === `no-${idea.id}`} disabled={busy !== null}
                     onPick={why => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id, note.trim(), why))} />
       </div>
