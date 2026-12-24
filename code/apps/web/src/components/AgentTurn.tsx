@@ -8,6 +8,7 @@ import { SakerMark } from "./SakerMark";
 import { friendlyError } from "../lib/friendlyError";
 import { notify } from "../lib/notify";
 import { openComputer, pushComputer } from "../lib/computer";
+import { connectorApp } from "../lib/connectors";
 
 type Step = { id: number; tool: string; args: Record<string, unknown>; ok?: boolean; result?: unknown };
 type Shot = { id: string; url: string; viewport: string; src: string };
@@ -34,6 +35,8 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   const [openDiff, setOpenDiff] = useState<string | null>(null);
   const [approval, setApproval] = useState<string | null>(null);
+  /** When the waiting step is an app action (a tool server), what it would do, shown instead of a command. */
+  const [approvalApp, setApprovalApp] = useState<{ server: string; tool: string; args: Record<string, unknown> } | null>(null);
   const [open, setOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
   const [reload, setReload] = useState(0);
@@ -128,6 +131,8 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
           seenApprovals.current = approvalN;
           if (approvalN <= answered.current) break;
           setApproval(String(p.command || ""));
+          setApprovalApp(p.kind === "app" ? { server: String(p.server || ""), tool: String(p.tool || ""),
+                                               args: (p.args && typeof p.args === "object" ? p.args : {}) as Record<string, unknown> } : null);
           setStatus("awaiting_approval");
           break;
         case "completed":
@@ -200,6 +205,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
     setDeciding(true);
     answered.current = seenApprovals.current;
     setApproval(null);
+    setApprovalApp(null);
     try { await api.approveTask(taskId, approved); setStatus(approved ? "running" : status); setReload((x) => x + 1); }
     catch (e) {
       const message = e instanceof Error ? e.message : "";
@@ -249,7 +255,25 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
         </div>
       )}
 
-      {approval !== null && (
+      {approval !== null && approvalApp && (
+        <div className="sk-approval" role="group" aria-label={`Saker wants to use ${appName(approvalApp.server)}`}>
+          <p className="sk-approval-title"><Plug size={14} aria-hidden />Saker wants to use {appName(approvalApp.server)}: {approvalApp.tool.replace(/_/g, " ")}</p>
+          {Object.keys(approvalApp.args).length > 0 && (
+            <dl className="sk-approval-args">
+              {Object.entries(approvalApp.args).slice(0, 8).map(([key, value]) => (
+                <div key={key}><dt>{fieldName(key)}</dt><dd>{argText(value)}</dd></div>
+              ))}
+            </dl>
+          )}
+          <p className="sk-approval-note">This can change things in {appName(approvalApp.server)}, so it waits for your OK.</p>
+          <div className="sk-approval-actions">
+            <button type="button" className="sk-approval-btn" disabled={deciding} onClick={() => void decide(false)}>Don't do it</button>
+            <button type="button" className="sk-approval-btn is-primary" disabled={deciding} onClick={() => void decide(true)}>Do it</button>
+          </div>
+        </div>
+      )}
+
+      {approval !== null && !approvalApp && (
         <div className="sk-approval" role="group" aria-label="Saker wants to run a command">
           <p className="sk-approval-title"><Terminal size={14} aria-hidden />Saker wants to run a command</p>
           <pre className="sk-approval-cmd"><span aria-hidden>$ </span>{approval}</pre>
@@ -573,4 +597,23 @@ function agentPrUrl(steps: Step[]): string | null {
     if (s.tool === "create_pull_request" && r?.ok && typeof r.url === "string") return r.url;
   }
   return null;
+}
+
+/** "notion" -> "Notion", "my-crm" -> "My crm": a server's name as people say it. */
+function appName(server: string): string {
+  const known = connectorApp(server)?.name;
+  if (known) return known;
+  const words = server.replace(/[-_]+/g, " ").trim();
+  return words ? (/[A-Z]/.test(words) ? words : words[0].toUpperCase() + words.slice(1)) : "this app";
+}
+
+function fieldName(key: string): string {
+  const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim().toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : key;
+}
+
+function argText(value: unknown): string {
+  const plainList = Array.isArray(value) && value.every(v => ["string", "number", "boolean"].includes(typeof v));
+  const text = typeof value === "string" ? value : plainList ? (value as unknown[]).join(", ") : JSON.stringify(value);
+  return text.length > 240 ? `${text.slice(0, 240)}…` : text;
 }
