@@ -171,8 +171,10 @@ def result_text(result: Any) -> str:
                 parts.append(f"[file: {res.get('uri') or 'attached'}]")
         elif kind == "resource_link":
             parts.append(f"[link: {block.get('name') or ''} {block.get('uri') or ''}]".replace("  ", " "))
-        elif kind in {"image", "audio"}:
-            parts.append(f"[{kind} returned by the app]")
+        elif kind == "image":
+            parts.append("[image returned by the app: attached below when it's a picture you can see]")
+        elif kind == "audio":
+            parts.append("[audio returned by the app]")
     structured = result.get("structuredContent")
     if structured is not None and not parts:
         parts.append(json.dumps(structured, default=str, ensure_ascii=False, indent=1))
@@ -183,6 +185,24 @@ def result_text(result: Any) -> str:
         parts.append(json.dumps(rest, default=str, ensure_ascii=False))
     text = "\n\n".join(parts)
     return text if len(text) <= MAX_RESULT_TEXT else text[:MAX_RESULT_TEXT] + "\n…(cut: ask for less, e.g. a filter or a smaller page)"
+
+
+IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+MAX_IMAGE_BASE64 = 4_500_000  # the model accepts up to 5 MB per image
+
+
+def result_image(result: Any) -> dict[str, str] | None:
+    """The first picture an app returned (a chart, a design frame, a screenshot), so the agent can look at it."""
+    if not isinstance(result, dict):
+        return None
+    for block in result.get("content") or []:
+        if not isinstance(block, dict) or block.get("type") != "image":
+            continue
+        media = str(block.get("mimeType") or "").lower()
+        data = str(block.get("data") or "")
+        if media in IMAGE_TYPES and 0 < len(data) <= MAX_IMAGE_BASE64 and re.fullmatch(r"[A-Za-z0-9+/=\s]+", data[:2000]):
+            return {"media_type": media, "data": re.sub(r"\s+", "", data)}
+    return None
 
 
 def _app_error(server_name: str, out: dict[str, Any]) -> str:
@@ -231,7 +251,8 @@ def call(db: Session, username: str, server_name: str, tool: str, arguments: dic
     if not out.get("ok"):
         raise McpBridgeError(_app_error(server_name, out))
     return {"server": server_name, "tool": tool, "arguments": arguments, "result": out.get("result"),
-            "text": result_text(out.get("result")), "is_error": False, "allow_write": allow_write}
+            "text": result_text(out.get("result")), "image": result_image(out.get("result")),
+            "is_error": False, "allow_write": allow_write}
 
 
 def tool_menu(server_info: dict[str, Any], *, read_only: bool) -> list[dict[str, Any]]:

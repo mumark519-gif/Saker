@@ -1321,7 +1321,10 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
                     "continue when they reply.",
                     {"summary": f"{app_name} needs you to sign in again",
                      "connect": {"app": exc.server, "name": app_name, "reason": "reconnect"}})
-        return _clip(out.get("text") or mcp_bridge.result_text(out.get("result"))), {"summary": target["tool"].replace("_", " ")}
+        shown_app: dict = {"summary": target["tool"].replace("_", " ")}
+        if out.get("image"):  # a chart, a design frame, a screenshot: the agent looks at it
+            shown_app["image"] = out["image"]
+        return _clip(out.get("text") or mcp_bridge.result_text(out.get("result"))), shown_app
     raise ValueError(f"Saker doesn't have a tool called {name}.")
 
 
