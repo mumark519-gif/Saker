@@ -8,8 +8,10 @@ Security model
 * The refresh token and access token are stored only encrypted
   (``encrypt_secret``) in ``ConnectorInstallation.secret_blob``. They are never
   returned to the browser, logged, or placed in model prompts.
-* Reads (search mail, list events, search Drive) return small, bounded
-  summaries. Message bodies are never fetched; snippets are capped.
+* Searches (mail, events, Drive) return small, bounded summaries. Opening a
+  whole email or file (``google_reading``) needs its own capability, which
+  accounts get only by connecting after Saker started asking for it: accounts
+  connected when Saker promised previews keep previews until they reconnect.
 * Writes (send an email, create a calendar event) run only from a Work action
   step whose exact parameters the owner approved; the Work engine enforces the
   approval and this module re-validates every parameter before calling Google.
@@ -74,6 +76,7 @@ SCOPES = BASE_SCOPES + RESTRICTED_SCOPES  # every scope Saker may ever hold
 READ_TOOLS = frozenset({"gmail.search", "calendar.list", "drive.search"})
 WRITE_ACTIONS = frozenset({"gmail.send", "calendar.create"})
 MAX_RESULTS = 10
+MAX_MAIL_RESULTS = 25
 TIMEOUT = 20
 _EMAIL = re.compile(r"^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 
@@ -201,6 +204,8 @@ def complete(db: Session, code: str, state: str, *, session=None) -> str:
 
 def capabilities(granted: set[str]) -> list[str]:
     mapping = {
+        "gmail.read": ("https://www.googleapis.com/auth/gmail.readonly",),
+        "drive.read": ("https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file"),
         "gmail.search": ("https://www.googleapis.com/auth/gmail.readonly",),
         "gmail.send": ("https://www.googleapis.com/auth/gmail.send",),
         "calendar.list": ("https://www.googleapis.com/auth/calendar.events",),
@@ -220,6 +225,8 @@ def status(db: Session, username: str) -> dict[str, Any]:
         "connected": connected, "account": meta.get("account") if connected else None,
         "capabilities": meta.get("capabilities", []) if connected else [],
         "connected_at": meta.get("connected_at") if connected else None,
+        # What connecting (again) would allow on this server, so the app never offers something that can't work.
+        "available": capabilities(set(requested_scopes())),
     }
 
 
@@ -291,17 +298,19 @@ def read(db: Session, username: str, tool: str, params: dict[str, Any], *, sessi
     account = (row.metadata_json or {}).get("account")
     if tool == "gmail.search":
         query = _clip(params.get("query") or "in:inbox newer_than:7d", 300)
+        limit = min(max(1, int(params.get("limit") or MAX_RESULTS)), MAX_MAIL_RESULTS)
         listing = _json(session.get(f"{GMAIL}/messages", timeout=TIMEOUT, headers=_headers(token),
-                                    params={"q": query, "maxResults": MAX_RESULTS}), "searching mail")
+                                    params={"q": query, "maxResults": limit}), "searching mail")
         items = []
-        for ref in (listing.get("messages") or [])[:MAX_RESULTS]:
+        for ref in (listing.get("messages") or [])[:limit]:
             message = _json(session.get(f"{GMAIL}/messages/{ref['id']}", timeout=TIMEOUT, headers=_headers(token),
                                         params={"format": "metadata", "metadataHeaders": ["From", "Subject", "Date"]}),
                             "reading a message summary")
             headers = {h.get("name"): h.get("value") for h in (message.get("payload") or {}).get("headers", [])}
             items.append({"id": message.get("id"), "thread_id": message.get("threadId"),
                           "from": _clip(headers.get("From"), 160), "subject": _clip(headers.get("Subject"), 200),
-                          "date": _clip(headers.get("Date"), 60), "snippet": _clip(message.get("snippet"), 280)})
+                          "date": _clip(headers.get("Date"), 60), "snippet": _clip(message.get("snippet"), 280),
+                          "unread": "UNREAD" in (message.get("labelIds") or [])})
         return {"connector": CONNECTOR_ID, "tool": tool, "account": account, "query": query, "items": items}
     if tool == "calendar.list":
         start = params.get("time_min") or _now().isoformat()
@@ -312,7 +321,12 @@ def read(db: Session, username: str, tool: str, params: dict[str, Any], *, sessi
         items = [{"id": e.get("id"), "summary": _clip(e.get("summary"), 200),
                   "start": (e.get("start") or {}).get("dateTime") or (e.get("start") or {}).get("date"),
                   "end": (e.get("end") or {}).get("dateTime") or (e.get("end") or {}).get("date"),
-                  "attendees": len(e.get("attendees") or [])} for e in listing.get("items") or []]
+                  "attendees": len(e.get("attendees") or []),
+                  "guests": [_clip(a.get("displayName") or a.get("email"), 80) for a in (e.get("attendees") or [])[:12]
+                             if isinstance(a, dict) and not a.get("self") and not a.get("resource")],
+                  "location": _clip(e.get("location"), 200), "meeting_link": e.get("hangoutLink"),
+                  "notes": _clip(re.sub(r"<[^>]+>", " ", str(e.get("description") or "")), 300)}
+                 for e in listing.get("items") or []]
         return {"connector": CONNECTOR_ID, "tool": tool, "account": account, "time_min": start, "time_max": end, "items": items}
     query = _clip(params.get("query") or "", 120)
     escaped = query.replace("\\", "\\\\").replace("'", "\\'")
@@ -332,11 +346,17 @@ def validate_action(action: str, params: dict[str, Any]) -> dict[str, Any]:
         to = [str(a).strip() for a in (params.get("to") or []) if str(a).strip()]
         if not 1 <= len(to) <= 10 or not all(_EMAIL.match(a) for a in to):
             raise GoogleConnectorError("The email needs one to ten valid recipient addresses.")
+        cc = [str(a).strip() for a in (params.get("cc") or []) if str(a).strip()]
+        if len(cc) > 10 or not all(_EMAIL.match(a) for a in cc):
+            raise GoogleConnectorError("Cc needs valid email addresses (at most ten).")
+        reply_to = str(params.get("reply_to") or "").strip()
+        if reply_to and not re.fullmatch(r"[A-Za-z0-9_-]{4,200}", reply_to):
+            raise GoogleConnectorError("To reply, use the message id you got from read_email.")
         subject = _clip(params.get("subject"), 200)
         body = str(params.get("body") or "").strip()
         if not subject or not body or len(body) > 20_000:
             raise GoogleConnectorError("The email needs a subject and a body under 20,000 characters.")
-        return {"to": to, "subject": subject, "body": body}
+        return {"to": to, "subject": subject, "body": body, **({"cc": cc} if cc else {}), **({"reply_to": reply_to} if reply_to else {})}
     if action == "calendar.create":
         summary = _clip(params.get("summary"), 200)
         try:
@@ -364,10 +384,22 @@ def execute_action(db: Session, username: str, action: str, params: dict[str, An
     if action == "gmail.send":
         message = EmailMessage()
         message["To"] = ", ".join(params["to"])
+        if params.get("cc"):
+            message["Cc"] = ", ".join(params["cc"])
         message["Subject"] = params["subject"]
+        payload: dict[str, str] = {}
+        if params.get("reply_to"):
+            from app.services.google_reading import reply_context
+
+            context = reply_context(db, username, params["reply_to"], session=session)
+            if context["in_reply_to"]:
+                message["In-Reply-To"] = context["in_reply_to"]
+                message["References"] = context["references"]
+            if context["thread_id"]:
+                payload["threadId"] = context["thread_id"]
         message.set_content(params["body"])
-        raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
-        sent = _json(session.post(f"{GMAIL}/messages/send", timeout=TIMEOUT, headers=_headers(token), json={"raw": raw}),
+        payload["raw"] = base64.urlsafe_b64encode(message.as_bytes()).decode()
+        sent = _json(session.post(f"{GMAIL}/messages/send", timeout=TIMEOUT, headers=_headers(token), json=payload),
                      "sending the email")
         if not sent.get("id"):
             raise GoogleConnectorError("Google did not confirm the email was sent.")

@@ -91,7 +91,8 @@ def test_connect_uses_pkce_offline_consent_and_stores_tokens_encrypted(client, d
     assert "https://www.googleapis.com/auth/gmail.send" in query["scope"][0]
     status = client.get("/v1/connectors/google", headers=headers).json()
     assert status["connected"] is True and status["account"] == "amna@example.com"
-    assert set(status["capabilities"]) == {"gmail.search", "gmail.send", "calendar.list", "calendar.create", "drive.search"}
+    assert set(status["capabilities"]) == {"gmail.search", "gmail.send", "calendar.list", "calendar.create", "drive.search",
+                                           "gmail.read", "drive.read"}
     row = db_session.query(ConnectorInstallation).filter_by(username=username, connector_id="google_workspace").one()
     assert "rt-1" not in row.secret_blob and "at-1" not in row.secret_blob
     assert "rt-1" not in json.dumps(status)

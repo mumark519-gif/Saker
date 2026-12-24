@@ -31,12 +31,12 @@ import { handoffToCode } from "../lib/api";
 
 const TOOL_ICONS: Record<string, typeof Search> = {
   run_helpers: Users, web_search: Search, search_x: AtSign, show_products: ShoppingBag, web_fetch: Globe, list_files: FolderOpen, read_file: FileText, write_file: PenLine,
-  create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, calendar_list: CalendarDays,
+  create_document: FileText, search_attachments: Paperclip, gmail_search: Mail, read_email: Mail, read_drive_file: FileText, calendar_list: CalendarDays,
   drive_search: HardDrive, send_email: Mail, create_calendar_event: CalendarPlus, ask_user: MessageCircleQuestion,
   run_python: Code2, browser: MousePointerClick, ask_person_to_type: KeyRound,
 };
 const TOOL_BRANDS: Record<string, string> = {
-  gmail_search: "gmail", send_email: "gmail", calendar_list: "calendar", create_calendar_event: "calendar", drive_search: "drive",
+  gmail_search: "gmail", read_email: "gmail", read_drive_file: "drive", send_email: "gmail", calendar_list: "calendar", create_calendar_event: "calendar", drive_search: "drive",
 };
 
 // A task with Saker's autonomous agent: a conversation where each step shows as it happens.
@@ -493,7 +493,7 @@ function stepsSummary(tools: Extract<AgentEntry, { type: "tool" }>[]): string {
   const parts: string[] = [];
   const searches = n(["web_search"]); const pages = n(["web_fetch", "read_page"]); const code = n(["run_python", "run_command"]);
   const docs = tools.filter(t => ["create_document", "write_file"].includes(t.tool) && t.status !== "error").length; const files = n(["list_files", "read_file", "search_attachments"]);
-  const apps = tools.filter(t => t.app || ["gmail_search", "calendar_list", "drive_search"].includes(t.tool)).length;
+  const apps = tools.filter(t => t.app || ["gmail_search", "read_email", "calendar_list", "drive_search", "read_drive_file"].includes(t.tool)).length;
   const browsed = n(["browser"]);
   if (browsed) parts.push(browsed === 1 ? "used the browser" : `took ${browsed} steps in the browser`);
   if (searches) parts.push(searches === 1 ? "searched the web" : `searched the web ${searches} times`);
@@ -712,7 +712,9 @@ function ApprovalCard({ entry, waiting, busy, onDecide, jobId, shotStamp, shotSi
       <p className="sk-approval-title">{entry.app && connectorApp(entry.app) ? <BrandIcon brand={connectorApp(entry.app)!.brand} size={15} /> : <Hand size={15} aria-hidden />}{waiting ? `${BRAND.ai} wants to ${entry.label.charAt(0).toLowerCase()}${entry.label.slice(1)}` : entry.label}</p>
       {entry.tool === "send_email" && (
         <dl className="sk-approval-body">
+          {p.replying_to ? <><dt>Replying to</dt><dd>{String(p.replying_to)}</dd></> : null}
           <dt>To</dt><dd>{list(p.to)}</dd>
+          {list(p.cc) && <><dt>Cc</dt><dd>{list(p.cc)}</dd></>}
           <dt>Subject</dt><dd>{String(p.subject ?? "")}</dd>
           <dt>Message</dt><dd className="sk-pre">{String(p.body ?? "")}</dd>
         </dl>

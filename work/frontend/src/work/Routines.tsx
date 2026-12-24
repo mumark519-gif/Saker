@@ -13,7 +13,7 @@ const SCHEDULES = [
 export const READY = [
   { title: "Morning brief", cron: "0 8 * * *", when: "Every day at 8:00",
     about: "Today's meetings, emails that need you, with replies drafted.",
-    objective: "Write my morning brief. Use gmail_search for emails from the last 24 hours that are unread or look important, "
+    objective: "Write my morning brief. Use gmail_search for emails from the last 24 hours that are unread or look important, open the ones that matter with read_email when you have it, "
       + "and calendar_list for today and tomorrow. If Gmail or Calendar isn't connected, say in one line which to connect, "
       + "then do what you can. The brief, short and in this order: 1) Today: each meeting with its time, who's in it, and "
       + "anything to prepare. 2) Needs your reply: who, what they want, and a drafted reply for each (don't send anything). "
@@ -26,7 +26,7 @@ export const READY = [
       + "changes but don't change any event or send anything." },
   { title: "Evening inbox tidy", cron: "0 18 * * 1-5", when: "Every weekday at 18:00",
     about: "What came in today, sorted, with replies drafted.",
-    objective: "Tidy today's inbox. Use gmail_search for today's emails. Sort them: needs a reply (with a drafted reply each, "
+    objective: "Tidy today's inbox. Use gmail_search (limit 25) for today's emails and read_email, when you have it, for those that may need a reply. Sort them: needs a reply (with a drafted reply each, "
       + "not sent), waiting on someone else, newsletters and notifications to skim, and anything that looks like spam or a "
       + "scam (say why). If Gmail isn't connected, say so in one line. Don't send, delete or archive anything." },
 ];

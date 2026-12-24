@@ -74,8 +74,14 @@ export function PrivacyPage() {
       <p>
         If you connect Google, Saker asks only for the permissions you see on Google's consent screen: sending email you
         approve, creating and viewing calendar events, and using Drive files that Saker created or that you opened with Saker.
-        Saker uses this data only to carry out the tasks you ask for, and every email or event it sends or creates waits for
-        your approval first.
+        If Google's screen also lists reading your email and Drive files, and you allow it, Saker can open the emails,
+        attachments and files a task needs, such as a conversation you ask it to answer. Without that permission, it can't.
+        Saker uses this data only to carry out the tasks you ask for or schedule, and every email or event it sends or
+        creates waits for your approval first. Reading never changes, moves or deletes anything in your account.
+      </p>
+      <p>
+        To do the work, the parts a task needs are sent to the AI model provider that runs it (see above), and what Saker read
+        is kept with that task so you can carry on with it, until the task or your account is deleted.
       </p>
       <p>
         Saker's use and transfer of information received from Google APIs to any other app adheres to

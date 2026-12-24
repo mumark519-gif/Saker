@@ -11,8 +11,8 @@ const ABILITIES: { id: string; label: string; detail: string }[] = [
   { id: "gmail.send", label: "Send email", detail: "Only after you approve the exact recipients, subject and text." },
   { id: "calendar.list", label: "See your calendar", detail: "Upcoming events in the time window a task needs." },
   { id: "calendar.create", label: "Create events", detail: "Only after you approve the exact title, time and guests." },
-  { id: "drive.search", label: "Find Drive files", detail: "Files Saker created or you opened with Saker. File names and links only." },
-  { id: "gmail.search", label: "Read email summaries", detail: "Sender, subject, date and a short preview. Available once your workspace turns on inbox access." },
+  { id: "drive.read", label: "Read Drive files", detail: "Files Saker created or you opened with Saker, when a task needs one." },
+  { id: "gmail.read", label: "Read your email", detail: "Only the conversations and attachments a task needs. Saker never sends, deletes or changes anything by reading." },
 ];
 
 const RESULT: Record<string, string> = {
@@ -20,6 +20,9 @@ const RESULT: Record<string, string> = {
   denied: "Google wasn't connected because the permission screen was closed or declined.",
   failed: "Google couldn't be connected. Start again; the link is valid for 10 minutes.",
 };
+
+/** Drive access covers every file once inbox access is on for this server; until then only Saker's own files. */
+const ALL_DRIVE = "The files a task needs from your Drive.";
 
 export default function Connections({ embedded = false }: { embedded?: boolean }) {
   const [servers, setServers] = useState<string[] | null>(null);
@@ -60,6 +63,8 @@ export default function Connections({ embedded = false }: { embedded?: boolean }
     try { await workApi.disconnectGoogle(); await load(); } finally { setBusy(false); }
   }
 
+  const canAllowMore = Boolean(google?.connected && ABILITIES.some(a => google.available?.includes(a.id) && !google.capabilities.includes(a.id)));
+
   return (
     <div className={embedded ? "sk-embedded" : "fw-page"}>
       {confirmDialog}
@@ -83,14 +88,22 @@ export default function Connections({ embedded = false }: { embedded?: boolean }
         {google?.configured === false && (
           <p className="fw-connection-note">Google connections aren't available in this workspace yet. Contact your administrator or Saker support.</p>
         )}
+        {canAllowMore && (
+          <div className="fw-connection-note fw-connection-more">
+            <span>{BRAND.ai} can do more with Google now. Reconnect to choose what to allow.</span>
+            <button className="fw-btn fw-btn-small" disabled={busy} onClick={() => void connect()}>{busy ? "Opening Google…" : "Reconnect Google"}</button>
+          </div>
+        )}
         <ul className="fw-abilities">
           {ABILITIES.map(item => {
             const on = google?.connected && google.capabilities.includes(item.id);
+            const possible = google?.available?.includes(item.id) ?? true;
+            const detail = item.id === "drive.read" && google?.available?.includes("gmail.read") ? ALL_DRIVE : item.detail;
             return (
               <li key={item.id} data-on={on || undefined}>
                 <span className="fw-ability-dot" aria-hidden />
-                <span><strong>{item.label}</strong><span>{item.detail}</span></span>
-                {google?.connected && <em>{on ? "Allowed" : "Off"}</em>}
+                <span><strong>{item.label}</strong><span>{detail}</span></span>
+                {google && (google.connected || !possible) && <em>{on ? "Allowed" : possible ? "Off" : "Not available yet"}</em>}
               </li>
             );
           })}

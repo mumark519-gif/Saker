@@ -392,6 +392,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .fw-connection-head p { margin: 0; color: var(--ink-3); font-size: var(--step--1); }
 .fw-connection-logo { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; background: var(--paper); border: 1px solid var(--line); }
 .fw-connection-note { margin: 14px 0 0 !important; padding: 10px 12px; border-radius: var(--radius-m); background: var(--line-soft); color: var(--ink-2); }
+.fw-connection-more { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .fw-abilities { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 2px; border-top: 1px solid var(--line-soft); }
 .fw-abilities li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 2px; border-bottom: 1px solid var(--line-soft); }
 .fw-abilities li > span:nth-child(2) { display: grid; }
