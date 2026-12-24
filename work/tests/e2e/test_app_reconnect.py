@@ -20,13 +20,19 @@ LINEAR = {"name": "linear", "tools": [{"name": "list_issues", "description": "Li
 class _Model:
     def __init__(self):
         self.turn = 0
+        self.seen: list[str] = []
 
     def __call__(self, *, system, messages, tools, model, max_tokens, on_text, tool_choice=None):
         self.turn += 1
+        last = messages[-1]["content"]
+        self.seen.append(last if isinstance(last, str) else "")
         if self.turn == 1:
             block = {"type": "tool_use", "id": "a1", "name": "app__linear__list_issues", "input": {}}
-        else:
+        elif self.turn == 2:
             block = {"type": "text", "text": "Linear needs you to sign in again before I can read your issues."}
+            on_text(block["text"])
+        else:
+            block = {"type": "text", "text": "You have 3 open issues this week."}
             on_text(block["text"])
         return {"content": [block], "stop_reason": "tool_use" if block["type"] == "tool_use" else "end_turn",
                 "input_tokens": 10, "output_tokens": 10, "cost_usd": 0.0}
@@ -46,7 +52,8 @@ def expired_app(monkeypatch):
         raise mcp_bridge.McpSignInNeeded("linear")
 
     monkeypatch.setattr(mcp_bridge, "call", expired)
-    monkeypatch.setattr(agent_loop, "call_model", _Model())
+    state["model"] = _Model()
+    monkeypatch.setattr(agent_loop, "call_model", state["model"])
     stop = threading.Event()
 
     def loop():
@@ -110,9 +117,14 @@ def test_expired_app_sign_in_offers_reconnect(stack, expired_app, viewport):  # 
         page.bring_to_front()
         page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(card).to_contain_text("Linear is connected again", timeout=10000)
-        expect(card.get_by_role("button")).to_have_count(0)
         if SHOTS:
             page.wait_for_timeout(300)
             page.screenshot(path=str(SHOTS / f"reconnect-done-{tag}.png"))
+
+        # One tap and Saker carries on where it stopped; the button doesn't come back.
+        card.get_by_role("button", name="Continue").click()
+        expect(page.get_by_text("You have 3 open issues this week.")).to_be_visible(timeout=20000)
+        assert any("Linear is connected now" in said for said in expired_app["model"].seen), expired_app["model"].seen
+        expect(card.get_by_role("button", name="Continue")).to_have_count(0)
         assert not errors, errors
         browser.close()

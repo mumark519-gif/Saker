@@ -289,6 +289,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
                          jobId={job.id} shotStamp={browserStamp} shotSite={browserSite}
                          onDecide={(approve, note) => void act(() => workApi.agentDecide(job.id, approve, note))}
                          onSecure={(values, note) => void act(() => workApi.agentSecureInput(job.id, values, note))}
+                         moved={block.indexes[0] < lastUserIndex}
                          onAsk={canReply || working ? q => {
                            if (working) { queue({ text: q, attachments: [] }); return; }
                            void act(() => workApi.agentReply(job.id, q, { mode: mode ?? undefined }));
@@ -569,8 +570,10 @@ function SearchImages({ entries }: { entries: AgentEntry[] }) {
   );
 }
 
-function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotStamp, shotSite, onAsk }: {
+function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotStamp, shotSite, onAsk, moved }: {
   onAsk?: (q: string) => void;
+  /** The person has written since this entry: one-tap follow-ups on it are no longer offered. */
+  moved?: boolean;
   entry: AgentEntry; first: boolean; waiting: boolean; busy: boolean; onDecide: (approve: boolean, note?: string) => void;
   onSecure?: (values: Record<string, string> | null, note?: string) => void; jobId?: string; shotStamp?: string; shotSite?: string;
 }) {
@@ -621,7 +624,9 @@ function Entry({ entry, first, waiting, busy, onDecide, onSecure, jobId, shotSta
     case "phone_action":
       return <PhoneActionCard entry={entry} />;
     case "connect":
-      return isReconnect(entry) ? <ReconnectCard entry={entry} /> : <ConnectCard entry={entry} />;
+      return isReconnect(entry)
+        ? <ReconnectCard entry={entry} onContinue={!moved ? onAsk : undefined} />
+        : <ConnectCard entry={entry} onContinue={!moved ? onAsk : undefined} />;
     case "note":
       return <p className="sk-note">{entry.text}</p>;
     case "error":
@@ -891,7 +896,7 @@ type ConnectEntry = Extract<AgentEntry, { type: "connect" }>;
 type ReconnectEntry = Extract<ConnectEntry, { reason: "reconnect" }>;
 const isReconnect = (entry: ConnectEntry): entry is ReconnectEntry => entry.reason === "reconnect" && typeof entry.name === "string";
 
-function ConnectCard({ entry }: { entry: ConnectEntry }) {
+function ConnectCard({ entry, onContinue }: { entry: ConnectEntry; onContinue?: (text: string) => void }) {
   const [state, setState] = useState<"idle" | "busy" | "connected" | "error">("idle");
   const [account, setAccount] = useState<string | null>(null);
   useEffect(() => {
@@ -909,8 +914,9 @@ function ConnectCard({ entry }: { entry: ConnectEntry }) {
       <BrandIcon brand="google" size={22} />
       <div>
         <strong>{state === "connected" ? "Google is connected" : "Connect Google"}</strong>
-        <small>{state === "connected" ? `${account ?? "Your account"} · ask Saker to continue` : `So Saker can ${entry.reason}. Sending or creating anything still waits for your OK.`}</small>
+        <small>{state === "connected" ? `${account ?? "Your account"}${onContinue ? "" : " · ask Saker to continue"}` : `So Saker can ${entry.reason}. Sending or creating anything still waits for your OK.`}</small>
       </div>
+      {state === "connected" && onContinue && <ContinueButton app="Google" onContinue={onContinue} />}
       {state !== "connected" && (
         <button type="button" className="fw-btn fw-btn-primary" disabled={state === "busy"} onClick={() => void connect()}>
           {state === "busy" ? "Opening Google…" : state === "error" ? "Try again" : "Connect"}</button>
@@ -921,7 +927,7 @@ function ConnectCard({ entry }: { entry: ConnectEntry }) {
 
 /** A connected app's sign-in expired mid-task. Signing in again happens in Saker Code (which keeps the keys), in a
  *  new tab so this task stays put; when the person comes back, the card checks and says whether it worked. */
-function ReconnectCard({ entry }: { entry: ReconnectEntry }) {
+function ReconnectCard({ entry, onContinue }: { entry: ReconnectEntry; onContinue?: (text: string) => void }) {
   const [state, setState] = useState<"idle" | "opening" | "waiting" | "connected" | "error">("idle");
   const known = connectorApp(entry.app);
   const check = useCallback(() => {
@@ -955,7 +961,7 @@ function ReconnectCard({ entry }: { entry: ReconnectEntry }) {
       <BrandIcon brand={known?.brand ?? ""} size={22} />
       <div>
         <strong>{done ? `${entry.name} is connected again` : `Reconnect ${entry.name}`}</strong>
-        <small aria-live="polite">{done ? "Ask Saker to continue and it picks up where it stopped."
+        <small aria-live="polite">{done ? (onContinue ? "Saker picks up where it stopped." : "Ask Saker to continue and it picks up where it stopped.")
           : state === "waiting" ? `Sign in on the tab that opened, then come back here.`
           : state === "error" ? "Couldn't open the sign-in page. Check your connection and try again."
           : `${entry.name}'s sign-in expired, so Saker stopped before using it. Nothing was changed.`}</small>
@@ -966,8 +972,19 @@ function ReconnectCard({ entry }: { entry: ReconnectEntry }) {
           {state === "waiting" ? "Open again" : state === "error" ? "Try again" : "Reconnect"}
         </button>
       )}
-      {done && <Check size={18} className="sk-connect-ok" aria-hidden />}
+      {done && (onContinue ? <ContinueButton app={entry.name} onContinue={onContinue} /> : <Check size={18} className="sk-connect-ok" aria-hidden />)}
     </div>
+  );
+}
+
+/** After connecting an app: one tap and Saker carries on with the task where it stopped. */
+function ContinueButton({ app, onContinue }: { app: string; onContinue: (text: string) => void }) {
+  const [sent, setSent] = useState(false);
+  if (sent) return <Check size={18} className="sk-connect-ok" aria-label="Continuing" />;
+  return (
+    <button type="button" className="fw-btn fw-btn-primary fw-btn-small" onClick={() => { setSent(true); onContinue(`${app} is connected now. Continue where you stopped.`); }}>
+      Continue
+    </button>
   );
 }
 
