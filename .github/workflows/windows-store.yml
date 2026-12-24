@@ -75,7 +75,7 @@ jobs:
             -PublisherDisplayName "${{ vars.MSSTORE_PUBLISHER_NAME || 'Saker' }}" `
             -Version "$env:MSIX_VERSION" `
             -Arch ${{ matrix.arch }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: saker-windows-msix-${{ matrix.arch }}
           path: code/apps/desktop/Saker-${{ matrix.arch }}.msix
@@ -98,7 +98,7 @@ jobs:
       - name: Join x64 and arm64 into one bundle
         shell: pwsh
         run: ./code/apps/desktop/msix/make-msixbundle.ps1 -Version "$env:MSIX_VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: saker-windows-msixbundle
           path: code/apps/desktop/Saker.msixbundle
