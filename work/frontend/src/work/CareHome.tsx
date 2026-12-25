@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Activity, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
+import { CareDoneLine } from "./CareDone";
 import Markdown from "./Markdown";
 import CareNotNow from "./CareNotNow";
 import CareChange, { editedExample } from "./CareChange";
@@ -120,7 +121,8 @@ export default function CareHome() {
                     <span>
                       <strong>{idea.title}</strong>
                       <small>{idea.project_name} · {idea.status === "auto" ? "applied automatically" : idea.status === "undone" || idea.status === "rolled_back" ? "undone" : "approved"}
-                        {idea.result?.verdict ? ` · ${idea.result.verdict}` : idea.status !== "undone" && idea.status !== "rolled_back" ? " · results measured at the next check" : ""}</small>
+                        {idea.result?.verdict ? ` · ${idea.result.verdict}` : idea.status !== "undone" && idea.status !== "rolled_back" && idea.result?.done?.state !== "failed" ? " · results measured at the next check" : ""}</small>
+                      <CareDoneLine idea={idea} />
                     </span>
                     {idea.job_id && <a href={`#/run/${idea.job_id}`} className="sk-care-link">See the task</a>}
                     {(idea.status === "approved" || idea.status === "auto") && idea.safe && (

@@ -683,8 +683,68 @@ def apply_goal(idea: CareIdea, note: str | None, *, edited: bool = False) -> str
     if note:
         parts.append(f"The person also asked for these changes, which come before the approved version: {note}")
     parts.append("When it's done, open the live result (the page, post, email or file) and compare it with what was "
-                 "approved. End with one line: matches what you approved, or what differs and why.")
+                 f"approved. End with one line on its own: \"{MATCHES}\" or \"{DIFFERS} \" followed by what differs "
+                 "and why.")
     return "\n\n".join(parts)
+
+
+MATCHES = "Matches what you approved."
+DIFFERS = "Differs from what you approved:"
+_LINE_MARKS = "*_>`#-–— \t\"'“”"
+
+
+def _done_line(answer: str) -> tuple[bool | None, str]:
+    """The apply task's closing line: (True, "") when it matches, (False, what differs) when it doesn't, (None, "")
+    when the task didn't say. Only the last few lines count, so a quote of the instruction earlier can't fool it."""
+    lines = [ln.strip(_LINE_MARKS) for ln in (answer or "").splitlines() if ln.strip(_LINE_MARKS)]
+    for line in reversed(lines[-4:]):
+        low = line.lower()
+        if low.startswith(DIFFERS.lower().rstrip(":")):
+            rest = line[len(DIFFERS.rstrip(":")):].lstrip(" :–—-").strip()
+            return False, rest[:400] or "Saker changed something. Open the task to see what and why."
+        if low.startswith(MATCHES.lower().rstrip(".")):
+            return True, ""
+    return None, ""
+
+
+def after_apply(db: Session, job: WorkJob, answer: str = "", *, failed: bool = False) -> CareIdea | None:
+    """An idea's task has ended. Keep how it went on the idea (shown on its card) and tell the person: done as they
+    approved it, done with a difference (and what), or not finished. No commit; the caller saves."""
+    idea = (db.query(CareIdea).filter(CareIdea.username == job.username, CareIdea.job_id == job.id)
+            .order_by(CareIdea.decided_at.desc()).first())
+    if idea is None or idea.status not in {"approved", "auto"}:
+        return None
+    if failed:
+        done: dict[str, Any] = {"state": "failed"}
+    else:
+        matches, differs = _done_line(answer)
+        done = {"state": "matches" if matches else "differs" if matches is False else "done"}
+        if differs:
+            done["differs"] = differs
+    done["at"] = _now().isoformat()
+    idea.result_json = {**(idea.result_json or {}), "done": done}
+    flag_modified(idea, "result_json")
+
+    from app.services.notification_service import work_enabled
+    if not work_enabled(db, job.username):
+        return idea
+    project = db.get(Project, idea.project_id)
+    name = project.name if project else "your project"
+    title, message, kind = {
+        "matches": (f"Done for {name}: {idea.title}", "Done just as you approved it.", "care_done"),
+        "done": (f"Done for {name}: {idea.title}", "Done. Open it to check the result.", "care_done"),
+        "differs": (f"Done for {name}, with a difference", f"{idea.title}. {done.get('differs', '')}", "care_differs"),
+        "failed": (f"Couldn't finish for {name}: {idea.title}",
+                   "Saker stopped before it was done. Open the task and reply to try again.", "care_differs"),
+    }[done["state"]]
+    if done["state"] in {"matches", "done"} and (plan := db.get(CarePlan, idea.plan_id)) is not None and plan.assets_json:
+        message += " Saker measures the result at its next check."
+    key = f"{job.id}:care_done"
+    identity = hashlib.sha256(f"{job.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=job.username, event_key=key, kind=kind, work_job_id=job.id,
+                            mission_id=None, title=title[:200], message=message[:1000], created_at=_now()))
+    return idea
 
 
 def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str, edited: bool = False) -> WorkJob:

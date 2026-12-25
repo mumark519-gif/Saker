@@ -41,7 +41,7 @@ def test_the_approved_example_goes_to_the_task_word_for_word(client):
     assert goal.startswith("Change the home page order button text")
     assert f"<approved>\n{DRAFT}\n</approved>" in goal and "what the person saw and approved" in goal
     assert "Don't rewrite, shorten or restyle it" in goal
-    assert "compare it with what was approved" in goal and "matches what you approved" in goal
+    assert "compare it with what was approved" in goal and "Matches what you approved." in goal
     assert done.json()["note"] is None
 
 

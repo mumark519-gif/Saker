@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, Check, ExternalLink, Loader2, Pause, Pencil, Play, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { workApi, type CareIdea, type CarePlan, type Guardian, type Project } from "./api";
+import { CareDoneLine } from "./CareDone";
 import { useConfirm } from "./useConfirm";
 import Markdown from "./Markdown";
 import BrandIcon from "../components/BrandIcon";
@@ -239,6 +240,7 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
               <li key={i.id}>
                 <span className={`sk-idea-status is-${i.status}`}>{notNowReason(i) ?? { approved: "Approved", auto: "Done automatically", dismissed: "Not now", later: "Maybe later", new: "", undone: "Undone", rolled_back: "Undone automatically" }[i.status]}</span>
                 {i.job_id ? <a href={`#/run/${i.job_id}`}>{i.title}</a> : <span>{i.title}</span>}
+                <CareDoneLine idea={i} />
                 {i.result?.verdict && (
                   <span className="sk-idea-result" data-better={(i.result.changes ?? []).length > 0 && (i.result.changes ?? []).every(c => c.better) || undefined}>
                     {i.result.verdict}{(i.result.changes ?? []).length > 0 && ` (${(i.result.changes ?? []).map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}
@@ -260,7 +262,7 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
                 {(i.status === "approved" || i.status === "auto") && i.job_id && !i.result?.undo_job_id && (
                   <button type="button" className="fw-btn fw-btn-small" disabled={busy !== null} onClick={() => onUndo(i)}>Undo change</button>
                 )}
-                {(i.status === "approved" || i.status === "auto") && !i.result?.verdict && !i.result?.undo_job_id && (() => {
+                {(i.status === "approved" || i.status === "auto") && !i.result?.verdict && !i.result?.undo_job_id && i.result?.done?.state !== "failed" && (() => {
                   const app = i.evidence.find(e => e.app !== undefined);
                   if (app && app.app !== undefined && !i.result?.app) return <span className="sk-idea-result">Measured with your {app.app_name} numbers a week after it's done.</span>;
                   return g.assets.length > 0 ? <span className="sk-idea-result">Results are measured at the next check after it's done.</span> : null;

@@ -1561,3 +1561,16 @@ body.sk-av-docked .sk-reply { left: calc(var(--rail-w, 248px) + (100vw - var(--r
   .sk-notnow-menu { position: fixed; left: 10px; right: 10px; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; z-index: 60; padding: 8px; }
   .sk-notnow-menu [role="menuitem"] { padding: 12px 10px; }
 }
+
+/* Saker Care: how an approved idea's task ended */
+.sk-idea-result.sk-idea-done { display: flex; align-items: flex-start; gap: 6px; }
+.sk-idea-result.sk-idea-done > svg { flex: none; margin-top: 2px; color: currentColor; }
+.sk-idea-result.sk-idea-done > span { display: inline; flex: 1 1 auto; min-width: 0; }
+.sk-idea-done a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.sk-idea-result[data-differs] { color: var(--needs-ink, #7a5300); }
+/* "What Saker did" on phones: icon, words and link stay in a left-aligned row instead of a centred stack */
+@media (max-width: 640px) {
+  ul.sk-care-done > li { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  ul.sk-care-done > li > span { flex: 1 1 calc(100% - 40px); }
+  ul.sk-care-done > li > a, ul.sk-care-done > li > .fw-btn { margin-left: 25px; }
+}
