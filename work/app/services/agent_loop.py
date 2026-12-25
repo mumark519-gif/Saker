@@ -2358,6 +2358,11 @@ def _run_safely(job_id: str, token: str | None = None) -> None:
             agent["draft"] = ""
             _add(agent, {"type": "error", "text": str(exc) if isinstance(exc, ModelUnavailable)
                          else "Saker hit a problem and stopped. Reply to try again."})
+            try:
+                from app.services import care
+                care.after_apply(db, job, failed=True)  # a Saker Care idea's task: tell the person it stopped
+            except Exception:  # noqa: BLE001 - the failure itself must still be saved
+                log.exception("couldn't note the Care idea for failed task %s", job_id)
             _save(db, job, agent, status="failed", error=str(exc)[:500], completed_at=_now())
 
 
@@ -2847,9 +2852,12 @@ def _finish(db: Session, job: WorkJob, agent: dict, *, note: str | None = None) 
     if removed := citations.clean_answer(agent, job.goal or ""):
         # A citation to a page Saker never got would send the person to a page that may not exist or say otherwise.
         log.info("took out %s citation(s) to pages the task never got", removed)
+    from app.services import care
     if (job.plan_json or {}).get("care_plan_id"):
-        from app.services import care
         care.after_run(db, job)
+    else:
+        # A Saker Care idea's task: say whether it was done as the person approved it.
+        care.after_apply(db, job, latest_answer(agent))
     _scheduled_done_notice(db, job, latest_answer(agent))
     _auto_title(job, agent)
     _save(db, job, agent, status="completed", completed_at=_now(), result_json={"answer": latest_answer(agent)})

@@ -144,7 +144,9 @@ export interface Guardian extends CarePlan { id: string; name: string; kind: "we
   /** What watched competitors changed recently, oldest first. */ competitor_moves?: { at: string; who: string; text: string }[] }
 export interface ResultChange { what: string; before: number | string; after: number | string; better: boolean }
 /** How an idea did. verdict/changes: the site checks. app: the person's own numbers in a connected app, a week or more after. */
-export interface IdeaResult { verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: ResultChange[];
+/** How an approved idea's task ended: done as approved, done with a difference (and what), or not finished. */
+export interface IdeaDone { state: "matches" | "differs" | "done" | "failed"; differs?: string; at: string }
+export interface IdeaResult { done?: IdeaDone; verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: ResultChange[];
   app?: { app: string; app_name: string; outcome: "better" | "same" | "worse"; verdict: string; changes: ResultChange[]; note?: string; checked_at: string } }
 /** Why an idea works: a page Saker read, or the person's own numbers read from a connected app (Shopify, Stripe…). */
 export type CareEvidence = { title: string; url: string; app?: undefined } | { title: string; app: string; app_name: string; excerpt?: string; url?: undefined };
