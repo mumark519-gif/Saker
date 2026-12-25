@@ -10,7 +10,7 @@ import FollowLatest from "../../components/FollowLatest";
 import YouMessage from "../../components/YouMessage";
 import { SakerMark } from "../../components/SakerMark";
 import { displayName, greeting } from "../../lib/greeting";
-import { friendlyError } from "../../lib/friendlyError";
+import { friendlyError, friendlyErrorWith } from "../../lib/friendlyError";
 import { useAuth } from "../../lib/auth";
 import { parseAtMentions } from "../../ide/fileTree";
 import { api, type CloudEnvironment, type Project } from "../../lib/api";
@@ -23,6 +23,7 @@ import TrustCard, { type Pending } from "../../components/TrustCard";
 import { needsTrust, targetFromMessage, trustProject, trustedProjects } from "../../lib/trust";
 import { modeFromSlash, parseSlashInvokes } from "../../lib/slash";
 import { useToast } from "../../lib/toast";
+import { clearDraft, saveDraft, useDraft } from "../../lib/drafts";
 import { Monitor } from "lucide-react";
 
 type Model = { id: string; name: string; configured: boolean; popular?: boolean; tier?: string; provider?: string };
@@ -33,6 +34,9 @@ const CHAT_SUGGESTIONS = [
   { title: "Plan", prompt: "Plan how to add rate limiting to the API, step by step, before changing anything.", mode: "plan" },
   { title: "Review", prompt: "Review my latest changes for bugs, security issues and missing tests.", mode: "review" },
 ] as const;
+
+/** The draft kept for a chat, or for the new-chat box. */
+const chatDraftKey = (chatId?: string | null) => (chatId ? `code-chat:${chatId}` : "code-chat:new");
 
 type Entry = { role: string; content: string; taskId?: string; steer?: boolean; images?: string[]; files?: string[] };
 
@@ -61,7 +65,17 @@ export default function AppChat() {
     if (m === "yolo") window.dispatchEvent(new Event("saker:auto-run"));
   };
   // Quick Entry (and saker://code links) can start a chat with text already in the box.
-  const [message, setMessage] = useState(() => (params.get("c") ? "" : params.get("q") || ""));
+  // What you've typed is kept on this device for each chat (and the new-chat box) until you send it.
+  const [message, setMessage] = useDraft(chatDraftKey(params.get("c")), true, params.get("c") ? "" : params.get("q") || "");
+  const messageNow = useRef(message);
+  messageNow.current = message;
+  // A reply whose send failed goes back in the box, ahead of anything typed since.
+  const giveBack = (text: string) => setMessage(messageNow.current.trim() ? `${text}\n\n${messageNow.current}` : text);
+  // The chat gets its address once the first message is in: carry on whatever you've typed since.
+  const openChat = (id: string) => {
+    if (messageNow.current.trim()) { saveDraft(chatDraftKey(id), messageNow.current); clearDraft(chatDraftKey(null)); }
+    nav(`/app/chat?c=${id}`, { replace: true });
+  };
   const [log, setLog] = useState<Entry[]>([]);
   const [agentRunning, setAgentRunning] = useState(false);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
@@ -220,9 +234,15 @@ export default function AppChat() {
     // Saker is working: the message goes to it, and it reads it before its next step.
     if (agentRunning && runningTask && !again) {
       setMessage("");
-      setLog((l) => [...l, { role: "user", content: text, steer: true }]);
+      const note: Entry = { role: "user", content: text, steer: true };
+      setLog((l) => [...l, note]);
       try { await api.steerTask(runningTask, text); }
-      catch (e) { setError(friendlyError(e)); }
+      catch (e) {
+        // Not sent: take it out of the chat and put it back in the box.
+        setLog((l) => l.filter((x) => x !== note));
+        giveBack(text);
+        setError(friendlyErrorWith(e, "Your message is back in the box."));
+      }
       return;
     }
     const m = modeFromSlash(text) || mode;
@@ -269,13 +289,14 @@ export default function AppChat() {
     setBusy(true);
     setError("");
     const userMsg = text;
-    const attachPaths = attachments.map((a) => a.path);
+    const sentFiles = attachments;
+    const attachPaths = sentFiles.map((a) => a.path);
+    // Set once Saker has the message (a task started, or words came back), so a failure before that gives it back.
+    let reached = false;
+    const sentEntry: Entry = { role: "user", content: userMsg, images: sentFiles.filter((a) => a.thumb).map((a) => a.thumb as string),
+      files: sentFiles.filter((a) => !a.thumb).map((a) => a.name) };
     setMessage("");
-    setLog((l) => [
-      ...l,
-      { role: "user", content: userMsg, images: attachments.filter((a) => a.thumb).map((a) => a.thumb as string),
-        files: attachments.filter((a) => !a.thumb).map((a) => a.name) },
-    ]);
+    setLog((l) => [...l, sentEntry]);
     setAttachments([]);
     try {
       const slashMode = modeFromSlash(userMsg);
@@ -306,6 +327,7 @@ export default function AppChat() {
             conversation_id: conversationId,
           },
         });
+        reached = true;
         setAgentRunning(true);
         setLog((l) => {
           const next = [...l];
@@ -317,7 +339,7 @@ export default function AppChat() {
         try {
           const turn = await api.recordAgentTurn({ task_id: task.id, text: userMsg, conversation_id: conversationId });
           setConversationId(turn.conversation_id);
-          if (!params.get("c")) nav(`/app/chat?c=${turn.conversation_id}`, { replace: true });
+          if (!params.get("c")) openChat(turn.conversation_id);
           window.dispatchEvent(new Event("saker:chats-changed"));
         } catch { /* the run still works; it just won't be listed in Recents */ }
         return;
@@ -337,10 +359,12 @@ export default function AppChat() {
         },
         {
           onMeta: (m) => {
+            reached = true;
             setConversationId(m.conversation_id);
-            if (!params.get("c")) nav(`/app/chat?c=${m.conversation_id}`, { replace: true });
+            if (!params.get("c")) openChat(m.conversation_id);
           },
           onToken: (text) => {
+            reached = true;
             setLog((l) => {
               const next = [...l];
               const last = next[next.length - 1];
@@ -364,8 +388,19 @@ export default function AppChat() {
       window.dispatchEvent(new Event("saker:chats-changed"));
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(err instanceof Error ? err.message : "Chat failed");
-      setLog((l) => (l.length && l[l.length - 1].role === "assistant" && !l[l.length - 1].content ? l.slice(0, -1) : l));
+      const why = err instanceof Error ? err.message : "Chat failed";
+      setLog((l) => {
+        const next = l.length && l[l.length - 1].role === "assistant" && !l[l.length - 1].content && !l[l.length - 1].taskId ? l.slice(0, -1) : l;
+        return reached ? next : next.filter((x) => x !== sentEntry);
+      });
+      if (!reached) {
+        // Saker never got it: your words and files go back in the box, ready to send again.
+        giveBack(userMsg);
+        setAttachments((now) => [...sentFiles, ...now.filter((a) => !sentFiles.some((f) => f.path === a.path))]);
+        setError(friendlyErrorWith(why, "Your message is back in the box."));
+      } else {
+        setError(why);
+      }
     } finally {
       setBusy(false);
     }

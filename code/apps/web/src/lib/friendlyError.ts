@@ -20,3 +20,9 @@ export function friendlyError(raw: unknown): string {
   // Short, plain messages from our own API are fine to show as they are.
   return msg.length > 180 ? "Something went wrong. Please try again." : msg;
 }
+
+/** The plain reason something didn't send, then a note on what happens next ("Your message is back in the box."). */
+export function friendlyErrorWith(err: unknown, note: string): string {
+  const why = friendlyError(err).trim();
+  return `${why}${/[.!?]$/.test(why) ? "" : "."} ${note}`;
+}

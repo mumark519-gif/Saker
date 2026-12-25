@@ -7,9 +7,10 @@ import FollowLatest from "../components/FollowLatest";
 import YouMessage from "../components/YouMessage";
 import { api, type AgentTask, type Project } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { friendlyError } from "../lib/friendlyError";
+import { friendlyError, friendlyErrorWith } from "../lib/friendlyError";
 import { parseSlashInvokes, modeFromSlash } from "../lib/slash";
 import { askToNotify } from "../lib/notify";
+import { useDraft } from "../lib/drafts";
 import { parseAtMentions } from "./fileTree";
 
 type Turn = { text: string; taskId?: string; error?: string };
@@ -50,7 +51,10 @@ const AgentPane = forwardRef<AgentHandle, Props>(function AgentPane(p, ref) {
   const key = `saker_ide_chats:${p.projectId}`;
   const [chats, setChats] = useState<Chat[]>(() => { try { const v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) && v.length ? v : [fresh()]; } catch { return [fresh()]; } });
   const [id, setId] = useState(() => chats[0].id);
-  const [prompt, setPrompt] = useState("");
+  // What you've typed stays with each chat on this device until you send it (reloads and chat switches keep it).
+  const [prompt, setPrompt] = useDraft(`code-ide:${p.projectId}:${id}`);
+  const promptNow = useRef(prompt);
+  promptNow.current = prompt;
   const [mode, setMode] = useState<AgentMode>("agent");
   const [permission, setPermission] = useState<PermissionMode>(() => { try { return localStorage.getItem("saker_code_permission") === "yolo" ? "yolo" : "default"; } catch { return "default"; } });
   const [starting, setStarting] = useState(false);
@@ -82,7 +86,7 @@ const AgentPane = forwardRef<AgentHandle, Props>(function AgentPane(p, ref) {
     if (!text || starting) return;
     if (live && last?.taskId) {
       setPrompt("");
-      try { await api.steerTask(last.taskId, text); p.onError(""); } catch (e) { setPrompt(text); p.onError(friendlyError(e)); }
+      try { await api.steerTask(last.taskId, text); p.onError(""); } catch (e) { setPrompt(promptNow.current.trim() ? `${text}\n\n${promptNow.current}` : text); p.onError(friendlyErrorWith(e, "Your note is back in the box.")); }
       return;
     }
     if (!(await p.beforeRun())) return;
@@ -111,7 +115,7 @@ const AgentPane = forwardRef<AgentHandle, Props>(function AgentPane(p, ref) {
   }
 
   useImperativeHandle(ref, () => ({
-    ask: (text, o) => { if (o?.mode) setMode(o.mode); if (o?.send) void send(text, o.mode); else { setPrompt((v) => (v ? `${v}\n${text}` : text)); focus(); } },
+    ask: (text, o) => { if (o?.mode) setMode(o.mode); if (o?.send) void send(text, o.mode); else { setPrompt(promptNow.current ? `${promptNow.current}\n${text}` : text); focus(); } },
     focus, newChat, setMode,
   }));
 
@@ -207,7 +211,7 @@ const AgentPane = forwardRef<AgentHandle, Props>(function AgentPane(p, ref) {
             try {
               const uploaded: string[] = [];
               for (const file of Array.from(files)) uploaded.push((await api.uploadFile(file, p.projectId)).path);
-              setPrompt((v) => `${v}${v ? "\n" : ""}Attachments: ${uploaded.join(", ")}`);
+              setPrompt(`${promptNow.current}${promptNow.current ? "\n" : ""}Attachments: ${uploaded.join(", ")}`);
             } catch (e) { p.onError(friendlyError(e)); }
           })()}
         />
