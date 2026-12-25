@@ -1,6 +1,6 @@
 import { goalText } from "../lib/goalText";
 import { PanelRight, Plus } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type ActivityEvent } from "../components/AgentActivity";
 import AgentTurn from "../components/AgentTurn";
@@ -12,11 +12,12 @@ import { saveModel, savedModel, usableModel } from "../lib/modelChoice";
 import { askToNotify } from "../lib/notify";
 import RunsOnMenu from "../components/RunsOnMenu";
 import RepoSelect from "../components/RepoSelect";
-import { friendlyError } from "../lib/friendlyError";
+import { friendlyError, friendlyErrorWith } from "../lib/friendlyError";
 import { SakerMark } from "../components/SakerMark";
 import TrustCard, { type Pending } from "../components/TrustCard";
 import { needsTrust, trustProject, trustedProjects } from "../lib/trust";
 import AgentComposer, { type AgentMode, type PermissionMode } from "../components/AgentComposer";
+import { useDraft } from "../lib/drafts";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { parseAtMentions } from "../ide/fileTree";
 import { api, type AgentTask, type Project } from "../lib/api";
@@ -49,7 +50,10 @@ export default function AgentWorkspace() {
     setStreamText("");
   };
   const [events, setEvents] = useState<ActivityEvent[]>([]);
-  const [goal, setGoal] = useState("");
+  // What you've typed stays with each project on this device, so a reload or a switch never loses it.
+  const [goal, setGoal] = useDraft(`code-agents:${selectedProject}`);
+  const goalNow = useRef(goal);
+  goalNow.current = goal;
   const [mode, setMode] = useState<AgentMode>("agent");
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   const [models, setModels] = useState<{ id: string; name: string; configured: boolean; popular?: boolean; tier?: string }[]>([]);
@@ -190,7 +194,9 @@ export default function AgentWorkspace() {
         await api.steerTask(active.id, text);
         toast({ title: "Sent to Saker", body: "It reads your note before its next step.", tone: "success" });
       } catch (e) {
-        toast({ title: "Couldn't send that", body: friendlyError(e), tone: "error" });
+        // Your note goes back in the box, ahead of anything typed since, ready to send again.
+        setGoal(goalNow.current.trim() ? `${text}\n\n${goalNow.current}` : text);
+        toast({ title: "Couldn't send that", body: friendlyErrorWith(e, "Your note is back in the box."), tone: "error" });
       }
       return;
     }
