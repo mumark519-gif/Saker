@@ -82,3 +82,14 @@ test("the message bars keep drafts, give back failed sends, and show what's queu
   assert.match(run, /documentIds: next\.attachments/);
   assert.match(run, /<QueuedMessage /);
 });
+
+test("Saker Code keeps drafts with the very same helper", async () => {
+  const work = await readFile(new URL("../src/work/drafts.ts", import.meta.url), "utf8");
+  const code = await readFile(new URL("../../../code/apps/web/src/lib/drafts.ts", import.meta.url), "utf8");
+  assert.equal(code, work, "code/apps/web/src/lib/drafts.ts must stay identical to work/frontend/src/work/drafts.ts");
+  for (const page of ["pages/app/AppChat.tsx", "pages/AgentWorkspace.tsx", "ide/AgentPane.tsx"]) {
+    const src = await readFile(new URL(`../../../code/apps/web/src/${page}`, import.meta.url), "utf8");
+    assert.match(src, /useDraft\(/, `${page} keeps what you type`);
+    assert.match(src, /back in the box/, `${page} gives back a message that didn't send`);
+  }
+});
