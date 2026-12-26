@@ -145,7 +145,10 @@ export interface Guardian extends CarePlan { id: string; name: string; kind: "we
 export interface ResultChange { what: string; before: number | string; after: number | string; better: boolean }
 /** How an idea did. verdict/changes: the site checks. app: the person's own numbers in a connected app, a week or more after. */
 /** How an approved idea's task ended: done as approved, done with a difference (and what), or not finished. */
-export interface IdeaDone { state: "matches" | "differs" | "done" | "failed"; differs?: string; at: string }
+/** How an approved idea's task went. "working": a one-tap follow-up (make it match, or try again) is running. */
+export interface IdeaDone { state: "matches" | "differs" | "done" | "failed" | "working"; differs?: string; at: string;
+  kind?: "match" | "retry"; kept?: boolean; stopped?: boolean }
+export type FollowUp = "match" | "retry" | "keep";
 export interface IdeaResult { done?: IdeaDone; verdict?: string; checked_at?: string; undo_job_id?: string; undone_at?: string; changes?: ResultChange[];
   app?: { app: string; app_name: string; outcome: "better" | "same" | "worse"; verdict: string; changes: ResultChange[]; note?: string; checked_at: string } }
 /** Why an idea works: a page Saker read, or the person's own numbers read from a connected app (Shopify, Stripe…). */
@@ -190,6 +193,8 @@ export const workApi = {
   approveIdea: (ideaId: string, note?: string, example?: string) =>
     post<CareIdea>(`/work/care/ideas/${id(ideaId)}/approve`, { note: note || null, ...(example ? { example } : {}) }),
   undoIdea: (ideaId: string) => post<CareIdea & { job_id: string }>(`/work/care/ideas/${id(ideaId)}/undo`),
+  /** After an idea's task ended: make a different result match what was approved, try a stopped one again, or keep it. */
+  followUpIdea: (ideaId: string, kind: FollowUp) => post<CareIdea & { job_id?: string }>(`/work/care/ideas/${id(ideaId)}/follow-up`, { kind }),
   dismissIdea: (ideaId: string, note?: string, why?: NotNowWhy) =>
     post<CareIdea>(`/work/care/ideas/${id(ideaId)}/dismiss`, { note: note || null, ...(why ? { why } : {}) }),
   jobs: () => json<{ jobs: Job[] }>("/work/jobs").then(r => r.jobs),
