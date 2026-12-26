@@ -15,6 +15,11 @@ from app.services import care
 router = APIRouter(prefix="/work/care", tags=["work"])
 
 
+class FollowUpBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["match", "retry", "keep"]
+
+
 class PlanBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = True
@@ -103,6 +108,15 @@ def approve(idea_id: str, body: DecisionBody | None = None, current_user: str = 
 def dismiss(idea_id: str, body: DecisionBody | None = None, current_user: str = Depends(get_current_user),
             db: Session = Depends(get_db)):
     return care.dismiss(db, current_user, idea_id, body.note if body else None, body.why if body else None)
+
+
+@router.post("/ideas/{idea_id}/follow-up")
+def follow_up(idea_id: str, body: FollowUpBody, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    """After an approved idea's task ends: make a different result match what was approved, try a stopped one again,
+    or keep the difference."""
+    if body.kind != "keep":
+        require_feature_http(db, current_user, "work")
+    return care.follow_up(db, current_user, idea_id, body.kind)
 
 
 @router.post("/ideas/{idea_id}/undo")

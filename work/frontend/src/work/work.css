@@ -821,7 +821,10 @@ button.sk-idea-app-source:focus-visible { outline: 2px solid var(--saker-accent,
   .sk-care-actions { width: 100%; justify-content: flex-start; }
   .sk-care-auto { align-items: flex-start; }
   .sk-idea-status { min-width: 0; }
-  .sk-care-done li { flex-direction: column; gap: 2px; }
+  /* Earlier ideas on phones: each part on its own line, left-aligned (a column here made flex-basis act as height) */
+  .sk-care-done ul li { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; }
+  .sk-care-done ul li > a, .sk-care-done ul li > span:not(.sk-idea-status):not(.sk-idea-result),
+  .sk-care-done ul li > .sk-idea-result { flex: 0 0 100%; }
 }
 
 /* Saker's browser */
@@ -1568,6 +1571,13 @@ body.sk-av-docked .sk-reply { left: calc(var(--rail-w, 248px) + (100vw - var(--r
 .sk-idea-result.sk-idea-done > span { display: inline; flex: 1 1 auto; min-width: 0; }
 .sk-idea-done a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .sk-idea-result[data-differs] { color: var(--needs-ink, #7a5300); }
+/* One-tap next steps under a result that differs or stopped: make it match, keep it, try again */
+.sk-idea-followup { display: block; min-width: 0; }
+.sk-care-done ul li > .sk-idea-followup { flex: 1 1 100%; }
+.sk-idea-actions, .sk-care-done .sk-idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; justify-items: start; }
+.sk-care-done .sk-idea-actions .fw-btn svg { color: currentColor; }
+.sk-idea-actions .fw-btn { min-height: 30px; }
+@media (max-width: 640px) { .sk-idea-actions .fw-btn { min-height: 40px; flex: 1 1 auto; justify-content: center; } }
 /* "What Saker did" on phones: icon, words and link stay in a left-aligned row instead of a centred stack */
 @media (max-width: 640px) {
   ul.sk-care-done > li { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }

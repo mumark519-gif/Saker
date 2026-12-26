@@ -707,15 +707,15 @@ def _done_line(answer: str) -> tuple[bool | None, str]:
     return None, ""
 
 
-def after_apply(db: Session, job: WorkJob, answer: str = "", *, failed: bool = False) -> CareIdea | None:
+def after_apply(db: Session, job: WorkJob, answer: str = "", *, failed: bool = False, stopped: bool = False) -> CareIdea | None:
     """An idea's task has ended. Keep how it went on the idea (shown on its card) and tell the person: done as they
     approved it, done with a difference (and what), or not finished. No commit; the caller saves."""
     idea = (db.query(CareIdea).filter(CareIdea.username == job.username, CareIdea.job_id == job.id)
             .order_by(CareIdea.decided_at.desc()).first())
     if idea is None or idea.status not in {"approved", "auto"}:
         return None
-    if failed:
-        done: dict[str, Any] = {"state": "failed"}
+    if failed or stopped:
+        done: dict[str, Any] = {"state": "failed", **({"stopped": True} if stopped else {})}
     else:
         matches, differs = _done_line(answer)
         done = {"state": "matches" if matches else "differs" if matches is False else "done"}
@@ -726,8 +726,8 @@ def after_apply(db: Session, job: WorkJob, answer: str = "", *, failed: bool = F
     flag_modified(idea, "result_json")
 
     from app.services.notification_service import work_enabled
-    if not work_enabled(db, job.username):
-        return idea
+    if stopped or not work_enabled(db, job.username):
+        return idea  # they stopped it themselves: no need to tell them
     project = db.get(Project, idea.project_id)
     name = project.name if project else "your project"
     title, message, kind = {
@@ -760,6 +760,75 @@ def _apply(db: Session, idea: CareIdea, *, note: str | None, status: str, edited
         # is undone) even when its task finishes before the next daily check.
         idea.baseline_json = plan.checks_json[-1]
     return job
+
+
+MAX_FOLLOW_UPS = 3
+FOLLOW_UPS = {"match", "retry", "keep"}
+
+
+def match_goal(idea: CareIdea, differs: str) -> str:
+    """The task that makes a finished change match what the person approved, after it came out different."""
+    parts = [f"Saker already made this change for the person: {idea.action}",
+             f"But the live result differs from what they approved: {differs or 'see the earlier task for what changed.'}",
+             "Make the live result match the approved version now. Open the live result first and change only what "
+             "differs. If something truly can't be done the approved way (the platform doesn't allow it), do the "
+             "closest version and say exactly why."]
+    if idea.example:
+        parts.append(f"<approved>\n{idea.example}\n</approved>")
+    parts.append("When it's done, open the live result again and compare it with what was approved. End with one line "
+                 f"on its own: \"{MATCHES}\" or \"{DIFFERS} \" followed by what still differs and why.")
+    return "\n\n".join(parts)
+
+
+def follow_up(db: Session, username: str, idea_id: str, kind: str) -> dict[str, Any]:
+    """One tap after an approved idea's task ended: make a different result match what was approved ("match"),
+    try a stopped one again ("retry"), or keep the difference as it is ("keep")."""
+    from app.services import agent_loop, work_usage
+
+    if kind not in FOLLOW_UPS:
+        raise HTTPException(422, "Choose match, retry or keep.")
+    idea = _idea(db, username, idea_id)
+    result = dict(idea.result_json or {})
+    done = dict(result.get("done") or {})
+    state = done.get("state")
+    if idea.status not in {"approved", "auto"} or result.get("undo_job_id"):
+        raise HTTPException(409, "This change was undone, so there's nothing to follow up.")
+    job = db.get(WorkJob, idea.job_id) if idea.job_id else None
+    running = job is not None and job.status not in {"completed", "failed", "cancelled"}
+    if state == "working" and not running:
+        # A follow-up that was stopped before it finished: offer the same choice again.
+        state = "differs" if done.get("kind") == "match" else "failed"
+        done["state"] = state
+    wanted = {"match": "differs", "keep": "differs", "retry": "failed"}[kind]
+    if state != wanted:
+        raise HTTPException(409, "Saker is already on it." if state == "working" else
+                            "That isn't needed: this change wasn't done differently." if wanted == "differs" else
+                            "That isn't needed: this change wasn't stopped.")
+    if kind == "keep":
+        done["kept"] = True
+        idea.result_json = {**result, "done": done}
+        flag_modified(idea, "result_json")
+        db.commit()
+        return idea_out(idea)
+    tries = int(result.get("follow_ups") or 0)
+    if tries >= MAX_FOLLOW_UPS:
+        raise HTTPException(409, f"Saker has tried {MAX_FOLLOW_UPS} times. Open the task and tell it what to do differently.")
+    if running:
+        raise HTTPException(409, "Its task is still running. Wait for it to finish.")
+    try:
+        work_usage.require_task_available(db, username)
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    goal = match_goal(idea, str(done.get("differs") or "")) if kind == "match" else apply_goal(idea, idea.note)
+    title = f"Make it match: {idea.title}" if kind == "match" else idea.title
+    new_job = agent_loop.create(db, username, idea.project_id, goal, title=title[:200], persist=False)
+    idea.job_id = new_job.id
+    idea.result_json = {**result, "follow_ups": tries + 1,
+                        "done": {"state": "working", "kind": kind, "at": _now().isoformat(),
+                                 **({"differs": done["differs"]} if done.get("differs") else {})}}
+    flag_modified(idea, "result_json")
+    db.commit()
+    return {**idea_out(idea), "job_id": new_job.id}
 
 
 def _idea(db: Session, username: str, idea_id: str) -> CareIdea:

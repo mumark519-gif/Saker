@@ -240,7 +240,7 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
               <li key={i.id}>
                 <span className={`sk-idea-status is-${i.status}`}>{notNowReason(i) ?? { approved: "Approved", auto: "Done automatically", dismissed: "Not now", later: "Maybe later", new: "", undone: "Undone", rolled_back: "Undone automatically" }[i.status]}</span>
                 {i.job_id ? <a href={`#/run/${i.job_id}`}>{i.title}</a> : <span>{i.title}</span>}
-                <CareDoneLine idea={i} />
+                <CareDoneLine idea={i} act={act} busy={busy} />
                 {i.result?.verdict && (
                   <span className="sk-idea-result" data-better={(i.result.changes ?? []).length > 0 && (i.result.changes ?? []).every(c => c.better) || undefined}>
                     {i.result.verdict}{(i.result.changes ?? []).length > 0 && ` (${(i.result.changes ?? []).map(c => `${c.what} ${c.before} → ${c.after}`).join(", ")})`}

@@ -2420,6 +2420,7 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
         if job.cancel_requested:
             agent["draft"] = ""
             _add(agent, {"type": "note", "text": "You stopped the task."})
+            _care_stopped(db, job)
             _save(db, job, agent, status="cancelled", completed_at=_now())
             return job
         consumed = dict(job.consumed_json or {})
@@ -3153,8 +3154,18 @@ def cancel(db: Session, job: WorkJob) -> WorkJob:
         if entry.get("status") == "waiting":
             entry["status"] = "cancelled"
     _add(agent, {"type": "note", "text": "You stopped the task."})
+    _care_stopped(db, job)
     _save(db, job, agent, status="cancelled", completed_at=_now())
     return job
+
+
+def _care_stopped(db: Session, job: WorkJob) -> None:
+    """A Saker Care idea's task was stopped by the person: its card offers to try again (no notification)."""
+    try:
+        from app.services import care
+        care.after_apply(db, job, stopped=True)
+    except Exception:  # noqa: BLE001 - stopping must always work
+        log.exception("couldn't note the Care idea for stopped task %s", job.id)
 
 
 def feedback(db: Session, job: WorkJob, entry_id: str, rating: str | None,

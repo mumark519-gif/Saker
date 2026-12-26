@@ -1,6 +1,6 @@
 """Saker Care: after an approved idea's task ends, the Care page and the project's Care panel say how it went:
-done just as approved, done with a difference (and what), or stopped (with the way to try again). Desktop and phone,
-light and dark."""
+done just as approved, done with a difference (and what), or stopped. A difference comes with one tap to make it
+match or keep it; a stop with one tap to try again. Desktop and phone, light and dark."""
 from __future__ import annotations
 
 import json
@@ -65,8 +65,8 @@ def test_care_says_how_each_approved_idea_went(stack, viewport, theme):  # noqa:
         expect(done.get_by_text("Done just as you approved it")).to_be_visible(timeout=15000)
         expect(done.get_by_text(f"Done with a difference: {DIFF}")).to_be_visible()
         expect(done.get_by_text("Saker stopped before it was done.")).to_be_visible()
-        retry = done.get_by_role("link", name="Open the task and reply to try again")
-        expect(retry).to_have_attribute("href", re.compile(r"^#/run/[0-9a-f]{32}$"))
+        expect(done.get_by_role("button", name="Make it match: Shorter checkout")).to_be_visible()
+        expect(done.get_by_role("button", name="Try again: Add opening hours to Google")).to_be_visible()
         if SHOTS:
             SHOTS.mkdir(parents=True, exist_ok=True)
             done.scroll_into_view_if_needed()
@@ -78,10 +78,19 @@ def test_care_says_how_each_approved_idea_went(stack, viewport, theme):  # noqa:
         page.get_by_role("button", name="Show earlier ideas and results (3)").click()
         expect(page.get_by_text("Done just as you approved it")).to_be_visible()
         expect(page.get_by_text(f"Done with a difference: {DIFF}")).to_be_visible()
-        expect(page.get_by_role("link", name="Open the task and reply to try again")).to_be_visible()
+        expect(page.get_by_role("button", name="Make it match: Shorter checkout")).to_be_visible()
         if SHOTS:
             page.get_by_text("Done just as you approved it").scroll_into_view_if_needed()
             page.wait_for_timeout(300)
-            page.screenshot(path=str(SHOTS / f"care-done-panel-{tag}.png"))
+            page.screenshot(path=str(SHOTS / f"care-done-panel-{tag}.png"), full_page=True)
+
+        # Keeping the difference settles it: no more buttons, and the line says it was kept.
+        page.get_by_role("button", name="Keep it as it is: Shorter checkout").click()
+        expect(page.get_by_text(f"Done with a difference you kept: {DIFF}")).to_be_visible()
+        expect(page.get_by_role("button", name="Make it match: Shorter checkout")).to_have_count(0)
+
+        # Trying again starts the same approved change as a new task and opens it.
+        page.get_by_role("button", name="Try again: Add opening hours to Google").click()
+        page.wait_for_url(re.compile(r"#/run/[0-9a-f]{32}$"), timeout=15000)
         assert not errors, errors
         browser.close()

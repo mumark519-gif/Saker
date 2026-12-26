@@ -122,7 +122,7 @@ export default function CareHome() {
                       <strong>{idea.title}</strong>
                       <small>{idea.project_name} · {idea.status === "auto" ? "applied automatically" : idea.status === "undone" || idea.status === "rolled_back" ? "undone" : "approved"}
                         {idea.result?.verdict ? ` · ${idea.result.verdict}` : idea.status !== "undone" && idea.status !== "rolled_back" && idea.result?.done?.state !== "failed" ? " · results measured at the next check" : ""}</small>
-                      <CareDoneLine idea={idea} />
+                      <CareDoneLine idea={idea} act={act} busy={busy} />
                     </span>
                     {idea.job_id && <a href={`#/run/${idea.job_id}`} className="sk-care-link">See the task</a>}
                     {(idea.status === "approved" || idea.status === "auto") && idea.safe && (
