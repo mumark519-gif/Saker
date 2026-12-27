@@ -33,6 +33,17 @@ Set-Content -Path (Join-Path $layout "AppxManifest.xml") -Value $manifest -Encod
 
 $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
 if (-not $makeappx) { throw "makeappx.exe not found: install the Windows 10/11 SDK" }
+
+# resources.pri tells Windows which icon size to use; without it the taskbar shows the big tile icon, scaled down.
+$makepri = Join-Path $makeappx.DirectoryName "makepri.exe"
+$priConfig = Join-Path $env:TEMP "saker-priconfig-$Arch.xml"
+& $makepri createconfig /cf $priConfig /dq en-US /o
+if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed" }
+# Keep every icon in the one file: the default splits sizes and languages into extra packages.
+[xml]$config = Get-Content $priConfig
+if ($config.resources.packaging) { $config.resources.RemoveChild($config.resources.SelectSingleNode("packaging")) | Out-Null; $config.Save($priConfig) }
+& $makepri new /pr $layout /cf $priConfig /mn (Join-Path $layout "AppxManifest.xml") /of (Join-Path $layout "resources.pri") /o
+if ($LASTEXITCODE -ne 0) { throw "makepri new failed" }
 & $makeappx.FullName pack /o /d $layout /p $Out
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
 Write-Host "Made $Out"

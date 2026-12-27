@@ -63,7 +63,7 @@ GitHub Actions builds every platform: **Actions → Saker Desktop Release → Ru
 - After publishing a release, set `VITE_SAKER_DESKTOP_RELEASES_URL` on the website so the Download page links to it.
 
 Updates: the pages update by themselves. For the app itself, `src-tauri/src/update.rs` checks the latest published
-GitHub release at start and every 6 hours and asks once per version (Download, or the Store's updates page in the
+GitHub release at start and every 4 hours and asks once per version (Download, or the Store's updates page in the
 Microsoft Store version); Code's top bar also shows "Update to x.y.z". Publish each release (not just a draft) so it's
 seen, and bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
 

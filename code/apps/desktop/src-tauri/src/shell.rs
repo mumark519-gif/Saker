@@ -353,6 +353,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let computer_stop = MenuItem::with_id(app, "computer-stop", "Stop Saker now (Ctrl+Alt+Esc)", true, None::<&str>)?;
+    let computer_unlink = MenuItem::with_id(app, "computer-unlink", "Unlink this computer", true, None::<&str>)?;
     let check = MenuItem::with_id(app, "check-update", "Check for updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Saker", true, None::<&str>)?;
     let menu = Menu::with_items(
@@ -365,6 +366,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::separator(app)?,
             &computer,
             &computer_stop,
+            &computer_unlink,
             &PredefinedMenuItem::separator(app)?,
             &autostart,
             &check,
@@ -411,6 +413,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = computer_item.set_checked(pc.is_on());
             }
             "computer-stop" => crate::pc(app).stop(),
+            "computer-unlink" => crate::pc(app).unlink(),
             "check-update" => crate::update::check_now(app),
             "quit" => app.exit(0),
             _ => {}
@@ -479,7 +482,7 @@ pub fn handle_link(app: &AppHandle, link: &str) {
         }
         "computer-link" => {
             if let Some(code) = url.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()) {
-                crate::pc(app).link(&code);
+                confirm_computer_link(app, code);
             }
         }
         "app" => {
@@ -490,6 +493,28 @@ pub fn handle_link(app: &AppHandle, link: &str) {
         }
         _ => show_main(app),
     }
+}
+
+/// A computer-link can come from any web page or message, so the person says yes in the app before this computer
+/// is linked to an account that can see the screen and use the mouse and keyboard.
+fn confirm_computer_link(app: &AppHandle, code: String) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    show_main(app);
+    let handle = app.clone();
+    app.dialog()
+        .message(
+            "Only link it if you just chose \"Link this computer\" in your own Saker settings.\n\n\
+             Once linked, that Saker account can see this screen and use the mouse and keyboard in tasks. \
+             You can stop it any time with Ctrl+Alt+Esc or from the tray.",
+        )
+        .title("Link this computer to Saker?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Link this computer".into(), "Cancel".into()))
+        .show(move |yes| {
+            if yes {
+                crate::pc(&handle).link(&code);
+            }
+        });
 }
 
 /// The address of a shared Saker page's app shell, if `link` is one (https://work.saker.llc/api/v1/public/pages/<token>/app).
