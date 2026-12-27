@@ -67,6 +67,13 @@ GitHub release at start and every 4 hours and asks once per version (Download, o
 Microsoft Store version); Code's top bar also shows "Update to x.y.z". Publish each release (not just a draft) so it's
 seen, and bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
 
+**Updating by itself.** With the Actions secret `TAURI_SIGNING_PRIVATE_KEY` set (the contents of `saker-updater.key`, no
+password), release builds are signed for updates: the app downloads a new version in the background and offers
+"Relaunch to update". The matching public key is in `.github/workflows/code-desktop.yml`. Keep a copy of the private
+key somewhere safe and private: installed apps only accept updates signed with it, so if it's lost, everyone has to
+download the app again by hand. The first signed version still has to be installed by hand; updates work from then on.
+This is separate from the Windows and Apple certificates above, and the Microsoft Store version updates through the Store.
+
 ## Microsoft Store (MSIX)
 
 `.github/workflows/windows-store.yml` builds the app for x64 and arm64, packs each MSIX (`msix/AppxManifest.xml`,
