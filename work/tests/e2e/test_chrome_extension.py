@@ -20,7 +20,9 @@ SHOP = b"""<!doctype html><html><head><title>Shop admin</title></head><body>
 <form onsubmit="event.preventDefault(); document.querySelector('#out').textContent = 'Searched: ' + this.q.value;">
   <input name="q" aria-label="Search orders"><input type="password" name="pw" aria-label="Password">
 </form>
-<p id="out"></p><button onclick="this.textContent='Shipped!'">Mark shipped</button></body></html>"""
+<p id="out"></p><button onclick="this.textContent='Shipped!'">Mark shipped</button>
+<form onsubmit="event.preventDefault(); document.querySelector('#sent').textContent = 'Reply is out';">
+  <textarea aria-label="Reply"></textarea><button>Senden</button></form><p id="sent"></p></body></html>"""
 
 
 class _Shop(BaseHTTPRequestHandler):
@@ -81,6 +83,27 @@ def test_the_extension_links_and_runs_steps_in_chrome(stack, tmp_path, monkeypat
                 chrome_link.run(db, username, {"action": "type", "tab": opened["tab"], "ref": int(password), "text": "hunter2"}, wait=30)
             clicked = chrome_link.run(db, username, {"action": "click", "tab": opened["tab"], "ref": int(button)}, wait=30)
             assert "Shipped!" in clicked["text"]
+
+            # Submitting a form (whatever its language) needs the person's OK, also inside a batch; the extension
+            # refuses it without one, and refuses if the button isn't the one they approved.
+            tab = opened["tab"]
+            read = chrome_link.run(db, username, {"action": "read", "tab": tab}, wait=30)["text"]
+            reply_box, send = (int(next(ln for ln in read.splitlines() if ln.startswith("[") and what in ln).split("]")[0][1:])
+                               for what in ("Reply", "Senden"))
+            step = {"action": "click", "tab": tab, "ref": send}
+            label = chrome_link.needs_ok(db, username, step)
+            assert label == 'Click "Senden" on 127.0.0.1'
+            assert chrome_link.needs_ok(db, username, {"action": "click", "tab": tab, "ref": int(button)}) is None
+            with pytest.raises(chrome_link.ChromeError, match="needs the person's OK"):
+                chrome_link.run(db, username, step, wait=30)
+            batch = chrome_link.run(db, username, {"action": "batch", "steps": [
+                {"action": "type", "tab": tab, "ref": reply_box, "text": "On its way"}, step]}, wait=60)
+            assert [s["ok"] for s in batch["steps"]] == [True, False] and "Reply is out" not in batch["text"]
+            with pytest.raises(chrome_link.ChromeError, match="page changed"):
+                chrome_link.run(db, username, step, wait=30, approved='Click "Cancel" on 127.0.0.1')
+            sent = chrome_link.run(db, username, step, wait=30, approved=label)
+            assert "Reply is out" in sent["text"]
+
             tabs = chrome_link.run(db, username, {"action": "tabs"}, wait=30)
             assert [t["id"] for t in tabs["tabs"]] == [opened["tab"]]
             with pytest.raises(chrome_link.ChromeError, match="isn't one of Saker's tabs"):
@@ -105,6 +128,8 @@ def test_the_extension_links_and_runs_steps_in_chrome(stack, tmp_path, monkeypat
         panel.get_by_role("menuitem", name="Sign out").click()
         panel.locator("#outDialog").get_by_role("button", name="Sign out").click()
         expect(panel.get_by_role("button", name="Sign in to Saker")).to_be_visible()
+        with SessionLocal() as db:
+            assert chrome_link.devices(db, username) == []  # its key is off at Saker too
         assert panel.evaluate("document.documentElement.scrollWidth") <= 360
         assert problems == []
         context.close()

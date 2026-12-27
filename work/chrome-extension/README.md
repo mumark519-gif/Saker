@@ -8,6 +8,17 @@ A Manifest V3 extension that puts Saker in Chrome's side panel, like Claude in C
 - It only touches tabs it opened (kept in a green "Saker" tab group). Saker asks the person before each new website in a task, never types passwords or card numbers, and asks before sending, posting, buying or deleting.
 - Server: `app/services/chrome_link.py`, `app/api/chrome.py`. Agent tool: `my_chrome` (steps: tabs, open, read, click, type, scroll, screenshot, back, close, console).
 
+## What's in 1.6
+
+- **Your OK before it counts**: a click, Enter or Delete that sends, posts, buys, books, deletes or submits something waits
+  for the person's approval. The extension looks at the real element (`describeTarget` in `page.js`, `commitLabel` in
+  `tools.js`; the `check` step) and looks again right before acting, also inside a batch. Search boxes, cookie notices and
+  plain links don't ask. Buttons inside another site's frame always ask when clicked by position.
+- Signing out turns this Chrome's key off at Saker too (`POST /api/v1/chrome/unlink`).
+- PDFs, Chrome pages and pages that didn't load say so instead of failing the step.
+- Clicks near the bottom of a page no longer hit Saker's own bar; shared tabs stay in their window; a task started while
+  notifications are being checked is no longer forgotten. Needs Chrome 120.
+
 ## What's in 1.5
 
 A redesigned side panel. The page Saker can use sits inside the message box, and **+** holds shortcuts and "Record a

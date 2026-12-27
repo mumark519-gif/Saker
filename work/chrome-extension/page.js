@@ -163,9 +163,57 @@ export function clickRef(ref) {
   return {};
 }
 
+/**
+ * What a step would act on (by ref, by point, or what has the focus), so the worker can tell whether it sends, buys,
+ * deletes or submits something and needs the person's OK first (tools.js, commitLabel). Changes nothing on the page.
+ */
+export function describeTarget(ref, x, y) {
+  let el = null;
+  if (ref != null) {
+    el = window.__sakerRefs?.[ref];
+    if (!el || !el.isConnected) return { kind: "gone" };
+  } else if (x != null) {
+    el = document.elementsFromPoint(x, y).find((e) => e.id !== "saker-working") || null;
+    let ox = x; let oy = y;
+    for (let i = 0; i < 4 && el; i += 1) {
+      if (el.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(ox, oy); if (inner && inner !== el) { el = inner; continue; } }
+      if (el.tagName === "IFRAME") {
+        try { const r = el.getBoundingClientRect(); ox -= r.left; oy -= r.top; const inner = el.contentDocument?.elementFromPoint(ox, oy); if (inner) { el = inner; continue; } } catch { /* other site */ }
+      }
+      break;
+    }
+  } else {
+    el = document.activeElement;
+    for (let i = 0; i < 4 && el; i += 1) {
+      if (el.shadowRoot?.activeElement) { el = el.shadowRoot.activeElement; continue; }
+      if (el.tagName === "IFRAME") { try { const inner = el.contentDocument?.activeElement; if (inner) { el = inner; continue; } } catch { /* other site */ } }
+      break;
+    }
+  }
+  if (!el) return { kind: "none" };
+  if (el.tagName === "IFRAME") return { kind: "frame", name: String(el.title || "").slice(0, 60) };
+  const c = el.closest("a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=menuitem], [role=tab], [contenteditable=''], [contenteditable=true], [role=textbox], [onclick], [tabindex]:not([tabindex='-1'])") || el;
+  const role = c.getAttribute("role") || ""; const tag = c.tagName; const type = String(c.type || "").toLowerCase();
+  const buttonInput = tag === "INPUT" && /^(submit|button|image|reset)$/.test(type);
+  const editable = c.isContentEditable || role === "textbox" || role === "searchbox" || tag === "TEXTAREA" || (tag === "INPUT" && !buttonInput && !/^(checkbox|radio|range|color|file)$/.test(type));
+  const form = c.form || c.closest("form");
+  const about = `${type} ${role} ${c.getAttribute("name") || ""} ${c.id} ${c.getAttribute("placeholder") || ""} ${c.getAttribute("aria-label") || ""} ${editable && c.labels?.[0]?.innerText || ""} ${form?.getAttribute("role") || ""}`;
+  const search = /search|\bquery\b|\bfind\b|\bfilter|(^|\s)q(\s|$)/i.test(about) || !!c.closest("[role=search]")
+    || !!form?.querySelector("input[type=search], [role=searchbox], input[name=q]");
+  const own = String(c.getAttribute("aria-label") || (buttonInput ? c.value : c.innerText) || c.title || c.querySelector?.("img[alt]")?.alt || "").replace(/\s+/g, " ").trim();
+  const consent = !!c.closest("[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i], [id*=onetrust i], [id*=gdpr i]");
+  return {
+    kind: editable ? "field" : tag === "A" && /^https?:/.test(c.href || "") && role !== "button" ? "link"
+      : tag === "BUTTON" || buttonInput || role || tag === "A" || c !== el || c.hasAttribute("onclick") || c.hasAttribute("tabindex") ? "button" : "other",
+    name: own.slice(0, 200), search, consent,
+    submit: !!form && ((tag === "BUTTON" && type === "submit") || (tag === "INPUT" && /^(submit|image)$/.test(type))),
+    choosing: role === "combobox" || c.getAttribute("aria-expanded") === "true" || !!c.getAttribute("aria-activedescendant"),
+  };
+}
+
 /** Click a point (CSS pixels in the visible page), for maps, canvases and anything without a ref. */
 export function clickPoint(x, y) {
-  let el = document.elementFromPoint(x, y);
+  let el = document.elementsFromPoint(x, y).find((e) => e.id !== "saker-working") || null; // never Saker's own bar
   let ox = x; let oy = y;
   for (let i = 0; i < 4 && el; i += 1) {
     if (el.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(ox, oy); if (inner && inner !== el) { el = inner; continue; } }

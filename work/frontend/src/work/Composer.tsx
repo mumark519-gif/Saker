@@ -266,8 +266,8 @@ export default function Composer({ project, value, onChange, onSubmit, busy, sub
               </div>
             )}
             {menu === "files" && (
-              <div className="sk-menu" role="menu" aria-label="Your Files">
-                <button role="menuitem" className="sk-menu-back" onClick={() => setMenu("main")}><ChevronRight size={14} className="sk-flip" /><span>Your Files</span></button>
+              <div className="sk-menu" role="menu" aria-label="Your files">
+                <button role="menuitem" className="sk-menu-back" onClick={() => setMenu("main")}><ChevronRight size={14} className="sk-flip" /><span>Your files</span></button>
                 {projectFiles === null ? <p className="sk-menu-empty">Loading…</p>
                   : projectFiles.length === 0 ? <p className="sk-menu-empty">No files yet. Add some in Files.</p>
                   : projectFiles.slice(0, 12).map(f => (

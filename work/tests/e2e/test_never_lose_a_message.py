@@ -36,11 +36,14 @@ class _SlowAnswer:
 
 @pytest.fixture
 def slow_worker(monkeypatch):
+    from app.api import work
     from app.database import SessionLocal
     from app.services import agent_loop
 
     model = _SlowAnswer()
     monkeypatch.setattr(agent_loop, "call_model", model)
+    # Like production: only the worker runs tasks, never the web request too (the two would race for the same task).
+    monkeypatch.setattr(work, "_inline_requests_allowed", lambda: False)
     stop = threading.Event()
 
     def loop():

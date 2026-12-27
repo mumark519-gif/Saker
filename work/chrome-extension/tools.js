@@ -45,3 +45,46 @@ export function stepLabel(step) {
     forward: "going forward", console: "checking for errors", network: "checking requests", batch: "working through steps",
   })[a] || "working on this page";
 }
+
+// ---------------------------------------------------------------- steps that wait for the person's OK
+
+const COMMIT = /(?<![\p{L}])(publish|post|tweet|share|send|submit|pay|buy|purchase|place (?:your )?order|order now|book|reserve|subscribe|donate|transfer|withdraw|delete|remove|confirm|schedule|sign up|create account|unsubscribe|cancel (?:subscription|order|booking|plan)|close account|deactivate|accept|apply now|bid)(?![\p{L}])/iu;
+const COMMIT_LINK = /(?<![\p{L}])(delete|remove|unsubscribe|confirm|place (?:your )?order|pay now|cancel (?:subscription|order|booking|plan)|close account|deactivate)(?![\p{L}])/iu;
+
+/** The kind of step that can send, buy, delete or submit something, so it's worth looking at what it acts on. */
+export function canCommit(step) {
+  if (step?.action === "click") return true;
+  if (step?.action === "type") return !!step.submit;
+  return step?.action === "key" && /(^|\+)\s*(enter|return|space|delete|backspace)\s*$/i.test(String(step.keys || ""));
+}
+
+/**
+ * What the person is asked to approve before this step, or "" when it's harmless. `target` is what page.js
+ * describeTarget found; `url` is the page it's on. Search boxes, cookie notices and plain links don't ask.
+ */
+export function commitLabel(step, target, url) {
+  if (!canCommit(step) || !target || target.kind === "gone") return "";
+  let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch { /* no address */ }
+  const on = site ? ` on ${site}` : "";
+  const key = step.action === "key" ? String(step.keys).split("+").pop().trim().toLowerCase() : "";
+  if (key === "delete" || key === "backspace") return target.kind === "field" ? "" : `Press ${key === "delete" ? "Delete" : "Backspace"}${on}`;
+  if (target.kind === "frame") return `Use an embedded part of the page${on}`;
+  if (target.kind === "field") {
+    if (step.action === "click" || key === "space" || target.search) return "";
+    if (key && target.choosing && !String(step.keys).includes("+")) return ""; // picks a suggestion
+    return `Submit what's typed${on}`;
+  }
+  if (target.kind === "none" || (key && target.kind === "other") || target.consent) return "";
+  const name = target.name.length <= 80 ? target.name : "";
+  const commits = target.kind === "link" ? COMMIT_LINK.test(name) : (target.submit && !target.search) || (target.kind === "button" && COMMIT.test(name));
+  return commits ? `Click "${(name || "Submit").slice(0, 60)}"${on}` : "";
+}
+
+/** Chrome's own words for pages an extension can't read, in words that help. Null for any other error. */
+export function unreadable(message) {
+  if (/showing error page/i.test(message)) return "This page didn't load. Check the address, or try again in a moment.";
+  if (/cannot access|cannot be scripted|extensions gallery|cannot be edited/i.test(message)) {
+    return "This page can't be read from the extension (a PDF, a Chrome page or the Web Store). Try screenshot to look at it.";
+  }
+  return null;
+}

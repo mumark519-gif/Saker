@@ -1,14 +1,17 @@
 """Saker for Chrome: link a browser, and the extension's long-poll for steps (see services/chrome_link.py)."""
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.services import chrome_link
 
 router = APIRouter(prefix="/chrome", tags=["chrome"])
@@ -46,7 +49,9 @@ class Pair(BaseModel):
 def pair(body: Pair, db: Session = Depends(get_db)) -> dict:
     """Called by the extension with the code the person typed. Returns the device token, once."""
     try:
-        return {"token": chrome_link.pair(db, body.code, body.name)}
+        token = chrome_link.pair(db, body.code, body.name)
+        # Whose account it now belongs to, so the person sees it if they followed someone else's link.
+        return {"token": token, "account": chrome_link.account_name(db, chrome_link.device_for(db, token).username)}
     except chrome_link.ChromeError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -58,16 +63,39 @@ def _device(db: Session, token: str | None):
         raise HTTPException(401, str(exc)) from exc
 
 
-@router.get("/next")
-def next_step(x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> dict:
-    """The extension waits here (up to 25 seconds) for the next step to run."""
+@router.post("/unlink", status_code=204)
+def unlink_self(x_saker_chrome: str | None = Header(default=None), db: Session = Depends(get_db)) -> None:
+    """Signing out in the extension: its key stops working here too."""
     device = _device(db, x_saker_chrome)
-    name = device.name
-    command = chrome_link.next_command(db, device)
-    if command is None:
-        db.expire_all()
-        _device(db, x_saker_chrome)  # unlinked while it waited: tell it so
-    return {"command": command, "name": name}
+    chrome_link.unlink(db, device.username, device.id)
+
+
+def _take(token: str | None) -> dict:
+    """One quick look for a queued step, in its own short session."""
+    with SessionLocal() as db:
+        device = _device(db, token)
+        name = device.name
+        return {"command": chrome_link.next_command(db, device, wait=0), "name": name}
+
+
+def _still_waiting(token: str | None) -> dict | None:
+    with SessionLocal() as db:
+        device_id = _device(db, token).id  # unlinked while it waited: tell it so
+        db.rollback()
+        return {"command": None} if chrome_link.has_command(db, device_id) else None
+
+
+@router.get("/next")
+async def next_step(x_saker_chrome: str | None = Header(default=None)) -> dict:
+    """The extension waits here (up to 25 seconds) for the next step to run. Every open Chrome is always waiting, so
+    the wait itself holds no thread and no database connection."""
+    found = await run_in_threadpool(_take, x_saker_chrome)
+    deadline = time.monotonic() + chrome_link.POLL_SECONDS
+    while found["command"] is None and time.monotonic() < deadline:
+        await asyncio.sleep(0.4)
+        if await run_in_threadpool(_still_waiting, x_saker_chrome):
+            found = await run_in_threadpool(_take, x_saker_chrome)
+    return found
 
 
 class Result(BaseModel):
