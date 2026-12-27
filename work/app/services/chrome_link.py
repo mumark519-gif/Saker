@@ -166,9 +166,14 @@ def next_command(db: Session, device: ChromeDevice, wait: float = 25.0) -> dict[
         row = (db.query(ChromeCommand).filter(ChromeCommand.device_id == device_id, ChromeCommand.status == "queued")
                .order_by(ChromeCommand.created_at).first())
         if row is not None:
-            row.status = "sent"
+            step = {"id": row.id, "action": row.action, "args": row.args_json or {}}
+            # Claimed in one statement: two waiting connections from the same Chrome never both get (and run) a step.
+            claimed = (db.query(ChromeCommand).filter(ChromeCommand.id == step["id"], ChromeCommand.status == "queued")
+                       .update({"status": "sent"}, synchronize_session=False))
             db.commit()
-            return {"id": row.id, "action": row.action, "args": row.args_json or {}}
+            if claimed:
+                return step
+            continue
         db.rollback()  # end the read, so others can write
         if time.monotonic() >= deadline:
             return None
