@@ -59,6 +59,8 @@ SPEC = {
         "batch (steps: a list of up to 12 steps like {\"action\":\"type\",\"tab\":5,\"ref\":3,\"text\":\"hello\"}) runs them "
         "in order in one go and returns the page after the last one; use it for form filling and other steps whose refs "
         "you already know. It stops at the first step that fails.\n"
+        "Parts of a page that come from another website (booking calendars, embedded forms, payment boxes, cookie notices) "
+        "are read too: their refs start at 1001 and work like any other ref.\n"
         "Steps that change the page return the page again, so you rarely need a separate read. The first time you use a "
         "website the person approves it. Never type passwords or card numbers: ask the person to sign in or pay "
         "themselves. Steps that send, post, buy, book, delete or submit wait for the person's OK automatically: prepare "
