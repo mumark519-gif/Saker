@@ -73,7 +73,7 @@ jobs:
         run: python -m pytest tests --ignore=tests/e2e --junitxml=.ci/backend.xml
       - name: Upload backend results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-results
           path: |
@@ -112,7 +112,7 @@ jobs:
         working-directory: work/frontend
         run: npm run build
       - name: Upload production frontend
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: work/frontend/dist
@@ -171,7 +171,7 @@ jobs:
           PY
       - name: Upload browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-results
           path: |

@@ -106,7 +106,7 @@ jobs:
             macOS-Intel) cp *.dmg Saker-Intel.dmg ;;
           esac
           ls -la
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: saker-${{ matrix.label }}
           path: dist-installers/*

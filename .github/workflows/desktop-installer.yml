@@ -57,7 +57,7 @@ jobs:
           Start-Sleep 12
           Shot "after"
           if (-not (Get-Process saker -ErrorAction SilentlyContinue)) { throw "Saker did not open after installing" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-installer
