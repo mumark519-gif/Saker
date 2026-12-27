@@ -95,12 +95,8 @@ fn write_workspace_file(
 ) -> Result<(), String> {
     let guard = state.0.lock().map_err(|_| "lock")?;
     let root = guard.as_ref().ok_or("No workspace open")?;
-    let full = {
-        if path.contains("..") {
-            return Err("Path escapes workspace root".into());
-        }
-        root.join(path)
-    };
+    // The same check as linked folders: no "..", no absolute or drive paths, no links that lead out of the folder.
+    let full = connect::safe(root, &path).map_err(|(_, why)| why)?;
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
