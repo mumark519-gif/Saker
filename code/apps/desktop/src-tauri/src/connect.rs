@@ -354,7 +354,7 @@ fn bad(msg: &str) -> (u16, String) {
 }
 
 /// A path inside the folder, never outside it (no "..", no absolute paths, no links that lead out).
-fn safe(root: &Path, rel: &str) -> Result<PathBuf, (u16, String)> {
+pub(crate) fn safe(root: &Path, rel: &str) -> Result<PathBuf, (u16, String)> {
     let p = Path::new(rel);
     if rel.is_empty() || p.is_absolute() || p.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir)) {
         return Err(bad("Path outside the folder"));

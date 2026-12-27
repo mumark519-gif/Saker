@@ -119,6 +119,15 @@ impl Computer {
         }
     }
 
+    /// Forget the link on this computer (tray → Unlink this computer), whichever account it belongs to.
+    pub fn unlink(&self) {
+        let had = self.token.lock().unwrap().take().is_some();
+        self.set_on(false);
+        if had {
+            self.host.notify("This computer was unlinked", "Saker can't use it until you link it again in Settings.");
+        }
+    }
+
     /// Trade a one-time code from Saker's settings for this computer's own key.
     pub fn link(self: &Arc<Self>, code: &str) {
         let code: String = code.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(40).collect();
@@ -130,13 +139,15 @@ impl Computer {
             match res.ok().and_then(|r| r.into_json::<Value>().ok()) {
                 Some(body) if body.get("token").and_then(Value::as_str).is_some() => {
                     let token = body["token"].as_str().unwrap_or_default().to_string();
+                    let account = body.get("account").and_then(Value::as_str).unwrap_or_default().to_string();
                     *me.token.lock().unwrap() = Some(token);
                     me.stopped.store(false, Ordering::SeqCst);
                     me.set_on(true);
                     me.start();
+                    let whose = if account.is_empty() { String::new() } else { format!(" to {account}") };
                     me.host.notify(
-                        "This computer is linked",
-                        "Saker can use it in tasks after you say yes. Stop any time with Ctrl+Alt+Esc.",
+                        &format!("This computer is linked{whose}"),
+                        "Saker can use it in tasks after you say yes. Not yours? Unlink it in the tray. Stop any time with Ctrl+Alt+Esc.",
                     );
                 }
                 _ => me.host.notify("Couldn't link this computer", "The code may have expired. Try Link this computer again in Settings."),
