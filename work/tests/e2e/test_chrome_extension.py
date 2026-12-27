@@ -25,6 +25,19 @@ SHOP = b"""<!doctype html><html><head><title>Shop admin</title></head><body>
   <textarea aria-label="Reply"></textarea><button>Senden</button></form><p id="sent"></p></body></html>"""
 
 
+# A shop page with parts from another website: a booking form, a cookie notice and an advert.
+BOOK = b"""<!doctype html><html><head><title>Cafe</title></head><body><h1>Our cafe</h1><button>Menu</button>
+<iframe src="OTHER/book" width="500" height="260"></iframe><iframe src="OTHER/consent" width="500" height="120"></iframe>
+<iframe src="OTHER/doubleclick.net/ad" width="300" height="200"></iframe><iframe src="OTHER/book" width="1" height="1"></iframe></body></html>"""
+PARTS = {
+    "/book": b"""<h2>Tables tonight</h2><form onsubmit="event.preventDefault(); document.querySelector('#ok').textContent =
+ 'Booked for ' + who.value + ' at ' + time.value"><input id="who" aria-label="Your name"><select id="time" aria-label="Time">
+ <option>7pm</option><option>8pm</option></select><button>Confirm booking</button></form><p id="ok"></p>""",
+    "/consent": b"""<p>We use cookies on this site.</p><button onclick="document.body.innerHTML='<p>Your choice is saved, thank you.</p>'">Accept all</button>""",
+    "/doubleclick.net/ad": b"""<a href="#">Buy now cheap watches</a>""",
+}
+
+
 class _Shop(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -33,7 +46,8 @@ class _Shop(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        self.wfile.write(SHOP)
+        other = f"http://localhost:{self.server.server_address[1]}".encode()  # another website than 127.0.0.1
+        self.wfile.write(BOOK.replace(b"OTHER", other) if self.path == "/cafe" else PARTS.get(self.path, SHOP))
 
 
 def test_the_extension_links_and_runs_steps_in_chrome(stack, tmp_path, monkeypatch):  # noqa: F811
@@ -103,6 +117,41 @@ def test_the_extension_links_and_runs_steps_in_chrome(stack, tmp_path, monkeypat
                 chrome_link.run(db, username, step, wait=30, approved='Click "Cancel" on 127.0.0.1')
             sent = chrome_link.run(db, username, step, wait=30, approved=label)
             assert "Reply is out" in sent["text"]
+
+            # Parts of a page from another website are read and used too, with the same approval; adverts are left out.
+            cafe = chrome_link.run(db, username, {"action": "navigate", "tab": tab, "url": f"{shop_url}cafe"}, wait=30)["text"]
+            assert "from localhost" in cafe and "Tables tonight" in cafe and "cheap watches" not in cafe
+
+            def ref_of(text, what):
+                return int(next(ln for ln in text.splitlines() if ln.startswith("[") and what in ln).split("]")[0][1:])
+
+            who, time_, confirm = (ref_of(cafe, what) for what in ("Your name", "Time", "Confirm booking"))
+            assert who > 1000 and ref_of(cafe, "Menu") < 1000
+            assert chrome_link.needs_ok(db, username, {"action": "click", "tab": tab, "ref": ref_of(cafe, "Accept all")}) is None
+            step = {"action": "click", "tab": tab, "ref": confirm}
+            label = chrome_link.needs_ok(db, username, step)
+            assert label == 'Click "Confirm booking" on 127.0.0.1 (inside localhost)'
+            filled = chrome_link.run(db, username, {"action": "batch", "steps": [
+                {"action": "type", "tab": tab, "ref": who, "text": "Umar"},
+                {"action": "select", "tab": tab, "ref": time_, "option": "8pm"}, step]}, wait=60)
+            assert [x["ok"] for x in filled["steps"]] == [True, True, False] and "Booked for" not in filled["text"]
+            assert "needs the person's OK" in filled["steps"][2]["note"] and '= "Umar"' in filled["text"]
+            found = chrome_link.run(db, username, {"action": "find", "tab": tab, "query": "confirm booking"}, wait=30)["text"]
+            assert "(inside localhost)" in found
+            done = chrome_link.run(db, username, {**step, "ref": ref_of(found, "Confirm booking")}, wait=30, approved=label)
+            assert "Booked for Umar at 8pm" in done["text"]
+            # Enter without a ref goes where Saker last was: the booking form, so it asks as well.
+            chrome_link.run(db, username, {"action": "type", "tab": tab, "ref": who, "text": "Sara"}, wait=30)
+            enter = {"action": "key", "tab": tab, "keys": "Enter"}
+            label = chrome_link.needs_ok(db, username, enter)
+            assert label == "Submit what's typed on 127.0.0.1 (inside localhost)"
+            assert "Booked for Sara" in chrome_link.run(db, username, enter, wait=30, approved=label)["text"]
+            assert "Tables tonight" in chrome_link.run(db, username, {"action": "page_text", "tab": tab}, wait=30)["text"]
+            with pytest.raises(chrome_link.ChromeError, match="from another website"):
+                chrome_link.run(db, username, {"action": "click", "tab": tab, "x": 250, "y": 200}, wait=30)
+            chrome_link.run(db, username, {"action": "navigate", "tab": tab, "url": shop_url}, wait=30)
+            with pytest.raises(chrome_link.ChromeError, match="Read the page again"):
+                chrome_link.run(db, username, {"action": "hover", "tab": tab, "ref": who}, wait=30)
 
             tabs = chrome_link.run(db, username, {"action": "tabs"}, wait=30)
             assert [t["id"] for t in tabs["tabs"]] == [opened["tab"]]

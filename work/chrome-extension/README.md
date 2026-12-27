@@ -13,7 +13,10 @@ A Manifest V3 extension that puts Saker in Chrome's side panel, like Claude in C
 - **Your OK before it counts**: a click, Enter or Delete that sends, posts, buys, books, deletes or submits something waits
   for the person's approval. The extension looks at the real element (`describeTarget` in `page.js`, `commitLabel` in
   `tools.js`; the `check` step) and looks again right before acting, also inside a batch. Search boxes, cookie notices and
-  plain links don't ask. Buttons inside another site's frame always ask when clicked by position.
+  plain links don't ask.
+- **Embedded parts from other websites** (booking calendars, forms, payment boxes, cookie notices) are read and used like
+  the rest of the page. Each is read inside its own frame (`embedded` in `page.js`, `readPage` in `background.js`) and its
+  refs start at 1001, 2001, … (`numberFrames` in `tools.js`). Adverts and tiny frames are left out.
 - Signing out turns this Chrome's key off at Saker too (`POST /api/v1/chrome/unlink`).
 - PDFs, Chrome pages and pages that didn't load say so instead of failing the step.
 - Clicks near the bottom of a page no longer hit Saker's own bar; shared tabs stay in their window; a task started while
