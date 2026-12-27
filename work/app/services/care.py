@@ -18,7 +18,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import CareIdea, CarePlan, Notification, Project, WorkJob
@@ -33,6 +33,7 @@ MIN_WHY = 40  # a real reason, not a slogan
 MIN_EXAMPLE = 40  # a real draft, before/after or exact change, not "improve the copy"
 SAME_IDEA = 0.8  # titles this close are the same idea said differently
 LATER_DAYS = 30  # "maybe later": the idea may come back, freshly researched, after this long
+CHECK_RETRY_HOURS = (1, 4)  # a look for ideas that broke off is tried again this many hours later, then on its usual day
 # Why they said no, in one tap. Each one teaches the next check something different.
 NOT_NOW = {
     "later": "Maybe later",
@@ -77,9 +78,29 @@ def plan_out(plan: CarePlan | None, project: Project) -> dict[str, Any]:
             "cadence": plan.cadence, "auto_apply": plan.auto_apply, "exists": True, "last_job_id": plan.last_job_id,
             "next_run_at": _iso(plan.next_run_at), "last_run_at": _iso(plan.last_run_at),
             "last_check_at": _iso(plan.last_check_at), "last_check": checks[-1] if checks else None,
+            "last_run": _last_run(plan),
             "checks": [{"at": c.get("at"), **guardian_checks.score(c)} for c in checks[-14:]],
             "competitor_moves": [{"at": c.get("at"), "who": r.get("label") or r.get("url"), "text": change}
                                  for c in checks[-30:] for r in c.get("competitors") or [] for change in r.get("changes") or []][-20:]}
+
+
+def _last_run(plan: CarePlan) -> dict[str, Any] | None:
+    """How the latest look for ideas ended, when it didn't finish: shown on the Guardian with when it runs again."""
+    db = object_session(plan)
+    job = db.get(WorkJob, plan.last_job_id) if db is not None and plan.last_job_id else None
+    if job is None:
+        return None
+    flags = job.plan_json or {}
+    upcoming = _utc(plan.next_run_at)
+    if flags.get("care_limited") and job.status != "failed" and (upcoming is None or upcoming <= _now()):
+        return None  # the limit has reset and it's about to run again
+    if job.status == "failed":
+        state = "gave_up" if flags.get("care_gave_up") else "retrying"
+    elif flags.get("care_limited"):
+        state = "limited"
+    else:
+        return None
+    return {"state": state, "job_id": job.id, "ended_at": _iso(job.completed_at), "next_at": _iso(plan.next_run_at)}
 
 
 def get_plan(db: Session, username: str, project_id: str) -> dict[str, Any]:
@@ -348,10 +369,16 @@ def start_run(db: Session, plan: CarePlan) -> WorkJob | None:
         plan.next_run_at = _now() + timedelta(days=1)  # try again tomorrow
         db.commit()
         return None
+    previous = db.get(WorkJob, plan.last_job_id) if plan.last_job_id else None
+    earlier = (previous.plan_json or {}) if previous is not None else {}
+    retry = (int(earlier.get("care_retry") or 0) + 1
+             if previous is not None and previous.status == "failed" and not earlier.get("care_gave_up") else 0)
     job = agent_loop.create(db, plan.username, plan.project_id, _research_goal(db, plan, project),
                             title=f"Saker Care · {project.name}", persist=False)
     plan_json = dict(job.plan_json or {})
     plan_json["care_plan_id"] = plan.id
+    if retry:
+        plan_json["care_retry"] = retry
     job.plan_json = plan_json
     flag_modified(job, "plan_json")
     now = _now()
@@ -913,6 +940,51 @@ def after_run(db: Session, job: WorkJob) -> None:
                             message=(", ".join(parts) + ". Open the project to see them.")[:1000], created_at=_now()))
 
 
+def after_check_ended(db: Session, job: WorkJob, *, failed: bool = False, resets_at: Any = None) -> None:
+    """A look for ideas broke off: it failed, or the usage limit stopped it halfway. Ideas it already found are
+    announced, and the check runs again soon (after the limit resets, or 1 and then 4 hours after a failure) instead of
+    waiting for its next day. After 3 failed tries the person hears, and it waits for its usual day. No commit."""
+    plan = db.get(CarePlan, care_plan_id(job) or "")
+    if plan is None or plan.last_job_id != job.id:  # only the latest check moves the schedule
+        return
+    after_run(db, job)
+    now = _now()
+    usual = _utc(plan.next_run_at) or now + timedelta(days=CADENCE_DAYS.get(plan.cadence, 7))
+    flags = dict(job.plan_json or {})
+    if not failed:
+        reset = _parse(resets_at) or now + timedelta(hours=5)
+        flags["care_limited"] = True
+        plan.next_run_at = min(usual, max(reset, now) + timedelta(minutes=10))
+    else:
+        tries = int(flags.get("care_retry") or 0)
+        if plan.enabled and tries < len(CHECK_RETRY_HOURS):
+            plan.next_run_at = min(usual, now + timedelta(hours=CHECK_RETRY_HOURS[tries]))
+        else:
+            flags["care_gave_up"] = True
+            plan.next_run_at = usual
+            _check_failed_notice(db, plan, job, usual, tries + 1)
+    job.plan_json = flags
+    flag_modified(job, "plan_json")
+
+
+def _check_failed_notice(db: Session, plan: CarePlan, job: WorkJob, next_at: datetime, tries: int) -> None:
+    from app.services.notification_service import work_enabled
+
+    if not work_enabled(db, job.username):
+        return
+    project = db.get(Project, plan.project_id)
+    name = project.name if project else "your project"
+    local = next_at.astimezone(_zone(db, job.username))
+    message = (f"Saker tried {tries} time{'s' if tries != 1 else ''} and couldn't finish looking for ideas. "
+               f"It looks again on {local:%A, %B} {local.day}. To try now, open Saker Care and tap Look for ideas.")
+    key = f"{job.id}:care_check_failed"
+    identity = hashlib.sha256(f"{job.username}\0{key}".encode()).hexdigest()
+    if db.get(Notification, identity) is None:
+        db.add(Notification(id=identity, username=job.username, event_key=key, kind="care_check_failed",
+                            work_job_id=job.id, mission_id=None, title=f"Saker Care couldn't finish for {name}"[:200],
+                            message=message[:1000], created_at=_now()))
+
+
 PROPOSE_IDEA_SPEC = {
     "name": "propose_idea",
     "description": ("Saker Care: bring the person one concrete idea to improve their project. They approve, change or "
@@ -1377,6 +1449,13 @@ def brief_text(db: Session, username: str, since: datetime) -> str | None:
             if i.status == "rolled_back" and measured and measured >= since:
                 items.append(f"Undone automatically because it made things worse: \"{i.title}\"")
         for plan in project_plans:
+            run = _last_run(plan)
+            ended = _parse((run or {}).get("ended_at"))
+            if run and run["state"] == "gave_up" and ended and ended >= since:
+                again = _utc(plan.next_run_at)
+                local = again.astimezone(_zone(db, username)) if again else None
+                items.append("Looking for ideas didn't finish"
+                             + (f"; Saker looks again on {local:%A, %B} {local.day}" if local else ""))
             last = (plan.checks_json or [])[-1] if plan.checks_json else None
             for site in (last or {}).get("sites") or []:
                 if not site.get("up"):

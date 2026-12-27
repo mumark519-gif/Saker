@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
 import { CareDoneLine } from "./CareDone";
+import CareRunNote from "./CareRunNote";
 import Markdown from "./Markdown";
 import CareNotNow from "./CareNotNow";
 import CareChange, { editedExample } from "./CareChange";
@@ -96,6 +97,7 @@ export default function CareHome() {
                       ))}
                     </ul>
                   ) : <p className="fw-muted sk-care-about">{g.about || "Researches ideas for this project."}</p>}
+                  <CareRunNote run={g.last_run} />
                   <div className="sk-care-guardian-actions">
                     {g.uptime.length > 0 && (
                       <button type="button" className="fw-btn fw-btn-quiet fw-btn-small" disabled={busy !== null || !g.enabled}

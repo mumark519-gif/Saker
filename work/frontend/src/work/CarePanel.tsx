@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, Check, ExternalLink, Loader2, Pause, Pencil, Play, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { workApi, type CareIdea, type CarePlan, type Guardian, type Project } from "./api";
 import { CareDoneLine } from "./CareDone";
+import CareRunNote from "./CareRunNote";
 import { useConfirm } from "./useConfirm";
 import Markdown from "./Markdown";
 import BrandIcon from "../components/BrandIcon";
@@ -141,6 +142,7 @@ function GuardianCard({ g, ideas, busy, act, onEdit, onRemove, onUndo }: {
         <div>
           <h3>{g.name}{!g.enabled && <span className="sk-idea-tag">Paused</span>}</h3>
           <p>{g.goals || g.about}</p>
+          <CareRunNote run={g.last_run} />
         </div>
         <div className="sk-care-actions">
           {g.assets.length > 0 && (
