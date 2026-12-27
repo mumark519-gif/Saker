@@ -82,7 +82,7 @@ jobs:
           # version is out. Never change the key: installed apps only accept updates signed with it.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY || 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAxNkQyNzg5MjI5MzMxQTAKUldTZ01aTWlpU2R0QVhKQ012WlRUcmdwdjNRNEFMR3RFY3FlVlBraW1DVGZRZGlGY2VYWWltMVQK' }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY || 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZCMkM5NUVGQjk2RjIxMDUKUldRRklXKzU3NVVzYStIY3dqRjE2V2Z0M0hNTDJiaU1pS3JOQ0VUclVuRDRqU0JrVXllV1ZIYnUK' }}
         run: |
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
             node -e 'process.stdout.write(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.UPDATER_PUBKEY}}}))' > updater.conf.json
