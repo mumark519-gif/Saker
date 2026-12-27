@@ -1,8 +1,8 @@
 // Saker for Chrome: runs the steps a Saker task asks for, in tabs Saker opened (the "Saker" tab group).
 // It holds no secrets but its own device token, and it only ever touches tabs it opened itself.
 import { snapshot, pageText, flash, clickRef, clickPoint, hoverRef, typeRef, selectRef, pressKeys, scrollPage, consoleHook, consoleRead,
-  networkRead, workingOverlay, hideOverlay, recorder } from "./page.js";
-import { findIn, describeFind, stepLabel } from "./tools.js";
+  networkRead, workingOverlay, hideOverlay, recorder, describeTarget } from "./page.js";
+import { findIn, describeFind, stepLabel, canCommit, commitLabel, unreadable } from "./tools.js";
 import { nextRun } from "./schedule.js";
 
 const DEFAULT_SERVER = "https://work.saker.llc";
@@ -75,7 +75,31 @@ function remember(id, url) {
   visited.set(id, trail.slice(-30));
 }
 chrome.tabs.onUpdated.addListener((id, info, tab) => remember(id, info.url || (info.status === "complete" ? tab?.url : "")));
-const read = async (tabId) => (await run(tabId, snapshot)).text;
+async function read(tabId) {
+  try { return (await run(tabId, snapshot)).text; }
+  catch (e) { // the step itself worked: say why there's no text instead of failing it
+    const why = unreadable(String(e?.message || e));
+    if (why) return why;
+    throw e;
+  }
+}
+
+/** What the person must approve before this step ("" when nothing): sending, buying, deleting, submitting. */
+async function needsOk(t, step) {
+  if (!canCommit(step)) return "";
+  const target = await run(t.id, describeTarget, [step.ref ?? null, step.ref == null ? step.x ?? null : null, step.y ?? null]);
+  return commitLabel(step, target, t.url);
+}
+
+/** Checked again right before acting: the page may have changed since the person approved, and batches never skip it. */
+async function guard(t, step) {
+  if (!step.guard) return;
+  const label = await needsOk(t, step);
+  if (label && label !== step.ok) {
+    throw new Error(step.ok ? `The page changed after the person approved (now: ${label}), so nothing was done. Read the page and try again.`
+      : `Not done: this needs the person's OK (${label}). Run this step on its own, not in a batch, and they'll be asked.`);
+  }
+}
 
 /** After a step that may change the page: wait for it to settle, then read it again. */
 async function settle(t, ms = 500) {
@@ -91,11 +115,14 @@ async function ring(tabId, ref) {
   try { await run(tabId, flash, [ref]); await pause(220); } catch { /* the page can't be marked */ }
 }
 
-async function joinGroup(tabId) {
+async function joinGroup(tabId, { shared = false } = {}) {
   const { group } = await settings();
   try {
     let groupId = group;
-    try { if (groupId != null) await chrome.tabGroups.get(groupId); } catch { groupId = null; }
+    try {
+      // Joining a group in another window would move the person's own tab there: leave a shared tab where it is.
+      if (groupId != null && (await chrome.tabGroups.get(groupId)).windowId !== (await chrome.tabs.get(tabId)).windowId && shared) return;
+    } catch { groupId = null; }
     groupId = await chrome.tabs.group({ tabIds: [tabId], ...(groupId != null ? { groupId } : {}) });
     await chrome.tabGroups.update(groupId, { title: "Saker", color: "green" });
     await chrome.storage.local.set({ group: groupId });
@@ -136,22 +163,30 @@ const actions = {
     const t = await ownTab(tab);
     return { ...summary(t), text: (await run(t.id, pageText)).text };
   },
-  async click({ tab, ref, x, y }) {
+  /** Would this step need the person's OK? Looks only. */
+  async check({ tab, step = {} }) {
     const t = await ownTab(tab);
+    return { needs_ok: await needsOk(t, step) };
+  },
+  async click({ tab, ref, x, y, guard: guarded, ok }) {
+    const t = await ownTab(tab);
+    await guard(t, { action: "click", ref, x, y, guard: guarded, ok });
     let note = "";
     if (ref != null) { await ring(t.id, ref); await run(t.id, clickRef, [ref]); }
     else note = (await run(t.id, clickPoint, [x, y]))?.note || "";
     const after = await settle(t, 600);
     return note ? { ...after, note } : after;
   },
-  async type({ tab, ref, text, submit }) {
+  async type({ tab, ref, text, submit, guard: guarded, ok }) {
     const t = await ownTab(tab);
+    await guard(t, { action: "type", ref, submit, guard: guarded, ok });
     await ring(t.id, ref);
     await run(t.id, typeRef, [ref, text, !!submit]);
     return settle(t, submit ? 900 : 150);
   },
-  async key({ tab, keys, ref }) {
+  async key({ tab, keys, ref, guard: guarded, ok }) {
     const t = await ownTab(tab);
+    await guard(t, { action: "key", keys, ref, guard: guarded, ok });
     const note = (await run(t.id, pressKeys, [keys, ref ?? null]))?.note || "";
     const after = await settle(t, /enter/i.test(keys) ? 800 : 250);
     return note ? { ...after, note } : after;
@@ -226,12 +261,12 @@ const actions = {
     return { note: `Closed tab ${t.id}.` };
   },
   /** Several steps in one go (form filling and the like); stops at the first that fails. Returns the page after. */
-  async batch({ steps = [], job }) {
+  async batch({ steps = [], job, guard: guarded }) {
     const done = [];
     let last = {};
     let tab = null;
     for (const step of steps) {
-      const args = { ...step };
+      const args = { ...step, guard: guarded };
       if (args.tab == null && tab != null && args.action !== "open") args.tab = tab;
       try {
         await showWorking(args.tab, job, args);
@@ -319,13 +354,13 @@ chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() =>
 async function shareTab(tabId) {
   const { tabs } = await settings();
   if (!tabs.includes(tabId)) await chrome.storage.local.set({ tabs: [...tabs, tabId] });
-  await joinGroup(tabId);
+  await joinGroup(tabId, { shared: true });
   await hookConsole(tabId);
 }
 
 // The side panel asks the worker to start, check and stop tasks (the device token never leaves the worker).
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
-  const kinds = { start: 1, status: 1, stop: 1, models: 1, reply: 1, decide: 1, "page-stop": 1 };
+  const kinds = { start: 1, status: 1, stop: 1, models: 1, reply: 1, decide: 1, "page-stop": 1, "sign-out": 1 };
   if (!kinds[message?.type]) return false;
   const task = (id) => `/tasks/${encodeURIComponent(id)}`;
   (async () => {
@@ -346,6 +381,11 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
         reply({ ok: true, task: t });
       } else if (message.type === "decide") {
         reply({ ok: true, task: await api(`${task(message.id)}/decision`, { method: "POST", body: JSON.stringify({ approve: !!message.approve }) }) });
+      } else if (message.type === "sign-out") {
+        // Turn this Chrome's key off at Saker too, not only here. Offline: it's still removed from this Chrome.
+        try { await api("/unlink", { method: "POST" }); } catch { /* offline, or already unlinked */ }
+        await chrome.storage.local.remove(["token", "tabs", "group", "panelTasks", "watched", "current"]);
+        reply({ ok: true });
       } else if (message.type === "page-stop") {
         // Stop from the bar on the page: that task, or every running task this Chrome started.
         const { watched = {} } = await chrome.storage.local.get("watched");
@@ -400,23 +440,26 @@ function stateOf(t) {
 async function watchTasks() {
   const { watched = {}, token, notify = true } = await chrome.storage.local.get(["watched", "token", "notify"]);
   if (!token) return;
-  let changed = false;
+  const news = {};
   for (const [id, before] of Object.entries(watched)) {
     if (["completed", "failed", "cancelled"].includes(before.state)) continue;
     let task;
     try { task = await api(`/tasks/${encodeURIComponent(id)}`); } catch { continue; }
     const now = stateOf(task);
     if (now === before.state) continue;
-    watched[id] = { ...before, state: now };
-    changed = true;
+    news[id] = now;
     if (!notify || now === "cancelled") continue;
     const message = now === "waiting" ? (task.waiting?.kind === "question" ? "Saker has a question." : "Saker needs your OK to continue.")
       : now === "completed" ? (task.answer || "Done.").slice(0, 180) : now === "failed" ? "Saker couldn't finish this." : "";
     if (message) chrome.notifications?.create(`task:${id}`, { type: "basic", iconUrl: "icons/icon-128.png", title: task.title || "Saker", message, priority: now === "waiting" ? 2 : 0 });
   }
-  const ids = Object.keys(watched);
-  if (ids.length > 30) { for (const id of ids.slice(0, ids.length - 30)) delete watched[id]; changed = true; }
-  if (changed) await chrome.storage.local.set({ watched });
+  // Tasks may have started while this was asking: add the news to the list as it is now, not to the old copy.
+  const { watched: latest = {} } = await chrome.storage.local.get("watched");
+  const ids = Object.keys(latest);
+  if (!Object.keys(news).length && ids.length <= 30) return;
+  for (const [id, state] of Object.entries(news)) if (latest[id]) latest[id] = { ...latest[id], state };
+  for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete latest[id];
+  await chrome.storage.local.set({ watched: latest });
 }
 
 chrome.notifications?.onClicked.addListener(async (id) => {
