@@ -25,7 +25,7 @@ from app.core.settings import settings
 from app.models import PhoneContact
 
 log = logging.getLogger(__name__)
-IMPORTANT = {"care_alert", "care_regressed", "care_brief", "care_competitor", "decision_requested", "code_needs_you", "code_failed", "scheduled_done", "care_differs"}
+IMPORTANT = {"care_alert", "care_regressed", "care_brief", "care_competitor", "decision_requested", "code_needs_you", "code_failed", "scheduled_done", "care_differs", "care_check_failed"}
 EVERYTHING = IMPORTANT | {"care_done", "care_ideas", "care_report", "work_completed", "code_done"}
 DAILY_LIMIT = 20
 CODE_MINUTES = 10

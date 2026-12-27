@@ -138,9 +138,12 @@ export interface SiteCheck { url: string; final_url?: string; at: string; up: bo
   lighthouse?: { performance?: number; accessibility?: number; best_practices?: number; seo?: number; lcp_ms?: number; cls?: number; at?: string; top_fixes?: string[] } }
 export interface RivalCheck { url: string; label?: string; at: string; up: boolean; title?: string; prices?: string[]; changes?: string[]; missed?: string }
 export interface GuardianCheck { at: string; sites: SiteCheck[]; competitors?: RivalCheck[] }
+/** How the latest look for ideas broke off: being tried again, paused by the usage limit, or given up until its next day. */
+export interface CareRun { state: "retrying" | "limited" | "gave_up"; job_id: string; ended_at: string | null; next_at: string | null }
 export interface Guardian extends CarePlan { id: string; name: string; kind: "website" | "growth" | "social" | "general";
   assets: { url: string; label: string; role?: "mine" | "competitor" }[]; last_check: GuardianCheck | null; last_check_at: string | null;
   checks: { at: string; down: number; issues: number; broken_links: number; ms: number }[]; ideas_waiting: number;
+  last_run?: CareRun | null;
   /** What watched competitors changed recently, oldest first. */ competitor_moves?: { at: string; who: string; text: string }[] }
 export interface ResultChange { what: string; before: number | string; after: number | string; better: boolean }
 /** How an idea did. verdict/changes: the site checks. app: the person's own numbers in a connected app, a week or more after. */

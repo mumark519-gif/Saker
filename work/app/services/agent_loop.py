@@ -2430,6 +2430,7 @@ def _run_safely(job_id: str, token: str | None = None) -> None:
             try:
                 from app.services import care
                 care.after_apply(db, job, failed=True)  # a Saker Care idea's task: tell the person it stopped
+                care.after_check_ended(db, job, failed=True)  # a Care look for ideas: try again soon
             except Exception:  # noqa: BLE001 - the failure itself must still be saved
                 log.exception("couldn't note the Care idea for failed task %s", job_id)
             _save(db, job, agent, status="failed", error=str(exc)[:500], completed_at=_now())
@@ -2574,9 +2575,13 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                  "content": "Not run: the person reached their usage limit. Continue from here when they reply."}
                 for use in uses]})
             agent["draft"] = ""
+            resets_at = (usage.get(usage["blocked"]) or {}).get("resets_at")
             _add(agent, {"type": "limit", "text": usage.get("message") or "You've reached your usage limit for now.",
-                         "resets_at": (usage.get(usage["blocked"]) or {}).get("resets_at")})
+                         "resets_at": resets_at})
             agent.pop("turn_start", None)
+            if (job.plan_json or {}).get("care_plan_id"):
+                from app.services import care
+                care.after_check_ended(db, job, resets_at=resets_at)  # picks up again once the limit resets
             _save(db, job, agent, status="completed", completed_at=_now())
             return job
 
