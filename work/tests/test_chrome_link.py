@@ -52,6 +52,8 @@ def test_saker_asks_before_a_new_site_then_works_in_the_persons_chrome(client, m
     seen = []
 
     def script(step):
+        if step["action"] == "check":
+            return {"needs_ok": ""}
         seen.append((step["action"], step["args"]))
         if step["action"] == "open":
             return {"tab": 7, "title": "Inbox", "url": "https://mail.example.com/inbox", "text": "Inbox\n[1] link: Invoice from Acme"}
@@ -76,7 +78,7 @@ def test_saker_asks_before_a_new_site_then_works_in_the_persons_chrome(client, m
         done = client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True}).json()
         assert done["status"] == "completed", done.get("error")
         assert [a for a, _ in seen] == ["open", "click", "open"]  # the same site again didn't ask twice
-        assert seen[0][1] == {"url": "https://mail.example.com", "job": job["id"]}
+        assert seen[0][1] == {"url": "https://mail.example.com", "job": job["id"], "guard": True}
         assert "Invoice total: $420" in model.calls[2]["messages"][-1]["content"][0]["content"]
 
 
@@ -240,11 +242,107 @@ def test_unlinking_while_the_extension_waits_says_so_instead_of_failing(client, 
     code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
     token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
     device_id = client.get("/api/v1/chrome/devices", headers=headers).json()["devices"][0]["id"]
+    from app.api import chrome as chrome_api
 
-    def unlink_during_the_wait(_seconds):
+    looked = chrome_api._take
+
+    def then_unlinked(given):
+        found = looked(given)
         client.delete(f"/api/v1/chrome/devices/{device_id}", headers=headers)
+        return found
 
-    monkeypatch.setattr(chrome_link.time, "sleep", unlink_during_the_wait)
-    real_wait = chrome_link.next_command
-    monkeypatch.setattr(chrome_link, "next_command", lambda db, device: real_wait(db, device, wait=0.05))
+    monkeypatch.setattr(chrome_api, "_take", then_unlinked)
     assert client.get("/api/v1/chrome/next", headers={"X-Saker-Chrome": token}).status_code == 401
+
+
+def test_waiting_browsers_hold_no_threads_and_get_a_step_as_soon_as_it_is_queued(client, monkeypatch):
+    import asyncio
+
+    from app.api import chrome as chrome_api
+
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    paired = client.post("/api/v1/chrome/pair", json={"code": code}).json()
+    token = paired["token"]
+    assert paired["account"]  # the person sees whose account it was linked to
+    monkeypatch.setattr(chrome_link, "POLL_SECONDS", 3.0)
+
+    async def many():
+        waits = [asyncio.create_task(chrome_api.next_step(token)) for _ in range(60)]  # more than the 40 threads there are
+        await asyncio.sleep(0.6)
+        started = time.monotonic()
+        await asyncio.to_thread(lambda: None)
+        assert time.monotonic() - started < 0.5
+        with SessionLocal() as db:
+            device = chrome_link.device_for(db, token)
+            db.add(chrome_link.ChromeCommand(id="c" * 32, device_id=device.id, username=device.username, action="tabs", args_json={},
+                                             status="queued", created_at=chrome_link._now()))
+            db.commit()
+        return await asyncio.gather(*waits)
+
+    got = [r["command"] for r in asyncio.run(many())]
+    assert [c["action"] for c in got if c] == ["tabs"]  # handed out, once
+
+
+def test_signing_out_in_the_extension_turns_its_key_off(client):
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
+    assert client.post("/api/v1/chrome/unlink", headers={"X-Saker-Chrome": token}).status_code == 204
+    assert client.get("/api/v1/chrome/next", headers={"X-Saker-Chrome": token}).status_code == 401
+    assert client.get("/api/v1/chrome/devices", headers=headers).json()["devices"] == []
+
+
+def _linked(client, monkeypatch, script):
+    monkeypatch.setattr(chrome_link, "STEP_TIMEOUT", 10.0)
+    _, headers = _auth(client)
+    code = client.post("/api/v1/chrome/code", headers=headers).json()["code"]
+    token = client.post("/api/v1/chrome/pair", json={"code": code}).json()["token"]
+    _online(token)
+    _play_extension(monkeypatch, token, script)
+    return headers
+
+
+def test_sending_in_the_persons_chrome_waits_for_their_ok(client, monkeypatch):
+    seen = []
+
+    def script(step):
+        seen.append((step["action"], step["args"]))
+        if step["action"] == "check":
+            return {"needs_ok": 'Click "Send" on mail.example.com' if step["args"]["step"].get("ref") == 2 else ""}
+        return {"tab": 7, "title": "Mail", "url": "https://mail.example.com", "text": "ok"}
+
+    headers = _linked(client, monkeypatch, script)
+    model = FakeModel([
+        [_tool("my_chrome", {"action": "click", "tab": 7, "ref": 1}, "c1")],
+        [_tool("my_chrome", {"action": "click", "tab": 7, "ref": 2, "_ok": 'Click "Send" on mail.example.com'}, "c2")],
+        [_tool("my_chrome", {"action": "click", "tab": 7, "ref": 2}, "c3")],
+        [_text("Sent.")],
+    ])
+    monkeypatch.setattr(agent_loop, "call_model", model)
+    job = _start(client, headers, "Answer the last email")
+    # A harmless click ran; the model can't approve for the person; the real Send waits.
+    assert job["status"] == "waiting_approval"
+    entry = job["agent"]["transcript"][-1]
+    assert entry["label"] == 'Click "Send" on mail.example.com' and "_ok" not in entry["params"]
+    clicks = [args for action, args in seen if action == "click"]
+    assert [c["ref"] for c in clicks] == [1] and clicks[0]["guard"] is True and "ok" not in clicks[0]
+
+    client.post(f"/work/jobs/{job['id']}/agent/decision", headers=headers, json={"approve": True})
+    clicks = [args for action, args in seen if action == "click"]
+    assert clicks[-1]["ref"] == 2 and clicks[-1]["ok"] == 'Click "Send" on mail.example.com'
+
+
+def test_older_extensions_are_judged_by_the_page_as_last_read(client, monkeypatch):
+    _linked(client, monkeypatch, lambda step: {"error": "Unknown step. Update Saker for Chrome."})
+    with SessionLocal() as db:
+        username = db.query(chrome_link.ChromeDevice).order_by(chrome_link.ChromeDevice.created_at.desc()).first().username
+        page = "Mail\n[1] link: Post archive → https://x.example\n[2] button: Send (focused)\n[3] text box: Message\n[4] search field: Search mail"
+
+        def ask(**step):
+            return chrome_link.needs_ok(db, username, {"tab": 7, **step}, page)
+
+        assert ask(action="click", ref=2) == 'Click "Send" in your Chrome'
+        assert ask(action="click", ref=1) is None
+        assert ask(action="type", ref=3, text="hi", submit=True) and ask(action="type", ref=4, text="hi", submit=True) is None
+        assert ask(action="type", ref=3, text="hi") is None and ask(action="read") is None

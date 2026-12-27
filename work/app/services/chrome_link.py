@@ -7,12 +7,14 @@ How it fits together:
 - Plain HTTPS and the database only, so it works with any number of API and worker processes and without Redis.
 
 Safety: Saker only works in tabs it opened itself. The first time a task wants to use a website, the person approves
-that site (in the chat); after that the task can use it. Saker is told to ask before buying, sending, posting or
-deleting anything, and never to type passwords (the person signs in themselves).
+that site (in the chat); after that the task can use it. A step that sends, posts, buys, books, deletes or submits
+something waits for the person's OK (needs_ok), and the extension checks the element again right before acting. It never
+types passwords or card numbers (the person signs in and pays themselves).
 """
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -27,6 +29,7 @@ from app.models import ChromeCommand, ChromeDevice
 CODE_MINUTES = 10
 ONLINE_SECONDS = 90
 STEP_TIMEOUT = 60.0
+POLL_SECONDS = 25.0
 ACTIONS = {"tabs", "open", "navigate", "read", "find", "page_text", "click", "type", "key", "hover", "select", "scroll",
            "wait", "screenshot", "back", "forward", "close", "console", "network", "batch"}
 STEP_ACTIONS = ACTIONS - {"batch", "tabs"}  # what a batch may contain
@@ -58,7 +61,9 @@ SPEC = {
         "you already know. It stops at the first step that fails.\n"
         "Steps that change the page return the page again, so you rarely need a separate read. The first time you use a "
         "website the person approves it. Never type passwords or card numbers: ask the person to sign in or pay "
-        "themselves. Before anything that sends, posts, buys, books or deletes, stop and ask the person with ask_user."),
+        "themselves. Steps that send, post, buy, book, delete or submit wait for the person's OK automatically: prepare "
+        "everything first, then take that last step on its own (not in a batch). Never get around it with another key or "
+        "click, and don't ask with ask_user as well."),
     "input_schema": {
         "type": "object",
         "properties": {
@@ -161,13 +166,29 @@ def next_command(db: Session, device: ChromeDevice, wait: float = 25.0) -> dict[
         row = (db.query(ChromeCommand).filter(ChromeCommand.device_id == device_id, ChromeCommand.status == "queued")
                .order_by(ChromeCommand.created_at).first())
         if row is not None:
-            row.status = "sent"
+            step = {"id": row.id, "action": row.action, "args": row.args_json or {}}
+            # Claimed in one statement: two waiting connections from the same Chrome never both get (and run) a step.
+            claimed = (db.query(ChromeCommand).filter(ChromeCommand.id == step["id"], ChromeCommand.status == "queued")
+                       .update({"status": "sent"}, synchronize_session=False))
             db.commit()
-            return {"id": row.id, "action": row.action, "args": row.args_json or {}}
+            if claimed:
+                return step
+            continue
         db.rollback()  # end the read, so others can write
         if time.monotonic() >= deadline:
             return None
         time.sleep(0.4)
+
+
+def has_command(db: Session, device_id: str) -> bool:
+    return db.query(ChromeCommand.id).filter(ChromeCommand.device_id == device_id, ChromeCommand.status == "queued").first() is not None
+
+
+def account_name(db: Session, username: str) -> str:
+    from app.models import User
+
+    user = db.query(User).filter(User.username == username).first()
+    return str(getattr(user, "email", None) or username)
 
 
 def finish(db: Session, device: ChromeDevice, command_id: str, ok: bool, result: dict[str, Any]) -> None:
@@ -293,10 +314,43 @@ def urls_in(args: dict[str, Any]) -> list[str]:
     return [u for u in found if u]
 
 
+COMMIT_KEYS = re.compile(r"(^|\+)\s*(enter|return|space|delete|backspace)\s*$", re.I)
+COMMIT_NAMES = re.compile(r"(?<![a-z])(publish|post|tweet|share|send|submit|pay|buy|purchase|place (your )?order|order now|book|reserve|"
+                          r"subscribe|donate|transfer|withdraw|delete|remove|confirm|unsubscribe|close account|deactivate)(?![a-z])", re.I)
+
+
+def needs_ok(db: Session, username: str, args: dict[str, Any], seen: str = "") -> str | None:
+    """If this step sends, posts, buys, deletes or submits something, what the person approves; otherwise None.
+    The extension looks at the real element (tools.js, commitLabel) and checks it again when the step runs.
+    ``seen`` is the page as Saker last read it, for extensions before 1.6 that can't look."""
+    action = str(args.get("action") or "")
+    if not (action == "click" or (action == "type" and args.get("submit"))
+            or (action == "key" and COMMIT_KEYS.search(str(args.get("keys") or args.get("text") or "")))):
+        return None
+    _, clean = clean_step(args)
+    step = {k: v for k, v in clean.items() if k not in {"tab", "text"}}
+    try:
+        found = queue_and_wait(db, _device(db, username), username, "check", {"tab": clean["tab"], "step": {"action": action, **step}})
+        return str(found.get("needs_ok") or "")[:200] or None
+    except ChromeError as exc:
+        if "Unknown step" not in str(exc):
+            raise
+    line = next((ln for ln in reversed(seen.splitlines()) if ln.startswith(f"[{clean.get('ref')}] ")), "")
+    if action == "click":
+        kind, _, name = line.partition("] ")[2].partition(": ")
+        name = re.split(r" \(| → | \[", name)[0].strip()
+        return f'Click "{name[:60]}" in your Chrome' if kind != "link" and "field" not in kind and COMMIT_NAMES.search(name) else None
+    return None if "search" in line.lower() else "Submit what's typed in your Chrome"
+
+
 def run(db: Session, username: str, args: dict[str, Any], wait: float = STEP_TIMEOUT, *,
-        job_id: str | None = None) -> dict[str, Any]:
-    """Queue one step (or a batch) for the person's Chrome and wait for its result."""
+        job_id: str | None = None, approved: str | None = None) -> dict[str, Any]:
+    """Queue one step (or a batch) for the person's Chrome and wait for its result. ``approved`` is what the person
+    said yes to: the extension refuses a step that sends, buys, deletes or submits anything else."""
     action, clean = clean_step(args)
+    clean["guard"] = True
+    if approved:
+        clean["ok"] = approved
     if job_id:
         clean["job"] = job_id  # lets the page's Stop button stop this task
     if action == "wait":

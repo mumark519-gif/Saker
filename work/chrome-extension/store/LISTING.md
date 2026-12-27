@@ -28,7 +28,7 @@ Open the side panel, say what you need, and watch Saker do it step by step on th
 
 It's a real conversation: answers come with sources, tables and lists, and you can ask a follow-up right in the side panel. Recent chats are one click away.
 
-You stay in charge. Saker shows every step as it works, and it asks for your OK, right in the side panel, before it submits a form, sends a message or buys anything. It never types passwords or card numbers.
+You stay in charge. Saker shows every step as it works, and it asks for your OK, right in the side panel, before it submits a form, sends or posts a message, deletes something or buys anything. It never types passwords or card numbers.
 
 Save the tasks you repeat as shortcuts, type / to run them, or put them on a schedule: a morning news brief on weekdays, a daily price check, a weekly to-do list.
 
@@ -66,7 +66,9 @@ Saker for Chrome lets you give an AI helper a task in the side panel and have it
 - Authentication information: yes (the sign-in token for the person's own Saker account)
 - Website content: yes (text, layout and screenshots of pages used by a task, only while a task runs)
 - User activity: yes (the clicks and typing Saker does during a task, shown back to the person as steps)
-- Leave unticked: health, financial and payment, personal communications, location, web history.
+- Personal communications: yes (a task can read a message page, such as email, when the person asks for it)
+- Web history: yes (the address and title of the tabs the person shares with a task, never Chrome's history)
+- Leave unticked: health, financial and payment, location.
 
 **Certify all three:** not sold to third parties; not used for purposes unrelated to the single purpose; not used for creditworthiness or lending.
 

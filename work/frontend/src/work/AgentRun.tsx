@@ -746,6 +746,9 @@ function ApprovalCard({ entry, waiting, busy, onDecide, jobId, shotStamp, shotSi
           {waiting && jobId && <BrowserView jobId={jobId} stamp={shotStamp ?? ""} live={false} site={shotSite} caption={`What ${BRAND.ai} sees right now`} />}
         </div>
       )}
+      {entry.tool === "my_chrome" && p.text ? (
+        <dl className="sk-approval-body"><dt>Text</dt><dd className="sk-pre sk-clamp">{String(p.text)}</dd></dl>
+      ) : null}
       {(entry.tool === "write_file" || entry.tool === "create_document") && (
         <dl className="sk-approval-body">
           <dt>{entry.tool === "write_file" ? "File" : "Title"}</dt><dd>{String(p.path ?? p.title ?? "")}</dd>

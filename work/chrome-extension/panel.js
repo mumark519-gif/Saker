@@ -172,7 +172,7 @@ const pause = (paused) => chrome.storage.local.set({ paused }); // the change re
 $("resume").addEventListener("click", () => void pause(false));
 $("outCancel").addEventListener("click", () => $("outDialog").close());
 $("unlink").addEventListener("click", async () => {
-  await chrome.storage.local.remove(["token", "tabs", "group", "panelTasks", "watched", "current"]);
+  await send({ type: "sign-out" });
   $("outDialog").close();
   await render();
 });
@@ -401,7 +401,7 @@ function sourcesOf(turn) {
 function sourcesBlock(list) {
   if (!list.length) return null;
   const box = el("div", "sources");
-  list.forEach((s) => {
+  list.filter((s) => /^https?:\/\//i.test(s.url)).forEach((s) => {
     const a = el("a", "source"); a.href = s.url; a.target = "_blank"; a.rel = "noopener";
     let host = ""; try { host = new URL(s.url).hostname.replace(/^www\./, ""); } catch { /* bad url */ }
     a.append(el("span", "src-title", s.title || host));

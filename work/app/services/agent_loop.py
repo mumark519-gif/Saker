@@ -1299,7 +1299,7 @@ def run_tool(db: Session, job: WorkJob, name: str, args: dict) -> tuple[str, dic
         from app.services import chrome_link
 
         try:
-            result = chrome_link.run(db, job.username, dict(args), job_id=job.id)
+            result = chrome_link.run(db, job.username, dict(args), job_id=job.id, approved=str(args.get("_ok") or "") or None)
         except chrome_link.ChromeError as exc:
             raise ValueError(str(exc)) from exc
         shown: dict = {"summary": (result.get("title") or result.get("url") or str(args.get("action") or ""))[:120]}
@@ -2570,10 +2570,28 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
             app_write = bool(target and not target["read_only"])
             on_their_computer = name == "my_computer" and str(args.get("action") or "") in {"write", "mkdir", "run"}
             new_site = _chrome_needs_ok(job, args) if name == "my_chrome" else None
+            commit = None
+            if name == "my_chrome":
+                if "_ok" in args:  # only the person's approval sets this
+                    results.append({"type": "tool_result", "tool_use_id": use["id"], "content": "Unknown field: _ok.", "is_error": True})
+                    continue
+                try:
+                    from app.services import chrome_link
+                    commit = chrome_link.needs_ok(db, job.username, args, _last_chrome_page(agent))
+                except chrome_link.ChromeError as exc:
+                    results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
+                    continue
+                if commit and (job.plan_json or {}).get("care_plan_id"):
+                    results.append({"type": "tool_result", "tool_use_id": use["id"], "is_error": True,
+                                    "content": f"Not in a Saker Care check ({commit}). Only look and read here; "
+                                               "propose the change with propose_idea instead."})
+                    continue
             pc_first = name == "control_computer" and not (job.plan_json or {}).get("pc_ok")
-            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or new_site or pc_first or (together and name in TOGETHER_ACTIONS):
+            if name in EXTERNAL_ACTIONS or app_write or on_their_computer or new_site or commit or pc_first or (together and name in TOGETHER_ACTIONS):
                 try:
                     params = _validated(name, args)
+                    if commit:
+                        params["_ok"] = commit
                     replying = _reply_details(db, job, params) if name == "send_email" and params.get("reply_to") else None
                 except ValueError as exc:
                     results.append({"type": "tool_result", "tool_use_id": use["id"], "content": str(exc), "is_error": True})
@@ -2581,13 +2599,14 @@ def _loop(db: Session, job: WorkJob) -> WorkJob:
                 label = (f"Use {_app_name(target['server'])}: {target['tool'].replace('_', ' ')}" if app_write and target
                          else _computer_label(args) if on_their_computer
                          else f"Let Saker use {new_site} in your Chrome" if new_site
+                         else commit if commit
                          else "Let Saker use your computer's screen, mouse and keyboard for this task" if pc_first
                          else LABELS.get(name, name))
                 if replying:
                     label = "Send a reply"
                 entry = _add(agent, {"type": "approval", "tool": name, "label": label,
                                      "app": target["server"] if target else None,
-                                     "params": {**params, **({"replying_to": replying} if replying else {})}, "status": "waiting", "tool_use_id": use["id"]})
+                                     "params": {**{k: v for k, v in params.items() if k != "_ok"}, **({"replying_to": replying} if replying else {})}, "status": "waiting", "tool_use_id": use["id"]})
                 agent["pending"] = {"kind": "approval", "entry": entry["id"], "tool_use_id": use["id"],
                                     "tool": name, "params": params, "results": results,
                                     "rest": [u for u in uses if u is not use and u["id"] not in {r["tool_use_id"] for r in results}]}
@@ -2697,6 +2716,17 @@ def _allow_pc(db: Session, job: WorkJob) -> None:
     plan["pc_ok"] = True
     job.plan_json = plan
     flag_modified(job, "plan_json")
+
+
+def _last_chrome_page(agent: dict) -> str:
+    """The page in the person's Chrome as Saker last read it (the newest tool result that lists refs)."""
+    for message in reversed(agent.get("messages") or []):
+        for block in reversed(message["content"]) if isinstance(message.get("content"), list) else []:
+            content = block.get("content") if block.get("type") == "tool_result" else None
+            text = "\n".join(str(c.get("text") or "") for c in content if isinstance(c, dict)) if isinstance(content, list) else str(content or "")
+            if re.search(r"^\[\d+\] ", text, re.M):
+                return text
+    return ""
 
 
 def _chrome_needs_ok(job: WorkJob, args: dict) -> str | None:
