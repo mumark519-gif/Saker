@@ -44,7 +44,8 @@ def test_care_says_when_a_look_for_ideas_broke_off(stack, viewport, theme, state
     mobile = viewport["width"] < 820
     tag = f"{'mobile' if mobile else 'desktop'}-{theme}"
     project, job_id = _seed(stack, state)
-    line = (re.compile(r"The last look for ideas didn't finish\. Saker tries again at ") if state == "retrying"
+    # An hour from now can fall after midnight, so the next try may be "tomorrow at".
+    line = (re.compile(r"The last look for ideas didn't finish\. Saker tries again (at|tomorrow at) ") if state == "retrying"
             else re.compile(r"Looking for ideas didn't finish after a few tries\. Saker looks again on "))
     with sync_playwright() as runtime:
         browser = _browser(runtime)
