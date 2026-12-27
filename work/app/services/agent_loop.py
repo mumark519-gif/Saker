@@ -1843,6 +1843,53 @@ def _outage(exc: Exception) -> float | None:
 # keeps each model's own default.
 EFFORT: ContextVar[str | None] = ContextVar("saker_work_effort", default=None)
 
+# Claude thinks before each step. That thinking goes back unchanged with the conversation, so every step builds on
+# the reasoning before it instead of working the plan out again (fewer tokens, faster steps, steadier long tasks).
+# When something earlier in the conversation changes (older results shortened, apps loaded mid-task), the API drops
+# only the thinking that no longer fits and the request still goes through.
+THINKING_BETA = "thinking-binding-controls-2026-08-01"
+KEEP_THINKING_REQUEST = {
+    "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
+    "extra_headers": {"anthropic-beta": THINKING_BETA},
+}
+THINKING_BLOCKS = {"thinking", "redacted_thinking"}
+THINKING_PAUSE_SECONDS = 3600
+_thinking_paused_until = 0.0
+
+
+def _keeps_thinking(tool_choice: dict | None) -> bool:
+    """Whether this Claude request sends earlier thinking back. Not when a tool is forced (that turn has no thinking)."""
+    if os.getenv("SAKER_KEEP_THINKING", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    if (tool_choice or {}).get("type") in {"any", "tool"}:
+        return False
+    return time.monotonic() >= _thinking_paused_until
+
+
+def _about_thinking(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return any(word in text for word in ("thinking", "block_binding", "anthropic-beta", "beta", "signature"))
+
+
+def _pause_keeping_thinking(exc: Exception) -> None:
+    global _thinking_paused_until
+    _thinking_paused_until = time.monotonic() + THINKING_PAUSE_SECONDS
+    log.warning("Claude turned down kept thinking (%s); sending steps without it for an hour",
+                " ".join(str(exc).split())[:300])
+
+
+def without_thinking(messages: list[dict]) -> list[dict]:
+    """The conversation without Claude's earlier thinking (for requests that can't take it back)."""
+    out = []
+    for message in messages:
+        content = message.get("content")
+        if message.get("role") == "assistant" and isinstance(content, list) and any(
+                isinstance(b, dict) and b.get("type") in THINKING_BLOCKS for b in content):
+            kept = [b for b in content if not (isinstance(b, dict) and b.get("type") in THINKING_BLOCKS)]
+            message = {**message, "content": kept or [{"type": "text", "text": "(no reply)"}]}
+        out.append(message)
+    return out
+
 
 def call_model(*, system: str, messages: list[dict], tools: list[dict], model: str, max_tokens: int,
                on_text: Callable[[str], None], tool_choice: dict | None = None) -> dict:
@@ -1916,25 +1963,47 @@ def _call_one(*, system: str, messages: list[dict], tools: list[dict], model: st
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=180, max_retries=2)
     # Claude always thinks first, and that counts toward max_tokens: leave room so the answer isn't cut short.
     effort = EFFORT.get()
+    keep = _keeps_thinking(tool_choice)
     request: dict = {"model": model, "max_tokens": max_tokens + THINKING_ROOM.get(effort or "", 8000),
-                     "messages": prepare_messages(messages),
+                     "messages": prepare_messages(messages if keep else without_thinking(messages)),
                      "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]}
+    if keep:
+        request.update(KEEP_THINKING_REQUEST)
     if effort and (level := claude_effort(model, effort)):
         request["output_config"] = {"effort": level}
     if tools:
         request["tools"] = [*tools[:-1], {**tools[-1], "cache_control": {"type": "ephemeral"}}]
         if tool_choice:
             request["tool_choice"] = tool_choice
-    with client.messages.stream(**request) as stream:
-        for text in stream.text_stream:
-            on_text(text)
-        final = stream.get_final_message()
+
+    def send(body: dict):
+        with client.messages.stream(**body) as stream:
+            for text in stream.text_stream:
+                on_text(text)
+            return stream.get_final_message()
+
+    try:
+        final = send(request)
+    except anthropic.BadRequestError as exc:
+        if not keep or not _about_thinking(exc):
+            raise
+        # The API turned down kept thinking: carry on exactly as before (no thinking sent back) and stop trying for a while.
+        _pause_keeping_thinking(exc)
+        request = {k: v for k, v in request.items() if k not in KEEP_THINKING_REQUEST}
+        request["messages"] = prepare_messages(without_thinking(messages))
+        final = send(request)
     blocks = []
     for block in final.content:
         if block.type == "text":
             blocks.append({"type": "text", "text": block.text})
         elif block.type == "tool_use":
             blocks.append({"type": "tool_use", "id": block.id, "name": block.name, "input": block.input})
+        elif block.type == "thinking":  # goes back unchanged on the next step, so Claude builds on it
+            blocks.append({"type": "thinking", "thinking": block.thinking, "signature": block.signature})
+        elif block.type == "redacted_thinking":
+            blocks.append({"type": "redacted_thinking", "data": block.data})
+    if all(b["type"] in THINKING_BLOCKS for b in blocks):  # cut off while still thinking: nothing to build on yet
+        blocks = []
     usage = final.usage
     cached = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
     written = int(getattr(usage, "cache_creation_input_tokens", 0) or 0)
@@ -2219,7 +2288,7 @@ def estimate_prompt_tokens(messages: list[dict]) -> int:
                 images += 1
                 return
             for key, item in value.items():
-                if key not in {"cache_control", "id", "tool_use_id"}:
+                if key not in {"cache_control", "id", "tool_use_id", "signature"}:
                     walk(item)
         elif isinstance(value, list):
             for item in value:
