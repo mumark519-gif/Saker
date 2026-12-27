@@ -123,7 +123,7 @@ export default function Landing() {
 }
 
 /* ---------- Saker wherever you work, like Claude's apps section ---------- */
-const CHROME_STORE = "https://chromewebstore.google.com/search/Saker%20for%20Chrome";
+const CHROME_STORE = "https://chromewebstore.google.com/detail/saker-for-chrome/gfdbjblacfkgmodfknkgecoldkeepibl";
 function Everywhere() {
   return (
     <section className="hx-section">

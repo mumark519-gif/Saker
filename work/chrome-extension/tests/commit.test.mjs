@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canCommit, commitLabel, unreadable } from "../tools.js";
+import { canCommit, commitLabel, numberFrames, splitRef, unreadable } from "../tools.js";
 
 const url = "https://www.shop.example/cart";
 const button = (name, more = {}) => ({ kind: "button", name, ...more });
@@ -11,7 +11,6 @@ test("clicks that send, buy, delete or submit ask first", () => {
   for (const name of ["Post", "Buy now", "Place your order", "Delete", "Confirm booking", "Unsubscribe"]) assert.ok(click(button(name)), name);
   assert.ok(click(button("Weiter", { submit: true })), "a form's own button asks in any language");
   assert.ok(click({ kind: "link", name: "Delete item" }));
-  assert.ok(click({ kind: "frame", name: "" }), "can't see inside another site's frame: ask");
 });
 
 test("harmless clicks don't ask", () => {
@@ -41,4 +40,18 @@ test("pages an extension can't read say so plainly", () => {
   assert.match(unreadable("The extensions gallery cannot be scripted."), /can't be read/);
   assert.match(unreadable("Frame with ID 0 is showing error page"), /didn't load/);
   assert.equal(unreadable("No tab with id: 4"), null);
+});
+
+test("a button inside an embedded part says which site it's in", () => {
+  assert.equal(commitLabel({ action: "click", ref: 1002 }, button("Pay"), url, "pay.example"), 'Click "Pay" on shop.example (inside pay.example)');
+});
+
+test("embedded parts keep their number, and adverts are left out", () => {
+  const frame = (frameId, u) => ({ frameId, result: u ? { url: u } : null });
+  const first = numberFrames([frame(0, null), frame(7, "https://www.book.example/w"), frame(8, "https://ad.doubleclick.net/x"), frame(9, "https://pay.example")]);
+  assert.deepEqual(first.parts, [{ frameId: 7, part: 1, site: "book.example" }, { frameId: 9, part: 2, site: "pay.example" }]);
+  const later = numberFrames([frame(12, "https://new.example"), frame(9, "https://pay.example")], first.numbers);
+  assert.deepEqual(later.parts.map((p) => [p.frameId, p.part]), [[12, 3], [9, 2]]);
+  assert.deepEqual(splitRef(2014), { part: 2, local: 14 });
+  assert.deepEqual(splitRef(14), { part: 0, local: 14 });
 });

@@ -4,9 +4,10 @@
 /**
  * The page as Saker reads it: title, address, where it's scrolled, the visible text, then every link, button and
  * field in page order with a number (ref), its state, and the headings they sit under. Looks inside open shadow
- * roots and same-site frames, like the accessibility tree does.
+ * roots and frames from the same site, like the accessibility tree does. A frame from another site can't be reached
+ * from the page, so the worker runs this inside it too: its refs then start after `base`, and its text is shorter.
  */
-export function snapshot(maxItems = 400) {
+export function snapshot(maxItems = 400, base = 0) {
   const LIMIT = maxItems;
   const interactive = "a[href], button, input:not([type=hidden]), textarea, select, summary, [contenteditable=''], [contenteditable=true], "
     + "[role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], "
@@ -104,12 +105,12 @@ export function snapshot(maxItems = 400) {
       const r = el.getBoundingClientRect();
       const state = stateOf(el); const place = where(r, dx, dy);
       const href = el.tagName === "A" && el.href && !el.href.startsWith("javascript:") ? ` → ${el.href.slice(0, 140)}` : "";
-      lines.push(`[${n}] ${kindOf(el)}: ${labelOf(el) || "(no label)"}${state.length ? ` (${state.join(", ")})` : ""}${href}${place ? ` [${place}]` : ""}`);
+      lines.push(`[${base + n}] ${kindOf(el)}: ${labelOf(el) || "(no label)"}${state.length ? ` (${state.join(", ")})` : ""}${href}${place ? ` [${place}]` : ""}`);
     }
   };
   walk(document, 0, 0, 0);
   const main = document.querySelector("main, [role=main], article") || document.body;
-  const text = clean((main?.innerText || "").replace(/\n{2,}/g, " ¶ ")).replace(/ ¶ /g, "\n").slice(0, 16000);
+  const text = clean((main?.innerText || "").replace(/\n{2,}/g, " ¶ ")).replace(/ ¶ /g, "\n").slice(0, base ? 2500 : 16000);
   const max = Math.max(0, document.documentElement.scrollHeight - vh);
   const scrolled = max ? `${Math.round((window.scrollY / max) * 100)}% down the page` : "the whole page fits on screen";
   const dialog = [...document.querySelectorAll("dialog[open], [role=dialog], [aria-modal=true]")].find(visible);
@@ -118,7 +119,16 @@ export function snapshot(maxItems = 400) {
   return {
     text: `${head}\n\n${text}\n\n--- Things you can use (ref), in page order ---\n${lines.join("\n")}${more}`,
     items: lines.filter((l) => l.startsWith("[")),
+    words: text, things: lines.join("\n") + more,
   };
+}
+
+/** Runs in every frame: the ones from another site than the page around them, which the page itself can't see into. */
+export function embedded() {
+  if (window === window.top) return null;
+  try { if (window.parent.document) return null; } catch { /* another site: that's what we're looking for */ }
+  if (window.innerWidth < 40 || window.innerHeight < 20) return null;
+  return { url: location.href };
 }
 
 /** Just the readable text of the page (articles, documents, threads), without the list of controls. */
@@ -201,7 +211,8 @@ export function describeTarget(ref, x, y) {
   const search = /search|\bquery\b|\bfind\b|\bfilter|(^|\s)q(\s|$)/i.test(about) || !!c.closest("[role=search]")
     || !!form?.querySelector("input[type=search], [role=searchbox], input[name=q]");
   const own = String(c.getAttribute("aria-label") || (buttonInput ? c.value : c.innerText) || c.title || c.querySelector?.("img[alt]")?.alt || "").replace(/\s+/g, " ").trim();
-  const consent = !!c.closest("[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i], [id*=onetrust i], [id*=gdpr i]");
+  const consent = !!c.closest("[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i], [id*=onetrust i], [id*=gdpr i]")
+    || (window !== window.top && /consent|cookie|sp_message|onetrust|trustarc|didomi|usercentrics|privacy-mgmt/i.test(location.host + location.pathname));
   return {
     kind: editable ? "field" : tag === "A" && /^https?:/.test(c.href || "") && role !== "button" ? "link"
       : tag === "BUTTON" || buttonInput || role || tag === "A" || c !== el || c.hasAttribute("onclick") || c.hasAttribute("tabindex") ? "button" : "other",
@@ -223,6 +234,7 @@ export function clickPoint(x, y) {
     break;
   }
   if (!el) return { error: `There's nothing at ${x}, ${y}. Take a screenshot to check where things are.` };
+  if (el.tagName === "IFRAME") return { error: "That spot is inside a part of the page from another website. Read or find, then use its ref (1001 and up)." };
   const ring = document.createElement("div");
   ring.style.cssText = `position:fixed;left:${x - 14}px;top:${y - 14}px;width:28px;height:28px;border-radius:50%;border:2px solid #20b486;`
     + "background:rgba(32,180,134,.2);pointer-events:none;z-index:2147483647;transition:opacity .5s";

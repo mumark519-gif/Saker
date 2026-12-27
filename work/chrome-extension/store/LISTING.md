@@ -1,7 +1,7 @@
 # Chrome Web Store listing
 
 Everything to paste into the developer dashboard (https://chrome.google.com/webstore/devconsole).
-Upload: `saker-chrome.zip` from `npm run zip`.
+Upload: `saker-chrome.zip` from `npm run zip`. Public page: https://chromewebstore.google.com/detail/saker-for-chrome/gfdbjblacfkgmodfknkgecoldkeepibl
 
 ## Store listing tab
 

@@ -35,6 +35,29 @@ export function describeFind(found, query) {
   return parts.join("\n\n");
 }
 
+// Frames that only hold adverts or tracking: never worth reading.
+const ADS = /doubleclick\.|googlesyndication\.|adservice\.|amazon-adsystem\.|adnxs\.|taboola\.|outbrain\.|criteo\.|moatads\.|pubmatic\.|rubiconproject\./i;
+
+/** An embedded part's refs: its number times 1000, plus the ref inside it. The page's own refs stay under 1000. */
+export const FRAME_STEP = 1000;
+export const splitRef = (ref) => (ref >= FRAME_STEP ? { part: Math.floor(ref / FRAME_STEP), local: ref % FRAME_STEP } : { part: 0, local: ref });
+
+/**
+ * Which embedded parts to read, with their numbers. A frame keeps its number while the tab lives, so a ref from an
+ * earlier read never points into a different frame. `known` is { frameId: number }.
+ */
+export function numberFrames(found, known = {}, most = 6) {
+  const numbers = { ...known };
+  const parts = [];
+  for (const { frameId, result } of found) {
+    if (!result || parts.length >= most || ADS.test(result.url)) continue;
+    numbers[frameId] ||= Math.max(0, ...Object.values(numbers)) + 1;
+    let site = ""; try { site = new URL(result.url).hostname.replace(/^www\./, ""); } catch { /* no address */ }
+    parts.push({ frameId, part: numbers[frameId], site: site || "this page" });
+  }
+  return { numbers, parts };
+}
+
 /** A short, plain label for the page's "Saker is working" bar. */
 export function stepLabel(step) {
   const a = step?.action;
@@ -62,13 +85,13 @@ export function canCommit(step) {
  * What the person is asked to approve before this step, or "" when it's harmless. `target` is what page.js
  * describeTarget found; `url` is the page it's on. Search boxes, cookie notices and plain links don't ask.
  */
-export function commitLabel(step, target, url) {
+export function commitLabel(step, target, url, inside = "") {
   if (!canCommit(step) || !target || target.kind === "gone") return "";
   let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch { /* no address */ }
-  const on = site ? ` on ${site}` : "";
+  const on = `${site ? ` on ${site}` : ""}${inside ? ` (inside ${inside})` : ""}`;
   const key = step.action === "key" ? String(step.keys).split("+").pop().trim().toLowerCase() : "";
   if (key === "delete" || key === "backspace") return target.kind === "field" ? "" : `Press ${key === "delete" ? "Delete" : "Backspace"}${on}`;
-  if (target.kind === "frame") return `Use an embedded part of the page${on}`;
+  if (target.kind === "frame") return ""; // another site's frame can't be used this way: the step says to use its refs
   if (target.kind === "field") {
     if (step.action === "click" || key === "space" || target.search) return "";
     if (key && target.choosing && !String(step.keys).includes("+")) return ""; // picks a suggestion

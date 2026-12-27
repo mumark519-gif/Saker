@@ -100,7 +100,7 @@ function Notice({ tone = "ok", children }: { tone?: "ok" | "error"; children: Re
 
 function errorText(e: unknown, fallback: string) { return e instanceof Error ? e.message : fallback; }
 
-const CHROME_STORE = "https://chromewebstore.google.com/search/Saker%20for%20Chrome";
+const CHROME_STORE = "https://chromewebstore.google.com/detail/saker-for-chrome/gfdbjblacfkgmodfknkgecoldkeepibl";
 
 /** Link the Saker for Chrome extension, so tasks can work in your own signed-in Chrome (like Claude in Chrome). */
 function ChromeLink() {
