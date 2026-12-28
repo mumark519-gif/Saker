@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -56,6 +58,9 @@ class CompletionResult:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     # The answer hit its length limit, so its end (and the last tool call) is missing.
     truncated: bool = False
+    # Claude's own turn as it came back (thinking, text, tool calls with ids), so the next step can send it back
+    # unchanged with the tool results paired by id: {"provider": "anthropic", "model": name, "content": [...]}.
+    native: dict[str, Any] | None = None
 
 
 class ProviderError(RuntimeError):
@@ -200,16 +205,91 @@ def _cache_last(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [*messages[:-1], last]
 
 
-def _anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+# Claude thinks before each step. Its turn (thinking, text and tool calls) goes back unchanged on the next step, with
+# each tool result paired to its call by id, so every step builds on the reasoning before it instead of working the
+# plan out again from a JSON blob. When something earlier changes on purpose (older steps shortened), the API drops
+# only the thinking that no longer fits instead of refusing the request.
+THINKING_BETA = "thinking-binding-controls-2026-08-01"
+KEEP_THINKING_BODY = {"thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}}
+THINKING_BLOCKS = {"thinking", "redacted_thinking"}
+THINKING_PAUSE_SECONDS = 3600
+_thinking_paused_until = 0.0
+
+
+def keeps_thinking() -> bool:
+    """Whether Claude requests send earlier thinking back (SAKER_KEEP_THINKING=0 turns it off; paused after a refusal)."""
+    if os.getenv("SAKER_KEEP_THINKING", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    return time.monotonic() >= _thinking_paused_until
+
+
+def _about_thinking(text: str) -> bool:
+    low = text.lower()
+    return any(word in low for word in ("thinking", "block_binding", "anthropic-beta", "beta", "signature"))
+
+
+def _pause_keeping_thinking(reason: str) -> None:
+    global _thinking_paused_until
+    _thinking_paused_until = time.monotonic() + THINKING_PAUSE_SECONDS
+    logger.warning("Claude turned down kept thinking (%s); sending steps without it for an hour", " ".join(reason.split())[:300])
+
+
+def _native_pair(turn: dict[str, Any], results: dict[str, Any] | None, tool_names: set[str]) -> bool:
+    """Whether Claude's turn and the tool results after it can go back as native tool calls and results."""
+    native = turn.get("_native")
+    if not isinstance(native, dict) or native.get("provider") != "anthropic" or turn.get("_compacted"):
+        return False
+    if not results or results.get("role") != "user" or results.get("_compacted") or not results.get("_results"):
+        return False
+    uses = [b for b in native.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+    ids = [str(r.get("id") or "") for r in results["_results"]]
+    if not uses or [str(b.get("id") or "") for b in uses] != ids:
+        return False
+    return all(str(b.get("name") or "") in tool_names for b in uses)
+
+
+def _image_blocks(images: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{"type": "image", "source": {"type": "base64", "media_type": i["media_type"], "data": i["data"]}} for i in images]
+
+
+def _anthropic_messages(
+    messages: list[dict[str, Any]],
+    *,
+    tool_names: set[str] | None = None,
+    model: str | None = None,
+    thinking: bool = False,
+) -> list[dict[str, Any]]:
+    """Saker's provider-neutral conversation in Claude's format. Claude's own earlier turns go back as it sent them
+    (tool calls paired with their results by id) when the tools still match; its thinking only to the same model and
+    only when `thinking` is on. Anything else goes as text, exactly as other providers see it."""
+    turns = [m for m in messages if m["role"] != "system"]
+    names = tool_names or set()
     out = []
-    for m in messages:
-        if m["role"] == "system":
-            continue
+    paired = False
+    for index, m in enumerate(turns):
         imgs = m.get("images") or []
+        if m["role"] == "assistant" and names and _native_pair(m, turns[index + 1] if index + 1 < len(turns) else None, names):
+            native = m["_native"]
+            keep = thinking and native.get("model") == model
+            blocks = [dict(b) for b in native["content"] if keep or b.get("type") not in THINKING_BLOCKS]
+            out.append({"role": "assistant", "content": blocks})
+            paired = True
+            continue
+        if paired and m["role"] == "user":
+            paired = False
+            content = [{"type": "tool_result", "tool_use_id": r["id"], "content": str(r.get("text") or "(no output)")}
+                       for r in m["_results"]]
+            text = str(m.get("content") or "")
+            prefix = str(m.get("_results_text") or "")
+            extra = text[len(prefix):].strip() if prefix and text.startswith(prefix) else ""
+            content += _image_blocks(imgs)
+            content.append({"type": "text", "text": "Continue, or finish with a summary for the person."
+                            + (f"\n\n{extra}" if extra else "")})
+            out.append({"role": "user", "content": content})
+            continue
+        paired = False
         if imgs and m["role"] == "user":
-            content: Any = [
-                {"type": "image", "source": {"type": "base64", "media_type": i["media_type"], "data": i["data"]}} for i in imgs
-            ] + [{"type": "text", "text": m["content"] or "(image)"}]
+            content: Any = _image_blocks(imgs) + [{"type": "text", "text": m["content"] or "(image)"}]
         else:
             content = m["content"]
         out.append({"role": m["role"], "content": content})
@@ -316,7 +396,7 @@ def _parse_anthropic_tool_calls(parts: list[Any], reverse: dict[str, str]) -> li
             continue
         name = _from_api_tool_name(str(p.get("name") or ""), reverse)
         args = p.get("input") if isinstance(p.get("input"), dict) else {}
-        calls.append({"name": name, "args": args})
+        calls.append({"name": name, "args": args, "id": str(p.get("id") or "")})
     return calls
 
 
@@ -762,38 +842,57 @@ async def _anthropic_chat(
     *,
     tools: list[dict[str, Any]] | None = None,
 ) -> CompletionResult:
-    settings = get_settings()
     reverse = _build_name_map(tools)
     system = "\n".join(m["content"] for m in messages if m["role"] == "system")
-    converted = _anthropic_messages(messages)
-    body: dict[str, Any] = {
-        "model": name,
-        **_anthropic_limits(),
-        # Cache points (like Claude Code): the system prompt, the tools and the conversation so far. Each step of an
-        # agent run then re-reads the earlier steps at a tenth of the price instead of paying for them again.
-        "system": [{"type": "text", "text": system or "You are Saker Code, a coding assistant.",
-                    "cache_control": {"type": "ephemeral"}}],
-        "messages": _cache_last(converted) or [{"role": "user", "content": "Hello"}],
-    }
     payload_tools = _anthropic_tools_payload(tools)
-    if payload_tools:
-        body["tools"] = [*payload_tools[:-1], {**payload_tools[-1], "cache_control": {"type": "ephemeral"}}]
-    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
-        resp = await client.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": provider_key("anthropic"),
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-            json=body,
-        )
+    tool_names = {t["name"] for t in payload_tools or []}
+    keep = keeps_thinking()
+
+    def request(with_thinking: bool) -> dict[str, Any]:
+        converted = _anthropic_messages(messages, tool_names=tool_names, model=name, thinking=with_thinking)
+        body: dict[str, Any] = {
+            "model": name,
+            **_anthropic_limits(),
+            # Cache points (like Claude Code): the system prompt, the tools and the conversation so far. Each step of an
+            # agent run then re-reads the earlier steps at a tenth of the price instead of paying for them again.
+            "system": [{"type": "text", "text": system or "You are Saker Code, a coding assistant.",
+                        "cache_control": {"type": "ephemeral"}}],
+            "messages": _cache_last(converted) or [{"role": "user", "content": "Hello"}],
+        }
+        if with_thinking:
+            body.update(KEEP_THINKING_BODY)
+        if payload_tools:
+            body["tools"] = [*payload_tools[:-1], {**payload_tools[-1], "cache_control": {"type": "ephemeral"}}]
+        return body
+
+    async def send(body: dict[str, Any], with_thinking: bool) -> httpx.Response:
+        headers = {
+            "x-api-key": provider_key("anthropic"),
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        }
+        if with_thinking:
+            headers["anthropic-beta"] = THINKING_BETA
+        async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
+            return await client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+
+    resp = await send(request(keep), keep)
+    if keep and resp.status_code == 400 and _about_thinking(resp.text):
+        # Claude turned down the kept thinking: send this step again at once without it, and stop trying for a while.
+        _pause_keeping_thinking(resp.text)
+        resp = await send(request(False), False)
     if resp.status_code >= 400:
         raise ProviderError(f"Anthropic error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
     data = resp.json()
     parts = data.get("content") or []
     text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
     usage = data.get("usage") or {}
+    truncated = data.get("stop_reason") == "max_tokens"
+    calls = _parse_anthropic_tool_calls(parts, reverse)
+    native = None
+    if calls and not truncated and all(c["id"] for c in calls):
+        kept = [_native_block(p) for p in parts if isinstance(p, dict) and p.get("type") in {"text", "tool_use", *THINKING_BLOCKS}]
+        native = {"provider": "anthropic", "model": name, "content": [b for b in kept if b]}
     return CompletionResult(
         text=text,
         model_id=model_id,
@@ -801,9 +900,24 @@ async def _anthropic_chat(
         tokens_out=int(usage.get("output_tokens") or 0),
         provider="anthropic",
         raw=data,
-        tool_calls=_parse_anthropic_tool_calls(parts, reverse),
-        truncated=data.get("stop_reason") == "max_tokens",
+        tool_calls=calls,
+        truncated=truncated,
+        native=native,
     )
+
+
+def _native_block(part: dict[str, Any]) -> dict[str, Any] | None:
+    """One block of Claude's reply, exactly as it must go back (no citations or other response-only fields)."""
+    kind = part.get("type")
+    if kind == "text":
+        return {"type": "text", "text": part.get("text") or ""} if part.get("text") else None
+    if kind == "tool_use":
+        return {"type": "tool_use", "id": part.get("id"), "name": part.get("name"), "input": part.get("input") or {}}
+    if kind == "thinking":
+        return {"type": "thinking", "thinking": part.get("thinking") or "", "signature": part.get("signature") or ""}
+    if kind == "redacted_thinking":
+        return {"type": "redacted_thinking", "data": part.get("data") or ""}
+    return None
 
 
 # Gemini's function declarations take an OpenAPI subset of JSON Schema: anything else ("additionalProperties",

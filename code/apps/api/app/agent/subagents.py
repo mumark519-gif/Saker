@@ -146,5 +146,7 @@ def compact(messages: list[dict[str, Any]]) -> bool:
             m["content"] = text[:limit] + "\n… (older step shortened to save room; re-read files if you need details)"
             m["_compacted"] = True
             m.pop("images", None)
+            for key in ("_native", "_results", "_results_text"):  # a shortened step goes back as text only
+                m.pop(key, None)
             changed = True
     return changed
