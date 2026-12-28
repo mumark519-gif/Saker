@@ -7,7 +7,7 @@ import Markdown from "./Markdown";
 import CareNotNow from "./CareNotNow";
 import CareChange, { editedExample } from "./CareChange";
 
-type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null };
+type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null; why?: string | null; todo?: string | null };
 type Overview = {
   guardians: (Guardian & { project_name: string; uptime: Uptime[] })[];
   waiting: (CareIdea & { project_name: string })[];
@@ -93,6 +93,12 @@ export default function CareHome() {
                           <span className="sk-care-dot" data-up={u.up === false ? "no" : u.up ? "yes" : undefined} aria-label={u.up === false ? "Down" : u.up ? "Up" : "Not checked yet"} />
                           <a href={u.url} target="_blank" rel="noreferrer">{u.label || u.url.replace(/^https?:\/\//, "")}</a>
                           <small>{u.up === false ? `down since ${when(u.down_since || u.pinged_at || "")}` : u.ms ? `${u.ms} ms` : "checking soon"}</small>
+                          {u.up === false && u.why && (
+                            <p className="sk-care-down" role="status">
+                              <span>{u.why[0].toUpperCase() + u.why.slice(1)}.</span>
+                              {u.todo && <span><strong>What to do:</strong> {u.todo}</span>}
+                            </p>
+                          )}
                         </li>
                       ))}
                     </ul>

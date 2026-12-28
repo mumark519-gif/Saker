@@ -443,28 +443,105 @@ def run_due(db: Session, now: datetime | None = None) -> int:
 # ------------------------------------------------------------------ uptime, every hour
 
 PING_EVERY_MINUTES = 55
+CONFIRM_AFTER_MINUTES = 4   # one failed look could be a blip: look again this soon before telling anyone
+DOWN_EVERY_MINUTES = 10     # while a site is down, look this often so "it's back" arrives quickly
+STILL_DOWN_HOURS = 24       # one reminder if it's still down after this long
+
+# Why a site isn't answering, in plain words, and what the owner can do about it.
+_CAUSES = {
+    "dns": ("its web address doesn't lead anywhere (the domain doesn't resolve)",
+            "Check the domain hasn't expired at your registrar and that its DNS records still point to your host."),
+    "certificate": ("browsers would show a security warning: its HTTPS certificate isn't valid",
+                    "Renew or reissue the certificate at your host (most hosts do this free with Let's Encrypt)."),
+    "expired": ("its HTTPS certificate has expired, so browsers block it",
+                "Renew the certificate at your host (most hosts do this free with Let's Encrypt)."),
+    "timeout": ("it took more than 12 seconds without answering, so the server is overloaded or stuck",
+                "Restart the site at your host, and check whether a traffic spike or a long task is holding it up."),
+    "refused": ("the server refused the connection, so the hosting is stopped or the server is off",
+                "Open your hosting dashboard and start the site, or check your plan and billing there."),
+    "gateway": ("your host answered, but the app behind it isn't running",
+                "Restart or redeploy the site at your host, then check its error log for why it stopped."),
+    "server": ("the site's own code is failing on every visit",
+               "Undo the most recent change, update or plugin, then check the site's error log."),
+    "gone": ("the page isn't there any more (not found)",
+             "Put the page back, or redirect its address to the right page."),
+    "redirects": ("it sends visitors round in a loop of redirects",
+                  "Check the redirect and HTTPS settings at your host or in your site's settings."),
+    "other": ("it isn't answering", "Open it yourself to see what visitors see, and check your hosting dashboard."),
+}
+
+
+def _diagnose_exception(url: str, exc: Exception) -> str:
+    import requests
+
+    if isinstance(exc, HTTPException):
+        detail = str(exc.detail).lower()
+        return "dns" if "resolved" in detail else "redirects" if "redirect" in detail else "other"
+    if isinstance(exc, requests.exceptions.SSLError):
+        days = guardian_checks.certificate_days_left(url)
+        return "expired" if days is not None and days < 0 else "certificate"
+    if isinstance(exc, requests.exceptions.Timeout):
+        return "timeout"
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        text = str(exc).lower()
+        if any(w in text for w in ("name or service not known", "nodename nor servname", "getaddrinfo", "name resolution")):
+            return "dns"
+        return "refused"
+    return "other"
+
+
+def _diagnose_status(status: int) -> str | None:
+    if status in {502, 503, 504, 520, 521, 522, 523, 524}:
+        return "gateway"
+    if status >= 500:
+        return "server"
+    if status in {404, 410}:
+        return "gone"
+    return None
 
 
 def _ping(url: str) -> tuple[bool, int | None, str | None]:
-    """Is the site answering? (up, milliseconds, what went wrong). A plain request: no AI, no usage."""
+    """Is the site answering? (up, milliseconds, cause key from _CAUSES). A plain request: no AI, no usage."""
     import requests
 
     try:
         response, _, ms = guardian_checks._get(url, timeout=12)
         status = response.status_code
         response.close()
-        if status >= 500:
-            return False, round(ms), f"the server answered with an error ({status})"
-        return True, round(ms), None
-    except HTTPException as exc:
-        return False, None, str(exc.detail)
-    except requests.RequestException:
-        return False, None, "no answer"
+        cause = _diagnose_status(status)
+        return (cause is None), round(ms), cause
+    except (HTTPException, requests.RequestException) as exc:
+        return False, None, _diagnose_exception(url, exc)
+
+
+def _cause_words(cause: str | None) -> tuple[str, str]:
+    return _CAUSES.get(cause or "other", _CAUSES["other"])
+
+
+def _down_message(asset: dict, cause: str | None, since: datetime, now: datetime) -> str:
+    why, todo = _cause_words(cause)
+    minutes = max(1, round((now - since).total_seconds() / 60))
+    return (f"{asset['url']} has been down for about {minutes} minutes: {why}. What to do: {todo} "
+            f"Saker keeps checking every {DOWN_EVERY_MINUTES} minutes and tells you the moment it's back.")
+
+
+def _due(asset: dict, now: datetime) -> bool:
+    last = _parse(asset.get("pinged_at"))
+    if not last:
+        return True
+    if asset.get("suspect_since"):
+        wait = CONFIRM_AFTER_MINUTES
+    elif asset.get("up") is False:
+        wait = DOWN_EVERY_MINUTES
+    else:
+        wait = PING_EVERY_MINUTES
+    return now - last >= timedelta(minutes=wait)
 
 
 def uptime_due(db: Session, now: datetime | None = None) -> int:
-    """Every hour, check that each site a Guardian looks after is up, and tell the person the moment one goes down
-    and when it's back. The full daily check (links, speed, what search engines see) stays in run_checks."""
+    """Check that each site a Guardian looks after is up, and tell the person when one goes down (confirmed by a
+    second look a few minutes later, so a single blip never wakes anyone), why, what to do, and when it's back.
+    Every hour while up, every few minutes while down. The full daily check stays in run_checks."""
     from app.services.notification_service import work_enabled
 
     now = now or _now()
@@ -474,25 +551,38 @@ def uptime_due(db: Session, now: datetime | None = None) -> int:
         assets = [dict(a) for a in (plan.assets_json or [])]
         changed = False
         for asset in assets:
-            if asset.get("role") == "competitor" or not asset.get("url"):
+            if asset.get("role") == "competitor" or not asset.get("url") or not _due(asset, now):
                 continue
-            last = _parse(asset.get("pinged_at"))
-            if last and now - last < timedelta(minutes=PING_EVERY_MINUTES):
-                continue
-            up, ms, why = _ping(asset["url"])
-            was_up = asset.get("up", True)
-            asset.update({"up": up, "ms": ms, "pinged_at": now.isoformat()})
-            if not up and was_up:
-                asset["down_since"] = now.isoformat()
+            up, ms, cause = _ping(asset["url"])
+            was_up = asset.get("up", True) is not False
+            name = asset.get("label") or asset["url"]
+            asset.update({"ms": ms, "pinged_at": now.isoformat()})
+            if not up and was_up and not asset.get("suspect_since"):
+                asset["suspect_since"] = now.isoformat()  # look again in a few minutes before saying anything
+            elif not up and was_up:
+                since = _parse(asset.pop("suspect_since")) or now
+                why, todo = _cause_words(cause)
+                asset.update({"up": False, "down_since": since.isoformat(), "cause": cause, "why": why, "todo": todo})
                 if work_enabled(db, plan.username):
-                    _notify(db, plan, f"{asset.get('label') or asset['url']} is down",
-                            f"{asset['url']} isn't answering: {why}. Saker checks again every hour and tells you when it's back.", now)
-            elif up and not was_up:
-                since = _parse(asset.pop("down_since", None))
-                gone = f" after about {max(1, round((now - since).total_seconds() / 60))} minutes" if since else ""
-                if work_enabled(db, plan.username):
-                    _notify(db, plan, f"{asset.get('label') or asset['url']} is back up",
-                            f"{asset['url']} is answering again{gone}.", now)
+                    _notify(db, plan, f"{name} is down", _down_message(asset, cause, since, now), now)
+            elif not up:
+                why, todo = _cause_words(cause)
+                asset.update({"cause": cause, "why": why, "todo": todo})
+                since = _parse(asset.get("down_since")) or now
+                if not asset.get("reminded") and now - since >= timedelta(hours=STILL_DOWN_HOURS):
+                    asset["reminded"] = True
+                    if work_enabled(db, plan.username):
+                        _notify(db, plan, f"{name} is still down", _down_message(asset, cause, since, now), now)
+            else:
+                asset.pop("suspect_since", None)
+                if not was_up:
+                    since = _parse(asset.get("down_since"))
+                    for key in ("down_since", "cause", "why", "todo", "reminded"):
+                        asset.pop(key, None)
+                    gone = f" after about {max(1, round((now - since).total_seconds() / 60))} minutes" if since else ""
+                    if work_enabled(db, plan.username):
+                        _notify(db, plan, f"{name} is back up", f"{asset['url']} is answering again{gone}.", now)
+                asset["up"] = True
             changed = True
             pinged += 1
         if changed:
@@ -524,7 +614,7 @@ def overview(db: Session, username: str) -> dict[str, Any]:
             continue
         waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
         guardians.append({**plan_out(plan, project), "ideas_waiting": waiting, "project_name": project.name,
-                          "uptime": [{k: a.get(k) for k in ("url", "label", "up", "ms", "pinged_at", "down_since")}
+                          "uptime": [{k: a.get(k) for k in ("url", "label", "up", "ms", "pinged_at", "down_since", "why", "todo")}
                                      for a in (plan.assets_json or []) if a.get("role") != "competitor"]})
     ideas = (db.query(CareIdea).filter(CareIdea.username == username).order_by(CareIdea.created_at.desc()).limit(200).all())
     waiting = [{**idea_out(i), "project_name": projects[i.project_id].name if i.project_id in projects else ""}
