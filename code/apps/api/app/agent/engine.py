@@ -223,15 +223,35 @@ def _preview(image: dict) -> dict:
         return {}
 
 
-def _feedback_text(feedback: list[dict]) -> str:
-    """Tool results for the model: every result kept, long ones trimmed so one big file can't crowd out the rest."""
+def _feedback_items(feedback: list[dict]) -> list[str]:
+    """Each tool result as JSON text: every result kept, long ones trimmed so one big file can't crowd out the rest."""
     budget = 14000
     per = max(1500, budget // max(1, len(feedback)))
     parts = []
     for item in feedback:
         text = json.dumps(item, default=str)
         parts.append(text if len(text) <= per else text[: per - 40] + ' …(trimmed)"}')
-    return "[" + ",".join(parts) + "]"
+    return parts
+
+
+def _results_turn(said: str, calls: list[dict], feedback: list[dict], native: dict | None,
+                  note: str = "") -> tuple[dict[str, Any], dict[str, Any]]:
+    """The model's turn and the tool-results turn for the history. Every model reads the text form. Claude also gets
+    its own turn back as it sent it (with its thinking) and each result paired with its call by id, when every call
+    it made was run and answered, in order."""
+    called = json.dumps([{"name": c.get("name"), "args": c.get("args") or {}} for c in calls])[:6000]
+    # A turn that is only tool calls has no text, and providers reject empty messages, so it's always written out.
+    turn: dict[str, Any] = {"role": "assistant", "content": (said + "\n\n" if said else "") + f"(I called these tools: {called})"}
+    items = _feedback_items(feedback)
+    results_text = ("Tool results (JSON), in the same order. Continue, or finish with a summary for the person.\n"
+                    + "[" + ",".join(items) + "]")
+    results: dict[str, Any] = {"role": "user", "content": results_text + (f"\n\n{note}" if note else "")}
+    ids = [str(c.get("id") or "") for c in calls]
+    if native and len(feedback) == len(calls) and all(ids) and len(set(ids)) == len(ids):
+        turn["_native"] = native
+        results["_results"] = [{"id": i, "text": t} for i, t in zip(ids, items)]
+        results["_results_text"] = results_text
+    return turn, results
 
 
 def _apply_steering(db: Session, task: AgentTask, messages: list[dict[str, str]]) -> None:
@@ -982,23 +1002,18 @@ async def run_agent_task(
                 _emit(db, task, "note", {"text": "Saker noticed it was repeating a step and is trying another way."})
                 cut_note = (cut_note + "\n\n" if cut_note else "") + loop_guard.nudge_note(nudged)
 
-            # Keep the model's own turn in the history, including which tools it called. A turn that is only
-            # tool calls has no text, and providers reject empty messages, so it's always written out.
-            said = (result.text or "").strip()
-            called = json.dumps([{"name": c.get("name"), "args": c.get("args") or {}} for c in calls])[:6000]
-            messages.append({"role": "assistant", "content": (said + "\n\n" if said else "") + f"(I called these tools: {called})"})
+            # Keep the model's own turn in the history, including which tools it called (for Claude: the turn itself,
+            # thinking included, with each result paired to its call).
+            turn, results = _results_turn((result.text or "").strip(), calls, tool_feedback,
+                                          getattr(result, "native", None), cut_note)
+            messages.append(turn)
             for earlier in messages:  # only the newest screenshots stay: older ones cost a lot and are out of date
                 if earlier.get("_shots"):
                     earlier.pop("images", None)
                     earlier.pop("_shots", None)
-            messages.append(
-                {
-                    "role": "user",
-                    "content": "Tool results (JSON), in the same order. Continue, or finish with a summary for the person.\n"
-                    + _feedback_text(tool_feedback) + (f"\n\n{cut_note}" if cut_note else ""),
-                    **({"images": round_images[:3], "_shots": True} if round_images else {}),
-                }
-            )
+            if round_images:
+                results.update({"images": round_images[:3], "_shots": True})
+            messages.append(results)
 
         task.status = AgentTaskStatus.failed
         task.error = f"Stopped after {max_iters} steps before finishing. Send a message to continue where it left off."

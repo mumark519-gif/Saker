@@ -24,7 +24,6 @@ every step builds on the reasoning before it. Long tasks stay on plan, and Claud
   (no thinking sent back). Kept thinking then stays off for an hour on that server, and a warning is logged.
 - Set `SAKER_KEEP_THINKING=0` on the server to turn it off without changing code.
 
-## Not yet
+## Saker Code
 
-- Saker Code's agent (`code/apps/api/app/ai/adapters.py`) passes history in a provider-neutral format and still
-  drops thinking. It needs the same blocks carried through its message format.
+- Saker Code's agent does the same since 2026-12-29: see `code/docs/KEPT_THINKING.md`.
