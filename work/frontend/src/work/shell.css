@@ -549,7 +549,12 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
 .sk-care-guardian-head { display: grid; gap: 2px; }
 .sk-care-guardian-head small { color: var(--ink-3); }
 .sk-care-sites { display: grid; gap: 6px; }
-.sk-care-sites li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .92rem; }
+.sk-care-sites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; font-size: .92rem; }
+.sk-care-down { flex-basis: 100%; display: grid; gap: 4px; margin: 2px 0 4px 17px; padding: 8px 10px; border-radius: 8px;
+  font-size: .86rem; line-height: 1.45; color: var(--ink-2, var(--ink));
+  background: color-mix(in srgb, var(--alert, #e5684f) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--alert, #e5684f) 28%, transparent); }
+.sk-care-down strong { font-weight: 600; color: var(--ink); }
 .sk-care-sites a { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-care-sites a:hover { text-decoration: underline; }
 .sk-care-sites small { margin-left: auto; color: var(--ink-3); white-space: nowrap; }
