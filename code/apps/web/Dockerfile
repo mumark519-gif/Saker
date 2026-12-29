@@ -28,7 +28,7 @@ ENV VITE_SAKER_WORK_URL=${VITE_SAKER_WORK_URL} \
 RUN npm run build \
  && sed -i "s#https://saker.llc#${SAKER_SITE_URL}#g" dist/sitemap.xml dist/robots.txt dist/index.html
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 ENV SAKER_CODE_API_UPSTREAM=http://api:8000 \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
