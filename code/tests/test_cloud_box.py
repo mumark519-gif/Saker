@@ -245,15 +245,18 @@ def test_long_output_keeps_the_end_and_says_it_was_cut(cloud):
     assert result.stdout.endswith("THE END")
 
 
-def test_a_dev_server_can_run_in_the_background_with_a_log(cloud):
+def test_a_dev_server_can_run_in_the_background_with_a_log(cloud, monkeypatch):
+    monkeypatch.setattr(cloud_box, "START_WAIT_SECONDS", 0)
     pid = _project_with_files()
     result = sandbox.run_command(pid, "npm run dev", approved=True, background=True)
     assert result.ok and result.job and result.job["log"].startswith(".saker/jobs/")
     box = next(iter(FakeBox.instances.values()))
-    started, cwd = box.commands_run[-1]
-    assert cwd == cloud_box.PROJECT_DIR and box.last_run == {"timeout": 0, "background": True}
+    started, cwd = next(c for c in box.commands_run if "npm run dev" in c[0])
+    assert cwd == cloud_box.PROJECT_DIR
     assert "'npm run dev'" in started and result.job["log"] in started and result.job["pid_file"] in started
-    assert f"tail -n 50 {result.job['log']}" in result.stdout
+    assert result.job["exit_file"] in started and "setsid -w" in started  # own process group, exit code kept
+    assert result.job["job_id"] in result.stdout and "check_job" in result.stdout
+    assert cloud_box.jobs(pid)[result.job["job_id"]]["command"] == "npm run dev"
 
 
 def test_background_commands_still_need_approval_when_risky(cloud):

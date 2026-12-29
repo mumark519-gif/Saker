@@ -1,6 +1,6 @@
 import { goalText } from "../lib/goalText";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, Terminal, X } from "lucide-react";
+import { Activity, Bot, Check, ChevronRight, CircleStop, ExternalLink, RotateCcw, ScanSearch, FileCode2, FilePen, FolderSearch, GitMerge, GitPullRequest, Globe, Loader2, MonitorSmartphone, Wrench, Plug, Search, Terminal, X } from "lucide-react";
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
@@ -9,6 +9,7 @@ import { friendlyError } from "../lib/friendlyError";
 import { notify } from "../lib/notify";
 import { openComputer, pushComputer } from "../lib/computer";
 import { connectorApp } from "../lib/connectors";
+import { backgroundLabel, checkJobLabel, previewOf, stopJobLabel } from "../lib/jobSteps";
 
 type Step = { id: number; tool: string; args: Record<string, unknown>; ok?: boolean; result?: unknown };
 type Shot = { id: string; url: string; viewport: string; src: string };
@@ -242,6 +243,17 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
                   <li key={s.id} className="sk-step" data-failed={s.ok === false || undefined}>
                     <Icon size={13} /><span>{stepLabel(s, false)}</span>
                     {s.ok === undefined ? <Loader2 size={12} className="sk-spin" /> : s.ok === false ? <X size={12} /> : null}
+                    {(() => {
+                      const preview = previewOf(s.tool, s.result);
+                      // One link per server: on the newest step that has it.
+                      const newest = preview && !steps.some((o) => o.id > s.id && previewOf(o.tool, o.result)?.url === preview.url);
+                      return preview && newest ? (
+                        <a className="sk-step-preview" href={preview.url} target="_blank" rel="noopener noreferrer"
+                           aria-label={`Open the preview${preview.port ? ` of port ${preview.port}` : ""} in a new tab`}>
+                          <ExternalLink size={12} aria-hidden />Open preview
+                        </a>
+                      ) : null;
+                    })()}
                     {s.tool === "run_terminal" && s.result != null && (
                       <button type="button" className="sk-step-out" onClick={() => openComputer("terminal", `${taskId}:${s.id}`)} title="Open in the terminal panel">
                         <pre>{terminalOut(s.result)}</pre>
@@ -338,7 +350,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 const ICON: Record<string, typeof Search> = {
   read_file: FileCode2, list_files: FolderSearch, glob: FolderSearch, search_code: Search, find_relevant_code: Search,
   write_file: FilePen, edit_file: FilePen, run_terminal: Terminal, fetch_url: Globe, look_at_page: MonitorSmartphone,
-  run_subagent: Bot, web_search: Search,
+  run_subagent: Bot, web_search: Search, check_job: Activity, stop_job: CircleStop,
 };
 
 function stepLabel(s: Step, live: boolean): string {
@@ -356,7 +368,11 @@ function stepLabel(s: Step, live: boolean): string {
     case "find_relevant_code": return `${live ? "Finding the code for" : "Found the code for"} ${short(path)}`;
     case "write_file": return `${live ? "Writing" : "Wrote"} ${short(path)}`;
     case "edit_file": return `${live ? "Editing" : "Edited"} ${short(path)}`;
-    case "run_terminal": return `${live ? "Running" : "Ran"} ${short(cmd)}`;
+    case "run_terminal":
+      if (s.args.background) return backgroundLabel(cmd, live ? null : s.result, live);
+      return `${live ? "Running" : "Ran"} ${short(cmd)}`;
+    case "check_job": return checkJobLabel(s.args, live ? null : s.result, live);
+    case "stop_job": return stopJobLabel(live ? null : s.result, live);
     case "update_todos": return live ? "Planning the work" : "Planned the work";
     case "run_subagent": { const who = short(String(s.args.name || s.args.task || "a question"));
       return live ? `Helper exploring: ${who}` : `Helper explored: ${who}`; }
