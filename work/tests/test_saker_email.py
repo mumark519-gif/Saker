@@ -18,7 +18,7 @@ def test_template_is_the_same_in_work_and_code():
 def test_designed_email_has_logo_button_and_plain_text():
     page, text = saker_email.render(saker_email.reset_password("https://work.saker.llc/?reset_token=x<y"),
                                     site="https://work.saker.llc/")
-    assert 'src="https://work.saker.llc/brand/saker-v2-icon-192.png"' in page and 'alt="Saker"' in page
+    assert 'src="https://work.saker.llc/brand/saker-v3-icon-192.png"' in page and 'alt="Saker"' in page
     assert ">Choose a new password</a>" in page and "reset_token=x&lt;y" in page and "x<y" not in page
     assert "Reset your password" in text and "Choose a new password: https://work.saker.llc/?reset_token=x<y" in text
     assert "expires in 2 hours" in text

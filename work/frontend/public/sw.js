@@ -1,10 +1,10 @@
 // Saker's service worker: push notifications, files shared to Saker from other apps (Android share sheet), and a
 // friendly page when the phone is offline. It never caches the app itself, so updates always arrive.
-const OFFLINE = "saker-offline-v1";
+const OFFLINE = "saker-offline-v2";
 const SHARED = "saker-shared";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(OFFLINE).then((c) => c.addAll(["/offline.html", "/brand/saker-v2-icon-192.png"])).catch(() => undefined));
+  event.waitUntil(caches.open(OFFLINE).then((c) => c.addAll(["/offline.html", "/brand/saker-v3-icon-192.png"])).catch(() => undefined));
   self.skipWaiting();
 });
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -45,8 +45,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Saker";
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
-    icon: "/icon-192.png",
-    badge: "/favicon-96.png",
+    icon: "/brand/saker-v3-icon-192.png",
+    badge: "/brand/saker-v3-favicon-96.png",
     tag: data.tag || undefined,
     data: { url: data.url || "/" },
   }));

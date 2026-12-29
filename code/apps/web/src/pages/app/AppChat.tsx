@@ -8,7 +8,7 @@ import { resetComputer, useComputer, type ComputerTab } from "../../lib/computer
 import AnswerActions from "../../components/AnswerActions";
 import FollowLatest from "../../components/FollowLatest";
 import YouMessage from "../../components/YouMessage";
-import { SakerMark } from "../../components/SakerMark";
+import { SakerGlyph, SakerMark } from "../../components/SakerMark";
 import { displayName, greeting } from "../../lib/greeting";
 import { friendlyError, friendlyErrorWith } from "../../lib/friendlyError";
 import { useAuth } from "../../lib/auth";
@@ -526,7 +526,7 @@ export default function AppChat() {
               ) : (
                 <div key={i} className="sk-turn sk-turn-saker">
                   {m.content ? <ChatMarkdown text={m.content} />
-                    : busy && i === log.length - 1 ? <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div> : null}
+                    : busy && i === log.length - 1 ? <div className="sk-thinking"><SakerGlyph size={16} className="sk-thinking-mark" /><span>Thinking…</span></div> : null}
                   {m.content && !(busy && i === log.length - 1) && (
                     <AnswerActions text={m.content} storageKey={`chat:${conversationId}:${i}`}
                                    onRetry={i === log.length - 1 && !agentRunning ? () => void retry() : undefined} />

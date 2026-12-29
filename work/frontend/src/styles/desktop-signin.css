@@ -3,7 +3,7 @@
   background: radial-gradient(900px 520px at 50% -10%, color-mix(in srgb, #20b486 9%, transparent), transparent 60%), var(--bg, #262624); color: var(--ink, #faf9f5); font-family: var(--font, system-ui); }
 .dsk-auth-card { width: min(420px, 100%); display: grid; justify-items: center; gap: 12px; padding: 40px 34px 30px; border-radius: 22px; text-align: center;
   background: var(--surface, #30302e); border: 1px solid var(--line, rgba(255,255,255,.08)); box-shadow: 0 30px 80px -30px rgba(0,0,0,.55); animation: dsk-rise .4s cubic-bezier(.2,.8,.2,1) both; }
-.dsk-auth-mark { display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 6px; border-radius: 18px; background: color-mix(in srgb, #20b486 12%, transparent); color: #20b486; }
+.dsk-auth-mark { display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 6px; }
 .dsk-auth h1 { margin: 0; font-size: 1.45rem; font-weight: 650; letter-spacing: -.025em; }
 .dsk-auth p { margin: 0; color: var(--ink-2, #c2c0b6); font-size: .93rem; line-height: 1.55; }
 .dsk-auth-actions { display: grid; gap: 8px; width: 100%; margin-top: 14px; }

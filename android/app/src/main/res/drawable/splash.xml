@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shown while Saker opens: the mark on Saker's dark background (see SPLASH_* in the manifest). -->
+<!-- Shown while Saker opens: the logo on Saker's dark background (see SPLASH_* in the manifest). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="112dp" android:height="112dp" android:viewportWidth="32" android:viewportHeight="32">
-    <path android:fillColor="#1F1E1D" android:pathData="M8,0h16a8,8 0,0 1,8 8v16a8,8 0,0 1,-8 8h-16a8,8 0,0 1,-8 -8v-16a8,8 0,0 1,8 -8z" />
-    <path android:fillColor="#20B486" android:pathData="M16,6.5A9.5,9.5 0,0 0,6.5 16h4.7a4.8,4.8 0,0 1,4.8 -4.8h9.5V6.5z" />
-    <path android:fillColor="#20B486" android:pathData="M16,25.5A9.5,9.5 0,0 0,25.5 16h-4.7a4.8,4.8 0,0 1,-4.8 4.8H6.5v4.7z" />
+    <path android:pathData="M8,0h16a8,8 0,0 1,8 8v16a8,8 0,0 1,-8 8h-16a8,8 0,0 1,-8 -8v-16a8,8 0,0 1,8 -8z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="13.8" android:centerY="12.8" android:gradientRadius="27.7">
+                <item android:offset="0" android:color="#35AF88" />
+                <item android:offset="0.28" android:color="#2FA982" />
+                <item android:offset="0.58" android:color="#259F78" />
+                <item android:offset="1" android:color="#1E9871" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#F8F7EC" android:pathData="M16,6.5A9.5,9.5 0,0 0,6.5 16h4.7a4.8,4.8 0,0 1,4.8 -4.8h9.5V6.5z" />
+    <path android:fillColor="#F8F7EC" android:pathData="M16,25.5A9.5,9.5 0,0 0,25.5 16h-4.7a4.8,4.8 0,0 1,-4.8 4.8H6.5v4.7z" />
 </vector>

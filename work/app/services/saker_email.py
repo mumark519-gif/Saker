@@ -40,7 +40,7 @@ def _esc(text: str) -> str:
 def render(email: Email, *, site: str, footer: str = "") -> tuple[str, str]:
     """(html, text) for one email. ``site`` is the public address of the app sending it (for the logo and links)."""
     site = site.rstrip("/")
-    logo = f"{site}/brand/saker-v2-icon-192.png"
+    logo = f"{site}/brand/saker-v3-icon-192.png"
     preheader = email.preheader or email.lead
     footer = footer or "You're getting this email because of your Saker account."
 

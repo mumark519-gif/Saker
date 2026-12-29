@@ -8,7 +8,7 @@ import Composer, { type Attachment, type SendExtras } from "./Composer";
 import { useUsage } from "./UsageMeter";
 import { statusLabel, tone, when, workApi, type Decision, type Job, type Project, type WorkMode } from "./api";
 import { go } from "./WorkApp";
-import { SakerMark } from "../components/SakerMark";
+import { SakerGlyph, SakerMark } from "../components/SakerMark";
 import YouMessage from "./YouMessage";
 import { draftKey, useDraft } from "./drafts";
 import { displayName, greeting } from "./greeting";
@@ -78,7 +78,7 @@ export default function Home({ project, mode, onMode, onStarted, plan, username,
       </header>
       <div className="sk-thread">
         <YouMessage text={sending} />
-        <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div>
+        <div className="sk-thinking"><SakerGlyph size={16} className="sk-thinking-mark" /><span>Thinking…</span></div>
       </div>
     </div>
   );

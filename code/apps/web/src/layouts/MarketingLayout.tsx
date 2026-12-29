@@ -147,7 +147,7 @@ function useOrganizationSchema() {
       "@type": "Organization",
       name: BRAND.ai,
       url: origin,
-      logo: `${origin}/icon-512.png`,
+      logo: `${origin}/brand/saker-v3-icon-512.png`,
       email: BRAND.supportEmail,
       sameAs: Object.values(BRAND.social).filter(Boolean),
     });

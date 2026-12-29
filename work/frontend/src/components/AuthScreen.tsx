@@ -360,7 +360,7 @@ export default function AuthScreen({
         <div className="auth-premium-atmosphere" aria-hidden="true" />
         <main className="auth-premium-stage" aria-labelledby={titleId}>
           <header className="auth-premium-brand">
-            <div className="auth-premium-mark" aria-hidden="true"><SakerMark size={22} /></div>
+            <div className="auth-premium-mark" aria-hidden="true"><SakerMark size={42} /></div>
             <div><strong>Saker</strong><span>Work</span></div>
           </header>
           <section className="auth-premium-panel">
@@ -421,7 +421,7 @@ export default function AuthScreen({
       <div className="auth-premium-atmosphere" aria-hidden="true" />
       <main className="auth-premium-stage" aria-labelledby={titleId}>
         <header className="auth-premium-brand">
-          <div className="auth-premium-mark" aria-hidden="true"><SakerMark size={22} /></div>
+          <div className="auth-premium-mark" aria-hidden="true"><SakerMark size={42} /></div>
           <div>
             <strong>Saker</strong>
             <span>Work</span>

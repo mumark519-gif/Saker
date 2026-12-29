@@ -39,7 +39,8 @@ const ICON = {
   retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
 };
 
-const mark = (size) => { const n = document.querySelector(".hello .mark").cloneNode(true); n.setAttribute("width", size); n.setAttribute("height", size); return n; };
+// The turning S beside live steps: the logo's S in green, without its tile.
+const mark = (size) => { const n = document.querySelector(".hello .logo").cloneNode(true); n.querySelector("rect").remove(); n.querySelector("g").setAttribute("fill", "currentColor"); n.setAttribute("class", "mark"); n.setAttribute("viewBox", "5 5 22 22"); n.setAttribute("width", size); n.setAttribute("height", size); return n; };
 const site = (s) => (s.server || "https://work.saker.llc").replace(/\/$/, "") + "/";
 
 // What the message box is set to (remembered between chats).

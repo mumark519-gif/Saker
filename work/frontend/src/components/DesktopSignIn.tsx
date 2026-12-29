@@ -35,7 +35,7 @@ export function DesktopSignIn({ onUseForm }: { onUseForm: () => void }) {
   return (
     <div className="dsk-auth">
       <main className="dsk-auth-card" aria-labelledby="dsk-auth-title">
-        <span className="dsk-auth-mark"><SakerMark size={30} /></span>
+        <span className="dsk-auth-mark"><SakerMark size={60} /></span>
         {waiting ? (
           <>
             <h1 id="dsk-auth-title">Continue in your browser</h1>
@@ -144,7 +144,7 @@ export function ChromeConnect({ ext, state, onDone }: { ext: string; state: stri
   return (
     <div className="dsk-auth">
       <main className="dsk-auth-card" aria-labelledby="chr-title">
-        <span className="dsk-auth-mark"><SakerMark size={30} /></span>
+        <span className="dsk-auth-mark"><SakerMark size={60} /></span>
         {phase === "done" ? (
           <>
             <h1 id="chr-title">Saker for Chrome is ready</h1>
