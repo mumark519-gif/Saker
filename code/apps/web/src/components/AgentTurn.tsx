@@ -4,7 +4,7 @@ import { Bot, Check, ChevronRight, ExternalLink, RotateCcw, ScanSearch, FileCode
 import { api, type Project } from "../lib/api";
 import ChatMarkdown from "./ChatMarkdown";
 import AnswerActions from "./AnswerActions";
-import { SakerMark } from "./SakerMark";
+import { SakerGlyph } from "./SakerMark";
 import { friendlyError } from "../lib/friendlyError";
 import { notify } from "../lib/notify";
 import { openComputer, pushComputer } from "../lib/computer";
@@ -302,7 +302,7 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
 
       {answer && <ChatMarkdown text={answer} />}
       {running && !answer && steps.length === 0 && (
-        <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>Thinking…</span></div>
+        <div className="sk-thinking"><SakerGlyph size={16} className="sk-thinking-mark" /><span>Thinking…</span></div>
       )}
 
       {!running && files.length > 0 && (

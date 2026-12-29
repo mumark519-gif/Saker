@@ -10,7 +10,7 @@ export function askToNotify(): void {
 export function showSystemNotice(id: string, title: string, body: string, href?: string): void {
   try {
     if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
-    const n = new Notification(title, { body, icon: "/icon-192.png", tag: id });
+    const n = new Notification(title, { body, icon: "/brand/saker-v3-icon-192.png", tag: id });
     n.onclick = () => { window.focus(); if (href) window.location.hash = href; n.close(); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }

@@ -59,13 +59,9 @@
 .auth-premium-mark {
   width: 42px;
   height: 42px;
-  border-radius: 14px;
+  border-radius: 10.5px;
   display: grid;
   place-items: center;
-  background: var(--auth-ink);
-  color: #f7f7f5;
-  font: 700 18px var(--font);
-  letter-spacing: -0.04em;
   box-shadow: 0 10px 28px rgba(20, 22, 28, 0.2);
 }
 
@@ -532,6 +528,5 @@
   .auth-premium-form input:focus { border-color: rgba(242, 240, 234, 0.4) !important; box-shadow: 0 0 0 4px rgba(242, 240, 234, 0.06) !important; }
   .auth-premium-submit { background: #f2f0ea !important; color: #1f1e1d !important; }
   .auth-premium-ghost { background: transparent !important; color: var(--auth-ink) !important; border-color: var(--auth-line-strong) !important; }
-  .auth-premium-mark { background: #1f1e1d !important; }
   .auth-premium-brand strong { color: var(--auth-ink); }
 }

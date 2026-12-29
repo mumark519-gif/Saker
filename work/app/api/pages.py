@@ -74,9 +74,9 @@ def page_manifest(token: str, db: Session = Depends(get_db)):
         "id": f"{base}/app", "name": name, "short_name": name[:12], "start_url": f"{base}/app", "scope": f"{base}/",
         "display": "standalone", "background_color": "#262624", "theme_color": "#262624",
         "description": "Made with Saker",
-        "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
-                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+        "icons": [{"src": "/brand/saker-v3-icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/brand/saker-v3-icon-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/brand/saker-v3-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     }, media_type="application/manifest+json", headers={"Cache-Control": "no-store"})
 
 
@@ -89,7 +89,7 @@ def page_app(token: str, db: Session = Depends(get_db)):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title}</title><meta name="theme-color" content="#262624">
 <link rel="manifest" href="/api/v1/public/pages/{safe}/manifest.webmanifest">
-<link rel="icon" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/brand/saker-v3-favicon-32.png"><link rel="apple-touch-icon" href="/brand/saker-v3-apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="{title}">
 <style>
 html, body {{ margin: 0; height: 100%; background: #262624; }}

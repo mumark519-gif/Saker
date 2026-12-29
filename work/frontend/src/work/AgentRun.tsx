@@ -24,7 +24,7 @@ import NotifyNudge from "./NotifyNudge";
 import YouMessage from "./YouMessage";
 import { voice } from "./voice";
 import { resetText, useUsage } from "./UsageMeter";
-import { SakerMark } from "../components/SakerMark";
+import { SakerGlyph } from "../components/SakerMark";
 import BrandIcon from "../components/BrandIcon";
 import { connectorApp } from "../lib/connectors";
 import { handoffToCode } from "../lib/api";
@@ -313,7 +313,7 @@ export default function AgentRun({ jobId, onChange, plan }: { jobId: string; onC
         )}
         {working && (agent.draft
           ? <div className="sk-turn sk-turn-saker"><Markdown text={splitAnswer(settleDraft(agent.draft)).body} className="sk-streaming" /></div>
-          : <div className="sk-thinking"><SakerMark size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
+          : <div className="sk-thinking"><SakerGlyph size={16} className="sk-thinking-mark" /><span>{thinkingLabel(agent.transcript)}</span></div>)}
         {working && <NotifyNudge />}
 
         <div ref={end} />

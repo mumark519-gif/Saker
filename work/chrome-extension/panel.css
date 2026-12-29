@@ -16,6 +16,7 @@ a { color: var(--accent); }
 p { margin: 0; }
 h1, h2 { text-wrap: balance; }
 .mark { color: var(--accent); flex: none; }
+.logo { flex: none; }
 .quiet { color: var(--muted); font-size: 12.5px; }
 .center { text-align: center; }
 .pad-x { padding: 0 16px; }

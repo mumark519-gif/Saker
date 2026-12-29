@@ -13,7 +13,7 @@ export function notify(key: string, title: string, body: string): void {
   try {
     if (told.has(key) || !("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
     told.add(key);
-    const n = new Notification(title, { body, icon: "/icon-192.png", tag: key });
+    const n = new Notification(title, { body, icon: "/brand/saker-v3-icon-192.png", tag: key });
     n.onclick = () => { window.focus(); n.close(); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }

@@ -1050,7 +1050,7 @@ export default function IdeWorkspace() {
     <div className="kide" style={style} data-ide-tone={activeTheme.type} data-zen={zen || undefined}>
       {!zen && <header className="kide-titlebar">
         <div className="kt-left">
-          <Link className="kt-brand" to="/app" title="Back to Saker Code" aria-label="Back to Saker Code"><SakerMark size={16} /></Link>
+          <Link className="kt-brand" to="/app" title="Back to Saker Code" aria-label="Back to Saker Code"><SakerMark size={20} /></Link>
           <button type="button" className="kt-project" onClick={() => setPickerOpen(true)} title="Switch project"><FolderGit2 size={14} /><span>{project?.name || "Choose a project"}</span><ChevronDown size={12} /></button>
           <nav className="kide-menubar" aria-label="Menu">
             {menus.map((m) => (
@@ -1188,7 +1188,7 @@ export default function IdeWorkspace() {
                              onInline={g.active && docs[g.active] && !docs[g.active].picture && !docs[g.active].binary ? () => { setFocused(side); setInlineOpen(true); } : undefined}>
                   {g.active ? body(g.active, side) : (
                     <div className="kide-editor-empty kide-welcome">
-                      <span className="kide-welcome-mark"><SakerMark size={28} /></span><h2>{project?.name || "Your project"}</h2>
+                      <span className="kide-welcome-mark"><SakerMark size={56} /></span><h2>{project?.name || "Your project"}</h2>
                       <p className="muted">Open a file, or ask the agent to make a change. It runs your tests before it hands the change back.</p>
                       <div className="kide-welcome-actions">
                         <button type="button" className="kbtn" onClick={openPalette("")}><Search size={14} />Open a file</button>

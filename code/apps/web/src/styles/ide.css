@@ -315,7 +315,7 @@
 
 /* Welcome */
 .kide-editor-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; }
-.kide-welcome-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); margin-bottom: 4px; }
+.kide-welcome-mark { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 4px; }
 .kide-welcome h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .kide-welcome p { margin: 0; max-width: 30rem; color: var(--text-secondary); line-height: 1.55; }
 .kide-welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 6px; }
