@@ -21,7 +21,7 @@ export const BRAND = {
   // Public social profiles, set per deployment. Empty ones are hidden.
   social: {
     x: env.VITE_SAKER_X_URL || "https://x.com/sakerllc",
-    linkedin: env.VITE_SAKER_LINKEDIN_URL || "",
+    linkedin: env.VITE_SAKER_LINKEDIN_URL || "https://www.linkedin.com/in/saker-undefined-965aa2454/",
     instagram: env.VITE_SAKER_INSTAGRAM_URL || "https://www.instagram.com/saker.llc/",
     facebook: env.VITE_SAKER_FACEBOOK_URL || "",
     youtube: env.VITE_SAKER_YOUTUBE_URL || "https://www.youtube.com/@sakerllc",
