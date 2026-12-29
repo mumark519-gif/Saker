@@ -45,8 +45,8 @@ logger = logging.getLogger(__name__)
 TOOL_CALL_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.S)
 PLAN_BLOCK_RE = re.compile(r"```plan\s*(\{.*?\})\s*```", re.S)
 
-READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "find_relevant_code", "fetch_url", "web_search", "look_at_page", "git_status", "git_diff", "update_todos")
-WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal"})
+READ_ONLY_TOOLS: tuple[str, ...] = ("list_files", "glob", "read_file", "search_code", "find_relevant_code", "fetch_url", "web_search", "look_at_page", "git_status", "git_diff", "update_todos", "check_job")
+WRITE_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file", "run_terminal", "stop_job"})
 
 
 def _connections_note(db: Session, user_id: Any, project_row: Any) -> str:
@@ -425,7 +425,9 @@ async def run_agent_task(
         "To explain architecture or a flow, draw it with a ```mermaid block; for numbers, a ```chart block with JSON "
         "{\"type\": \"bar\"|\"line\"|\"pie\", \"title\", \"labels\": [...], \"series\": [{\"name\", \"values\": [...]}]}.\n"
         "Use glob/search_code before large edits. Use run_terminal for tests; start dev servers and watchers with "
-        "background=true and read their log with tail.\n"
+        "background=true (listening on 0.0.0.0). Read what it tells you: if it stopped, fix the error before anything "
+        "else; if it's serving, use the port it names. Check on it with check_job and stop it with stop_job (also "
+        "before starting it again, so two copies don't fight over the port).\n"
         f"{mode_note}\n"
         f"Permission mode: {permission_mode}.\n"
         "Use the tools you're given to read, search, edit and run things. You can call several in one turn when they "

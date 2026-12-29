@@ -251,9 +251,13 @@ def run_command(
         try:
             if background:
                 job = cloud_box.start_background(project_id, command)
-                return ExecResult(ok=True, exit_code=0, stdout=job["message"], stderr="", job=job,
+                failed = job.get("status") == "failed"
+                shown = job["message"] + (f"\n\nOutput so far:\n{job['output']}" if job.get("output") else "")
+                return ExecResult(ok=not failed, exit_code=int(job.get("exit_code") or 0) if failed else 0,
+                                  stdout=shown, stderr="", job=job,
                                   audited={"command": command, "cloud": True, "background": True,
-                                           "job": job["job_id"], "sandbox": job.get("sandbox_id")})
+                                           "job": job["job_id"], "status": job.get("status"),
+                                           "port": job.get("port"), "sandbox": job.get("sandbox_id")})
             out = cloud_box.run(project_id, command)
         except cloud_box.CloudBoxError as exc:
             return ExecResult(ok=False, exit_code=-1, stdout="", stderr=str(exc), blocked=True, reason=str(exc))

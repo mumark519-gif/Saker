@@ -291,10 +291,169 @@ def run(project_id: uuid.UUID | str, command: str, *, timeout: int | None = None
             "truncated": cut_out or cut_err, "sandbox_id": box.sandbox_id}
 
 
-def start_background(project_id: uuid.UUID | str, command: str) -> dict[str, Any]:
+# --- Background jobs (dev servers, watchers) -------------------------------------------------------------
+#
+# A background command runs in its own process group so stopping it also stops what it started (npm -> vite ->
+# esbuild). Next to its log sit a pid file and, once it ends, an exit file. Starting one waits a few seconds and
+# says what happened: it's serving on a port (with a preview link), it already stopped (with its exit code and
+# output), or it's still starting. The agent then checks on it or stops it with check_job / stop_job.
+
+START_WAIT_SECONDS = 12.0
+JOB_OUTPUT_LIMIT = 6_000
+MAX_JOBS_KEPT = 20
+_JOB_ID = re.compile(r"^[0-9a-f]{8}$")
+# "http://localhost:5173/", "http://0.0.0.0:8000", "http://[::]:3000", "http://127.0.0.1:4321"
+_URL_PORT = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|[a-z0-9.-]+\.local)(?::(\d{2,5}))", re.I)
+# "listening on port 3000", "Listening on :8080", "running on port 4000", "server started on 0.0.0.0:9000"
+_WORD_PORT = re.compile(r"\b(?:listening|running|started|serving|available)\b[^\n]{0,40}?(?:port\s*|:)(\d{2,5})\b", re.I)
+# Dev servers that only listen inside the computer can't be previewed or looked at.
+_LOCAL_ONLY = re.compile(r"use --host to expose|Network:\s+use|only (?:listening|available) on (?:localhost|127\.0\.0\.1)", re.I)
+
+
+def _ports_in(text: str) -> list[int]:
+    seen: list[int] = []
+    for match in [*_URL_PORT.finditer(text), *_WORD_PORT.finditer(text)]:
+        port = int(match.group(1))
+        if 1 <= port <= 65535 and port not in seen:
+            seen.append(port)
+    return seen
+
+
+def _job_paths(job_id: str) -> dict[str, str]:
+    base = f"{JOBS_DIR}/{job_id}"
+    return {"log": f"{base}.log", "pid_file": f"{base}.pid", "exit_file": f"{base}.exit"}
+
+
+def _start_script(command: str, paths: dict[str, str]) -> str:
+    """Shell that runs ``command`` as its own process group, notes its pid, and writes its exit code when it ends."""
+    inner = 'echo $$ > "$1"; exec sh -c "$0"'
+    return (f"mkdir -p {JOBS_DIR} && rm -f {paths['exit_file']} && "
+            f"if command -v setsid >/dev/null 2>&1; then S='setsid -w'; else S=''; fi; "
+            f"$S sh -c {shlex.quote(inner)} {shlex.quote(command)} {paths['pid_file']} "
+            f"> {paths['log']} 2>&1 < /dev/null; echo $? > {paths['exit_file']}")
+
+
+def _probe_script(paths: dict[str, str], offset: int) -> str:
+    """One round trip that says whether the job runs, its exit code, the log size and the log from ``offset``."""
+    return (f"cd {PROJECT_DIR} 2>/dev/null; "
+            f"if [ -f {paths['exit_file']} ]; then echo \"EXIT $(cat {paths['exit_file']})\"; "
+            f"elif [ -f {paths['pid_file']} ] && kill -0 \"$(cat {paths['pid_file']})\" 2>/dev/null; then echo RUNNING; "
+            f"elif [ -f {paths['log']} ]; then echo STARTING; else echo MISSING; fi; "
+            f"wc -c < {paths['log']} 2>/dev/null || echo 0; "
+            f"tail -c +{offset + 1} {paths['log']} 2>/dev/null | tail -c {JOB_OUTPUT_LIMIT * 4}")
+
+
+def _probe(box, paths: dict[str, str], offset: int = 0) -> dict[str, Any]:
+    try:
+        out = box.commands.run(_probe_script(paths, offset), cwd=PROJECT_DIR, timeout=20)
+        text = str(getattr(out, "stdout", "") or "")
+    except Exception as exc:  # noqa: BLE001 - a probe that fails just means "don't know yet"
+        logger.info("job probe failed: %s", type(exc).__name__)
+        return {"state": "unknown", "size": offset, "output": ""}
+    head, _, rest = text.partition("\n")
+    size_line, _, output = rest.partition("\n")
+    state, exit_code = "unknown", None
+    if head.startswith("EXIT"):
+        state = "exited"
+        try:
+            exit_code = int(head.split()[1])
+        except (IndexError, ValueError):
+            exit_code = -1
+    elif head.strip() in {"RUNNING", "STARTING", "MISSING"}:
+        state = head.strip().lower()
+    try:
+        size = int(size_line.strip() or 0)
+    except ValueError:
+        size = offset
+    return {"state": state, "exit_code": exit_code, "size": size, "output": output}
+
+
+def _describe(job_id: str, command: str, probe: dict[str, Any], *, box=None, starting: bool = False,
+              known_port: int | None = None) -> dict[str, Any]:
+    """The result the agent (and the person) sees for a job: plain words plus the facts."""
+    from app.services.command_output import clip
+
+    output = probe.get("output") or ""
+    ports = _ports_in(output) or ([known_port] if known_port else [])
+    local_only = bool(_LOCAL_ONLY.search(output))
+    state = probe["state"]
+    exit_code = probe.get("exit_code")
+    out: dict[str, Any] = {"job_id": job_id, "command": command, **_job_paths(job_id), "log_size": probe.get("size", 0)}
+    if state == "exited":
+        # 143 / 137: ended by a stop signal (stop_job, or the computer shutting down), not a failure of its own.
+        status = "finished" if exit_code == 0 else "stopped" if exit_code in (130, 137, 143) else "failed"
+        out.update(running=False, exit_code=exit_code, status=status)
+    elif state in {"running", "starting"}:
+        out.update(running=True, status="serving" if ports and not local_only else "running")
+    elif state == "missing":
+        out.update(running=False, status="unknown")
+    else:
+        out.update(running=None, status="unknown")
+    if ports:
+        out["port"] = ports[0]
+        if box is not None and out.get("running") and not local_only:
+            try:
+                out["url"] = f"https://{box.get_host(ports[0])}"
+            except Exception:  # noqa: BLE001 - the link is a convenience
+                pass
+    text, cut = clip(output, JOB_OUTPUT_LIMIT)
+    out["output"], out["output_cut"] = text, cut
+
+    name = f"job {job_id}"
+    if out["status"] == "failed":
+        message = (f"{'It stopped right after starting' if starting else f'{name} stopped'} with exit code {exit_code}. "
+                   "The output below says why: fix that, then start it again.")
+    elif out["status"] == "stopped":
+        message = f"{name.capitalize()} was stopped."
+    elif out["status"] == "finished":
+        message = f"{name.capitalize()} finished (exit code 0)."
+    elif out["status"] == "serving":
+        message = (f"{'Started as ' + name + '. It' if starting else name.capitalize()} is serving on port {out['port']}."
+                   + (f" Preview: {out['url']}." if out.get("url") else "")
+                   + " Check it with look_at_page, read new output with check_job, stop it with stop_job.")
+    elif out["status"] == "running":
+        message = (f"{'Started as ' + name + '. It' if starting else name.capitalize()} is still running"
+                   + (" but hasn't said it's ready yet" if starting else "") + ". Use check_job to see new output"
+                   + (" and whether it's serving" if starting else "") + ", stop_job to stop it.")
+        if local_only:
+            message += (" It only listens inside the computer, so previews and look_at_page can't reach it: "
+                        "stop it and start it again listening on 0.0.0.0 (for Vite: --host 0.0.0.0).")
+    elif state == "missing":
+        message = f"There's no {name} on this computer. It may have been started before the computer restarted."
+    else:
+        message = f"Couldn't tell how {name} is doing just now. Try check_job again in a moment."
+    out["message"] = message
+    return out
+
+
+def _remember_job(project_id, job_id: str, command: str | None = None, *, port: int | None = None) -> None:
+    with _lock:
+        state = _load()
+        entry = state.get(str(project_id))
+        if not entry:
+            return
+        jobs = entry.setdefault("jobs", {})
+        if command is not None:
+            jobs[job_id] = {"command": command[:500], "started_at": int(time.time())}
+        elif job_id not in jobs:
+            return
+        if port:
+            jobs[job_id]["port"] = int(port)
+        for old in sorted(jobs, key=lambda j: jobs[j].get("started_at", 0))[:-MAX_JOBS_KEPT]:
+            jobs.pop(old, None)
+        _save(state)
+
+
+def jobs(project_id: uuid.UUID | str) -> dict[str, dict[str, Any]]:
+    """Background jobs started on the project's current cloud computer (newest last)."""
+    return dict((_load().get(str(project_id)) or {}).get("jobs") or {})
+
+
+def start_background(project_id: uuid.UUID | str, command: str, *, wait_seconds: float | None = None) -> dict[str, Any]:
     """Start a long-running command (dev server, watcher) that keeps going after this call returns.
 
-    Its output goes to ``.saker/jobs/<job>.log`` in the project folder; read it with ``tail``.
+    Waits a few seconds to say how it went: serving on a port (with a preview link), already stopped (with its exit
+    code and output), or still starting. Its output goes to ``.saker/jobs/<job>.log`` in the project folder.
     """
     box, entry = _open(project_id)
     sync(project_id, box, entry)
@@ -302,19 +461,105 @@ def start_background(project_id: uuid.UUID | str, command: str) -> dict[str, Any
     if setup_error:
         raise CloudBoxError(setup_error)
     job_id = uuid.uuid4().hex[:8]
-    log = f"{JOBS_DIR}/{job_id}.log"
-    pid_file = f"{JOBS_DIR}/{job_id}.pid"
-    script = (f"mkdir -p {JOBS_DIR} && echo $$ > {pid_file} && "
-              f"exec sh -c {shlex.quote(command)} > {log} 2>&1 < /dev/null")
+    paths = _job_paths(job_id)
     try:
-        handle = box.commands.run(f"sh -c {shlex.quote(script)}", cwd=PROJECT_DIR, background=True, timeout=0)
+        handle = box.commands.run(f"sh -c {shlex.quote(_start_script(command, paths))}", cwd=PROJECT_DIR,
+                                  background=True, timeout=0)
     except Exception as exc:  # noqa: BLE001 - show a plain message, keep the detail in the log
         logger.exception("background start failed for %s", project_id)
         raise CloudBoxError("The command couldn't be started in the background.") from exc
-    return {"job_id": job_id, "log": log, "pid_file": pid_file, "pid": getattr(handle, "pid", None),
-            "sandbox_id": box.sandbox_id,
-            "message": (f"Started in the background as job {job_id}. Its output goes to {log}. "
-                        f"Read it with: tail -n 50 {log}. Stop it with: kill $(cat {pid_file})")}
+    _remember_job(project_id, job_id, command)
+
+    wait = START_WAIT_SECONDS if wait_seconds is None else max(0.0, wait_seconds)
+    deadline = time.monotonic() + wait
+    probe = _probe(box, paths)
+    pause = 0.25
+    while time.monotonic() < deadline:
+        if probe["state"] == "exited" or (probe["state"] == "running" and _ports_in(probe.get("output") or "")):
+            break
+        time.sleep(min(pause, max(0.0, deadline - time.monotonic())))
+        pause = min(pause * 1.6, 1.5)
+        probe = _probe(box, paths)
+    result = _describe(job_id, command, probe, box=box, starting=True)
+    if result.get("port"):
+        _remember_job(project_id, job_id, port=result["port"])
+    result.update(pid=getattr(handle, "pid", None), sandbox_id=box.sandbox_id)
+    return result
+
+
+def check_job(project_id: uuid.UUID | str, job_id: str | None = None, *, since: int | None = None) -> dict[str, Any]:
+    """How a background job is doing and its output. Without ``job_id``, lists this computer's jobs."""
+    job_id = (job_id or "").strip() or None
+    if job_id and not _JOB_ID.match(job_id):
+        return {"ok": False, "error": "That isn't a job id. Job ids look like 3f9a1c2b; call check_job without one to list them."}
+    try:
+        box, entry = _open(project_id, create=False)
+    except CloudBoxError:
+        if not job_id:
+            return {"ok": True, "jobs": [], "message": "No background jobs are running: the cloud computer is off until "
+                                                       "the next command."}
+        return {"ok": False, "running": False, "status": "computer_stopped",
+                "message": ("The cloud computer has stopped (it shuts down when idle), so no background job is running. "
+                            "Start the command again with run_terminal and background=true.")}
+    known = (entry or {}).get("jobs") or {}
+    if not job_id:
+        listed = []
+        for jid in sorted(known, key=lambda j: known[j].get("started_at", 0)):
+            probe = _probe(box, _job_paths(jid), 0)
+            info = _describe(jid, known[jid].get("command", ""), probe, box=box, known_port=known[jid].get("port"))
+            listed.append({k: info.get(k) for k in ("job_id", "command", "status", "running", "exit_code", "port", "url")})
+        if not listed:
+            return {"ok": True, "jobs": [], "message": "No background jobs on this computer yet."}
+        running = sum(1 for j in listed if j["running"])
+        return {"ok": True, "jobs": listed, "message": f"{len(listed)} background job(s), {running} running."}
+    paths = _job_paths(job_id)
+    # From where the agent left off, or the end of the log the first time.
+    since = max(0, int(since or 0))
+    probe = _probe(box, paths, since)
+    record = known.get(job_id) or {}
+    info = _describe(job_id, record.get("command", ""), probe, box=box, known_port=record.get("port"))
+    if info.get("port") and not record.get("port"):
+        _remember_job(project_id, job_id, port=info["port"])
+    info["ok"] = probe["state"] != "missing"
+    info["next_since"] = probe.get("size", since)
+    if probe["state"] == "missing":
+        info["error"] = info["message"]
+    return info
+
+
+def stop_job(project_id: uuid.UUID | str, job_id: str) -> dict[str, Any]:
+    """Stop a background job and everything it started (its whole process group)."""
+    job_id = (job_id or "").strip()
+    if not _JOB_ID.match(job_id):
+        return {"ok": False, "error": "That isn't a job id. Call check_job without one to list the jobs."}
+    try:
+        box, _ = _open(project_id, create=False)
+    except CloudBoxError:
+        return {"ok": True, "stopped": False, "running": False,
+                "message": "The cloud computer has already stopped, so the job isn't running."}
+    paths = _job_paths(job_id)
+    pid = f"\"$(cat {paths['pid_file']})\""
+    script = (f"cd {PROJECT_DIR}; [ -f {paths['pid_file']} ] || {{ echo MISSING; exit 0; }}; "
+              f"[ -f {paths['exit_file']} ] && {{ echo ALREADY; exit 0; }}; "
+              f"kill -TERM -{pid} 2>/dev/null || kill -TERM {pid} 2>/dev/null; "
+              f"for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 {pid} 2>/dev/null || break; sleep 0.3; done; "
+              f"if kill -0 {pid} 2>/dev/null; then kill -KILL -{pid} 2>/dev/null || kill -KILL {pid} 2>/dev/null; "
+              f"echo KILLED; else echo STOPPED; fi")
+    try:
+        out = box.commands.run(script, cwd=PROJECT_DIR, timeout=30)
+        said = str(getattr(out, "stdout", "") or "").strip().splitlines()[-1:] or [""]
+    except Exception as exc:  # noqa: BLE001
+        logger.info("stop job failed: %s", type(exc).__name__)
+        return {"ok": False, "error": f"Couldn't stop job {job_id} just now. Try again in a moment."}
+    word = said[0]
+    if word == "MISSING":
+        return {"ok": False, "error": f"There's no job {job_id} on this computer."}
+    if word == "ALREADY":
+        probe = _probe(box, paths, 0)
+        return {"ok": True, "stopped": False, "running": False, "exit_code": probe.get("exit_code"),
+                "message": f"Job {job_id} had already ended (exit code {probe.get('exit_code')})."}
+    return {"ok": True, "stopped": True, "running": False, "forced": word == "KILLED",
+            "message": f"Stopped job {job_id}" + (" (it didn't stop when asked, so it was ended)." if word == "KILLED" else ".")}
 
 
 def access_headers(box) -> dict[str, str]:
