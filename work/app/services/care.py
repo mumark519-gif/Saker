@@ -14,7 +14,8 @@ import hashlib
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -412,6 +413,11 @@ def run_due(db: Session, now: datetime | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - uptime never stops the daily checks
         db.rollback()
         log.error("Guardian uptime check failed (%s)", type(exc).__name__)
+    try:
+        renewals_due(db, now)
+    except Exception as exc:  # noqa: BLE001 - renewal look-ups never stop the daily checks
+        db.rollback()
+        log.error("Guardian renewal check failed (%s)", type(exc).__name__)
     stale = now - timedelta(hours=CHECK_EVERY_HOURS)
     for plan in (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.assets_json.is_not(None))
                  .filter((CarePlan.last_check_at.is_(None)) | (CarePlan.last_check_at <= stale)).limit(20).all()):
@@ -592,6 +598,140 @@ def uptime_due(db: Session, now: datetime | None = None) -> int:
     return pinged
 
 
+# ------------------------------------------------------------------ renewals, once a day
+
+# A lapsed domain takes the site AND its email down, and someone else can register the name; an expired certificate
+# makes browsers block the site. Both are easy to fix days ahead and painful after, so Care warns early and again
+# as the day gets closer (each step once), and says when it's been renewed.
+RENEWALS_EVERY_HOURS = 20
+DOMAIN_WARN_DAYS = (30, 14, 7, 3, 1, 0)
+# Certificates normally renew themselves about 30 days ahead, so one under 14 days means renewal has stopped.
+CERTIFICATE_WARN_DAYS = (14, 7, 3, 1, 0)
+
+
+def _warn_level(days: int, steps: tuple[int, ...]) -> int | None:
+    """The tightest warning step `days` has reached (0 = due or past), or None when it's still far off."""
+    reached = [s for s in steps if days <= s]
+    return min(reached) if reached else None
+
+
+def _in_days(days: int) -> str:
+    if days < 0:
+        return f"expired {-days} day{'s' if days != -1 else ''} ago"
+    return "expires today" if days == 0 else "expires tomorrow" if days == 1 else f"expires in {days} days"
+
+
+def _domain_note(site: str, info: dict) -> tuple[str, str]:
+    domain, days = info["domain"], int(info["days"])
+    at = f" at {info['registrar']}" if info.get("registrar") else " where you bought it (your registrar)"
+    try:
+        date = datetime.fromisoformat(info["expires"]).strftime("%b %d, %Y").replace(" 0", " ")
+    except (KeyError, ValueError):
+        date = "soon"
+    if days < 0:
+        return (f"{domain} has expired",
+                f"Your domain {domain} expired on {date}. Renew it right away{at}: most registrars allow a short grace "
+                f"period, after which the name can be lost for good. Until then {site} and any email on {domain} may stop working.")
+    return (f"{domain} {_in_days(days)}",
+            f"Your domain {domain} is registered until {date}. Renew it{at} and turn on auto-renew. If it lapses, {site} "
+            f"and any email on {domain} stop working, and someone else can register the name.")
+
+
+def _certificate_note(site: str, info: dict) -> tuple[str, str]:
+    host, days = info["host"], int(info["days"])
+    if days < 0:
+        return (f"{host}'s security certificate has expired",
+                f"Browsers now block {site} with a security warning. Renew or reissue the certificate at your host "
+                "(most do it free with Let's Encrypt); it usually takes a few minutes.")
+    return (f"{host}'s security certificate {_in_days(days)}",
+            f"Certificates usually renew themselves about a month ahead, so this one's automatic renewal seems to have "
+            f"stopped. Renew or reissue it at your host (most do it free with Let's Encrypt), or visitors to {site} "
+            "will see a security warning and most will leave.")
+
+
+def _renewal_step(db: Session, plan: CarePlan, asset: dict, kind: str, info: dict | None, steps: tuple[int, ...],
+                  note: Callable[[str, dict], tuple[str, str]], site: str, now: datetime, notify: bool) -> None:
+    alerted = dict(asset.get("renew_alerted") or {})
+    if not info:
+        return
+    level = _warn_level(int(info["days"]), steps)
+    before = alerted.get(kind)
+    if level is not None and (before is None or level < before):
+        alerted[kind] = level
+        if notify:
+            title, message = note(site, info)
+            _notify(db, plan, title, message, now)
+    elif level is None and before is not None:
+        alerted.pop(kind, None)  # renewed since the last warning: close the loop
+        if notify:
+            what = f"{info['domain']} is renewed" if kind == "domain" else f"{info['host']}'s certificate is renewed"
+            _notify(db, plan, what, f"Thanks, nothing more to do. It's good for another {int(info['days'])} days, and "
+                                    "Saker Care keeps an eye on it.", now)
+    asset["renew_alerted"] = alerted
+
+
+def renewals_due(db: Session, now: datetime | None = None, *, limit: int = 200) -> int:
+    """Once a day per site: when its domain registration and HTTPS certificate run out, with heads-ups before either
+    lapses. Plain lookups (RDAP for domains), no AI, no usage. Returns how many sites were checked."""
+    from app.services.notification_service import work_enabled
+
+    now = now or _now()
+    checked = 0
+    domains: dict[str, dict | None] = {}  # one lookup per domain per pass, however many sites share it
+    plans = (db.query(CarePlan).filter(CarePlan.enabled.is_(True), CarePlan.assets_json.is_not(None)).limit(limit).all())
+    for plan in plans:
+        assets = [dict(a) for a in (plan.assets_json or [])]
+        changed = False
+        notify = work_enabled(db, plan.username)
+        for asset in assets:
+            url = asset.get("url")
+            if asset.get("role") == "competitor" or not url:
+                continue
+            last = _parse((asset.get("renewals") or {}).get("checked_at"))
+            if last and now - last < timedelta(hours=RENEWALS_EVERY_HOURS):
+                continue
+            host = (urlparse(url).hostname or "").lower()
+            if host not in domains:
+                domains[host] = guardian_checks.domain_expiry(url)
+            domain = domains[host]
+            certificate = guardian_checks.certificate_expiry(url)
+            site = asset.get("label") or url.replace("https://", "").replace("http://", "").rstrip("/")
+            _renewal_step(db, plan, asset, "domain", domain, DOMAIN_WARN_DAYS, _domain_note, site, now, notify)
+            _renewal_step(db, plan, asset, "certificate", certificate, CERTIFICATE_WARN_DAYS, _certificate_note, site,
+                          now, notify)
+            asset["renewals"] = {
+                "checked_at": now.isoformat(),
+                "domain": ({k: domain.get(k) for k in ("domain", "expires", "registrar", "days")} if domain else None),
+                "certificate_days": certificate["days"] if certificate else None,
+            }
+            changed = True
+            checked += 1
+        if changed:
+            plan.assets_json = assets
+            flag_modified(plan, "assets_json")
+            db.commit()
+    return checked
+
+
+def _renewals_out(asset: dict, now: datetime) -> dict[str, Any] | None:
+    """What the Care page shows under a site: days left now (not as of the last look), and whether it needs action."""
+    seen = asset.get("renewals") or {}
+    checked = _parse(seen.get("checked_at"))
+    if not checked:
+        return None
+    gone = max(0, (now - checked).days)
+    domain = seen.get("domain") or None
+    out: dict[str, Any] = {}
+    if domain and domain.get("days") is not None:
+        days = int(domain["days"]) - gone
+        out["domain"] = {"name": domain.get("domain"), "days": days, "expires": domain.get("expires"),
+                         "registrar": domain.get("registrar"), "warn": _warn_level(days, DOMAIN_WARN_DAYS) is not None}
+    if seen.get("certificate_days") is not None:
+        days = int(seen["certificate_days"]) - gone
+        out["certificate"] = {"days": days, "warn": _warn_level(days, CERTIFICATE_WARN_DAYS) is not None}
+    return out or None
+
+
 def _notify(db: Session, plan: CarePlan, title: str, message: str, now: datetime) -> None:
     key = f"guardian-uptime:{plan.id}:{title}:{now.isoformat()[:13]}"
     identity = hashlib.sha256(f"{plan.username}\0{key}".encode()).hexdigest()
@@ -606,6 +746,7 @@ def _notify(db: Session, plan: CarePlan, title: str, message: str, now: datetime
 def overview(db: Session, username: str) -> dict[str, Any]:
     """Everything Care is doing for this person, across projects: what it looks after (up or down right now),
     ideas waiting for their OK, and what changed after ideas were applied."""
+    now = _now()
     projects = {p.id: p for p in db.query(Project).filter(Project.username == username).all()}
     guardians = []
     for plan in db.query(CarePlan).filter(CarePlan.username == username).order_by(CarePlan.created_at).all():
@@ -614,7 +755,8 @@ def overview(db: Session, username: str) -> dict[str, Any]:
             continue
         waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
         guardians.append({**plan_out(plan, project), "ideas_waiting": waiting, "project_name": project.name,
-                          "uptime": [{k: a.get(k) for k in ("url", "label", "up", "ms", "pinged_at", "down_since", "why", "todo")}
+                          "uptime": [{**{k: a.get(k) for k in ("url", "label", "up", "ms", "pinged_at", "down_since", "why", "todo")},
+                                      "renewals": _renewals_out(a, now)}
                                      for a in (plan.assets_json or []) if a.get("role") != "competitor"]})
     ideas = (db.query(CareIdea).filter(CareIdea.username == username).order_by(CareIdea.created_at.desc()).limit(200).all())
     waiting = [{**idea_out(i), "project_name": projects[i.project_id].name if i.project_id in projects else ""}
@@ -628,6 +770,7 @@ def overview(db: Session, username: str) -> dict[str, Any]:
         "done": done,
         "summary": {"guardians": len(guardians), "sites": len(sites),
                     "down": sum(1 for u in sites if u.get("up") is False),
+                    "renewals_due": sum(1 for u in sites for part in (u.get("renewals") or {}).values() if part.get("warn")),
                     "waiting": len(waiting)},
     }
 
