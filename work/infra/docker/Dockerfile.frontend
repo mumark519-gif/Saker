@@ -14,7 +14,7 @@ ENV VITE_API_URL=${VITE_API_URL} \
     VITE_SAKER_SITE_URL=${VITE_SAKER_SITE_URL}
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 
 # The API address is filled in when the container starts (falcon-api in Docker Compose,
 # the API service's private address on Railway).
