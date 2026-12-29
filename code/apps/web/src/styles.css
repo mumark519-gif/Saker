@@ -1940,6 +1940,11 @@ button.sk-shot { padding: 0; text-align: left; cursor: zoom-in; font: inherit; c
 button.sk-step-out { display: block; width: calc(100% - 21px); border: 0; text-align: left; cursor: pointer; color: inherit; font-family: inherit; }
 button.sk-step-out pre { margin: 0; font: inherit; white-space: pre-wrap; }
 button.sk-step-out:hover { outline: 1px solid var(--line); }
+/* A dev server the agent started: open its preview */
+.sk-step-preview { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--saker-accent, #20b486); font-size: .78rem; font-weight: 500; text-decoration: none; }
+.sk-step-preview:hover { background: var(--line-soft); }
+.sk-step-preview:focus-visible { outline: 2px solid var(--saker-accent, #20b486); outline-offset: 2px; }
 @media (max-width: 820px) {
   .cp-panel, .cp-panel[data-max] { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 80; border-left: 0; animation: cp-up .2s ease-out; }
   @keyframes cp-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }

@@ -73,7 +73,9 @@ def tool_specs() -> list[dict[str, Any]]:
                 "Run an approved/sandboxed terminal command. Very long output keeps its end and says how much was "
                 "cut. A command that runs past the time limit is stopped and returns what it printed so far "
                 "(timed_out=true). For a dev server, watcher or anything that keeps running, set background=true: "
-                "it keeps going and returns a job with a log file you can read later with tail."
+                "it keeps going, and Saker waits a few seconds to tell you whether it's serving (with its port and a "
+                "preview link), already stopped (with its exit code and output), or still starting. Then use "
+                "check_job and stop_job."
             ),
             "parameters": _obj(
                 {
@@ -105,6 +107,20 @@ def tool_specs() -> list[dict[str, Any]]:
                                                     "load their data after the page opens, e.g. a heading or a total"},
             }),
         }] if _browser_ready() else []),
+        *([{
+            "name": "check_job",
+            "description": ("See how a background job (started with run_terminal background=true) is doing: running, "
+                            "serving on a port, or stopped with its exit code, plus its newest output. Pass since= the "
+                            "next_since from your last check to get only new output. Without job_id, lists the jobs."),
+            "parameters": _obj({
+                "job_id": {**_STR, "description": "The job id, e.g. 3f9a1c2b"},
+                "since": {"type": "integer", "description": "Only output after this many bytes of the log"},
+            }),
+        }, {
+            "name": "stop_job",
+            "description": "Stop a background job and everything it started, e.g. to restart a dev server after a config change",
+            "parameters": _obj({"job_id": {**_STR, "description": "The job id, e.g. 3f9a1c2b"}}, ["job_id"]),
+        }] if _jobs_ready() else []),
         *([{
             "name": "web_search",
             "description": "Search the web for docs, error messages, library versions or anything current; then open a result with fetch_url",
@@ -171,6 +187,12 @@ def _snapshot_before(project_id: uuid.UUID, task_id: uuid.UUID | None, path: str
 def _internal_path(path: str) -> bool:
     parts = [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
     return bool(parts) and parts[0] == ".saker"
+
+
+def _jobs_ready() -> bool:
+    from app.services import cloud_box
+
+    return cloud_box.enabled()
 
 
 def _browser_ready() -> bool:
@@ -305,8 +327,24 @@ def _execute_tool(
             "truncated": result.truncated,
         }
         if result.job:
-            out["job"] = {k: result.job[k] for k in ("job_id", "log", "pid_file") if k in result.job}
+            out["job"] = {k: result.job[k] for k in ("job_id", "log", "status", "running", "exit_code", "port", "url")
+                          if result.job.get(k) is not None}
         return out
+
+    if name in {"check_job", "stop_job"}:
+        from app.services import bridge, cloud_box
+
+        if bridge.is_local(project_id) or not cloud_box.enabled():
+            return {"ok": False, "error": "Background jobs run on Saker's cloud computer, and this project doesn't use one."}
+        job_id = str(args.get("job_id") or "").strip()
+        try:
+            if name == "stop_job":
+                return cloud_box.stop_job(project_id, job_id)
+            since = args.get("since")
+            return cloud_box.check_job(project_id, job_id or None,
+                                       since=int(since) if isinstance(since, (int, float)) and since >= 0 else None)
+        except cloud_box.CloudBoxError as exc:
+            return {"ok": False, "error": str(exc)}
 
     if name in {"git_status", "git_diff"}:
         return _git_read(project_id, name, args)

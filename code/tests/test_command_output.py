@@ -85,10 +85,13 @@ def test_run_terminal_tool_offers_background_and_reports_the_job(monkeypatch):
         seen.update(command=command, background=background)
         return sandbox.ExecResult(ok=True, exit_code=0, stdout="Started", stderr="",
                                   job={"job_id": "ab12", "log": ".saker/jobs/ab12.log", "pid_file": ".saker/jobs/ab12.pid",
-                                       "sandbox_id": "sbx"})
+                                       "sandbox_id": "sbx", "status": "serving", "running": True, "port": 5173,
+                                       "url": "https://5173-sbx.e2b.app", "exit_code": None})
 
     monkeypatch.setattr("app.agent.tools.run_command", fake_run)
     out = execute_tool(uuid.uuid4(), "run_terminal", {"command": "npm run dev", "background": True, "approved": True})
     assert seen == {"command": "npm run dev", "background": True}
-    assert out["job"] == {"job_id": "ab12", "log": ".saker/jobs/ab12.log", "pid_file": ".saker/jobs/ab12.pid"}
+    # What the agent needs to act: the job, where it serves and its preview (stop it with stop_job, not the pid file).
+    assert out["job"] == {"job_id": "ab12", "log": ".saker/jobs/ab12.log", "status": "serving", "running": True,
+                          "port": 5173, "url": "https://5173-sbx.e2b.app"}
     assert out["timed_out"] is False and out["truncated"] is False
