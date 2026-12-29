@@ -359,7 +359,7 @@ def test_hourly_uptime_tells_you_when_a_site_goes_down_and_comes_back(client, si
 
     # The dashboard: what Care looks after across projects, up or down, and ideas waiting.
     view = client.get("/work/care/overview", headers=headers).json()
-    assert view["summary"] == {"guardians": 1, "sites": 1, "down": 0, "waiting": 0}
+    assert view["summary"] == {"guardians": 1, "sites": 1, "down": 0, "waiting": 0, "renewals_due": 0}
     assert view["guardians"][0]["uptime"][0]["why"] is None
     assert view["guardians"][0]["project_name"] == project["name"] and view["guardians"][0]["uptime"][0]["label"] == "Shop"
     stranger, _ = _setup(client)

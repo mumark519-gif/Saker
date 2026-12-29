@@ -555,6 +555,11 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
   background: color-mix(in srgb, var(--alert, #e5684f) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--alert, #e5684f) 28%, transparent); }
 .sk-care-down strong { font-weight: 600; color: var(--ink); }
+/* When the domain and certificate run out; a close one asks for a renewal */
+.sk-care-renew { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 2px 17px; font-size: .8rem; color: var(--ink-3); }
+.sk-care-renew span { display: inline-flex; align-items: flex-start; gap: 5px; min-width: 0; line-height: 1.45; }
+.sk-care-renew svg { flex: none; margin-top: .18em; }
+.sk-care-renew [data-warn] { color: var(--alert, #e5684f); font-weight: 500; }
 .sk-care-sites a { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-care-sites a:hover { text-decoration: underline; }
 .sk-care-sites small { margin-left: auto; color: var(--ink-3); white-space: nowrap; }

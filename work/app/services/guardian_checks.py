@@ -204,6 +204,70 @@ def certificate_days_left(url: str) -> int | None:
         return None
 
 
+RDAP = "https://rdap.org/domain/"  # the public registration-data service; redirects to each registry's own server
+
+
+def _registrar(data: dict[str, Any]) -> str | None:
+    for entity in data.get("entities") or []:
+        if "registrar" not in (entity.get("roles") or []):
+            continue
+        for field in ((entity.get("vcardArray") or [None, []])[1] or []):
+            if isinstance(field, list) and len(field) >= 4 and field[0] == "fn" and str(field[3]).strip():
+                return str(field[3]).strip()[:80]
+    return None
+
+
+def domain_expiry(url: str, *, get: Any = None) -> dict[str, Any] | None:
+    """When the site's domain registration runs out: {domain, expires, days, registrar}, or None when the registry
+    doesn't publish it (some country domains don't) or can't be reached. Tries the longest name first
+    (shop.example.co.uk, then example.co.uk), so the registered domain is found without a suffix list."""
+    import json
+
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    labels = [p for p in host.split(".") if p]
+    if labels[:1] == ["www"]:
+        labels = labels[1:]
+    if len(labels) < 2 or all(p.isdigit() for p in labels):
+        return None
+    fetch = get or _get
+    for size in range(min(len(labels), 4), 1, -1):
+        domain = ".".join(labels[-size:])
+        try:
+            response, _, _ = fetch(RDAP + domain, timeout=10)
+        except (HTTPException, requests.RequestException):
+            return None
+        if response.status_code == 404:
+            response.close()
+            continue
+        if response.status_code >= 400:
+            response.close()
+            return None
+        try:
+            data = json.loads(_read(response) or b"{}")
+        except ValueError:
+            return None
+        for event in data.get("events") or []:
+            if str(event.get("eventAction", "")).lower() not in {"expiration", "registration expiration"}:
+                continue
+            try:
+                when = datetime.fromisoformat(str(event.get("eventDate")).replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+            return {"domain": domain, "expires": when.isoformat(), "registrar": _registrar(data),
+                    "days": (when - datetime.now(timezone.utc)).days}
+        return None  # registered, but the registry doesn't say until when
+    return None
+
+
+def certificate_expiry(url: str) -> dict[str, Any] | None:
+    """{host, days} for the site's HTTPS certificate, or None for plain-http sites and ones that can't be read."""
+    if urlparse(url).scheme != "https":
+        return None
+    days = certificate_days_left(url)
+    return None if days is None else {"host": urlparse(url).hostname, "days": days}
+
+
 # Numbers that say whether things got better (lower is better for all of them).
 SCORED = ("issues", "broken_links", "images_without_alt", "ms")
 

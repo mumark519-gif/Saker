@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
-import { Activity, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
+import { Activity, AlertTriangle, CalendarClock, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
 import { CareDoneLine } from "./CareDone";
 import CareRunNote from "./CareRunNote";
 import Markdown from "./Markdown";
 import CareNotNow from "./CareNotNow";
 import CareChange, { editedExample } from "./CareChange";
+import { renewalParts, type Renewals } from "./careRenewals";
 
-type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null; why?: string | null; todo?: string | null };
+type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null; why?: string | null; todo?: string | null; renewals?: Renewals };
 type Overview = {
   guardians: (Guardian & { project_name: string; uptime: Uptime[] })[];
   waiting: (CareIdea & { project_name: string })[];
   done: (CareIdea & { project_name: string })[];
-  summary: { guardians: number; sites: number; down: number; waiting: number };
+  summary: { guardians: number; sites: number; down: number; waiting: number; renewals_due?: number };
 };
 
 const IMPACT_LABEL: Record<CareIdea["impact"], string> = { high: "Big impact", medium: "Good impact", low: "Small win" };
@@ -60,7 +61,7 @@ export default function CareHome() {
       ) : (
         <>
           <ul className="sk-care-stats" aria-label="At a glance">
-            <li data-tone={summary.down ? "bad" : "good"}><strong>{summary.down ? `${summary.down} down` : "All up"}</strong><span>{summary.sites} site{summary.sites === 1 ? "" : "s"} checked every hour</span></li>
+            <li data-tone={summary.down ? "bad" : "good"}><strong>{summary.down ? `${summary.down} down` : "All up"}</strong><span>{summary.sites} site{summary.sites === 1 ? "" : "s"} checked every hour{summary.renewals_due ? ` · ${summary.renewals_due} renewal${summary.renewals_due === 1 ? "" : "s"} due` : ""}</span></li>
             <li data-tone={summary.waiting ? "needs" : undefined}><strong>{summary.waiting}</strong><span>idea{summary.waiting === 1 ? "" : "s"} waiting for your OK</span></li>
             <li><strong>{summary.guardians}</strong><span>{summary.guardians === 1 ? "Care plan" : "Care plans"} running</span></li>
           </ul>
@@ -97,6 +98,15 @@ export default function CareHome() {
                             <p className="sk-care-down" role="status">
                               <span>{u.why[0].toUpperCase() + u.why.slice(1)}.</span>
                               {u.todo && <span><strong>What to do:</strong> {u.todo}</span>}
+                            </p>
+                          )}
+                          {renewalParts(u.renewals).length > 0 && (
+                            <p className="sk-care-renew">
+                              {renewalParts(u.renewals).map(p => (
+                                <span key={p.key} data-warn={p.warn || undefined} role={p.warn ? "status" : undefined}>
+                                  {p.warn ? <AlertTriangle size={13} aria-hidden /> : <CalendarClock size={13} aria-hidden />}{p.text}
+                                </span>
+                              ))}
                             </p>
                           )}
                         </li>
