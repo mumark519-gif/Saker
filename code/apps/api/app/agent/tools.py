@@ -29,8 +29,11 @@ _STR = {"type": "string"}
 _BOOL = {"type": "boolean"}
 
 
-def tool_specs() -> list[dict[str, Any]]:
-    """Built-in agent tools. Parameters are real JSON Schema (draft 2020-12), which every provider requires."""
+def tool_specs(*, on_computer: bool = False) -> list[dict[str, Any]]:
+    """Built-in agent tools. Parameters are real JSON Schema (draft 2020-12), which every provider requires.
+
+    ``on_computer``: the project is a folder on the person's own computer, which runs background jobs itself.
+    """
     return [
         {"name": "list_files", "description": "List project file tree", "parameters": _obj({})},
         {
@@ -120,7 +123,7 @@ def tool_specs() -> list[dict[str, Any]]:
             "name": "stop_job",
             "description": "Stop a background job and everything it started, e.g. to restart a dev server after a config change",
             "parameters": _obj({"job_id": {**_STR, "description": "The job id, e.g. 3f9a1c2b"}}, ["job_id"]),
-        }] if _jobs_ready() else []),
+        }] if on_computer or _jobs_ready() else []),
         *([{
             "name": "web_search",
             "description": "Search the web for docs, error messages, library versions or anything current; then open a result with fetch_url",
@@ -332,17 +335,22 @@ def _execute_tool(
         return out
 
     if name in {"check_job", "stop_job"}:
-        from app.services import bridge, cloud_box
+        from app.services import bridge, cloud_box, local_jobs
 
-        if bridge.is_local(project_id) or not cloud_box.enabled():
-            return {"ok": False, "error": "Background jobs run on Saker's cloud computer, and this project doesn't use one."}
         job_id = str(args.get("job_id") or "").strip()
+        since = args.get("since")
+        since_n = int(since) if isinstance(since, (int, float)) and since >= 0 else None
+        if bridge.is_local(project_id):
+            if name == "stop_job":
+                return local_jobs.stop(project_id, job_id)
+            return local_jobs.check(project_id, job_id or None, since=since_n)
+        if not cloud_box.enabled():
+            return {"ok": False, "error": "Background jobs run on Saker's cloud computer or your own computer, and this "
+                                          "project uses neither."}
         try:
             if name == "stop_job":
                 return cloud_box.stop_job(project_id, job_id)
-            since = args.get("since")
-            return cloud_box.check_job(project_id, job_id or None,
-                                       since=int(since) if isinstance(since, (int, float)) and since >= 0 else None)
+            return cloud_box.check_job(project_id, job_id or None, since=since_n)
         except cloud_box.CloudBoxError as exc:
             return {"ok": False, "error": str(exc)}
 

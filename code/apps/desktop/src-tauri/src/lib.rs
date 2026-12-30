@@ -1,6 +1,7 @@
 mod capture;
 mod computer;
 mod connect;
+mod jobs;
 mod update;
 #[cfg(test)]
 mod permissions_test;
@@ -269,6 +270,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 shell::show_main(app);
+            }
+            // Quitting stops the dev servers and watchers Saker started, so none keeps holding a port.
+            if let tauri::RunEvent::Exit = event {
+                jobs::stop_all(None);
             }
             let _ = (app, event);
         });

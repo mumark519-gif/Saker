@@ -249,8 +249,11 @@ export default function AgentTurn({ taskId, onFinished, onRunning, project }: {
                       const newest = preview && !steps.some((o) => o.id > s.id && previewOf(o.tool, o.result)?.url === preview.url);
                       return preview && newest ? (
                         <a className="sk-step-preview" href={preview.url} target="_blank" rel="noopener noreferrer"
-                           aria-label={`Open the preview${preview.port ? ` of port ${preview.port}` : ""} in a new tab`}>
-                          <ExternalLink size={12} aria-hidden />Open preview
+                           aria-label={preview.onComputer
+                             ? `Open localhost:${preview.port} on your computer in a new tab`
+                             : `Open the preview${preview.port ? ` of port ${preview.port}` : ""} in a new tab`}
+                           title={preview.onComputer ? "Opens on the computer where this folder is" : undefined}>
+                          <ExternalLink size={12} aria-hidden />{preview.onComputer ? `Open localhost:${preview.port}` : "Open preview"}
                         </a>
                       ) : null;
                     })()}

@@ -24,7 +24,8 @@ use tauri::{AppHandle, Manager, State};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
-const VERSION: u32 = 1;
+/// 2: background jobs (`job_*`, src/jobs.rs).
+const VERSION: u32 = 2;
 const SKIP_DIRS: &[&str] = &[".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".cache", "target"];
 const MAX_READ: u64 = 2_000_000;
 const MAX_RAW: u64 = 10_000_000;
@@ -157,6 +158,8 @@ pub fn connected_folders(state: State<'_, Folders>) -> Vec<Linked> {
 #[tauri::command]
 pub fn disconnect_folder(app: AppHandle, path: String) {
     stop(&app, &path);
+    // Unlinking stops the dev servers and watchers Saker started there.
+    crate::jobs::stop_all(Some(Path::new(&path)));
     let mut store = load_store(&app);
     if store.remove(&path).is_some() {
         save_store(&app, &store);
@@ -507,6 +510,15 @@ fn handle(root: &Path, op: &str, args: &Value) -> OpResult {
             Ok(Value::Array(hits))
         }
         "exec" => Ok(exec(root, arg(args, "command"), args.get("timeout").and_then(Value::as_u64).unwrap_or(240).min(600))),
+        "job_start" => crate::jobs::start(root, arg(args, "command")),
+        "job_check" => crate::jobs::check(
+            root,
+            arg(args, "job_id"),
+            args.get("since").and_then(Value::as_u64).unwrap_or(0),
+            args.get("wait").and_then(Value::as_f64).unwrap_or(0.0),
+        ),
+        "job_stop" => crate::jobs::stop(root, arg(args, "job_id")),
+        "job_list" => crate::jobs::list(root),
         op if op.starts_with("term_") => Err((400, "Use the terminal in Saker's editor on this computer.".into())),
         _ => Err(bad("Unknown request")),
     }

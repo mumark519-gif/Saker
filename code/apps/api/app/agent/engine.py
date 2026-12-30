@@ -83,9 +83,9 @@ def _allowed_tools_for_mode(mode: str) -> set[str] | None:
     return None
 
 
-def _filtered_tool_specs(mode: str) -> list[dict[str, Any]]:
+def _filtered_tool_specs(mode: str, *, on_computer: bool = False) -> list[dict[str, Any]]:
     allowed = _allowed_tools_for_mode(mode)
-    specs = tool_specs()
+    specs = tool_specs(on_computer=on_computer)
     if (mode or "agent").lower() in {"agent", "debug", "plan"}:
         specs = specs + [subagents.SPEC]
     if allowed is None:
@@ -401,7 +401,8 @@ async def run_agent_task(
             "give them the complete code and exact steps, then add one short line that Saker can make the changes and run "
             "them for them on Pro. Never claim you changed a file."
         )
-    builtin_specs = _filtered_tool_specs(mode)
+    project_row = db.get(Project, task.project_id)
+    builtin_specs = _filtered_tool_specs(mode, on_computer=bool(project_row is not None and project_row.local_path))
     mcp_specs = _mcp_tool_specs(db, task.user_id) if (mode or "").lower() not in {"ask", "review", "plan"} else []
     from app.services import shared_memory
     owner_email = (db.get(User, task.user_id).email if db.get(User, task.user_id) else None)
@@ -467,9 +468,16 @@ async def run_agent_task(
             "structure and the most important flows completely first, then list exactly what's left and offer to "
             "continue; never present a partial build as finished."
         )
-    project_row = db.get(Project, task.project_id)
     if project_row is not None and (project_row.github_repo or project_row.local_path) and (mode or "agent").lower() in {"agent", "debug"}:
         where = "a folder on the person's computer" if project_row.local_path else f"the GitHub repo {project_row.github_repo}"
+        if project_row.local_path:
+            system += (
+                "\nThis project is a folder on the person's own computer, so commands run there. Start dev servers and "
+                "watchers with background=true but the way they'd run them themselves (no --host or 0.0.0.0 needed): "
+                "they open http://localhost:<port> on their computer. look_at_page can't reach their computer; to check "
+                "a page or API, use run_terminal (e.g. curl -s localhost:<port>). Stop what you started with stop_job "
+                "when you're done unless they want it left running."
+            )
         system += (
             f"\nYou are working in {where}. Use git_status and git_diff to review your changes. When the work is done and "
             "the tests pass, open a pull request with create_pull_request (clear title, what changed, how you tested it) "
