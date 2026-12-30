@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 
-const VERSION = 1;
+const VERSION = 2; // 2: background jobs (job_*)
 const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".cache", "target"]);
 const MAX_READ = 2_000_000;
 const MAX_OUT = 200_000;
@@ -98,7 +98,96 @@ async function* walk(dir) {
 }
 
 // ------------------------------------------------------------------ operations
-const WRITE_OPS = new Set(["write", "write_b64", "delete", "mkdir", "rename", "exec", "term_open", "term_write"]);
+const WRITE_OPS = new Set(["write", "write_b64", "delete", "mkdir", "rename", "exec", "term_open", "term_write", "job_start", "job_stop"]);
+
+// ------------------------------------------------------------------ background jobs (dev servers, watchers)
+// A command Saker keeps running in this folder, e.g. `npm run dev`. It runs in its own process group so stopping it
+// also stops what it started (npm -> vite -> esbuild). Its output stays in memory here, never in your folder.
+// Jobs stop when Saker Connect stops, so nothing Saker started keeps holding a port after you disconnect.
+const jobs = new Map();
+const MAX_JOBS = 8;
+const JOB_BUFFER = 512 * 1024;
+const JOB_READ = 24_000;
+const SIGNAL_CODES = { SIGINT: 130, SIGKILL: 137, SIGTERM: 143 };
+
+function jobView(id, j) {
+  return { job_id: id, command: j.command, state: j.exit == null ? "running" : "exited", exit_code: j.exit, started_at: j.started };
+}
+function wake(j) { j.waiters.splice(0).forEach((w) => w()); }
+function killGroup(j, signal) {
+  if (j.exit != null || !j.child.pid) return;
+  try {
+    if (process.platform === "win32") spawn("taskkill", ["/pid", String(j.child.pid), "/T", "/F"], { windowsHide: true });
+    else process.kill(-j.child.pid, signal);
+  } catch { try { j.child.kill(signal); } catch { /* already gone */ } }
+}
+function stopAllJobs() { for (const j of jobs.values()) { j.stopping = true; killGroup(j, "SIGTERM"); } }
+
+function startJob(command) {
+  for (const [id, j] of jobs) if (j.exit != null && jobs.size >= MAX_JOBS) jobs.delete(id);
+  const running = [...jobs.values()].filter((j) => j.exit == null).length;
+  if (running >= MAX_JOBS) throw new OpError(`${MAX_JOBS} background jobs are already running here. Stop one first.`, 429);
+  const id = Array.from({ length: 8 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
+  const child = spawn(String(command), { cwd: ROOT, shell: true, env: process.env, windowsHide: true,
+    detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+  const j = { command: String(command).slice(0, 500), child, chunks: [], start: 0, end: 0, exit: null, stopping: false,
+    started: Math.floor(Date.now() / 1000), waiters: [] };
+  const push = (d) => {
+    j.chunks.push(Buffer.from(d)); j.end += d.length;
+    while (j.end - j.start > JOB_BUFFER && j.chunks.length > 1) j.start += j.chunks.shift().length;
+    wake(j);
+  };
+  child.stdout.on("data", push);
+  child.stderr.on("data", push);
+  child.on("error", (err) => { push(Buffer.from(`${err.message}\n`)); if (j.exit == null) { j.exit = 127; wake(j); } });
+  child.on("close", (code, signal) => {
+    // Stopped on purpose (by Saker or Ctrl+C) counts as stopped, the same on every system.
+    j.exit = j.stopping ? 143 : code ?? SIGNAL_CODES[signal] ?? 1;
+    console.log(c.dim(`  background job ${id} ${j.stopping ? "stopped" : `ended · exit ${j.exit}`}`));
+    wake(j);
+  });
+  jobs.set(id, j);
+  log("started in the background", `${command}  (job ${id})`);
+  return id;
+}
+
+async function readJob({ job_id: id, since = 0, wait = 0 }) {
+  const j = jobs.get(String(id));
+  if (!j) return { job_id: String(id), state: "missing" };
+  const from0 = Math.max(0, Number(since) || 0);
+  if (from0 >= j.end && j.exit == null && Number(wait) > 0) {
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, Math.min(Number(wait), 10) * 1000);
+      j.waiters.push(() => { clearTimeout(timer); resolve(); });
+    });
+  }
+  // Only the newest part comes back; the server asks again from `size` for more.
+  const from = Math.max(from0, j.start, j.end - JOB_READ);
+  let pos = j.start;
+  const parts = [];
+  for (const chunk of j.chunks) {
+    const next = pos + chunk.length;
+    if (next > from) parts.push(chunk.subarray(Math.max(0, from - pos)));
+    pos = next;
+  }
+  return { ...jobView(id, j), size: j.end, output: Buffer.concat(parts).toString("utf8") };
+}
+
+async function stopJob({ job_id: id }) {
+  const j = jobs.get(String(id));
+  if (!j) return { job_id: String(id), result: "missing" };
+  if (j.exit != null) return { ...jobView(id, j), result: "already" };
+  j.stopping = true;
+  killGroup(j, "SIGTERM");
+  const ended = () => j.exit != null;
+  for (let i = 0; i < 10 && !ended(); i++) await new Promise((r) => setTimeout(r, 300));
+  if (!ended()) {
+    killGroup(j, "SIGKILL");
+    for (let i = 0; i < 10 && !ended(); i++) await new Promise((r) => setTimeout(r, 200));
+  }
+  log("stopped background job", id);
+  return { ...jobView(id, j), result: ended() ? "stopped" : "killed" };
+}
 
 // ------------------------------------------------------------------ terminals (the IDE's terminal, in this folder)
 // A real terminal without extra installs: `script` gives the shell a pseudo-terminal on macOS and Linux.
@@ -257,6 +346,13 @@ const ops = {
       child.on("error", (err) => { clearTimeout(timer); resolve({ exit_code: 127, stdout: "", stderr: String(err.message) }); });
     });
   },
+  job_start({ command }) {
+    if (!String(command || "").trim()) throw new OpError("There's no command to run.");
+    return { job_id: startJob(command) };
+  },
+  job_check: readJob,
+  job_stop: stopJob,
+  job_list() { return [...jobs].map(([id, j]) => jobView(id, j)); },
 };
 
 // Every match in the folder, for the editor's search: case, whole word, regular expressions.
@@ -366,7 +462,15 @@ async function confirmTrust() {
 
 console.log(c.bold("Saker Connect"));
 console.log(c.dim(`Folder: ${ROOT}`));
-process.on("SIGINT", () => { console.log("\nDisconnected."); process.exit(0); });
+// Leaving stops what Saker started here (dev servers, watchers), so nothing keeps holding a port.
+process.on("SIGINT", () => {
+  const running = [...jobs.values()].filter((j) => j.exit == null).length;
+  stopAllJobs();
+  console.log(`\nDisconnected.${running ? ` Stopped ${running} background job${running > 1 ? "s" : ""}.` : ""}`);
+  setTimeout(() => { for (const j of jobs.values()) killGroup(j, "SIGKILL"); process.exit(0); }, running ? 800 : 0);
+});
+process.on("SIGTERM", () => { stopAllJobs(); setTimeout(() => process.exit(0), 500); });
+process.on("exit", () => { for (const j of jobs.values()) killGroup(j, "SIGKILL"); });
 await confirmTrust();
 console.log(c.dim(`Connecting to ${SERVER}…`));
 connect();

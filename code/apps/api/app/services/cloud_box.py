@@ -369,16 +369,24 @@ def _probe(box, paths: dict[str, str], offset: int = 0) -> dict[str, Any]:
 
 
 def _describe(job_id: str, command: str, probe: dict[str, Any], *, box=None, starting: bool = False,
-              known_port: int | None = None) -> dict[str, Any]:
-    """The result the agent (and the person) sees for a job: plain words plus the facts."""
+              known_port: int | None = None, on_computer: bool = False) -> dict[str, Any]:
+    """The result the agent (and the person) sees for a job: plain words plus the facts.
+
+    ``on_computer``: the job runs on the person's own computer (Saker Connect or the desktop app), where
+    localhost is exactly right, the link is ``http://localhost:<port>`` and Saker's browser can't reach it.
+    """
     from app.services.command_output import clip
 
     output = probe.get("output") or ""
     ports = _ports_in(output) or ([known_port] if known_port else [])
-    local_only = bool(_LOCAL_ONLY.search(output))
+    local_only = bool(_LOCAL_ONLY.search(output)) and not on_computer
     state = probe["state"]
     exit_code = probe.get("exit_code")
-    out: dict[str, Any] = {"job_id": job_id, "command": command, **_job_paths(job_id), "log_size": probe.get("size", 0)}
+    out: dict[str, Any] = {"job_id": job_id, "command": command, "log_size": probe.get("size", 0)}
+    if on_computer:
+        out["where"] = "computer"
+    else:
+        out.update(_job_paths(job_id))
     if state == "exited":
         # 143 / 137: ended by a stop signal (stop_job, or the computer shutting down), not a failure of its own.
         status = "finished" if exit_code == 0 else "stopped" if exit_code in (130, 137, 143) else "failed"
@@ -391,7 +399,9 @@ def _describe(job_id: str, command: str, probe: dict[str, Any], *, box=None, sta
         out.update(running=None, status="unknown")
     if ports:
         out["port"] = ports[0]
-        if box is not None and out.get("running") and not local_only:
+        if on_computer and out.get("running"):
+            out["url"] = f"http://localhost:{ports[0]}"
+        elif box is not None and out.get("running") and not local_only:
             try:
                 out["url"] = f"https://{box.get_host(ports[0])}"
             except Exception:  # noqa: BLE001 - the link is a convenience
@@ -407,6 +417,11 @@ def _describe(job_id: str, command: str, probe: dict[str, Any], *, box=None, sta
         message = f"{name.capitalize()} was stopped."
     elif out["status"] == "finished":
         message = f"{name.capitalize()} finished (exit code 0)."
+    elif out["status"] == "serving" and on_computer:
+        message = (f"{'Started as ' + name + '. It' if starting else name.capitalize()} is serving on port {out['port']} "
+                   f"on the person's computer: {out.get('url')}. They can open it there; look_at_page can't reach their "
+                   "computer, so check it with requests from run_terminal (e.g. curl) if you need to. Read new output "
+                   "with check_job, stop it with stop_job.")
     elif out["status"] == "serving":
         message = (f"{'Started as ' + name + '. It' if starting else name.capitalize()} is serving on port {out['port']}."
                    + (f" Preview: {out['url']}." if out.get("url") else "")
@@ -418,6 +433,9 @@ def _describe(job_id: str, command: str, probe: dict[str, Any], *, box=None, sta
         if local_only:
             message += (" It only listens inside the computer, so previews and look_at_page can't reach it: "
                         "stop it and start it again listening on 0.0.0.0 (for Vite: --host 0.0.0.0).")
+    elif state == "missing" and on_computer:
+        message = (f"There's no {name} on the person's computer. Saker stops the jobs it started when the folder is "
+                   "disconnected, so start it again with run_terminal and background=true.")
     elif state == "missing":
         message = f"There's no {name} on this computer. It may have been started before the computer restarted."
     else:

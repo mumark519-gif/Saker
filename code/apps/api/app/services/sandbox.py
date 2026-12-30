@@ -216,8 +216,9 @@ def run_command(
     """Run one command for a project.
 
     Long output keeps its end and says how much was cut. A command that runs past its time limit is
-    stopped, and what it printed until then still comes back. With ``background=True`` (cloud
-    computer only) the command keeps running and its output goes to a log under ``.saker/jobs``.
+    stopped, and what it printed until then still comes back. With ``background=True`` the command keeps
+    running: on the cloud computer its output goes to a log under ``.saker/jobs``; on the person's own computer
+    (Saker Connect, desktop app) the computer keeps it in memory (``local_jobs``).
     """
     settings = get_settings()
     from app.services import bridge, cloud_box
@@ -230,7 +231,18 @@ def run_command(
                               reason="Command requires explicit approval",
                               audited={"command": command, "needs_approval": True, "local": True})
         if background:
-            return _no_background("this project runs on your own computer through Saker Connect")
+            from app.services import local_jobs
+
+            try:
+                job = local_jobs.start(project_id, command)
+            except local_jobs.LocalJobError as exc:
+                return ExecResult(ok=False, exit_code=-1, stdout="", stderr=str(exc), blocked=True, reason=str(exc))
+            failed = job.get("status") == "failed"
+            shown = job["message"] + (f"\n\nOutput so far:\n{job['output']}" if job.get("output") else "")
+            return ExecResult(ok=not failed, exit_code=int(job.get("exit_code") or 0) if failed else 0,
+                              stdout=shown, stderr="", job=job,
+                              audited={"command": command, "local": True, "background": True,
+                                       "job": job["job_id"], "status": job.get("status"), "port": job.get("port")})
         try:
             out = bridge.call(project_id, "exec", {"command": command, "timeout": 240}, timeout=bridge.EXEC_TIMEOUT)
         except HTTPException as exc:
@@ -386,7 +398,7 @@ def run_command(
 
 
 def _no_background(why: str) -> ExecResult:
-    reason = (f"Background commands need the cloud computer, and {why}. Run it normally, "
+    reason = (f"Background commands need the cloud computer or your own computer, and {why}. Run it normally, "
               "or start it yourself in the terminal panel.")
     return ExecResult(ok=False, exit_code=-1, stdout="", stderr=reason, blocked=True, reason=reason)
 
