@@ -12,6 +12,8 @@ export type JobInfo = {
   exit_code?: number | null;
   port?: number;
   url?: string;
+  /** "computer": it runs on the person's own computer (Saker Connect or the desktop app). */
+  where?: string;
 };
 
 type Result = { ok?: boolean; job?: JobInfo; stopped?: boolean; jobs?: JobInfo[] } & JobInfo;
@@ -26,11 +28,16 @@ export function jobOf(tool: string, result: unknown): JobInfo | null {
   return null;
 }
 
-/** A link worth offering: only for something still serving with a public preview. */
-export function previewOf(tool: string, result: unknown): { url: string; port?: number } | null {
+/**
+ * A link worth offering: only for something still serving, either a public preview on the cloud computer or
+ * localhost on the person's own computer (where they can open it themselves).
+ */
+export function previewOf(tool: string, result: unknown): { url: string; port?: number; onComputer: boolean } | null {
   const job = jobOf(tool, result);
-  if (!job?.url || job.running === false || !/^https:\/\//.test(job.url)) return null;
-  return { url: job.url, port: job.port };
+  if (!job?.url || job.running === false) return null;
+  const onComputer = job.where === "computer";
+  if (onComputer ? !/^http:\/\/localhost:\d{2,5}\/?$/.test(job.url) : !/^https:\/\//.test(job.url)) return null;
+  return { url: job.url, port: job.port, onComputer };
 }
 
 export function backgroundLabel(command: string, result: unknown, live: boolean): string {
@@ -38,7 +45,7 @@ export function backgroundLabel(command: string, result: unknown, live: boolean)
   if (live || result == null) return `Starting ${cmd} in the background`;
   const job = jobOf("run_terminal", result);
   switch (job?.status) {
-    case "serving": return `Started ${cmd} · serving on port ${job.port}`;
+    case "serving": return `Started ${cmd} · serving on port ${job.port}${job.where === "computer" ? " on your computer" : ""}`;
     case "failed": return `${cmd} stopped right after starting${job.exit_code != null ? ` (exit code ${job.exit_code})` : ""}`;
     case "finished": return `Ran ${cmd} in the background · finished`;
     case "running": return job.port ? `Started ${cmd} · port ${job.port}, not reachable yet` : `Started ${cmd} · still starting`;

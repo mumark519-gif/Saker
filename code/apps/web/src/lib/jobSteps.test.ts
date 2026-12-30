@@ -6,7 +6,7 @@ const serving = { ok: true, job: { job_id: "3f9a1c2b", status: "serving", runnin
 describe("background job steps", () => {
   it("says a started dev server is serving and offers its preview", () => {
     expect(backgroundLabel("npm run dev -- --host 0.0.0.0", serving, false)).toBe("Started npm run dev -- --host 0.0.0.0 · serving on port 5173");
-    expect(previewOf("run_terminal", serving)).toEqual({ url: "https://5173-sbx.e2b.app", port: 5173 });
+    expect(previewOf("run_terminal", serving)).toEqual({ url: "https://5173-sbx.e2b.app", port: 5173, onComputer: false });
   });
 
   it("says plainly when the server stopped right after starting, with no preview", () => {
@@ -42,5 +42,15 @@ describe("background job steps", () => {
     expect(previewOf("check_job", { job_id: "a", running: false, url: "https://3000-sbx.e2b.app" })).toBeNull();
     expect(previewOf("read_file", serving)).toBeNull();
     expect(jobOf("run_terminal", { ok: true })).toBeNull();
+    // On the person's computer only a plain localhost link, never another address.
+    expect(previewOf("run_terminal", { job: { job_id: "a", running: true, where: "computer", url: "http://evil.example:80" } })).toBeNull();
+    expect(previewOf("run_terminal", { job: { job_id: "a", running: true, url: "http://localhost:5173" } })).toBeNull();
+  });
+
+  it("offers localhost for a server on the person's own computer", () => {
+    const local = { ok: true, job: { job_id: "3f9a1c2b", status: "serving", running: true, port: 5173, url: "http://localhost:5173", where: "computer" } };
+    expect(backgroundLabel("npm run dev", local, false)).toBe("Started npm run dev · serving on port 5173 on your computer");
+    expect(previewOf("run_terminal", local)).toEqual({ url: "http://localhost:5173", port: 5173, onComputer: true });
+    expect(previewOf("check_job", { ...local.job, running: false })).toBeNull();
   });
 });

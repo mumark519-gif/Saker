@@ -25,8 +25,28 @@ log size and log from an offset. Exit codes 130/137/143 (stopped by a signal) co
 Jobs are remembered per cloud computer (last 20); when the computer shuts down when idle, they're gone and
 `check_job` says so.
 
-Not yet: background jobs on Saker Connect folders (the person's own computer) and the desktop app's linked
-folders — those still run commands in the foreground only.
+## On the person's own computer
 
-Tests: `code/tests/test_background_jobs.py` runs the real scripts in a local shell (a real HTTP server is
-started, found on its port and stopped with its child process); `apps/web/src/lib/jobSteps.test.ts`.
+The same tools work when the project is a folder on the person's computer: Saker Connect
+(`apps/web/public/saker-connect.mjs`) or a folder linked in the desktop app (`apps/desktop/src-tauri/src/jobs.rs`).
+The API side is `app/services/local_jobs.py`; it reuses the same plain-words results as the cloud computer.
+
+- The agent starts servers the way the person would (no `--host` needed). A serving job gets
+  `url: http://localhost:<port>` and `where: "computer"`, and the step shows **Open localhost:5173**.
+- `look_at_page` can't reach the person's computer, so the agent is told to check pages with `curl` instead.
+- Each job runs in its own process group (a job tree on Windows, stopped with `taskkill /T`), so stopping it
+  stops what it started. Output is kept in memory (last 512 KB), never written into the person's folder.
+- `job_check` takes `wait=` (seconds): the computer answers as soon as new output arrives, so starting a server
+  takes one or two round trips instead of polling.
+- Stopping Saker Connect (Ctrl+C), unlinking a folder in the desktop app, or quitting the app stops every job
+  Saker started there, so nothing keeps holding a port. Saker Connect prints what it stopped.
+- Read-only folders (`--read-only`) can't start or stop jobs. Up to 8 run at once per computer.
+- An older Saker Connect or desktop app answers "Unknown request"; the agent then says to get the latest
+  Saker Connect (protocol version 2) or update the app.
+
+Bridge operations: `job_start {command}` → `{job_id}`, `job_check {job_id, since, wait}` →
+`{state: running|exited|missing, exit_code, size, output}`, `job_stop {job_id}` →
+`{result: stopped|killed|already|missing}`, `job_list` → jobs.
+
+Tests: `tests/test_local_background_jobs.py` (live API + real saker-connect.mjs + a real web server), and the
+Rust tests in `jobs.rs` (a parent and child both stopped, crash exit codes, unlink stops everything).
