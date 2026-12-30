@@ -67,3 +67,48 @@ def test_care_page_says_why_a_site_is_down(stack, viewport, theme):  # noqa: F81
             page.screenshot(path=str(SHOTS / f"care-site-down-{'mobile' if mobile else 'desktop'}-{theme}.png"))
         assert not errors, errors
         browser.close()
+
+
+@pytest.mark.parametrize(("viewport", "theme"), [({"width": 1280, "height": 900}, "dark"), ({"width": 390, "height": 844}, "light")],
+                         ids=["desktop-dark", "mobile-light"])
+def test_fix_it_with_saker_starts_a_task_from_the_down_site(stack, viewport, theme):  # noqa: F811
+    mobile = viewport["width"] < 820
+    _seed(stack)
+    with sync_playwright() as runtime:
+        browser = _browser(runtime)
+        context = browser.new_context(viewport=viewport, **({"has_touch": True, "is_mobile": True} if mobile else {}))
+        context.add_init_script(f"localStorage.setItem('falcon_token', {json.dumps(stack['token'])}); "
+                                f"localStorage.setItem('saker_theme', {json.dumps(theme)});")
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(stack["url"] + "/#/care")
+
+        fix = page.get_by_role("button", name="Fix it with Saker").first
+        expect(fix).to_be_visible(timeout=15000)
+        expect(page.get_by_text("Nothing live changes without your OK.").first).to_be_visible()
+        box = fix.bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= viewport["width"] + 1
+        if mobile:
+            assert box["height"] >= 40  # an easy tap target on a phone
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            fix.scroll_into_view_if_needed()
+            page.screenshot(path=str(SHOTS / f"care-fix-it-{'mobile' if mobile else 'desktop'}-{theme}.png"))
+        fix.click()
+        # The task opens so the person can follow it and answer when it asks before a live change.
+        page.wait_for_url("**/#/run/*", timeout=15000)
+        job_id = page.url.rsplit("/", 1)[-1]
+        job = _api(stack, "GET", f"/work/jobs/{job_id}")
+        assert job["title"] == "Fix Bakery shop" and "app behind it isn't running" in job["goal"]
+
+        # Back on Care: the site shows Saker's fix (still working, or ended with what it found and a retry).
+        page.goto(stack["url"] + "/#/care")
+        line = page.locator(".sk-care-fix").first
+        expect(line).to_contain_text(__import__("re").compile("Saker is fixing it|Saker's fix ended|You stopped"), timeout=15000)
+        expect(line.get_by_role("link")).to_have_attribute("href", f"#/run/{job_id}")
+        if SHOTS:
+            line.scroll_into_view_if_needed()
+            page.screenshot(path=str(SHOTS / f"care-fix-started-{'mobile' if mobile else 'desktop'}-{theme}.png"))
+        assert not errors, errors
+        browser.close()

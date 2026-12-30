@@ -528,6 +528,7 @@ def _down_message(asset: dict, cause: str | None, since: datetime, now: datetime
     why, todo = _cause_words(cause)
     minutes = max(1, round((now - since).total_seconds() / 60))
     return (f"{asset['url']} has been down for about {minutes} minutes: {why}. What to do: {todo} "
+            f"Or tap Fix it with Saker on the Care page: Saker finds the cause and fixes it with you. "
             f"Saker keeps checking every {DOWN_EVERY_MINUTES} minutes and tells you the moment it's back.")
 
 
@@ -583,11 +584,13 @@ def uptime_due(db: Session, now: datetime | None = None) -> int:
                 asset.pop("suspect_since", None)
                 if not was_up:
                     since = _parse(asset.get("down_since"))
-                    for key in ("down_since", "cause", "why", "todo", "reminded"):
+                    fixed = bool(asset.get("fix_job_id"))
+                    for key in ("down_since", "cause", "why", "todo", "reminded", "fix_job_id", "fix_started_at"):
                         asset.pop(key, None)
                     gone = f" after about {max(1, round((now - since).total_seconds() / 60))} minutes" if since else ""
                     if work_enabled(db, plan.username):
-                        _notify(db, plan, f"{name} is back up", f"{asset['url']} is answering again{gone}.", now)
+                        _notify(db, plan, f"{name} is back up",
+                                f"{asset['url']} is answering again{gone}" + (", after Saker's fix." if fixed else "."), now)
                 asset["up"] = True
             changed = True
             pinged += 1
@@ -596,6 +599,92 @@ def uptime_due(db: Session, now: datetime | None = None) -> int:
             flag_modified(plan, "assets_json")
             db.commit()
     return pinged
+
+
+# ------------------------------------------------------------------ fixing a site that's down
+
+# What to look at first for each cause, so the task starts in the right place instead of from scratch.
+_FIRST_LOOK = {
+    "dns": "Look up the domain's DNS records and its registration (RDAP/WHOIS): has it expired, or do the records no "
+           "longer point to the host?",
+    "certificate": "Look at the certificate the site serves (issuer, names, dates) and whether the host's automatic "
+                   "renewal is set up for this domain.",
+    "expired": "Look at the certificate's dates and why the host's automatic renewal stopped (often DNS no longer "
+               "pointing to the host, or a lapsed plan).",
+    "timeout": "Open the hosting dashboard: CPU, memory, recent deploys and logs. Look for a stuck process, a traffic "
+               "spike or a long-running task.",
+    "refused": "Open the hosting dashboard: is the service stopped, out of credit or paused? Check billing and the "
+               "last deploy.",
+    "gateway": "Open the hosting dashboard and the app's logs: the app behind the host crashed or isn't starting. Find "
+               "the error in the latest deploy or start-up logs.",
+    "server": "Read the app's error logs and the most recent change (deploy, update, plugin): every visit fails.",
+    "gone": "Find what changed: a removed page, a changed route or a missing redirect.",
+    "redirects": "Follow the redirects one by one (curl -I) and find the setting that loops: HTTPS, www or a plugin.",
+    "other": "Open the site yourself, see what visitors see, then check the hosting dashboard.",
+}
+
+
+def fix_goal(asset: dict, plan: CarePlan, now: datetime) -> str:
+    """The task that brings a down site back: it starts from what Care already knows."""
+    cause = asset.get("cause") or "other"
+    why, todo = _cause_words(cause)
+    since = _parse(asset.get("down_since")) or now
+    minutes = max(1, round((now - since).total_seconds() / 60))
+    gone = f"about {minutes} minutes" if minutes < 120 else f"about {round(minutes / 60)} hours"
+    return "\n\n".join([
+        f"The site {asset['url']} is down and has been for {gone}. Saker Care found that {why}.",
+        f"Bring it back up. Start here: {_FIRST_LOOK.get(cause, _FIRST_LOOK['other'])} The usual fix: {todo}",
+        "Use what the person connected (their hosting, domain or code apps, e.g. Railway, Vercel, Netlify, "
+        "Cloudflare, GitHub) to read logs and settings; if none is connected, use the browser with their sign-in, or "
+        "tell them exactly where to look. Reading and checking needs no OK. Before anything that changes the live "
+        "site or account (restart, redeploy, roll back, change DNS, renew, pay), say exactly what you'll do and why, "
+        "and wait for their OK.",
+        "When you've made a change, open the site again to check it answers, and say plainly: what was wrong, what "
+        "you did, and anything they should do so it doesn't happen again. If you can't fix it from here, say the one "
+        "next step they need to take, as simply as possible.",
+    ]) + (f"\n\nAbout this project: {plan.about}" if getattr(plan, "about", None) else "")
+
+
+def fix_down(db: Session, username: str, guardian_id: str, url: str) -> dict[str, Any]:
+    """One tap on a down site: start a task that finds the cause and fixes it with the person. Never two at once."""
+    from app.services import agent_loop, work_usage
+
+    plan = _guardian(db, username, guardian_id)
+    assets = [dict(a) for a in (plan.assets_json or [])]
+    asset = next((a for a in assets if a.get("url") == url and a.get("role") != "competitor"), None)
+    if asset is None:
+        raise HTTPException(404, "That site isn't in this care plan.")
+    if asset.get("up") is not False:
+        raise HTTPException(409, "That site is answering now, so there's nothing to fix.")
+    running = db.get(WorkJob, asset["fix_job_id"]) if asset.get("fix_job_id") else None
+    if running is not None and running.status not in {"completed", "failed", "cancelled"}:
+        return {"job_id": running.id, "started": False}
+    try:
+        work_usage.require_task_available(db, username)
+    except PermissionError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    now = _now()
+    name = asset.get("label") or url.replace("https://", "").replace("http://", "").rstrip("/")
+    job = agent_loop.create(db, username, plan.project_id, fix_goal(asset, plan, now), title=f"Fix {name}"[:200],
+                            persist=False)
+    asset.update({"fix_job_id": job.id, "fix_started_at": now.isoformat()})
+    plan.assets_json = assets
+    flag_modified(plan, "assets_json")
+    db.commit()
+    return {"job_id": job.id, "started": True}
+
+
+def _fix_out(db: Session, asset: dict) -> dict[str, Any] | None:
+    """Where Saker's fix for a down site is: running, or ended (the person opens the task to see what it found)."""
+    job_id = asset.get("fix_job_id")
+    if not job_id or asset.get("up") is not False:
+        return None
+    job = db.get(WorkJob, job_id)
+    if job is None:
+        return None
+    state = "working" if job.status not in {"completed", "failed", "cancelled"} else (
+        "stopped" if job.status == "cancelled" else "failed" if job.status == "failed" else "done")
+    return {"job_id": job_id, "state": state, "started_at": asset.get("fix_started_at")}
 
 
 # ------------------------------------------------------------------ renewals, once a day
@@ -756,7 +845,7 @@ def overview(db: Session, username: str) -> dict[str, Any]:
         waiting = db.query(CareIdea).filter(CareIdea.plan_id == plan.id, CareIdea.status == "new").count()
         guardians.append({**plan_out(plan, project), "ideas_waiting": waiting, "project_name": project.name,
                           "uptime": [{**{k: a.get(k) for k in ("url", "label", "up", "ms", "pinged_at", "down_since", "why", "todo")},
-                                      "renewals": _renewals_out(a, now)}
+                                      "renewals": _renewals_out(a, now), "fix": _fix_out(db, a)}
                                      for a in (plan.assets_json or []) if a.get("role") != "competitor"]})
     ideas = (db.query(CareIdea).filter(CareIdea.username == username).order_by(CareIdea.created_at.desc()).limit(200).all())
     waiting = [{**idea_out(i), "project_name": projects[i.project_id].name if i.project_id in projects else ""}
