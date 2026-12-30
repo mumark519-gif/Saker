@@ -191,6 +191,8 @@ export const workApi = {
   deleteGuardian: (guardianId: string) => workRequest(`/work/care/guardians/${id(guardianId)}`, { method: "DELETE" }).then(() => undefined),
   runGuardian: (guardianId: string) => post<{ job_id: string }>(`/work/care/guardians/${id(guardianId)}/run`),
   checkGuardian: (guardianId: string) => post<Guardian>(`/work/care/guardians/${id(guardianId)}/check`),
+  /** A site is down: start a task that finds the cause and fixes it with the person (or return the one running). */
+  fixSite: (guardianId: string, url: string) => post<{ job_id: string; started: boolean }>(`/work/care/guardians/${id(guardianId)}/fix`, { url }),
   careOverview: () => json<unknown>("/work/care/overview"),
   careIdeas: (projectId: string) => json<CareIdea[]>(`/work/care/ideas?project_id=${id(projectId)}`),
   approveIdea: (ideaId: string, note?: string, example?: string) =>

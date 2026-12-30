@@ -177,6 +177,18 @@ def run_guardian(guardian_id: str, current_user: str = Depends(get_current_user)
     return care.run_guardian(db, current_user, guardian_id)
 
 
+class FixBody(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/guardians/{guardian_id}/fix")
+def fix_down_site(guardian_id: str, body: FixBody, current_user: str = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    """A site is down: start a task that finds the cause and fixes it with the person."""
+    require_feature_http(db, current_user, "work")
+    return care.fix_down(db, current_user, guardian_id, body.url)
+
+
 @router.post("/guardians/{guardian_id}/check")
 def check_guardian(guardian_id: str, current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     return care.check_now(db, current_user, guardian_id)

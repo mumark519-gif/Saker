@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, CalendarClock, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2 } from "lucide-react";
+import { Activity, AlertTriangle, CalendarClock, Check, ExternalLink, HeartPulse, Loader2, Pencil, RefreshCw, Sparkles, Undo2, Wrench } from "lucide-react";
 import { when, workApi, type CareIdea, type Guardian } from "./api";
 import { CareDoneLine } from "./CareDone";
 import CareRunNote from "./CareRunNote";
@@ -8,7 +8,9 @@ import CareNotNow from "./CareNotNow";
 import CareChange, { editedExample } from "./CareChange";
 import { renewalParts, type Renewals } from "./careRenewals";
 
-type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null; why?: string | null; todo?: string | null; renewals?: Renewals };
+type Uptime = { url: string; label?: string; up?: boolean; ms?: number | null; pinged_at?: string | null; down_since?: string | null; why?: string | null; todo?: string | null; renewals?: Renewals;
+  /** Saker's task bringing a down site back, if one was started. */
+  fix?: { job_id: string; state: "working" | "done" | "failed" | "stopped"; started_at?: string | null } | null };
 type Overview = {
   guardians: (Guardian & { project_name: string; uptime: Uptime[] })[];
   waiting: (CareIdea & { project_name: string })[];
@@ -98,6 +100,11 @@ export default function CareHome() {
                             <p className="sk-care-down" role="status">
                               <span>{u.why[0].toUpperCase() + u.why.slice(1)}.</span>
                               {u.todo && <span><strong>What to do:</strong> {u.todo}</span>}
+                              <FixLine fix={u.fix} busy={busy === `fix-${g.id}-${u.url}`} disabled={busy !== null || !g.enabled}
+                                       onFix={() => void act(`fix-${g.id}-${u.url}`, async () => {
+                                         const r = await workApi.fixSite(g.id, u.url);
+                                         window.location.hash = `#/run/${r.job_id}`;
+                                       })} />
                             </p>
                           )}
                           {renewalParts(u.renewals).length > 0 && (
@@ -202,5 +209,37 @@ function WaitingIdea({ idea, expanded, onToggle, busy, act }: {
                                   onPick={why => void act(`no-${idea.id}`, () => workApi.dismissIdea(idea.id, undefined, why))} />}
       </div>
     </li>
+  );
+}
+
+// Under a down site: one tap starts a task that finds the cause and fixes it with you (it asks before changing
+// anything live); while it runs, a link to follow it; if it ended and the site is still down, what it found and a retry.
+function FixLine({ fix, busy, disabled, onFix }: {
+  fix?: Uptime["fix"]; busy: boolean; disabled: boolean; onFix: () => void;
+}) {
+  if (fix?.state === "working") {
+    return (
+      <span className="sk-care-fix" data-state="working">
+        <Loader2 size={13} className="sk-spin" aria-hidden />Saker is fixing it{fix.started_at ? ` · started ${when(fix.started_at)}` : ""}
+        <a href={`#/run/${fix.job_id}`}>Follow along</a>
+      </span>
+    );
+  }
+  const ended = !!fix;
+  return (
+    <span className="sk-care-fix">
+      {ended && (
+        <span className="sk-care-fix-note">
+          {fix.state === "stopped" ? "You stopped Saker's fix." : "Saker's fix ended but the site is still down."}{" "}
+          <a href={`#/run/${fix.job_id}`}>{fix.state === "stopped" ? "Open the task" : "See what it found"}</a>
+        </span>
+      )}
+      <button type="button" className="fw-btn fw-btn-primary fw-btn-small" disabled={disabled} onClick={onFix}
+              aria-label={ended ? "Ask Saker to try fixing the site again" : "Fix it with Saker: find the cause and fix it, asking before any live change"}>
+        {busy ? <Loader2 size={14} className="sk-spin" aria-hidden /> : <Wrench size={14} aria-hidden />}
+        {ended ? "Try again" : "Fix it with Saker"}
+      </button>
+      {!ended && <small>Finds the cause and fixes it with you. Nothing live changes without your OK.</small>}
+    </span>
   );
 }

@@ -555,6 +555,15 @@ body.sk-resizing { cursor: col-resize; user-select: none; }
   background: color-mix(in srgb, var(--alert, #e5684f) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--alert, #e5684f) 28%, transparent); }
 .sk-care-down strong { font-weight: 600; color: var(--ink); }
+.sk-care-down > * { min-width: 0; }
+.sk-care-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; min-width: 0; }
+.sk-care-sites .sk-care-fix > small { flex: 1 1 200px; min-width: 0; margin-left: 0; color: var(--ink-3); font-size: .8rem; white-space: normal; }
+.sk-care-fix[data-state="working"] { gap: 6px; font-weight: 500; color: var(--ink); }
+.sk-care-sites .sk-care-fix a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.sk-care-fix-note { flex-basis: 100%; }
+@media (max-width: 560px) {
+  .sk-care-fix > .fw-btn { flex: 1 1 100%; max-width: 100%; justify-content: center; min-height: 40px; }
+}
 /* When the domain and certificate run out; a close one asks for a renewal */
 .sk-care-renew { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 2px 17px; font-size: .8rem; color: var(--ink-3); }
 .sk-care-renew span { display: inline-flex; align-items: flex-start; gap: 5px; min-width: 0; line-height: 1.45; }
